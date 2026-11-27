@@ -1,5 +1,8 @@
 # INTEROP_SPEC.md — 跨软件联动接口规范
 
+> **⚠️ 旧版，不再更新。** 本仓库已停止维护，流水一侧由 Case Intel 接手，现行规格见 `case-intel/docs/INTEROP_SPEC.md`
+> （仍是 `case-interop-v1`，只增加了字段，本文所列字段含义不变）。
+
 > 本文件是**银行流水分析软件**与**话单分析软件 (Call-record-analyzer)** 之间
 > 数据交换的契约。两个软件必须遵守同一份规范。
 >

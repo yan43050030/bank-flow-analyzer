@@ -1,5 +1,9 @@
 # CLAUDE.md — AI 辅助开发须知
 
+> **⚠️ 本项目已停止维护（2026-11），功能已并入 `case-intel`。** 不要在这里开发新功能、修复问题或升版本号
+> （升 `version.py` 会触发自动发版）。需要改流水分析，请到 `case-intel` 仓库；
+> 与话单软件的互通规格以 `case-intel/docs/INTEROP_SPEC.md` 为准。
+
 > 本文件给所有 AI 编程助手（Claude / GPT / Gemini / Cursor 等）阅读。
 > 在修改本仓库代码前，务必先读完。
 
