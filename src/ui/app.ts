@@ -341,7 +341,7 @@ export class App {
         // 坐标（百分比）：足迹在底部，从左往右；选项在中间；终点在顶部
         const opts = atGoal ? [] : s.options;
         const xs = opts.length === 1 ? [50] : opts.length === 2 ? [28, 72] : [16, 50, 84];
-        const OY = 56;
+        const OY = 58;
         const tx = (i: number) => (trail.length <= 1 ? 50 : 18 + (64 * i) / (trail.length - 1));
         const ty = (i: number) => 90 - Math.sin((i / Math.max(1, trail.length - 1)) * Math.PI) * 3;
         const ox = trail.length ? tx(trail.length - 1) : 50, oy = trail.length ? ty(trail.length - 1) : 92;

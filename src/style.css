@@ -1751,3 +1751,24 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 /* v0.13 窗口自适应：游戏容器是查询容器；电脑浏览器整体按窗口缩放（main.ts 里计算） */
 #app { container: app / size; }
 #app.scaled { right: auto; bottom: auto; margin: 0; max-width: none; transform-origin: 0 0; }
+
+/* ════════ v0.13.1 商店卡：图片占满卡片，名字 + 价格并排在底部；说明点卡片看详情 ════════ */
+.stage > .shop { justify-content: flex-start; }
+.stage .shop .mcards { flex: 1 1 auto; min-height: 0; grid-template-rows: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); align-content: stretch;
+  max-height: calc((min(calc(var(--vw, 1vw) * 100), 560px) - 36px) / 3 * 2.7); }
+.stage .shop .mcard { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+.stage .shop .mc-art { grid-column: 1 / -1; aspect-ratio: auto !important; height: auto !important; min-height: 0; }
+.stage .shop .mc-art .pimg { object-position: center 22%; }
+.stage .shop .mc-tags, .stage .shop .mc-text { display: none; }
+.stage .shop .mc-name { grid-column: 1; align-self: center; padding: 5px 2px 5px 7px; font-size: 13.5px; }
+.stage .shop .mcard > .btn, .stage .shop .mcard > .sold { grid-column: 2; align-self: center; margin: 4px 5px 4px 0; height: 24px; padding: 0 9px; font-size: 12.5px; white-space: nowrap; }
+.stage .shop .mcard > .sold { line-height: 24px; font-size: 11px; }
+.stage .shop .mcard.relic .mc-art .relic-art svg { width: 62%; height: 62%; }
+
+/* v0.13.1 路线图：终点（未到达时）固定贴在卷轴顶部，做成横向小牌子，不会被裁掉或被选项挡住 */
+.map-node.goal:not(.big) { top: 4px !important; transform: translate(-50%, 0); flex-direction: row; gap: 6px; width: auto; z-index: 2;
+  background: rgba(244, 226, 184, .82); padding: 3px 12px 3px 3px; border-radius: 40px; box-shadow: 0 2px 8px rgba(60, 30, 5, .35); }
+.map-node.goal:not(.big) .mn-ic { width: 52px; height: 52px; }
+.map-node.goal:not(.big) b { background: none; padding: 0; margin: 0; font-size: 16px; white-space: nowrap; }
+.map-node.goal:not(.big)::before { content: '终点'; white-space: nowrap; font-size: 10px; color: #7a4a18; order: 3; align-self: flex-end; margin-bottom: 4px; }
+@container app (max-height: 760px) { .map-node.goal:not(.big) .mn-ic { width: 42px; height: 42px; } .map-node.goal:not(.big) b { font-size: 14px; } }
