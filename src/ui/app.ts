@@ -1043,9 +1043,10 @@ export class App {
         (bar.querySelector('i') as HTMLElement).style.width = pct + '%';
         (bar.querySelector('span') as HTMLElement).textContent = pct + '%';
       }, m.host, attempt);
-    } catch {
+    } catch (e) {
       clearInterval(this.updTimer);
-      setStatus('这条线路下载失败。');
+      const why = e instanceof Error ? e.message : String(e ?? '');
+      setStatus(`这条线路下载失败。${why ? `<br><small>原因：${esc(why.slice(0, 160))}</small>` : ''}`);
       if (btn) {
         btn.disabled = false;
         btn.textContent = '换一条线路重试';
