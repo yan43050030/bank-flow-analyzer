@@ -1,4 +1,5 @@
 import { CHAPTERS, SEGMENTS_PER_CHAPTER, type StoryLine } from '../data/story';
+import { BARKS, speakerOf, voiceKey, type BarkKind } from '../data/barks';
 import { CONFIG, type Difficulty } from '../core/config';
 import { ENCHANT_BASE, enchantDesc, enchantName, enchantSlots, enchantsOf } from '../core/enchant';
 import { RACE_INFO } from '../data/partners';
@@ -50,6 +51,7 @@ interface UiState {
   chestFor?: string;
   lightsOff?: boolean;
   lampIntro?: boolean;
+  voiceScene?: string;
   newAch?: Achievement[];
   lastChampion?: Champion;
 }
@@ -92,6 +94,7 @@ export class App {
     audio.setMusic(this.meta.music);
     if (this.meta.musicPrefs) audio.setPrefs(this.meta.musicPrefs);
     audio.setSfx(this.meta.sfx);
+    audio.setVoice(this.meta.voice !== false);
     root.addEventListener('click', (e) => this.onClick(e));
     root.addEventListener('pointerdown', (e) => this.onPointerDown(e));
     window.addEventListener('pointermove', (e) => this.onPointerMove(e), { passive: false });
@@ -509,6 +512,14 @@ export class App {
   }
 
   /** 播放一场战斗（正式或回放）。正式战斗结束后在结算页可以立即回放 */
+  /** 主角随机说一句台词 */
+  bark(kind: BarkKind, heroId = this.game?.hero.id) {
+    const list = heroId ? BARKS[heroId]?.[kind] : undefined;
+    if (!list?.length) return;
+    const t = list[Math.floor(Math.random() * list.length)];
+    audio.say([voiceKey('hero_' + heroId, t)]);
+  }
+
   private playBattle(rec: ReplayRecord, replay: boolean, onDone: (won: boolean) => void) {
     this.stopBattle?.();
     this.root.innerHTML = '<div class="battle-root"></div>';
@@ -532,6 +543,7 @@ export class App {
       onReplay: () => {
         this.playBattle(rec, true, () => onDone(result ?? false));
       },
+      onVoice: replay || !rec.player.img?.startsWith('hero_') ? undefined : (k) => this.bark(k, rec.player.img!.slice(5)),
       onDone: (won) => {
         this.stopBattle = null;
         result = won;
@@ -694,6 +706,16 @@ export class App {
       <div class="toast${this.ui.toast ? ' show' : ''}">${esc(this.ui.toast)}</div>
       <div class="modal" hidden></div>
     </div>`;
+    // 语音：逐句朗读，正在说的那句高亮
+    const sceneKey = ph.scenes[ph.idx] + ph.idx;
+    if (this.ui.voiceScene !== sceneKey) {
+      this.ui.voiceScene = sceneKey;
+      const bossNames = Object.fromEntries(CHAPTERS.map((c) => [c.boss.name, c.boss.id]));
+      const keys = lines.map((l) => voiceKey(speakerOf(l.who, g.hero.id, ch.boss.id, bossNames), l.text));
+      setTimeout(() => audio.say(keys, (i) => {
+        this.root.querySelectorAll('.st-line').forEach((x, j) => x.classList.toggle('speaking', j === i));
+      }), 400);
+    }
   }
 
   private renderOver() {
@@ -1030,6 +1052,8 @@ export class App {
         return this.modal(`<h3>成就 ${have.length} / ${ACHIEVEMENTS.length}</h3><p class="muted small">完成成就会解锁「开局祝福」，在选主角页面选择使用。</p><ul class="ach-list">${ACHIEVEMENTS.map((a) => { const b = blessingFor(a.id); return `<li class="${have.includes(a.id) ? 'got' : ''}"><b>${have.includes(a.id) ? '★' : '☆'} ${esc(a.name)}</b><small>${esc(a.desc)}</small>${b ? `<small class="ach-rw">奖励：祝福「${esc(b.name)}」— ${esc(b.desc)}</small>` : ''}</li>`; }).join('')}</ul>`);
       }
       case 'story-next':
+        audio.stopVoice();
+        this.ui.voiceScene = undefined;
         this.game!.continueStory();
         if (this.game!.s.phase.kind === 'over') return this.endRun();
         this.save();
@@ -1051,6 +1075,7 @@ export class App {
             <div class="set-group"><div class="set-title">声音</div>
               ${row('music-menu', UI_ICON.music, '背景音乐', this.meta.music ? '内置音乐 · 点这里选曲' : '已关闭 · 可以边用音乐 App 听歌', `<span class="set-val">${this.meta.music ? '开' : '关'}</span><i class="set-arrow">›</i>`)}
               ${row('toggle-sfx', this.meta.sfx ? UI_ICON.speaker : UI_ICON.speakerOff, '音效', '攻击、合成、金币等声音', sw(this.meta.sfx))}
+              ${row('toggle-voice', this.meta.voice !== false ? UI_ICON.speaker : UI_ICON.speakerOff, '语音', '剧情对白、主角战斗台词', sw(this.meta.voice !== false))}
             </div>
             <div class="set-group"><div class="set-title">游戏</div>
               ${row('rules', UI_ICON.rules, '玩法说明', '规则、种族、附魔、模式')}
@@ -1122,6 +1147,11 @@ export class App {
       case 'toggle-music':
         this.meta.music = !this.meta.music;
         audio.setMusic(this.meta.music);
+        saveMeta(this.meta);
+        return this.act(g && this.root.querySelector('.game') ? 'menu' : 'settings', el);
+      case 'toggle-voice':
+        this.meta.voice = this.meta.voice === false;
+        audio.setVoice(this.meta.voice);
         saveMeta(this.meta);
         return this.act(g && this.root.querySelector('.game') ? 'menu' : 'settings', el);
       case 'toggle-sfx':
@@ -1314,6 +1344,7 @@ export class App {
       }
       case 'use-skill': {
         const msg = g.useSkill();
+        this.bark('skill');
         this.closeModal();
         this.sfx('levelup');
         this.toast(msg);

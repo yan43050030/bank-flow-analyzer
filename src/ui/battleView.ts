@@ -25,6 +25,8 @@ export interface BattleViewOpts {
   speed: number;
   onSpeed: (s: number) => void;
   onDone: (won: boolean) => void;
+  /** 主角台词：start 开战 / win / lose */
+  onVoice?: (kind: 'start' | 'win' | 'lose') => void;
 }
 
 const SPEEDS = [1, 2, 4];
@@ -637,6 +639,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       `<div class="br-side ${cls}${h.hp <= 0 ? ' dead' : ''}">${avatarHTML(l.art, l.icon, 'br-ava', l.img)}<b>${esc(l.name)}</b><span class="br-hp"><i style="width:${Math.max(0, h.hp / h.maxHp) * 100}%"></i></span><small>${Math.max(0, h.hp)} / ${h.maxHp}</small></div>`;
     setTimeout(() => {
       audio.play(won ? 'win' : 'lose');
+      setTimeout(() => o.onVoice?.(won ? 'win' : 'lose'), 700);
       res.hidden = false;
       res.innerHTML = `<div class="br-card ${won ? 'win' : 'lose'}"${bgStyle('battle')}>
         <div class="br-rays"></div>
@@ -656,10 +659,12 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     el.querySelector('.banner')?.remove();
     started = true;
   }, 700);
+  setTimeout(() => !done && o.onVoice?.('start'), 300);
   raf = requestAnimationFrame(frame);
 
   return () => {
     done = true;
+    audio.stopVoice();
     cancelAnimationFrame(raf);
   };
 }

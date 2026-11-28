@@ -116,6 +116,7 @@ class AudioManager {
     this.bg = hidden;
     const cur = this.current ? this.els[this.current] : undefined;
     if (hidden) {
+      this.stopVoice();
       for (const a of Object.values(this.els)) a.pause();
       this.ctx?.suspend().catch(() => {});
     } else {
@@ -134,6 +135,64 @@ class AudioManager {
 
   setSfx(on: boolean) {
     this.sfxOn = on;
+  }
+
+  // ───────── 语音（public/voice/<key>.mp3） ─────────
+  voiceOn = true;
+  private voiceEl: HTMLAudioElement | null = null;
+  private voiceQ: string[] = [];
+  private voiceCb: ((i: number) => void) | undefined;
+  private voiceIdx = 0;
+
+  setVoice(on: boolean) {
+    this.voiceOn = on;
+    if (!on) this.stopVoice();
+  }
+
+  /** 依次播放几句语音；onLine(i) 在第 i 句开始时回调（用来高亮台词） */
+  say(keys: string[], onLine?: (i: number) => void) {
+    this.stopVoice();
+    if (!this.voiceOn || this.bg || !keys.length) return;
+    this.voiceQ = [...keys];
+    this.voiceCb = onLine;
+    this.voiceIdx = 0;
+    this.nextVoice();
+  }
+
+  private nextVoice() {
+    const k = this.voiceQ.shift();
+    if (!k) return this.stopVoice();
+    const i = this.voiceIdx++;
+    const a = new Audio(`voice/${k}.mp3`);
+    a.volume = 1;
+    this.voiceEl = a;
+    const go = () => {
+      if (this.voiceEl === a) setTimeout(() => this.voiceEl === a && this.nextVoice(), 260);
+    };
+    a.addEventListener('ended', go);
+    a.addEventListener('error', go);
+    this.duck(true);
+    this.voiceCb?.(i);
+    a.play().catch(go);
+  }
+
+  stopVoice() {
+    this.voiceQ = [];
+    this.voiceCb = undefined;
+    if (this.voiceEl) {
+      this.voiceEl.pause();
+      this.voiceEl = null;
+    }
+    this.duck(false);
+  }
+
+  /** 说话时把音乐压低 */
+  private ducked = false;
+  private duck(on: boolean) {
+    if (on === this.ducked) return;
+    this.ducked = on;
+    const cur = this.current ? this.els[this.current] : undefined;
+    if (cur && this.musicOn && !this.bg) this.fade(cur, on ? MUSIC_VOL * 0.3 : MUSIC_VOL, 250);
   }
 
   setPrefs(p: MusicPrefs) {

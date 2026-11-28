@@ -1698,3 +1698,7 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .mc-art .t-stats { bottom: 4px; left: 4px; }
 .mc-art .mc-merge ~ .t-stats, .mc-art .t-stats { z-index: 3; }
 .stage .mc-art .mc-merge { bottom: auto; top: 26px; }
+
+/* v0.12 语音：正在说的台词高亮 */
+.st-line.speaking > div { box-shadow: 0 0 0 1px rgba(255,214,120,.55), 0 0 14px rgba(255,190,90,.35); }
+.st-line.speaking > div p::after { content: ' 🔊'; font-size: .8em; opacity: .7; }
