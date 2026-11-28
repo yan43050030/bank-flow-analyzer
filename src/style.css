@@ -974,3 +974,45 @@ body { background: transparent; }
 .ov-chip small { font-size: 10px; color: var(--muted); text-align: center; }
 .over .over-board { background: rgba(0,0,0,.3); border-radius: 12px; padding: 6px; }
 @media (prefers-reduced-motion: reduce) { .ov-hero, .ov-title, .ov-chip { animation: none; } }
+
+/* ── v0.7 战斗特效 ── */
+.pt { position: absolute; pointer-events: none; will-change: transform, opacity; }
+.screen-flash { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen; }
+.pt.slash { width: 74px; height: 5px; border-radius: 50%; transform-origin: center;
+  background: linear-gradient(90deg, transparent, #fff 35%, #fff6c8 55%, transparent); box-shadow: 0 0 10px #ffe9a0, 0 0 20px rgba(255, 200, 90, .7); }
+.pt.slash.crit { width: 110px; height: 7px; box-shadow: 0 0 14px #fff, 0 0 30px #ffb000; }
+.pt.spark { width: 6px; height: 6px; border-radius: 50%; background: #fff3c8; box-shadow: 0 0 6px #ffd27a; }
+.pt.spark.gold { background: #ffe066; box-shadow: 0 0 8px #ffb000; }
+.pt.spark.ember { background: #ffb060; box-shadow: 0 0 8px #ff6a00; }
+.pt.ring { width: 44px; height: 44px; border-radius: 50%; border: 3px solid #fff; }
+.pt.ring.gold { border-color: #ffd34d; box-shadow: 0 0 14px #ffb000; }
+.pt.ring.green { border-color: #6fe06a; box-shadow: 0 0 12px #3ea83a, inset 0 0 12px #3ea83a; }
+.pt.ring.fire { border: 6px solid #ff7a1a; box-shadow: 0 0 24px #ff4a00, inset 0 0 20px #ffb060; }
+.pt.ring.ice { border-color: #bff4ff; box-shadow: 0 0 14px #6fd6ff; }
+.pt.ring.heal { border-color: #7dffb0; box-shadow: 0 0 12px #3fd48a; }
+.pt.bubble { width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #e6ffd0, #5fd35f 55%, #23701f); box-shadow: 0 0 8px #5fe05a; }
+.pt.flame { width: 14px; height: 20px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background: radial-gradient(circle at 50% 70%, #fff6c0, #ffb040 40%, #ff4a10 75%, transparent 78%); filter: blur(.5px); box-shadow: 0 0 10px #ff6a00; }
+.pt.shard { width: 8px; height: 16px; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); background: linear-gradient(#ffffff, #8fe4ff); filter: drop-shadow(0 0 4px #6fd6ff); }
+.pt.vortex { width: 70px; height: 70px; border-radius: 50%; border: 4px dotted #b07dff; border-left-color: transparent; box-shadow: 0 0 16px #8a4ad0; }
+.pt.streak { width: 4px; height: 26px; border-radius: 2px; background: linear-gradient(transparent, #ffe066, #fff); box-shadow: 0 0 8px #ffd000; transform-origin: bottom; }
+.pt.plus { width: 16px; height: 16px; color: #7dffb0; text-shadow: 0 0 8px #3fd48a; font: 900 18px/16px sans-serif; }
+.pt.plus::before { content: '+'; }
+.pt.dome { width: 96px; height: 96px; border-radius: 50%; border: 3px solid #8ec2ff;
+  background: radial-gradient(circle, rgba(142, 194, 255, .05) 45%, rgba(142, 194, 255, .35) 70%, rgba(142, 194, 255, 0) 72%); box-shadow: 0 0 20px #4a8ae0, inset 0 0 20px #8ec2ff; }
+/* 攻击弹道：沿方向的彗星 */
+.pj-attack, .pj-crit { rotate: var(--rot, 0deg); }
+.pj-attack { width: 26px; height: 6px; border-radius: 6px 50% 50% 6px; background: linear-gradient(90deg, transparent, #ffe9b0 40%, #fff); box-shadow: 0 0 12px #ffcf6a; }
+.pj-crit { width: 40px; height: 9px; border-radius: 6px 50% 50% 6px; background: linear-gradient(90deg, transparent, #ffd34d 30%, #fff); box-shadow: 0 0 18px #ffb000, 0 0 30px rgba(255,176,0,.6); }
+/* 触发标签 */
+.tagfx { position: absolute; pointer-events: none; z-index: 5; white-space: nowrap; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+  color: #1a1020; background: linear-gradient(#fff6d0, #f0b54d); box-shadow: 0 2px 6px rgba(0,0,0,.6); }
+.tagfx.chain { background: linear-gradient(#d8f4ff, #6fb6ff); }
+.tagfx.recast { background: linear-gradient(#ffe0d0, #ff8a5a); }
+.tagfx.buff { background: linear-gradient(#e6ffd8, #8fd17a); }
+.tagfx.ench { background: linear-gradient(#f3e6ff, #b07dff); color: #1a0a26; }
+/* 附魔触发：慢一点、明显一点 */
+.tile.ench-fire::after { animation: enchFire .9s ease-out !important; }
+.tile.buffed { animation: buffed .8s ease-out; }
+@keyframes buffed { 0% { filter: brightness(1); } 30% { filter: brightness(1.6) drop-shadow(0 0 10px #8fd17a); } 100% { filter: none; } }
+.tile.pop { animation: pop .5s; }

@@ -229,7 +229,9 @@ export interface Loadout {
 export type Side = 0 | 1; // 0 = 我方，1 = 敌方
 
 export type BattleEvent =
-  | { t: number; type: 'activate'; side: Side; uid: number }
+  | { t: number; type: 'activate'; side: Side; uid: number; via?: 'chain' | 'recast' }
+  /** 给界面看的说明标签（例如"强化"） */
+  | { t: number; type: 'note'; side: Side; uid: number; text: string }
   | { t: number; type: 'damage'; side: Side; from?: number; kind: 'attack' | 'poison' | 'burn' | 'fatigue' | 'reflect' | 'detonate'; amount: number; blocked: number; crit?: boolean }
   | { t: number; type: 'apply'; side: Side; from: number; kind: 'poison' | 'burn' | 'regen' | 'shield'; amount: number }
   | { t: number; type: 'heal'; side: Side; from?: number; amount: number; regen?: boolean }

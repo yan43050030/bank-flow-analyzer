@@ -359,7 +359,7 @@ export class Battle {
     this.castActions(u, u.actions);
     // 驯兽人 Lv5：野兽每第 N 次激活连发
     const br = this.heroes[u.side].fx.beastRecast;
-    if (br && u.def.race === 'beast' && u.activations % br === 0) this.castActions(u, u.actions);
+    if (br && u.def.race === 'beast' && u.activations % br === 0) this.castActions(u, u.actions, 'recast');
     // 龙裔 Lv5：龙族激活时引爆一部分敌方燃烧
     const dd = this.heroes[u.side].fx.dragonDetonate;
     if (dd && u.def.race === 'dragon') this.detonate(u, Math.floor((this.heroes[(1 - u.side) as Side].burn * dd) / 100), 2);
@@ -368,9 +368,9 @@ export class Battle {
   }
 
   /** 执行一次激活：先掷暴击，暴击时本次所有数值效果翻倍（攻击按暴击伤害计算） */
-  private castActions(u: UnitState, actions: Action[]) {
+  private castActions(u: UnitState, actions: Action[], via?: 'chain' | 'recast') {
     u.activations++;
-    this.emit({ t: this.t, type: 'activate', side: u.side, uid: u.uid });
+    this.emit({ t: this.t, type: 'activate', side: u.side, uid: u.uid, ...(via ? { via } : {}) });
     const critChance = (u.bonus.crit ?? 0) + (this.heroes[u.side].fx.critPlus ?? 0);
     const crit = critChance > 0 && actions.some((a) => !isTimeKind(a.kind)) && this.rng.next() * 100 < critChance;
     for (const a of actions) this.doAction(u, a, crit);
@@ -413,15 +413,18 @@ export class Battle {
       u.trigCount.set(tr, n);
       if (n % tr.nth !== 0) return;
     }
-    if (tr.buffs) this.applyBuffs(u, tr.buffs);
+    if (tr.buffs) {
+      this.applyBuffs(u, tr.buffs);
+      this.emit({ t: this.t, type: 'note', side: u.side, uid: u.uid, text: '强化' });
+    }
     if (tr.recast && u.actions.length) {
       // 连发：再执行一遍自身效果（不再触发连锁，避免无限循环）
-      this.castActions(u, u.actions);
+      this.castActions(u, u.actions, 'recast');
     }
     if (tr.actions?.length) {
       if (depth >= MAX_CHAIN || chain.has(u.uid)) return;
       chain.add(u.uid);
-      this.castActions(u, tr.actions);
+      this.castActions(u, tr.actions, 'chain');
       this.afterActivate(u, depth + 1, chain);
       this.checkDurability(u);
     }

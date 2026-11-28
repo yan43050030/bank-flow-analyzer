@@ -157,6 +157,8 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       d.style.top = a.y + 'px';
       fx.appendChild(d);
       const dx = z.x - a.x, dy = z.y - a.y;
+      const rot = cls === 'pj-attack' || cls === 'pj-crit' ? Math.atan2(dy, dx) * 180 / Math.PI : 0;
+      d.style.setProperty('--rot', rot + 'deg');
       const arc = cls === 'pj-poison' || cls === 'pj-burn' ? -30 - i * 10 : 0;
       const anim = d.animate(
         [
@@ -170,7 +172,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         d.remove();
         if (i === n - 1) {
           then?.();
-          burst(to, cls);
+          impact(to, cls.replace('pj-', ''));
         }
       };
     }
@@ -272,6 +274,126 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     }
   }
 
+  // ───────── 命中特效：按种类生成粒子 ─────────
+  const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+  function part(x: number, y: number, cls: string, frames: Keyframe[], dur: number, delay = 0) {
+    const d = document.createElement('div');
+    d.className = 'pt ' + cls;
+    d.style.left = x + 'px';
+    d.style.top = y + 'px';
+    fx.appendChild(d);
+    d.animate(frames, { duration: dur / Math.min(speed, 2), delay: delay / Math.min(speed, 2), easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'both' }).onfinish = () => d.remove();
+  }
+  function flash(color: string) {
+    if (reduced) return;
+    const d = document.createElement('div');
+    d.className = 'screen-flash';
+    d.style.background = color;
+    fx.appendChild(d);
+    d.animate([{ opacity: 0.55 }, { opacity: 0 }], { duration: 260 }).onfinish = () => d.remove();
+  }
+  function impact(target: Element, kind: string, big = false) {
+    if (reduced || speed >= 4 || fx.childElementCount > 140) return burst(target, 'pj-' + kind);
+    const { x, y } = rel(target);
+    const spray = (n: number, cls: string, dist: [number, number], size: [number, number], dur: number, up = 0) => {
+      for (let i = 0; i < n; i++) {
+        const a = rnd(0, Math.PI * 2), r = rnd(dist[0], dist[1]), sc = rnd(size[0], size[1]);
+        part(x, y, cls, [
+          { transform: `translate(-50%,-50%) scale(${sc})`, opacity: 1 },
+          { transform: `translate(calc(-50% + ${Math.cos(a) * r}px), calc(-50% + ${Math.sin(a) * r - up}px)) scale(${sc * 0.3})`, opacity: 0 },
+        ], dur + rnd(-60, 80), rnd(0, 60));
+      }
+    };
+    const ring = (cls: string, to = 2.2, dur = 420) => part(x, y, cls, [{ transform: 'translate(-50%,-50%) scale(.2)', opacity: 1 }, { transform: `translate(-50%,-50%) scale(${to})`, opacity: 0 }], dur);
+    switch (kind) {
+      case 'attack':
+      case 'crit': {
+        const n = kind === 'crit' || big ? 3 : 2;
+        for (let i = 0; i < n; i++) {
+          const ang = -35 + i * (70 / Math.max(1, n - 1)) + rnd(-8, 8);
+          part(x, y, 'slash' + (kind === 'crit' ? ' crit' : ''), [
+            { transform: `translate(-50%,-50%) rotate(${ang}deg) scaleX(0)`, opacity: 1 },
+            { transform: `translate(-50%,-50%) rotate(${ang}deg) scaleX(1.1)`, opacity: 1, offset: 0.35 },
+            { transform: `translate(-50%,-50%) rotate(${ang}deg) scaleX(1.3)`, opacity: 0 },
+          ], 360, i * 50);
+        }
+        spray(kind === 'crit' ? 16 : 8, 'spark' + (kind === 'crit' ? ' gold' : ''), [24, kind === 'crit' ? 70 : 44], [0.6, 1.2], 420);
+        if (kind === 'crit') { ring('ring gold', 2.8, 480); flash('rgba(255,236,170,.9)'); shake(); }
+        break;
+      }
+      case 'poison':
+        ring('ring green', 1.8, 500);
+        for (let i = 0; i < 7; i++) part(x + rnd(-22, 22), y + rnd(-6, 10), 'bubble', [
+          { transform: `translate(-50%,-50%) scale(${rnd(0.4, 1)})`, opacity: 0.95 },
+          { transform: `translate(-50%, calc(-50% - ${rnd(30, 60)}px)) scale(${rnd(1, 1.6)})`, opacity: 0 },
+        ], 700, i * 50);
+        break;
+      case 'burn':
+        for (let i = 0; i < 9; i++) part(x + rnd(-24, 24), y + rnd(-4, 12), 'flame', [
+          { transform: `translate(-50%,-50%) scale(${rnd(0.6, 1.2)})`, opacity: 1 },
+          { transform: `translate(calc(-50% + ${rnd(-10, 10)}px), calc(-50% - ${rnd(36, 70)}px)) scale(.2)`, opacity: 0 },
+        ], 650, i * 35);
+        spray(6, 'spark ember', [20, 50], [0.5, 1], 600, 30);
+        break;
+      case 'detonate':
+        ring('ring fire', 3.4, 520);
+        ring('ring gold', 2.2, 380);
+        spray(18, 'spark ember', [40, 100], [0.7, 1.4], 600);
+        flash('rgba(255,140,60,.8)');
+        shake();
+        break;
+      case 'freeze':
+        ring('ring ice', 2, 480);
+        spray(10, 'shard', [26, 60], [0.7, 1.3], 520);
+        break;
+      case 'slow':
+        part(x, y, 'vortex', [{ transform: 'translate(-50%,-50%) scale(.4) rotate(0)', opacity: 1 }, { transform: 'translate(-50%,-50%) scale(1.6) rotate(540deg)', opacity: 0 }], 700);
+        break;
+      case 'haste':
+        for (let i = 0; i < 6; i++) part(x + rnd(-18, 18), y + 18, 'streak', [
+          { transform: 'translate(-50%,-50%) scaleY(.2)', opacity: 1 },
+          { transform: `translate(-50%, calc(-50% - ${rnd(36, 60)}px)) scaleY(1.4)`, opacity: 0 },
+        ], 460, i * 40);
+        break;
+      case 'heal':
+      case 'regen':
+        ring('ring heal', 1.8, 520);
+        for (let i = 0; i < 6; i++) part(x + rnd(-26, 26), y + rnd(-4, 14), 'plus', [
+          { transform: 'translate(-50%,-50%) scale(.5)', opacity: 0 },
+          { transform: 'translate(-50%, calc(-50% - 14px)) scale(1.1)', opacity: 1, offset: 0.3 },
+          { transform: `translate(-50%, calc(-50% - ${rnd(40, 64)}px)) scale(.8)`, opacity: 0 },
+        ], 800, i * 70);
+        break;
+      case 'shield':
+        part(x, y, 'dome', [
+          { transform: 'translate(-50%,-50%) scale(.3)', opacity: 0 },
+          { transform: 'translate(-50%,-50%) scale(1.05)', opacity: 1, offset: 0.35 },
+          { transform: 'translate(-50%,-50%) scale(1.25)', opacity: 0 },
+        ], 700);
+        break;
+      default:
+        burst(target, 'pj-' + kind);
+    }
+  }
+
+  /** 伙伴头顶的小标签：说明这次闪光是怎么触发的 */
+  function tag(t: HTMLElement | undefined, text: string, cls: string) {
+    if (!t || reduced || speed >= 4) return;
+    const p = rel(t);
+    const d = document.createElement('div');
+    d.className = 'tagfx ' + cls;
+    d.textContent = text;
+    d.style.left = p.x + 'px';
+    d.style.top = p.y - t.getBoundingClientRect().height / 2 + 'px';
+    fx.appendChild(d);
+    d.animate([
+      { transform: 'translate(-50%, 0) scale(.6)', opacity: 0 },
+      { transform: 'translate(-50%, -8px) scale(1)', opacity: 1, offset: 0.2 },
+      { transform: 'translate(-50%, -10px) scale(1)', opacity: 1, offset: 0.75 },
+      { transform: 'translate(-50%, -22px) scale(.9)', opacity: 0 },
+    ], { duration: 1100 / Math.min(speed, 2) }).onfinish = () => d.remove();
+  }
+
   function pulse(e: HTMLElement | undefined, cls = 'pop') {
     if (!e) return;
     e.classList.remove(cls);
@@ -283,10 +405,18 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     switch (ev.type) {
       case 'activate':
         act(ev.side, ev.uid);
+        if (ev.via) tag(tiles[ev.side].get(ev.uid), ev.via === 'chain' ? '联动' : '连发', ev.via === 'chain' ? 'chain' : 'recast');
         break;
-      case 'enchant':
-        pulse(tiles[ev.side].get(ev.uid), 'ench-fire');
+      case 'note':
+        tag(tiles[ev.side].get(ev.uid), ev.text, 'buff');
+        pulse(tiles[ev.side].get(ev.uid), 'buffed');
         break;
+      case 'enchant': {
+        const t = tiles[ev.side].get(ev.uid);
+        pulse(t, 'ench-fire');
+        tag(t, ENCHANT_BASE[ev.kind].icon + ENCHANT_BASE[ev.kind].name.replace('附魔', ''), 'ench');
+        break;
+      }
       case 'destroy': {
         const t = tiles[ev.side].get(ev.uid);
         if (!t) break;
@@ -328,6 +458,8 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         } else if (ev.amount > 0 || ev.blocked > 0) {
           floatText(target, txt, cls);
           if (ev.kind === 'attack') audio.play('hit');
+          if (ev.kind === 'detonate') { impact(target, 'detonate'); audio.play('explode'); }
+          else if (big && (ev.kind === 'poison' || ev.kind === 'burn')) impact(target, ev.kind);
         }
         break;
       }
@@ -345,14 +477,14 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         } else {
           audio.play(ev.kind === 'shield' ? 'shield' : 'heal');
           floatText(target, `+${ev.amount} ${label}`, cls);
-          burst(target, 'pj-' + ev.kind);
+          impact(target, ev.kind);
         }
         break;
       }
       case 'heal':
         if (ev.amount > 0) floatText(heroAva(ev.side), '+' + ev.amount, ev.regen ? 'f-heal small' : 'f-heal');
         if (!ev.regen) {
-          burst(heroAva(ev.side), 'pj-heal');
+          impact(heroAva(ev.side), 'heal');
           audio.play('heal');
         }
         break;
