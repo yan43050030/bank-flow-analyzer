@@ -82,15 +82,13 @@ async function currentHashes(): Promise<Set<string>> {
 
 /** 检查更新：有新版本返回更新信息，否则返回 null。网络失败会抛错 */
 export async function checkUpdate(): Promise<UpdateInfo | null> {
+  // 同时问所有地址，取版本号最高的（某个 CDN 缓存没刷新时也能发现新版本）
+  const results = await Promise.allSettled(LATEST_URLS.map((u) => fetchJson<Latest>(u)));
   let latest: Latest | null = null;
   let lastErr: unknown;
-  for (const u of LATEST_URLS) {
-    try {
-      latest = await fetchJson<Latest>(u);
-      break;
-    } catch (e) {
-      lastErr = e;
-    }
+  for (const r of results) {
+    if (r.status === 'rejected') lastErr = r.reason;
+    else if (r.value?.version && (!latest || cmpVersion(r.value.version, latest.version) > 0)) latest = r.value;
   }
   if (!latest) throw lastErr ?? new Error('无法连接更新服务器');
   if (cmpVersion(latest.version, APP_VERSION) <= 0) return null;
