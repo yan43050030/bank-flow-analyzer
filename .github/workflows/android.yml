@@ -57,6 +57,10 @@ jobs:
           sed -i "s/versionCode [0-9]*/versionCode $CODE/; s/versionName \"[^\"]*\"/versionName \"$VER\"/" android/app/build.gradle
           echo "VER=$VER" >> $GITHUB_ENV
 
+      # 每次都用仓库里固定的签名，新安装包才能直接覆盖安装旧的（不用卸载、存档不丢）
+      - name: 固定签名
+        run: mkdir -p ~/.android && cp signing/debug.keystore ~/.android/debug.keystore
+
       - name: 编译 APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
