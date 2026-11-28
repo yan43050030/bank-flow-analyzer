@@ -2,6 +2,7 @@ import { Battle, FATIGUE_START, TICK, type UnitState } from '../core/battle';
 import type { BattleEvent, Loadout, Side } from '../core/types';
 import { unlockedSet } from '../core/grid';
 import { partnerDef } from '../data/partners';
+import { RELIC_MAP } from '../data/relics';
 import { avatarHTML, bgStyle, detailHTML, esc, gridHTML, relicSlotsHTML, tileHTML } from './components';
 import { ENCHANT_BASE, enchantDesc, enchantName } from '../core/enchant';
 import { KIND_NAME } from './describe';
@@ -85,6 +86,25 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   // 战斗中点棋子：暂停并查看详情（含本场实时数据）
   const inspect = el.querySelector('.binspect') as HTMLElement;
   el.addEventListener('click', (e) => {
+    // 点主角头像 / 名字：查看这一方的详情（血量、秘宝、阵容）
+    const hb = (e.target as HTMLElement).closest('.hbar .h-ava, .hbar .h-name') as HTMLElement | null;
+    if (hb && !done) {
+      const side = Number((hb.closest('.hbar') as HTMLElement).dataset.side) as Side;
+      const l = side === 0 ? o.player : o.enemy;
+      const h = b.heroes[side];
+      const units = b.units[side].filter((u) => !u.dead);
+      paused = true;
+      inspect.hidden = false;
+      inspect.innerHTML = `<div class="modal-card"><div class="foe-info">
+        <div class="fi-head">${avatarHTML(l.art, l.icon, 'fi-ava', l.img)}<div><h2>${esc(l.name)}</h2><small>Lv${side === 0 ? o.playerLevel : o.enemyLevel} · 生命 ${Math.max(0, h.hp)} / ${h.maxHp}${h.shield ? ` · 护甲 ${h.shield}` : ''}${h.poison ? ` · 剧毒 ${h.poison}` : ''}${h.burn ? ` · 燃烧 ${h.burn}` : ''}</small></div></div>
+        <h4>秘宝（${l.relicIds.length}）</h4>
+        ${l.relicIds.length ? `<ul class="fi-relics">${l.relicIds.map((id) => { const r = RELIC_MAP[id]; return r ? `<li>${relicSlotsHTML([id], 1, 'mini')}<span><b>${esc(r.name)}</b><small>${esc(r.desc)}</small></span></li>` : ''; }).join('')}</ul>` : '<p class="muted small">没有秘宝</p>'}
+        <h4>阵容（${units.length}）</h4>
+        <ul class="fi-units">${units.map((u) => `<li>${artOrIcon(u.def.id, u.def.art, 'fi-u', u.def.icon)}<span><b>${esc(u.def.name)}${u.star > 1 ? ' ' + '★'.repeat(u.star) : ''}</b><small>已出手 ${u.activations} 次 · 累计 ${u.dealt}</small></span></li>`).join('')}</ul>
+        <p class="muted small">点阵上的伙伴可以看每个伙伴的详细数值。</p>
+      </div><button class="btn pri wide" data-close-inspect>继续战斗</button></div>`;
+      return;
+    }
     const t = (e.target as HTMLElement).closest('.tile') as HTMLElement | null;
     if (!t || done) return;
     const side = Number(t.dataset.side) as Side;

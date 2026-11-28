@@ -416,9 +416,20 @@ export class App {
 
   // ───────── 弹窗 ─────────
   private modal(html: string, closeLabel = '关闭') {
-    const m = this.root.querySelector('.modal') as HTMLElement;
+    let m = this.root.querySelector('.modal') as HTMLElement | null;
+    if (!m) {
+      // 有些页面没有放弹窗容器：现建一个
+      m = document.createElement('div');
+      m.className = 'modal';
+      (this.root.firstElementChild ?? this.root).appendChild(m);
+    }
+    // 首页上打开的功能（设置、成就、冠军阵容等）做成全屏页面，顶部有返回
+    const sheet = !!this.root.querySelector('.title-screen.home');
+    m.classList.toggle('sheet', sheet);
     m.hidden = false;
-    m.innerHTML = `<div class="modal-card">${html}${closeLabel ? `<button class="btn ghost wide" data-act="close-modal">${closeLabel}</button>` : ''}</div>`;
+    m.innerHTML = sheet
+      ? `<div class="sheet-top"><button class="btn ghost sm" data-act="close-modal">‹ 返回</button></div><div class="modal-card">${html}</div>`
+      : `<div class="modal-card">${html}${closeLabel ? `<button class="btn ghost wide" data-act="close-modal">${closeLabel}</button>` : ''}</div>`;
     m.scrollTop = 0;
   }
 
