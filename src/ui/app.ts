@@ -41,7 +41,7 @@ import { artOrIcon, svgIcon, UI_ICON } from './icons';
 import { audio, TRACKS, type Sfx } from './audio';
 import { watchAppState } from './lifecycle';
 import { IMAGES } from '../data/images';
-import { APP_VERSION, applyUpdate, checkUpdate, fmtBytes, isNative, markAppReady, rankMirrors, type UpdateInfo } from './updater';
+import { APP_VERSION, applyUpdate, checkUpdate, isNewer, latestVersion, RELEASES_URL, fmtBytes, isNative, markAppReady, rankMirrors, type UpdateInfo } from './updater';
 
 interface UiState {
   mode: 'normal' | 'train' | 'item';
@@ -1431,8 +1431,14 @@ export class App {
 
   private async checkForUpdate(manual: boolean) {
     if (!isNative()) {
-      if (manual) this.modal(`<h3>检查更新</h3><p>当前版本 v${APP_VERSION}。</p><p class="muted">网页版每次打开都会自动用最新版本；安装到手机的 App 可以在这里联网增量升级。</p>`);
-      return;
+      if (!manual) return;
+      this.modal(`<h3>检查更新</h3><p class="center">正在查询最新版本…</p>`, '');
+      const v = await latestVersion().catch(() => null);
+      const dl = `<a class="btn pri wide" href="${RELEASES_URL}" target="_blank" rel="noopener">打开发布页下载网页版</a>`;
+      const tip = '<p class="muted small">下载 hdqx-web-v版本号.zip，解压后双击「荒灯棋匣.html」即可。解压到原来的文件夹覆盖，存档不会丢（存档在浏览器里，换浏览器前请先在 存档管理 里下载存档文件）。</p>';
+      if (!v) return this.modal(`<h3>检查更新</h3><p>当前版本 v${APP_VERSION}。暂时查不到最新版本（网络不通？）。</p>${dl}${tip}`);
+      if (!isNewer(v)) return this.modal(`<h3>检查更新</h3><p>已经是最新版本 v${APP_VERSION}。</p><p class="muted small">在线试玩页面每次打开都是最新版。</p>`);
+      return this.modal(`<h3>发现新版本 v${esc(v)}</h3><p>当前 v${APP_VERSION}。网页版到发布页下载新版本：</p>${dl}${tip}`);
     }
     if (manual) this.modal(`<h3>检查更新</h3><p class="center">正在连接更新服务器…</p>`, '');
     let info: UpdateInfo | null;

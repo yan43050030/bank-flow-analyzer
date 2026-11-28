@@ -21,6 +21,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - run: node scripts/offline-html.mjs
 
       - uses: actions/setup-java@v4
         with:

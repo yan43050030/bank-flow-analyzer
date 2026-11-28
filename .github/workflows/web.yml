@@ -1,0 +1,57 @@
+name: 发布网页版
+
+# 推送到 main 时自动打包网页版，发布到 Releases（只打网页包，约 1 分钟，不打 APK）
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'public/**', 'package.json', 'index.html', 'scripts/offline-html.mjs']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: web-release
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: node scripts/offline-html.mjs
+
+      - name: 打包
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          echo "VER=$VER" >> $GITHUB_ENV
+          rm -f dist/ota-manifest.json
+          mv dist "hdqx-web-v$VER"
+          zip -qr "hdqx-web-v$VER.zip" "hdqx-web-v$VER"
+
+      - name: 发布到 Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="web-v$VER"
+          gh release delete "$TAG" --cleanup-tag -y || true
+          gh release create "$TAG" "hdqx-web-v$VER.zip" --target "$GITHUB_SHA" --latest \
+            --title "荒灯棋匣 网页版 v$VER" \
+            --notes "电脑浏览器玩的版本（提交 ${GITHUB_SHA::7}）。
+
+          1. 下载下面的 **hdqx-web-v$VER.zip**，解压。
+          2. 双击文件夹里的 **荒灯棋匣.html**，用 Chrome / Edge 打开就能玩。
+          3. 以后更新：下载新的 zip，解压覆盖原来的文件夹，存档不会丢（存档保存在浏览器里）。
+
+          安卓 APK 不在这里，需要时另外打包。"
+          # 只保留最近 3 个网页版发布
+          gh release list --limit 100 --json tagName --jq '.[].tagName' | grep '^web-v' | sort -V -r | tail -n +4 | while read t; do
+            gh release delete "$t" --cleanup-tag -y || true
+          done

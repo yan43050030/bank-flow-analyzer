@@ -109,6 +109,16 @@ async function latestBySha(): Promise<Latest | null> {
 }
 
 /** 检查更新：有新版本返回更新信息，否则返回 null。网络失败会抛错 */
+/** 网页版用：只查最新版本号（不下载） */
+export async function latestVersion(): Promise<string | null> {
+  const results = await Promise.allSettled([...LATEST_URLS.map((u) => fetchJson<Latest>(u)), latestBySha()]);
+  let v: string | null = null;
+  for (const r of results) if (r.status === 'fulfilled' && r.value?.version && (!v || cmpVersion(r.value.version, v) > 0)) v = r.value.version;
+  return v;
+}
+export const isNewer = (v: string) => cmpVersion(v, APP_VERSION) > 0;
+export const RELEASES_URL = 'https://github.com/yan43050030/bank-flow-analyzer/releases/latest';
+
 export async function checkUpdate(): Promise<UpdateInfo | null> {
   // 同时问所有地址，取版本号最高的（某个 CDN 缓存没刷新时也能发现新版本）
   const results = await Promise.allSettled(LATEST_URLS.map((u) => fetchJson<Latest>(u)));
