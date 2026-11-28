@@ -1668,3 +1668,33 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .share-ways { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .share-ways p { margin: 0; font-size: 12px; line-height: 1.5; color: #e8dcc6; padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,.04); }
 .share-ways a { color: var(--gold); }
+
+/* ════════ v0.12 卡牌角标：冷却宝石 + 能力图标数字 ════════ */
+.tile .t-cd { display: none; }
+.t-gem { position: absolute; z-index: 5; top: 2px; right: 2px; min-width: 20px; height: 20px; padding: 0 3px; border-radius: 10px; display: grid; place-items: center;
+  font-size: 11px; font-weight: 900; color: #fff; text-shadow: 0 1px 2px #000;
+  background: radial-gradient(circle at 35% 30%, #9fd4ff, #2c6fc0 55%, #173a74); box-shadow: 0 0 0 1.5px #0a1830, 0 0 0 2.5px #c9a050, 0 2px 4px rgba(0,0,0,.6); }
+.t-gem.txt { font-size: 10px; background: radial-gradient(circle at 35% 30%, #d9c3ff, #6a4ab0 55%, #34205e); }
+.t-stats { position: absolute; z-index: 5; left: 3px; right: 3px; bottom: 15px; display: flex; flex-wrap: wrap; gap: 2px; justify-content: flex-start; pointer-events: none; }
+.chip-st { display: inline-flex; align-items: center; gap: 1px; height: 16px; padding: 0 4px 0 2px; border-radius: 8px; font-size: 10.5px; line-height: 1; font-weight: 900; color: #fff;
+  text-shadow: 0 1px 1px #000, 0 0 2px #000; background: rgba(10, 6, 14, .78); box-shadow: inset 0 0 0 1px var(--cs, #e0a060); }
+.chip-st .cs-ic { width: 12px; height: 12px; fill: var(--cs, #e0a060); filter: drop-shadow(0 0 1px #000); }
+.chip-st.trig { box-shadow: inset 0 0 0 1px var(--cs, #e0a060), 0 0 4px rgba(255, 230, 120, .6); }
+.chip-st.trig::after { content: '⚡'; font-size: 8px; margin-left: 1px; }
+.chip-st.k-attack { --cs: #ff8a6a; }
+.chip-st.k-poison { --cs: #6fe06a; }
+.chip-st.k-burn, .chip-st.k-detonate { --cs: #ffa040; }
+.chip-st.k-shield { --cs: #7ab8ff; }
+.chip-st.k-heal { --cs: #7dffb0; }
+.chip-st.k-regen { --cs: #b6f07a; }
+.chip-st.k-slow { --cs: #c9a2ff; }
+.chip-st.k-freeze { --cs: #a6ecff; }
+.chip-st.k-haste { --cs: #ffe680; }
+.chip-st.k-dur { --cs: #c0c8d0; }
+.in-battle .t-stats { bottom: 22px; }
+.tile.sz-s .chip-st { font-size: 9.5px; height: 15px; }
+/* 商店 / 奖励卡：图片上也显示 */
+.mc-art .t-gem { top: 4px; right: 4px; }
+.mc-art .t-stats { bottom: 4px; left: 4px; }
+.mc-art .mc-merge ~ .t-stats, .mc-art .t-stats { z-index: 3; }
+.stage .mc-art .mc-merge { bottom: auto; top: 26px; }

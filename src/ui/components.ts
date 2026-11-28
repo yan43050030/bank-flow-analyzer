@@ -2,7 +2,7 @@ import type { Placed, Star, Unit } from '../core/types';
 import { RACE_INFO, partnerDef } from '../data/partners';
 import { RELIC_MAP } from '../data/relics';
 import { COLS, ROWS, cellKey, defSpan } from '../core/grid';
-import { mainKind } from '../core/stats';
+import { isTimeKind, mainKind, scaleAction, scaledCd } from '../core/stats';
 import { ENCHANT_BASE, enchantDesc, enchantName, enchantSlots, enchantsOf, type Ench } from '../core/enchant';
 import { KIND_CLASS, describe, sizeLabel, typeLabel } from './describe';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
@@ -39,6 +39,27 @@ export function artHTML(defId: string, cls = '') {
   return `<span class="art r-${def.race} t${def.tier} ${cls}">${artOrIcon(def.id, def.art, '', def.icon)}</span>`;
 }
 
+/** 卡牌角标：主要能力的图标 + 数字（冷却型的主动效果；没有的话显示触发效果，带闪电标记） */
+export function statChips(def: ReturnType<typeof partnerDef>, star: Star, max = 3): string {
+  const own = def.actions.map((a) => ({ a: scaleAction(a, star, 0, def.starMult), trig: false }));
+  const trig = own.length ? [] : (def.triggers ?? []).flatMap((t) => (t.actions ?? []).map((a) => ({ a: scaleAction(a, star, 0, def.starMult), trig: true })));
+  const list = [...own, ...trig].slice(0, max);
+  const chips = list.map(({ a, trig: tg }) => {
+    const v = isTimeKind(a.kind) ? `${a.value}s` : `${a.value}${a.hits && a.hits > 1 ? '×' + a.hits : ''}`;
+    const ic = UI_ICON[('st_' + a.kind) as keyof typeof UI_ICON] ?? UI_ICON.st_attack;
+    return `<span class="chip-st k-${a.kind}${tg ? ' trig' : ''}">${svgIcon(ic, 'cs-ic')}<b>${v}</b></span>`;
+  });
+  if (def.durability) chips.push(`<span class="chip-st k-dur">${svgIcon(UI_ICON.st_dur, 'cs-ic')}<b>${def.durability}</b></span>`);
+  return chips.length ? `<span class="t-stats">${chips.join('')}</span>` : '';
+}
+
+/** 冷却宝石（右上角）：冷却型显示秒数，孵化 / 触发 / 被动显示文字 */
+export function cdGem(def: ReturnType<typeof partnerDef>, star: Star): string {
+  const cd = def.cd !== undefined ? scaledCd(def, star) : undefined;
+  const txt = cd !== undefined ? String(cd) : def.expire ? '孵' : def.triggers?.some((t) => t.actions?.length) ? '触' : '被';
+  return `<span class="t-gem${cd === undefined ? ' txt' : ''}" title="${cd !== undefined ? '冷却 ' + cd + ' 秒' : ''}">${txt}</span>`;
+}
+
 /** 棋子方块（编队 / 战斗共用） */
 export function tileHTML(u: Unit, opts: { selected?: boolean; battle?: boolean; side?: number } = {}) {
   const def = partnerDef(u.defId);
@@ -58,7 +79,8 @@ export function tileHTML(u: Unit, opts: { selected?: boolean; battle?: boolean; 
     ${u.star > 1 ? `<span class="t-star">${stars(u.star)}</span>` : ''}
     ${es.length ? `<span class="t-ench">${es.map((e) => `<span title="${enchantName(e.k, e.lv)}">${ENCHANT_BASE[e.k].icon}<i>${'小中大'[e.lv - 1]}</i></span>`).join('')}</span>` : ''}
     <span class="t-kind ${k}"></span>
-    <span class="t-cd">${cdText}${def.durability ? ` · 耐${def.durability}` : ''}</span>
+    ${cdGem(def, u.star)}
+    ${statChips(def, u.star, def.size === 's' ? 2 : 3)}
     ${opts.battle ? '<i class="cdtrack"></i><i class="cdbar"></i><i class="frost"></i>' : ''}
   </div>`;
 }
@@ -188,7 +210,7 @@ export function miniCardHTML(defId: string, star: Star = 1, footer = '', owned =
   const d = describe(def, star);
   const merge = owned > 0 ? `<span class="mc-merge">已有 ${owned}/3${owned >= 2 ? ' · 再买升★2' : ''}</span>` : '';
   return `<div class="mcard t${def.tier} r-${def.race}${owned >= 2 ? ' will-merge' : ''}" data-act="detail" data-def="${defId}" data-star="${star}">
-    <button class="mc-art" data-act="detail" data-def="${defId}" data-star="${star}" aria-label="查看${esc(def.name)}详情">${artOrIcon(def.id, def.art, '', def.icon)}${sizeBadgeHTML(def)}${merge}</button>
+    <button class="mc-art" data-act="detail" data-def="${defId}" data-star="${star}" aria-label="查看${esc(def.name)}详情">${artOrIcon(def.id, def.art, '', def.icon)}${sizeBadgeHTML(def)}${cdGem(def, star)}${statChips(def, star, 3)}${merge}</button>
     <b class="mc-name">${esc(def.name)}${star > 1 ? ` <span class="pc-star">${stars(star)}</span>` : ''}</b>
     <span class="mc-tags">${RACE_INFO[def.race].name} · ${sizeLabel(def)}${d.cd !== undefined ? ` · ${d.cd}s` : ''}</span>
     <span class="mc-text">${richText(d.lines.join('；'))}</span>
