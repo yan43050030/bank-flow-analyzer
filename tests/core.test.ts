@@ -461,3 +461,44 @@ describe('故事模式', () => {
     expect(g.s.options).toEqual(['arena']);
   });
 });
+
+describe('附魔分级 / 药剂 / 神秘附魔', () => {
+  it('附魔档次越高效果越强，合成保留高档附魔', () => {
+    const run = (lv: 1 | 2 | 3) => {
+      const mine: Placed[] = [{ uid: 1, defId: 't_atk', star: 1, r: 1, c: 2, enchant: 'shield', enchantLv: lv }];
+      const b = new Battle(lo(mine, [], 5000), lo([], [], 5000), 3);
+      while (b.t < 10) b.step();
+      return b.heroes[0].shield;
+    };
+    expect(run(1)).toBeLessThan(run(3));
+    expect(run(2)).toBeGreaterThanOrEqual(run(1));
+    const g = Game.newRun('keeper', 5);
+    for (const u of [...g.allUnits()]) g.removeUnit(u.uid);
+    g.acquire('mantis'); g.acquire('mantis');
+    const [a, b2] = g.allUnits();
+    a.enchant = 'burn'; a.enchantLv = 1; b2.enchant = 'poison'; b2.enchantLv = 3;
+    g.acquire('mantis');
+    const m = g.allUnits().find((u) => u.defId === 'mantis')!;
+    expect(m.star).toBe(2);
+    expect(m.enchant).toBe('poison');
+    expect(m.enchantLv).toBe(3);
+  });
+
+  it('生命药剂永久加血并涨价；神秘附魔给出随机附魔；附魔工坊', () => {
+    const g = Game.newRun('keeper', 9);
+    g.s.gold = 100;
+    const hp0 = g.maxHp;
+    g.s.phase = { kind: 'shop', items: [{ type: 'potion', id: 'potion', price: 4 }, { type: 'mystery', id: 'mystery', price: 5 }], refreshes: 0 };
+    expect(g.buy(0)).toBe('ok');
+    expect(g.maxHp).toBe(hp0 + CONFIG.potionHp);
+    expect(g.buy(1)).toBe('ok');
+    expect(g.s.pendingEnchant).toBeTruthy();
+    expect([1, 2, 3]).toContain(g.s.pendingEnchantLv);
+    const uid = g.s.board[0].uid;
+    expect(g.applyEnchant(uid)).toBe(true);
+    expect(g.s.board[0].enchantLv).toBeGreaterThan(0);
+    const items = g.genEnchanter();
+    expect(items.filter((i) => i.type === 'enchant').length).toBe(4);
+    expect(items.find((i) => i.type === 'potion')!.price).toBe(CONFIG.potionPrice + CONFIG.potionStep);
+  });
+});

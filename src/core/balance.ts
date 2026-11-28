@@ -97,7 +97,7 @@ export function simulateRun(seed: number, heroId: string, difficulty: Difficulty
     if (ph.kind === 'story') {
       g.continueStory();
     } else if (ph.kind === 'map') {
-      const pref = ['boss', 'arena', 'shop', 'wild', 'elite', 'training', 'treasure', 'event'];
+      const pref = ['boss', 'arena', 'shop', 'wild', 'elite', 'training', 'treasure', 'enchanter', 'event'];
       const opts = [...g.s.options].sort((a, b) => pref.indexOf(a) - pref.indexOf(b));
       g.chooseNode(g.s.level < 3 && opts.includes('wild') ? 'wild' : opts[0]);
     } else if (ph.kind === 'battle') {
@@ -112,6 +112,8 @@ export function simulateRun(seed: number, heroId: string, difficulty: Difficulty
       g.advance();
     } else if (ph.kind === 'shop') {
       for (let i = 0; i < ph.items.length; i++) {
+        // 药剂只用闲钱买
+        if (ph.items[i].type === 'potion' && g.s.gold < g.priceOf(ph.items[i]) + 8) continue;
         g.buy(i);
         g.cancelRelic();
         if (g.s.pendingEnchant) { if (g.s.board[0]) g.applyEnchant(g.s.board[0].uid); g.s.pendingEnchant = undefined; }

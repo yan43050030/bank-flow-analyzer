@@ -7,9 +7,10 @@ import { scaleTrigger } from './stats';
 import { CONFIG, type Difficulty } from './config';
 import { Rng, newSeed } from './rng';
 import { captureOptions, genEnemy } from './enemy';
+import { ENCHANT_BASE, ENCHANT_CFG, enchantDesc, enchantName, type EnchantLv } from './enchant';
 import { CHAPTERS, STORY_STEPS, chapterOf, isBossSegment } from '../data/story';
 
-export type NodeType = 'wild' | 'elite' | 'shop' | 'event' | 'training' | 'treasure' | 'arena' | 'boss';
+export type NodeType = 'wild' | 'elite' | 'shop' | 'enchanter' | 'event' | 'training' | 'treasure' | 'arena' | 'boss';
 
 export const NODE_INFO: Record<NodeType, { name: string; icon: string; desc: string }> = {
   wild: { name: '野怪', icon: '⚔️', desc: '较弱的敌人。胜利可俘获伙伴' },
@@ -19,18 +20,14 @@ export const NODE_INFO: Record<NodeType, { name: string; icon: string; desc: str
   training: { name: '训练场', icon: '🏋️', desc: '免费升星一个伙伴，或获得经验' },
   treasure: { name: '宝箱', icon: '🎁', desc: '三选一秘宝' },
   arena: { name: '奖杯擂台', icon: '🏆', desc: '胜利获得奖杯，失败扣信心' },
+  enchanter: { name: '附魔工坊', icon: '🔮', desc: '各档附魔、神秘附魔、生命药剂' },
   boss: { name: '章节首领', icon: '👑', desc: '击败首领进入下一章；失败扣信心，可再次挑战' },
 };
 
-export const ENCHANTS: Record<EnchantKind, { name: string; icon: string; desc: string }> = {
-  poison: { name: '剧毒附魔', icon: '🟢', desc: '每次激活额外施加主数值 50% 的剧毒' },
-  burn: { name: '烈焰附魔', icon: '🟠', desc: '每次激活额外施加主数值 50% 的燃烧' },
-  heal: { name: '生命附魔', icon: '💚', desc: '每次激活额外治疗主数值的 50%' },
-  shield: { name: '坚盾附魔', icon: '🔷', desc: '每次激活额外获得主数值 50% 的护甲' },
-  haste: { name: '疾风附魔', icon: '💨', desc: '每次激活为相邻伙伴加速 0.6 秒' },
-  slow: { name: '迟缓附魔', icon: '🟣', desc: '每次激活使一个敌方伙伴减速 0.8 秒' },
-  freeze: { name: '寒霜附魔', icon: '🧊', desc: '每次激活冻结一个敌方伙伴 0.5 秒' },
-};
+/** 附魔一览（名称 / 图标 / 大型附魔的说明）。具体数值见 core/enchant.ts */
+export const ENCHANTS: Record<EnchantKind, { name: string; icon: string; desc: string }> = Object.fromEntries(
+  (Object.keys(ENCHANT_BASE) as EnchantKind[]).map((k) => [k, { name: ENCHANT_BASE[k].name, icon: ENCHANT_BASE[k].icon, desc: enchantDesc(k, 3) }]),
+) as Record<EnchantKind, { name: string; icon: string; desc: string }>;
 const ENCHANT_KINDS = Object.keys(ENCHANTS) as EnchantKind[];
 
 export const TROPHIES_TO_WIN = 7;
@@ -54,7 +51,9 @@ export interface RunOptions {
 }
 
 export interface ShopItem {
-  type: 'partner' | 'relic' | 'enchant' | 'exp';
+  type: 'partner' | 'relic' | 'enchant' | 'mystery' | 'potion' | 'exp';
+  /** 附魔档次 */
+  lv?: EnchantLv;
   id: string;
   price: number;
   star?: Star;
@@ -65,7 +64,7 @@ export type Phase =
   | { kind: 'map' }
   | { kind: 'battle'; node: NodeType; enemy: Loadout; enemyLevel: number; seed: number; ghost?: boolean }
   | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number }
-  | { kind: 'shop'; items: ShopItem[]; refreshes: number }
+  | { kind: 'shop'; items: ShopItem[]; refreshes: number; variant?: 'enchanter' }
   | { kind: 'event'; eventId: string; result?: string }
   | { kind: 'training'; done?: boolean }
   | { kind: 'treasure'; relics: string[] }
@@ -99,6 +98,9 @@ export interface RunState {
   options: NodeType[];
   phase: Phase;
   pendingEnchant?: EnchantKind;
+  pendingEnchantLv?: EnchantLv;
+  bonusHp?: number; // 生命药剂累计
+  potions?: number; // 已买药剂数（涨价用）
   pendingRelic?: string; // 秘宝栏满时等待替换
   difficulty: Difficulty;
   races: Race[]; // 本局可出现的种族
@@ -196,9 +198,9 @@ export class Game {
     return this.isStory && isBossSegment(this.s.segment) ? 'boss' : 'arena';
   }
 
-  /** 某段旅程（可带小数）的基准敌人强度：经典每段 +1.4，故事每段 +0.8 */
+  /** 某段旅程（可带小数）的基准敌人强度：经典每段 +1.45，故事每段 +0.86 */
   segPower(seg: number) {
-    return 1 + seg * (this.isStory ? 0.8 : 1.4);
+    return 1 + seg * (this.isStory ? 0.86 : 1.45);
   }
 
   /** 故事模式剧情推进 */
@@ -257,7 +259,7 @@ export class Game {
   }
 
   get maxHp() {
-    return this.hero.hp + 20 * (this.s.level - 1);
+    return this.hero.hp + 20 * (this.s.level - 1) + (this.s.bonusHp ?? 0);
   }
 
   /** 进度值：用于敌人强度 */
@@ -286,7 +288,7 @@ export class Game {
       this.s.options = [this.goal];
       return;
     }
-    const pool: NodeType[] = ['wild', 'wild', 'wild', 'elite', 'shop', 'shop', 'event', 'event', 'training', 'treasure'];
+    const pool: NodeType[] = ['wild', 'wild', 'wild', 'elite', 'shop', 'shop', 'enchanter', 'event', 'event', 'training', 'treasure'];
     const n = 3;
     const opts = new Set<NodeType>();
     if (this.s.step === 0) opts.add('wild');
@@ -297,7 +299,7 @@ export class Game {
     let guard = 0;
     while (opts.size < n && guard++ < 50) {
       const t = this.rng.pick(pool);
-      if (t === 'elite' && this.s.segment === 0) continue;
+      if ((t === 'elite' || t === 'enchanter') && this.s.segment === 0) continue;
       opts.add(t);
     }
     this.s.options = [...opts];
@@ -316,6 +318,9 @@ export class Game {
         break;
       case 'shop':
         this.s.phase = { kind: 'shop', items: this.genShop(), refreshes: 0 };
+        break;
+      case 'enchanter':
+        this.s.phase = { kind: 'shop', items: this.genEnchanter(), refreshes: 0, variant: 'enchanter' };
         break;
       case 'event':
         this.s.phase = { kind: 'event', eventId: this.rng.pick(EVENTS).id };
@@ -529,9 +534,44 @@ export class Game {
     }
     const relic = this.relicChoices(1)[0];
     if (relic) items.push({ type: 'relic', id: relic, price: CONFIG.relicPrice[RELIC_MAP[relic].tier] });
-    if (this.rng.chance(0.5)) items.push({ type: 'enchant', id: this.rng.pick(ENCHANT_KINDS), price: CONFIG.enchantPrice });
+    const roll = this.rng.next();
+    if (roll < 0.4) items.push(this.enchantItem(this.rollEnchantLv({ 1: 50, 2: 35, 3: 15 })));
+    else if (roll < 0.55) items.push({ type: 'mystery', id: 'mystery', price: ENCHANT_CFG.mysteryPrice });
     else items.push({ type: 'exp', id: 'exp', price: CONFIG.expPrice });
+    items.push(this.potionItem());
     return items;
+  }
+
+  /** 附魔工坊：4 个附魔（9 折）+ 神秘附魔 + 生命药剂 */
+  genEnchanter(): ShopItem[] {
+    const items: ShopItem[] = [];
+    const kinds = this.rng.sample(ENCHANT_KINDS, 4);
+    for (const k of kinds) {
+      const it = this.enchantItem(this.rollEnchantLv({ 1: 30, 2: 40, 3: 30 }), k);
+      it.price = Math.max(1, Math.round(it.price * 0.9));
+      items.push(it);
+    }
+    items.push({ type: 'mystery', id: 'mystery', price: ENCHANT_CFG.mysteryPrice });
+    items.push(this.potionItem());
+    return items;
+  }
+
+  rollEnchantLv(w: Record<EnchantLv, number>): EnchantLv {
+    return this.rng.weighted([1, 2, 3] as EnchantLv[], (l) => w[l]);
+  }
+
+  private enchantItem(lv: EnchantLv, kind?: EnchantKind): ShopItem {
+    return { type: 'enchant', id: kind ?? this.rng.pick(ENCHANT_KINDS), lv, price: ENCHANT_CFG.price[lv] };
+  }
+
+  private potionItem(): ShopItem {
+    return { type: 'potion', id: 'potion', price: CONFIG.potionPrice + (this.s.potions ?? 0) * CONFIG.potionStep };
+  }
+
+  /** 把一个附魔放到"待施加"（点伙伴施加） */
+  grantEnchant(kind: EnchantKind, lv: EnchantLv) {
+    this.s.pendingEnchant = kind;
+    this.s.pendingEnchantLv = lv;
   }
 
   refreshCost(): number {
@@ -600,7 +640,7 @@ export class Game {
     if ((this.s.freeRefresh ?? 0) > 0) this.s.freeRefresh!--;
     this.s.gold -= cost;
     ph.refreshes++;
-    ph.items = this.genShop();
+    ph.items = ph.variant === 'enchanter' ? this.genEnchanter() : this.genShop();
     return true;
   }
 
@@ -623,7 +663,14 @@ export class Game {
         this.s.relics.push(it.id);
         break;
       case 'enchant':
-        this.s.pendingEnchant = it.id as EnchantKind;
+        this.grantEnchant(it.id as EnchantKind, it.lv ?? 3);
+        break;
+      case 'mystery':
+        this.grantEnchant(this.rng.pick(ENCHANT_KINDS), this.rollEnchantLv(ENCHANT_CFG.mysteryWeights));
+        break;
+      case 'potion':
+        this.s.bonusHp = (this.s.bonusHp ?? 0) + CONFIG.potionHp;
+        this.s.potions = (this.s.potions ?? 0) + 1;
         break;
       case 'exp':
         this.gainExp(CONFIG.expItemAmount);
@@ -736,11 +783,12 @@ export class Game {
     const keep = onBoard[0] ?? same[0];
     const others = same.filter((x) => x.uid !== keep.uid);
     const consume = others[0];
-    const enchant = keep.enchant ?? consume.enchant ?? newUnit.enchant;
+    const best = bestEnchant([keep, consume, newUnit]);
     this.absorbPerm(keep, consume);
     this.removeUnit(consume.uid);
     keep.star = (keep.star + 1) as Star;
-    keep.enchant = enchant;
+    keep.enchant = best?.enchant;
+    keep.enchantLv = best?.enchantLv;
     this.s.stats.merges++;
     this.runTriggers(keep, 'starUp');
     // 升星后可能继续合成
@@ -748,10 +796,11 @@ export class Game {
     if (again.length >= 2 && keep.star < 3) {
       const trio = [keep, again[0], again[1]];
       const keeper = trio.find((x) => this.s.board.some((b) => b.uid === x.uid)) ?? keep;
-      const ench = trio.map((x) => x.enchant).find(Boolean);
+      const best2 = bestEnchant(trio);
       for (const x of trio) if (x.uid !== keeper.uid) { this.absorbPerm(keeper, x); this.removeUnit(x.uid); }
       keeper.star = (keeper.star + 1) as Star;
-      keeper.enchant = keeper.enchant ?? ench;
+      keeper.enchant = best2?.enchant;
+      keeper.enchantLv = best2?.enchantLv;
       this.s.stats.merges++;
       this.runTriggers(keeper, 'starUp');
     }
@@ -874,7 +923,9 @@ export class Game {
     const hasActive = def.actions.length > 0 || def.triggers?.some((t) => t.actions?.length);
     if (!hasActive) return false;
     f.unit.enchant = this.s.pendingEnchant;
+    f.unit.enchantLv = this.s.pendingEnchantLv ?? 3;
     this.s.pendingEnchant = undefined;
+    this.s.pendingEnchantLv = undefined;
     return true;
   }
 
@@ -891,7 +942,7 @@ export class Game {
     const same = this.allUnits().filter((x) => x.defId === f.unit.defId && x.star === 2 && x.uid !== uid);
     if (same.length >= 2) {
       this.removeUnit(uid);
-      this.mergeInto({ uid: -1, defId: f.unit.defId, star: 2, enchant: f.unit.enchant }, same);
+      this.mergeInto({ uid: -1, defId: f.unit.defId, star: 2, enchant: f.unit.enchant, enchantLv: f.unit.enchantLv }, same);
     }
     return true;
   }
@@ -919,15 +970,15 @@ export class Game {
       case 'fountain:wish':
         if (this.s.gold < 2) { msg = '你摸了摸口袋，一枚硬币都没有。'; break; }
         this.s.gold -= 2;
-        this.s.pendingEnchant = this.rng.pick(ENCHANT_KINDS);
-        msg = `泉水赐予你 ${ENCHANTS[this.s.pendingEnchant].name}，点选一个伙伴附魔。`;
+        this.grantEnchant(this.rng.pick(ENCHANT_KINDS), this.rollEnchantLv({ 1: 60, 2: 40, 3: 0 }));
+        msg = `泉水赐予你 ${enchantName(this.s.pendingEnchant!, this.s.pendingEnchantLv)}，点选一个伙伴附魔。`;
         break;
       case 'fountain:fish': this.s.gold += 3; msg = '获得 3 金。'; break;
       case 'camp:notes': this.gainExp(4); msg = '获得 4 经验。'; break;
       case 'camp:loot': this.s.gold += 5; msg = '获得 5 金。'; break;
       case 'altar:enchant':
-        this.s.pendingEnchant = this.rng.pick(ENCHANT_KINDS);
-        msg = `符文化作 ${ENCHANTS[this.s.pendingEnchant].name}，点选一个伙伴附魔。`;
+        this.grantEnchant(this.rng.pick(ENCHANT_KINDS), 2);
+        msg = `符文化作 ${enchantName(this.s.pendingEnchant!, 2)}，点选一个伙伴附魔。`;
         break;
       case 'gambler:bet':
         if (this.s.gold < 4) { msg = '“没钱就别来凑热闹。”'; break; }
@@ -947,4 +998,15 @@ export class Game {
   ghostSnapshot(): Ghost {
     return { arena: this.s.arenas, heroId: this.s.heroId, level: this.s.level, board: this.s.board.map((p) => ({ ...p })), relics: [...this.s.relics] };
   }
+}
+
+/** 合成时保留档次最高的附魔 */
+function bestEnchant(units: Unit[]): { enchant: EnchantKind; enchantLv: EnchantLv } | undefined {
+  let best: { enchant: EnchantKind; enchantLv: EnchantLv } | undefined;
+  for (const u of units) {
+    if (!u.enchant) continue;
+    const lv = (u.enchantLv ?? 3) as EnchantLv;
+    if (!best || lv > best.enchantLv) best = { enchant: u.enchant, enchantLv: lv };
+  }
+  return best;
 }

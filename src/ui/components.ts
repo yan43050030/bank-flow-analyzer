@@ -3,7 +3,7 @@ import { RACE_INFO, partnerDef } from '../data/partners';
 import { RELIC_MAP } from '../data/relics';
 import { COLS, ROWS, cellKey, defSpan } from '../core/grid';
 import { mainKind } from '../core/stats';
-import { ENCHANTS } from '../core/run';
+import { ENCHANT_BASE, enchantName } from '../core/enchant';
 import { KIND_CLASS, describe, sizeLabel, typeLabel } from './describe';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
 import { IMAGES } from '../data/images';
@@ -27,11 +27,13 @@ export function tileHTML(u: Unit, opts: { selected?: boolean; battle?: boolean; 
   const { w, h } = defSpan(def);
   const pos = p.r !== undefined ? `grid-row:${p.r + 1}/span ${h};grid-column:${p.c + 1}/span ${w};` : '';
   const cdText = d.cd !== undefined ? d.cd + 's' : def.expire ? '孵化' : def.triggers?.some((t) => t.actions?.length) ? '触发' : '被动';
-  return `<div class="tile r-${def.race} sz-${def.size} or-${def.orient} t${def.tier}${opts.selected ? ' sel' : ''}" data-uid="${u.uid}" data-def="${def.id}" data-side="${opts.side ?? 0}" style="${pos}">
+  const elv = u.enchantLv ?? 3;
+  const ench = u.enchant ? ` ench ench-${u.enchant} elv-${elv}` : '';
+  return `<div class="tile r-${def.race} sz-${def.size} or-${def.orient} t${def.tier}${opts.selected ? ' sel' : ''}${ench}"${u.enchant ? ` style="--ench:${ENCHANT_BASE[u.enchant].color};${pos}"` : ` style="${pos}"`} data-uid="${u.uid}" data-def="${def.id}" data-side="${opts.side ?? 0}">
     ${artOrIcon(def.id, def.art, 't-art', def.icon)}
     <span class="t-name">${esc(def.name)}</span>
     ${u.star > 1 ? `<span class="t-star">${stars(u.star)}</span>` : ''}
-    ${u.enchant ? `<span class="t-ench" title="${ENCHANTS[u.enchant].name}">${ENCHANTS[u.enchant].icon}</span>` : ''}
+    ${u.enchant ? `<span class="t-ench" title="${enchantName(u.enchant, elv)}">${ENCHANT_BASE[u.enchant].icon}<i>${'小中大'[elv - 1]}</i></span>` : ''}
     <span class="t-kind ${k}"></span>
     <span class="t-cd">${cdText}${def.durability ? ` · 耐${def.durability}` : ''}</span>
     ${opts.battle ? '<i class="cdbar"></i><i class="frost"></i>' : ''}
@@ -154,6 +156,6 @@ export function miniRelicHTML(id: string, footer = '') {
   </div>`;
 }
 
-export function miniItemHTML(icon: string, name: string, desc: string, footer = '', imageId = '') {
-  return `<div class="mcard relic t2"><span class="mc-art"><span class="relic-art t2">${artOrIcon(imageId, icon)}</span></span><b class="mc-name">${esc(name)}</b><span class="mc-tags">道具</span><span class="mc-text">${esc(desc)}</span>${footer}</div>`;
+export function miniItemHTML(icon: string, name: string, desc: string, footer = '', imageId = '', cls = '', color = '') {
+  return `<div class="mcard relic t2 ${cls}"${color ? ` style="--ench:${color}"` : ''}><span class="mc-art"><span class="relic-art t2">${artOrIcon(imageId, icon)}</span></span><b class="mc-name">${esc(name)}</b><span class="mc-tags">道具</span><span class="mc-text">${esc(desc)}</span>${footer}</div>`;
 }

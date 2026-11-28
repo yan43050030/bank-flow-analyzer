@@ -118,6 +118,8 @@ export interface Unit {
   defId: string;
   star: Star;
   enchant?: EnchantKind;
+  /** 附魔档次 1 小 / 2 中 / 3 大（旧存档没有 = 大） */
+  enchantLv?: 1 | 2 | 3;
   perm?: Partial<Record<Stat, number>>; // 局内永久成长
 }
 
@@ -230,6 +232,7 @@ export type BattleEvent =
   | { t: number; type: 'apply'; side: Side; from: number; kind: 'poison' | 'burn' | 'regen' | 'shield'; amount: number }
   | { t: number; type: 'heal'; side: Side; from?: number; amount: number; regen?: boolean }
   | { t: number; type: 'unitFx'; side: Side; from: number; target: number; kind: 'haste' | 'slow' | 'freeze'; secs: number }
+  | { t: number; type: 'enchant'; side: Side; uid: number; kind: EnchantKind }
   | { t: number; type: 'destroy'; side: Side; uid: number; reason: 'durability' | 'expire' }
   | { t: number; type: 'spawn'; side: Side; uid: number; defId: string; star: Star; r: number; c: number }
   | { t: number; type: 'end'; winner: Side };

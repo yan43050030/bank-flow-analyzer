@@ -20,7 +20,10 @@ export const DEFAULT_CONFIG = {
   partnerPrice: { 1: 3, 2: 5, 3: 8 } as Record<Tier, number>,
   sizePrice: { s: 0, m: 1, l: 2 } as Record<Size, number>,
   relicPrice: { 1: 7, 2: 9, 3: 12 } as Record<Tier, number>,
-  enchantPrice: 5,
+  /** 生命药剂：永久提高最大生命，每买一瓶涨价 */
+  potionPrice: 4,
+  potionStep: 1,
+  potionHp: 25,
   expPrice: 5,
   expItemAmount: 4,
   /** 商店刷新：第一次免费，之后每次 +refreshStep */

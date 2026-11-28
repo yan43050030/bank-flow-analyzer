@@ -1,5 +1,6 @@
 import { CHAPTERS, SEGMENTS_PER_CHAPTER, type StoryLine } from '../data/story';
 import { CONFIG, type Difficulty } from '../core/config';
+import { ENCHANT_BASE, enchantDesc, enchantName } from '../core/enchant';
 import { RACE_INFO } from '../data/partners';
 import type { Race } from '../core/types';
 import { Game, ALL_RACES, NODE_INFO, ENCHANTS, BENCH_SIZE, BENCH_CELLS, MAX_CONF, TROPHIES_TO_WIN, expToNext, sellPrice, MAX_LEVEL, type NodeType } from '../core/run';
@@ -152,7 +153,7 @@ export class App {
       <div class="sell-zone">${svgIcon(UI_ICON.coin, 'ui-ic gold')} 拖到这里出售</div>
       <section class="board-panel">
         ${s.pendingUnlocks > 0 ? `<div class="pending unlock">🔓 升级了！点任意一个带锁的格子解锁（还可解锁 ${s.pendingUnlocks} 个）</div>` : ''}
-        ${s.pendingEnchant ? `<div class="pending">✨ 点一个伙伴施加「${ENCHANTS[s.pendingEnchant].name}」 <button class="btn sm ghost" data-act="drop-enchant">放弃</button></div>` : ''}
+        ${s.pendingEnchant ? `<div class="pending">✨ 点一个伙伴施加「${enchantName(s.pendingEnchant, s.pendingEnchantLv)}」（${enchantDesc(s.pendingEnchant, s.pendingEnchantLv)}） <button class="btn sm ghost" data-act="drop-enchant">放弃</button></div>` : ''}
         ${this.ui.mode === 'train' ? `<div class="pending">🏋️ 点一个 ★1 伙伴升到 ★2 <button class="btn sm ghost" data-act="train-cancel">取消</button></div>` : ''}
         ${gridHTML(s.board, unl, { id: 'myboard', unlockable: s.pendingUnlocks > 0 })}
         <div class="hud">
@@ -212,13 +213,15 @@ export class App {
       }
       case 'shop':
         return `<div class="shop">
-          <div class="st-head"><b>${svgIcon(UI_ICON.shop, 'ui-ic gold')} 旅行商人</b><span><button class="btn sm" data-act="refresh">刷新 ${(s.freeRefresh ?? 0) > 0 ? `（免费 ×${s.freeRefresh}）` : g.refreshCost() ? g.refreshCost() + '金' : '（免费）'}</button> <button class="btn sm pri" data-act="leave">离开</button></span></div>
+          <div class="st-head"><b>${ph.variant === 'enchanter' ? `${svgIcon(UI_ICON.enchanter, 'ui-ic gold')} 附魔工坊` : `${svgIcon(UI_ICON.shop, 'ui-ic gold')} 旅行商人`}</b><span><button class="btn sm" data-act="refresh">刷新 ${(s.freeRefresh ?? 0) > 0 ? `（免费 ×${s.freeRefresh}）` : g.refreshCost() ? g.refreshCost() + '金' : '（免费）'}</button> <button class="btn sm pri" data-act="leave">离开</button></span></div>
           <div class="mcards">${ph.items.map((it, i) => {
             const p = g.priceOf(it);
             const buy = it.sold ? '<div class="sold">已售出</div>' : `<button class="btn sm pri buy" data-act="buy" data-i="${i}" ${s.gold < p ? 'disabled' : ''}>${p !== it.price ? `<s>${it.price}</s> ` : ''}${p} 金</button>`;
             if (it.type === 'partner') return miniCardHTML(it.id, it.star ?? 1, buy, (it.star ?? 1) === 1 ? this.owned1(it.id) : 0);
             if (it.type === 'relic') return miniRelicHTML(it.id, buy);
-            if (it.type === 'enchant') { const e = ENCHANTS[it.id as keyof typeof ENCHANTS]; return miniItemHTML(UI_ICON.enchant, e.name, e.desc, buy, 'enchant_' + it.id); }
+            if (it.type === 'enchant') { const k = it.id as keyof typeof ENCHANTS; return miniItemHTML(UI_ICON.enchant, enchantName(k, it.lv), enchantDesc(k, it.lv), buy, 'enchant_' + it.id, `ench-card elv-${it.lv ?? 3}`, ENCHANT_BASE[k].color); }
+            if (it.type === 'mystery') return miniItemHTML(UI_ICON.mystery, '神秘附魔', '随机效果、随机档次（小 45% / 中 35% / 大 20%）', buy, 'item_mystery', 'ench-card mystery', '#d6a6ff');
+            if (it.type === 'potion') return miniItemHTML(UI_ICON.potion, '生命药剂', `最大生命永久 +${CONFIG.potionHp}（已喝 ${s.potions ?? 0} 瓶，每瓶涨价 ${CONFIG.potionStep} 金）`, buy, 'item_potion');
             return miniItemHTML(UI_ICON.book, '修行手册', '获得 4 点经验', buy, 'item_exp');
           }).join('')}</div></div>`;
       case 'reward': {
@@ -285,7 +288,7 @@ export class App {
     const f = g.findUnit(uid);
     if (!f) return;
     const u = f.unit;
-    const ench = u.enchant ? `<div class="ench-line">${ENCHANTS[u.enchant].icon} ${ENCHANTS[u.enchant].name}：${ENCHANTS[u.enchant].desc}</div>` : '';
+    const ench = u.enchant ? `<div class="ench-line">${ENCHANT_BASE[u.enchant].icon} ${enchantName(u.enchant, u.enchantLv)}：${enchantDesc(u.enchant, u.enchantLv)}</div>` : '';
     const actions = `<div class="info-btns">
       ${f.where === 'board' ? `<button class="btn" data-act="to-bench" data-uid="${uid}">放回仓库</button>` : `<button class="btn" data-act="auto-place" data-uid="${uid}">上阵</button>`}
       <button class="btn warn" data-act="sell" data-uid="${uid}">出售 +${sellPrice(u)} 金</button></div>`;

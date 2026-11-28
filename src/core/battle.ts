@@ -1,3 +1,4 @@
+import { ENCHANT_CFG, EFFECT_VALUE, type EnchantLv } from './enchant';
 import type { Action, ActionKind, BattleEvent, Buff, Dir, EnchantKind, Loadout, PartnerDef, Placed, Race, RelicEffect, Side, Star, Stat, Trigger } from './types';
 import { partnerDef } from '../data/partners';
 import { buildAdjacency, emptyAdj, cellsOf, cellKey, unlockedSet, ROWS, COLS } from './grid';
@@ -16,6 +17,7 @@ export interface UnitState {
   def: PartnerDef;
   star: Star;
   enchant?: EnchantKind;
+  enchantLv: EnchantLv;
   baseCd?: number;
   prog: number;
   frozen: number;
@@ -103,6 +105,7 @@ export class Battle {
         def,
         star: p.star,
         enchant: p.enchant,
+        enchantLv: p.enchantLv ?? 3,
         baseCd: scaledCd(def, p.star),
         prog: 0,
         frozen: 0,
@@ -530,7 +533,10 @@ export class Battle {
         if (sel === 'self') targets = u.baseCd !== undefined ? [u] : [];
         else if (sel === 'random') targets = this.rng.sample(pool.filter((x) => x.uid !== u.uid), a?.count ?? 1);
         else if (sel === 'all') targets = pool.filter((x) => x.uid !== u.uid);
-        else targets = pool.filter((x) => u.adj[sel as Dir]?.includes(x.uid));
+        else {
+          const adj = pool.filter((x) => u.adj[sel as Dir]?.includes(x.uid));
+          targets = a?.count ? this.rng.sample(adj, a.count) : adj;
+        }
         for (const t of targets) {
           t.prog += v;
           t.hastedFx = 0.6;
@@ -569,24 +575,33 @@ export class Battle {
     }
   }
 
-  /** 附魔：每次激活额外附带主数值 50% 的效果 */
+  /** 附魔：每次激活额外附带效果，强度看档次（见 core/enchant.ts） */
   private doEnchant(u: UnitState) {
     const main = u.actions[0] ?? u.triggers.find((t) => t.actions?.length)?.actions?.[0];
     if (!main || !u.enchant) return;
-    const base = isTimeKind(main.kind) ? 6 : this.valueOf(u, main) * (main.hits ?? 1);
-    const half = Math.max(1, Math.round(base * 0.5));
+    const lv = u.enchantLv;
+    const C = ENCHANT_CFG;
+    this.emit({ t: this.t, type: 'enchant', side: u.side, uid: u.uid, kind: u.enchant });
     switch (u.enchant) {
-      case 'poison': case 'burn': case 'heal': case 'shield':
-        this.applyKind(u, u.enchant, half);
+      case 'poison': case 'burn': case 'heal': case 'shield': {
+        // 主效果的"伤害当量" × 档次比例，再折算成附魔效果的数量
+        const power = isTimeKind(main.kind)
+          ? main.value * (main.count ?? 1) * (EFFECT_VALUE[main.kind] ?? 1) * 2
+          : this.valueOf(u, main) * (main.hits ?? 1) * (EFFECT_VALUE[main.kind] ?? 1);
+        const n = Math.max(1, Math.round((power * C.share[lv]) / EFFECT_VALUE[u.enchant]));
+        this.applyKind(u, u.enchant, n);
         break;
-      case 'haste':
-        this.applyKind(u, 'haste', 0.6, { kind: 'haste', value: 0.6, sel: 'adjacent' });
+      }
+      case 'haste': {
+        const [n, secs] = C.haste[lv];
+        this.applyKind(u, 'haste', secs, { kind: 'haste', value: secs, sel: 'adjacent', count: n });
         break;
+      }
       case 'slow':
-        this.applyKind(u, 'slow', 0.8, { kind: 'slow', value: 0.8 });
+        this.applyKind(u, 'slow', C.slow[lv], { kind: 'slow', value: C.slow[lv] });
         break;
       case 'freeze':
-        this.applyKind(u, 'freeze', 0.5, { kind: 'freeze', value: 0.5 });
+        this.applyKind(u, 'freeze', C.freeze[lv], { kind: 'freeze', value: C.freeze[lv] });
         break;
     }
   }

@@ -3,7 +3,7 @@ import type { BattleEvent, Loadout, Side } from '../core/types';
 import { unlockedSet } from '../core/grid';
 import { partnerDef } from '../data/partners';
 import { avatarHTML, bgStyle, detailHTML, esc, gridHTML, relicSlotsHTML, tileHTML } from './components';
-import { ENCHANTS } from '../core/run';
+import { ENCHANT_BASE, enchantDesc, enchantName } from '../core/enchant';
 import { KIND_NAME } from './describe';
 import { audio } from './audio';
 
@@ -94,7 +94,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       <li>已激活 ${u.activations} 次，累计 ${u.dealt}（伤害 / 治疗 / 护甲 / 层数）</li>
       ${bonus.length ? `<li>战斗中获得：${bonus.join('，')}</li>` : ''}
       ${u.durability !== undefined ? `<li>剩余耐久 ${u.durability}</li>` : ''}
-      ${u.enchant ? `<li>${ENCHANTS[u.enchant].icon} ${ENCHANTS[u.enchant].name}</li>` : ''}
+      ${u.enchant ? `<li>${ENCHANT_BASE[u.enchant].icon} ${enchantName(u.enchant, u.enchantLv)}：${enchantDesc(u.enchant, u.enchantLv)}</li>` : ''}
     </ul></div>`;
     inspect.hidden = false;
     inspect.innerHTML = `<div class="modal-card">${detailHTML(u.def.id, u.star, { enchant: live })}<button class="btn pri wide" data-close-inspect>继续战斗</button></div>`;
@@ -192,6 +192,9 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     switch (ev.type) {
       case 'activate':
         pulse(tiles[ev.side].get(ev.uid));
+        break;
+      case 'enchant':
+        pulse(tiles[ev.side].get(ev.uid), 'ench-fire');
         break;
       case 'destroy': {
         const t = tiles[ev.side].get(ev.uid);
