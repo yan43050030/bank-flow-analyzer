@@ -38,5 +38,5 @@ export const CREDITS_HTML = `<h3>素材致谢</h3>
 <div class="rules">
 <p><b>图标</b>：game-icons.net，作者 Lorc、Delapouite 等，CC BY 3.0 授权。</p>
 <p><b>背景音乐</b>（OpenGameArt，均为 CC0）：${TRACKS.map((t) => t.author).join('、')}。</p>
-<p><b>音效</b>：游戏内实时合成。</p>
+<p><b>音效</b>（OpenGameArt，均为 CC0）：artisticdude《RPG Sound Pack》、rubberduck《80 CC0 RPG SFX》《100 CC0 SFX》《25 CC0 bang SFX》《40 CC0 water / splash / slime SFX》、Kenney《50 RPG sound effects》、Kenney《UI SFX Set》；部分音效为游戏内实时合成。</p>
 </div>`;

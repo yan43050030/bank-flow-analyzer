@@ -39,6 +39,10 @@ export type Sfx =
   | 'explode' | 'spawn' | 'click' | 'coin' | 'buy' | 'merge' | 'levelup' | 'win' | 'lose'
   | 'place' | 'error' | 'pickup' | 'trophy';
 
+/** 有录音文件的音效（public/sfx/<名字>.mp3，来自 OpenGameArt 的 CC0 音效包） */
+const SFX_FILES = ['hit', 'hit2', 'crit', 'poison', 'burn', 'heal', 'shield', 'freeze', 'slow', 'haste', 'explode', 'spawn', 'click', 'coin', 'buy', 'merge', 'levelup', 'place', 'pickup', 'error', 'trophy'];
+/** 各音效的音量（不同录音响度不一样，统一调平） */
+const SFX_VOL: Partial<Record<Sfx, number>> = { hit: 0.55, crit: 0.8, poison: 0.6, burn: 0.55, heal: 0.6, shield: 0.55, freeze: 0.5, slow: 0.5, haste: 0.5, explode: 0.75, spawn: 0.6, click: 0.45, coin: 0.6, buy: 0.6, merge: 0.8, levelup: 0.75, place: 0.5, pickup: 0.45, error: 0.55, trophy: 0.7 };
 const MUSIC_VOL = 0.38;
 
 class AudioManager {
@@ -56,6 +60,8 @@ class AudioManager {
   private last: Partial<Record<Sfx, number>> = {};
   private recent: number[] = [];
   private noiseBuf: AudioBuffer | null = null;
+  /** 真实录音音效（CC0，public/sfx/*.mp3）；没加载到的用合成音效代替 */
+  private bufs: Partial<Record<string, AudioBuffer>> = {};
 
   /** 浏览器要求用户交互后才能出声 */
   unlock() {
@@ -71,6 +77,35 @@ class AudioManager {
       this.ctx = null;
     }
     this.applyMusic();
+    void this.loadSfx();
+  }
+
+  private async loadSfx() {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    await Promise.all(SFX_FILES.map(async (k) => {
+      try {
+        const r = await fetch(`sfx/${k}.mp3`);
+        if (!r.ok) return;
+        this.bufs[k] = await ctx.decodeAudioData(await r.arrayBuffer());
+      } catch {
+        /* 用合成音效代替 */
+      }
+    }));
+  }
+
+  /** 播放录音音效；成功返回 true */
+  private playBuf(k: string, vol: number, rate: number): boolean {
+    const b = this.bufs[k];
+    if (!b || !this.ctx || !this.master) return false;
+    const src = this.ctx.createBufferSource();
+    src.buffer = b;
+    src.playbackRate.value = rate;
+    const g = this.ctx.createGain();
+    g.gain.value = vol;
+    src.connect(g).connect(this.master);
+    src.start();
+    return true;
   }
 
   private bg = false;
@@ -253,6 +288,9 @@ class AudioManager {
     this.recent.push(now);
     this.last[s] = now;
     const r = 1 + (Math.random() - 0.5) * 0.08;
+    // 优先用录音音效，略微随机变调避免听腻
+    const key = s === 'hit' && Math.random() < 0.5 ? 'hit2' : s;
+    if (this.playBuf(key, SFX_VOL[s] ?? 0.8, 1 + (Math.random() - 0.5) * 0.1)) return;
     switch (s) {
       case 'hit':
         this.hiss(0.09, { freq: 1800 * r, to: 600, q: 0.8, vol: 0.35 });
