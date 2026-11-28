@@ -1261,3 +1261,31 @@ b.kw, b.kw-num { font-size: inherit !important; font-family: inherit !important;
 .stage .mc-size { padding: 2px 3px; }
 .stage .mc-size .shape { grid-auto-rows: 7px; }
 .shop-limits { margin: 0 0 2px; }
+
+/* ════════ v0.8.1 设置页：分组列表 + 开关 ════════ */
+.settings { display: flex; flex-direction: column; gap: 10px; }
+.settings > h3 { margin-bottom: 0; }
+.set-run { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px;
+  background: linear-gradient(90deg, rgba(240, 181, 77, .18), rgba(240, 181, 77, .04)); border: 1px solid rgba(240, 181, 77, .35); }
+.set-run .set-ava { width: 46px; height: 46px; }
+.set-run b { display: block; font-family: var(--title-font); color: #fff0c8; }
+.set-run small { color: var(--muted); font-size: 11px; }
+.set-group { border-radius: 14px; overflow: hidden; background: rgba(8, 5, 14, .45); border: 1px solid rgba(240, 181, 77, .22); }
+.set-title { font-size: 11px; letter-spacing: 2px; color: #d9b873; padding: 6px 12px 2px; font-family: var(--title-font); }
+.set-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; background: none; cursor: pointer; text-align: left; color: #f1e4c8; }
+.set-row + .set-row { border-top: 1px solid rgba(255, 255, 255, .06); }
+.set-row:active { background: rgba(240, 181, 77, .1); }
+.set-ic { width: 26px; height: 26px; flex: none; fill: url(#g-gold); filter: drop-shadow(0 0 4px rgba(240, 181, 77, .35)); }
+.set-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.set-txt b { font-size: 15px; }
+.set-txt small { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.set-arrow { font-style: normal; font-size: 22px; color: rgba(240, 181, 77, .7); line-height: 1; }
+.set-val { font-size: 12px; color: var(--gold); margin-right: 2px; }
+.set-row.warn b { color: #ff9a86; }
+.set-row.warn .set-ic { fill: url(#g-enemy); }
+.set-group.danger { border-color: rgba(226, 103, 93, .3); }
+/* 开关 */
+.sw { position: relative; width: 44px; height: 24px; border-radius: 12px; flex: none; background: rgba(255, 255, 255, .12); box-shadow: inset 0 1px 3px rgba(0,0,0,.6); transition: background .2s; }
+.sw i { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: linear-gradient(#f3ead8, #b9a98a); box-shadow: 0 1px 3px rgba(0,0,0,.6); transition: transform .2s; }
+.sw.on { background: linear-gradient(#f5c25e, #c98a2e); }
+.sw.on i { transform: translateX(20px); background: linear-gradient(#fffaf0, #f0e2c0); }

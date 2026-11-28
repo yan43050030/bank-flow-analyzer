@@ -870,17 +870,34 @@ export class App {
         return this.closeModal();
       case 'settings':
       case 'menu':
-        return this.modal(`<h3>菜单</h3><div class="ev-opts">
-          <button class="btn ev-opt" data-act="music-menu"><b>背景音乐：${this.meta.music ? '内置音乐' : '关闭'}</b><small>${this.meta.music ? '选曲 / 随机轮播' : '可以边用手机音乐 App 听歌边玩'}</small></button>
-          <button class="btn ev-opt" data-act="toggle-sfx"><b>音效：${this.meta.sfx ? '开' : '关'}</b></button>
-          <button class="btn ev-opt" data-act="rules"><b>玩法说明</b></button>
-          <button class="btn ev-opt" data-act="replays"><b>战斗回放</b><small>重看最近 10 场战斗</small></button>
-          <button class="btn ev-opt" data-act="tuner"><b>数值调整</b><small>自己改伙伴 / 经济 / 难度数值，跑模拟测试平衡</small></button>
-          <button class="btn ev-opt" data-act="credits"><b>素材致谢</b></button>
-          <button class="btn ev-opt" data-act="check-update"><b>检查更新</b><small>当前版本 v${APP_VERSION}</small></button>
-          ${!isNative() && 'requestFullscreen' in document.documentElement ? `<button class="btn ev-opt" data-act="fullscreen"><b>${document.fullscreenElement ? '退出全屏' : '全屏模式'}</b><small>隐藏浏览器地址栏</small></button>` : ''}
-          ${g && act === 'menu' ? `<button class="btn ev-opt" data-act="to-title"><b>返回标题</b><small>进度已自动保存</small></button>
-          <button class="btn ev-opt warn" data-act="abandon"><b>放弃本局</b><small>直接结束这次冒险</small></button>` : ''}</div>`);
+        {
+          const row = (act2: string, icon: string, label: string, sub: string, right = '<i class="set-arrow">›</i>', cls = '') =>
+            `<button class="set-row${cls}" data-act="${act2}">${svgIcon(icon, 'set-ic')}<span class="set-txt"><b>${label}</b><small>${sub}</small></span>${right}</button>`;
+          const sw = (on: boolean) => `<span class="sw${on ? ' on' : ''}"><i></i></span>`;
+          const inRun = g && act === 'menu';
+          return this.modal(`<div class="settings">
+            <h3>${inRun ? '暂停' : '设置'}</h3>
+            ${inRun ? `<div class="set-run">${avatarHTML(g!.hero.art, g!.hero.icon, 'set-ava', 'hero_' + g!.hero.id)}<div><b>${esc(g!.hero.name)} · Lv${g!.s.level}</b><small>${g!.isStory ? `${g!.chapter.name}` : `奖杯 ${g!.s.trophies}/${TROPHIES_TO_WIN}`} · ${CONFIG.difficulty[g!.s.difficulty].name} · 进度自动保存</small></div></div>` : ''}
+            <div class="set-group"><div class="set-title">声音</div>
+              ${row('music-menu', UI_ICON.music, '背景音乐', this.meta.music ? '内置音乐 · 点这里选曲' : '已关闭 · 可以边用音乐 App 听歌', `<span class="set-val">${this.meta.music ? '开' : '关'}</span><i class="set-arrow">›</i>`)}
+              ${row('toggle-sfx', this.meta.sfx ? UI_ICON.speaker : UI_ICON.speakerOff, '音效', '攻击、合成、金币等声音', sw(this.meta.sfx))}
+            </div>
+            <div class="set-group"><div class="set-title">游戏</div>
+              ${row('rules', UI_ICON.rules, '玩法说明', '规则、种族、附魔、模式')}
+              ${row('replays', UI_ICON.replay, '战斗回放', '重看最近 10 场战斗')}
+              ${row('tuner', UI_ICON.tuner, '数值调整', '改伙伴 / 经济 / 难度，跑模拟测试平衡')}
+            </div>
+            <div class="set-group"><div class="set-title">关于</div>
+              ${row('check-update', UI_ICON.update, '检查更新', `当前版本 v${APP_VERSION}`)}
+              ${!isNative() && 'requestFullscreen' in document.documentElement ? row('fullscreen', UI_ICON.expand, document.fullscreenElement ? '退出全屏' : '全屏模式', '隐藏浏览器地址栏') : ''}
+              ${row('credits', UI_ICON.credits, '素材致谢', '图标、音乐、美术来源')}
+            </div>
+            ${inRun ? `<div class="set-group danger">
+              ${row('to-title', UI_ICON.home, '返回标题', '进度已自动保存，可随时继续')}
+              ${row('abandon', UI_ICON.abandon, '放弃本局', '直接结束这次冒险', '<i class="set-arrow">›</i>', ' warn')}
+            </div>` : ''}
+          </div>`, inRun ? '继续游戏' : '关闭');
+        }
       case 'ench-replace': {
         const r = g!.applyEnchant(Number(el.dataset.uid), Number(el.dataset.i));
         this.closeModal();
