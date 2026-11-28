@@ -81,6 +81,33 @@ async function currentHashes(): Promise<Set<string>> {
   }
 }
 
+/**
+ * CDN 上 "@ota" 这个分支名最多会缓存 12 小时。先问 GitHub 接口 ota 分支最新提交，
+ * 再按提交号从 CDN 取 latest.json（提交号地址永远是新的）。
+ */
+async function latestBySha(): Promise<Latest | null> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 8000);
+  let sha = '';
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO}/commits/ota`, { headers: { Accept: 'application/vnd.github.sha' }, cache: 'no-store', signal: ctl.signal });
+    if (r.ok) sha = (await r.text()).trim();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!/^[0-9a-f]{40}$/.test(sha)) return null;
+  for (const host of ['gcore.jsdelivr.net', 'cdn.jsdelivr.net', 'fastly.jsdelivr.net', 'testingcf.jsdelivr.net']) {
+    try {
+      return await fetchJson<Latest>(`https://${host}/gh/${REPO}@${sha}/latest.json`, 8000);
+    } catch {
+      /* 换下一个节点 */
+    }
+  }
+  return null;
+}
+
 /** 检查更新：有新版本返回更新信息，否则返回 null。网络失败会抛错 */
 export async function checkUpdate(): Promise<UpdateInfo | null> {
   // 同时问所有地址，取版本号最高的（某个 CDN 缓存没刷新时也能发现新版本）
@@ -91,6 +118,9 @@ export async function checkUpdate(): Promise<UpdateInfo | null> {
     if (r.status === 'rejected') lastErr = r.reason;
     else if (r.value?.version && (!latest || cmpVersion(r.value.version, latest.version) > 0)) latest = r.value;
   }
+  // 再按 GitHub 上的最新提交号取一次（不受 CDN 分支缓存影响）
+  const fresh = await latestBySha();
+  if (fresh?.version && (!latest || cmpVersion(fresh.version, latest.version) > 0)) latest = fresh;
   if (!latest) throw lastErr ?? new Error('无法连接更新服务器');
   if (cmpVersion(latest.version, APP_VERSION) <= 0) return null;
   const have = await currentHashes();
