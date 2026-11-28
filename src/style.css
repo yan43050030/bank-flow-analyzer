@@ -1635,3 +1635,11 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .fi-relics li > span, .fi-units li > span { display: flex; flex-direction: column; min-width: 0; }
 .fi-relics b, .fi-units b { font-size: 13px; }
 .fi-u { width: 34px; height: 34px; border-radius: 7px; object-fit: cover; flex: none; }
+/* 详情页：实际数值 */
+.live-box { margin: 6px 0; padding: 8px 10px; border-radius: 10px; background: rgba(240, 181, 77, .08); border: 1px solid rgba(240, 181, 77, .3); }
+.live-box .lv-title { font-family: var(--title-font); color: var(--gold); font-size: 15px; margin-bottom: 4px; }
+.live-box ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.live-box li { display: grid; grid-template-columns: 4.2em auto 1fr; gap: 6px; align-items: baseline; font-size: 13px; }
+.live-box li small { font-size: 11px; color: #cdbfa6; }
+.live-box .lv-num { font-weight: 800; white-space: nowrap; }
+.live-box em { font-style: normal; color: #8fd17a; }

@@ -10,6 +10,7 @@ import { partnerDef } from '../data/partners';
 import { HEROES, HERO_MAP, RELIC_MAP } from '../data/relics';
 import { EVENT_MAP } from '../data/events';
 import { exportSave, importSave, addGhost, deleteChampion, loadChampions, loadGhosts, loadMeta, loadReplays, loadRun, saveChampion, saveMeta, saveReplay, saveRun, type ReplayRecord } from './storage';
+import { previewUnit } from '../core/preview';
 import { decodeChampion, encodeChampion, type Champion } from '../core/champion';
 import { BUILTIN_CHAMPIONS } from '../data/champions';
 import { loadTune, mountTuner } from './tuner';
@@ -453,7 +454,7 @@ export class App {
     const f = g.findUnit(uid);
     if (!f) return;
     const u = f.unit;
-    const ench = enchantLinesHTML(u, u.star);
+    const ench = enchantLinesHTML(u, u.star) + this.livePreviewHTML(uid, f.where === 'board');
     const actions = `<div class="info-btns">
       ${f.where === 'board' ? `<button class="btn" data-act="to-bench" data-uid="${uid}">放回仓库</button>` : `<button class="btn" data-act="auto-place" data-uid="${uid}">上阵</button>`}
       <button class="btn warn" data-act="sell" data-uid="${uid}">出售 +${sellPrice(u)} 金</button></div>`;
@@ -566,6 +567,27 @@ export class App {
     const close = () => d.remove();
     d.addEventListener('click', close);
     setTimeout(close, reduced ? 1400 : 2600);
+  }
+
+  /** 详情页：按当前阵容算出的实际数值和每项加成来源 */
+  private livePreviewHTML(uid: number, onBoard: boolean): string {
+    if (!onBoard) return '<div class="live-box muted small">放上阵后会显示含秘宝、主角、相邻伙伴加成的实际数值。</div>';
+    const g = this.game!;
+    const h = g.hero;
+    const sources = [
+      { name: `主角「${h.name}」`, fx: h.effect },
+      ...(g.s.level >= 5 ? [{ name: `主角 Lv5`, fx: h.lv5Effect }] : []),
+      ...g.s.relics.map((id) => ({ name: `秘宝「${RELIC_MAP[id].name}」`, fx: RELIC_MAP[id].effect })),
+      ...(g.s.nextFx ? [{ name: `技能「${g.skill.name}」`, fx: g.s.nextFx }] : []),
+    ];
+    const pv = previewUnit(g.playerLoadout(), uid, sources);
+    if (!pv) return '';
+    const fmt = (n: number) => (n > 0 ? '+' : '') + n;
+    const src = (l: { from: string; delta: number }[]) => (l.length ? `<small>${l.map((x) => `${esc(x.from)} ${fmt(x.delta)}`).join('，')}</small>` : '<small class="muted">无加成</small>');
+    const rows = pv.lines.map((l) => `<li><b>${l.label}</b><span class="lv-num">${l.base}${l.now !== l.base ? ` → <em>${l.now}</em>` : ''}${l.hits > 1 ? ` ×${l.hits}` : ''}</span>${src(l.sources)}</li>`);
+    if (pv.cd) rows.unshift(`<li><b>冷却</b><span class="lv-num">${pv.cd.base}s${pv.cd.now !== pv.cd.base ? ` → <em>${pv.cd.now}s</em>` : ''}</span>${src(pv.cd.sources)}</li>`);
+    if (pv.crit.now) rows.push(`<li><b>暴击率</b><span class="lv-num"><em>${pv.crit.now}%</em></span>${src(pv.crit.sources)}</li>`);
+    return rows.length ? `<div class="live-box"><div class="lv-title">当前实际数值（开战时）</div><ul>${rows.join('')}</ul><p class="muted small">战斗中的临时成长（例如每次激活 +2）不算在内。</p></div>` : '';
   }
 
   /** 附魔槽满了：选一个旧附魔替换掉 */
