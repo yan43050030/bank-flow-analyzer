@@ -8,6 +8,7 @@ import { CONFIG, type Difficulty } from './config';
 import { Rng, newSeed } from './rng';
 import { captureOptions, genEnemy } from './enemy';
 import { ENCHANT_BASE, ENCHANT_CFG, enchantDesc, enchantName, type EnchantLv } from './enchant';
+import { championLoadout, type Champion } from './champion';
 import { CHAPTERS, STORY_STEPS, chapterOf, isBossSegment } from '../data/story';
 
 export type NodeType = 'wild' | 'elite' | 'shop' | 'enchanter' | 'event' | 'training' | 'treasure' | 'arena' | 'boss';
@@ -46,6 +47,10 @@ const STAR_COPIES: Record<Star, number> = { 1: 1, 2: 3, 3: 9 };
 
 export interface RunOptions {
   mode?: GameMode;
+  /** 经典模式最后一座擂台对阵冠军阵容 */
+  championFight?: boolean;
+  /** 每日挑战日期 YYYY-MM-DD */
+  daily?: string;
   difficulty?: Difficulty;
   races?: Race[];
 }
@@ -62,7 +67,7 @@ export interface ShopItem {
 
 export type Phase =
   | { kind: 'map' }
-  | { kind: 'battle'; node: NodeType; enemy: Loadout; enemyLevel: number; seed: number; ghost?: boolean }
+  | { kind: 'battle'; node: NodeType; enemy: Loadout; enemyLevel: number; seed: number; ghost?: boolean; champion?: boolean }
   | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number }
   | { kind: 'shop'; items: ShopItem[]; refreshes: number; variant?: 'enchanter' }
   | { kind: 'event'; eventId: string; result?: string }
@@ -113,6 +118,9 @@ export interface RunState {
   freeRefresh?: number; // 主角技能：免费刷新次数
   stats: { wins: number; losses: number; battles: number; merges: number };
   mode: GameMode;
+  championFight?: boolean;
+  daily?: string;
+  championBeaten?: boolean;
   bossRetry?: boolean; // 首领战失败，下一步继续挑战
   bosses?: number; // 已击败首领数
 }
@@ -164,7 +172,7 @@ export class Game {
       v: 1, rng: seed, heroId, level: 1, exp: 0, gold: CONFIG.startGold, confidence: MAX_CONF, trophies: 0, arenas: 0,
       segment: 0, step: 0, board: [], bench: [], relics: [], nextUid: 1, options: [], phase: { kind: 'map' },
       difficulty: opts.difficulty ?? 'normal', races, cells: [...unlockedSet(3)], pendingUnlocks: 0, skillCd: 0,
-      stats: { wins: 0, losses: 0, battles: 0, merges: 0 }, mode: opts.mode ?? 'classic', bosses: 0,
+      stats: { wins: 0, losses: 0, battles: 0, merges: 0 }, mode: opts.mode ?? 'classic', bosses: 0, championFight: opts.championFight ?? true, daily: opts.daily,
     };
     const g = new Game(s);
     // 初始伙伴：3 个能打伤害的 ★1 小型伙伴（优先普通品质）
@@ -305,13 +313,13 @@ export class Game {
     this.s.options = [...opts];
   }
 
-  chooseNode(t: NodeType, ghosts: Ghost[] = []) {
+  chooseNode(t: NodeType, ghosts: Ghost[] = [], champions: Champion[] = []) {
     if (this.s.phase.kind !== 'map' || !this.s.options.includes(t)) return;
     switch (t) {
       case 'wild':
       case 'elite':
       case 'arena':
-        this.startBattle(t, ghosts);
+        this.startBattle(t, ghosts, champions);
         break;
       case 'boss':
         this.s.phase = { kind: 'story', scenes: [this.chapter.id + ':boss'], idx: 0, next: 'boss' };
@@ -382,7 +390,12 @@ export class Game {
   }
 
   // ───────── 战斗 ─────────
-  private startBattle(node: NodeType, ghosts: Ghost[]) {
+  /** 这一场擂台是否对阵冠军阵容（经典模式最后一座奖杯） */
+  get championNext() {
+    return !this.isStory && !!this.s.championFight && this.s.trophies === TROPHIES_TO_WIN - 1;
+  }
+
+  private startBattle(node: NodeType, ghosts: Ghost[], champions: Champion[] = []) {
     let power = this.segPower(this.s.segment + this.s.step / (this.steps + 1)) - 0.7;
     if (node === 'elite') power += 1.3;
     if (node === 'arena') power = this.segPower(this.s.segment);
@@ -394,6 +407,12 @@ export class Game {
         bias, fixed: b.fixed, hpMul: b.hpMul, relicIds: b.relics, look: { name: b.name, icon: b.icon, art: b.art, img: 'boss_' + b.id },
       });
       this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
+      return;
+    }
+    if (node === 'arena' && this.championNext && champions.length) {
+      // 从可用的冠军阵容里随机挑一个
+      const c = this.rng.pick(champions);
+      this.s.phase = { kind: 'battle', node, enemy: championLoadout(c, this.diff), enemyLevel: c.level, seed: this.rng.int(2 ** 31), champion: true };
       return;
     }
     const ghostPool = node === 'arena' && !this.isStory ? ghosts.filter((g) => g.arena === this.s.arenas && HERO_MAP[g.heroId]) : [];
@@ -440,6 +459,7 @@ export class Game {
       this.s.arenas++;
       if (won) {
         trophy = true; this.s.trophies++; gold = R.arenaWinGold + segBonus; exp = R.arenaWinExp;
+        if (ph.champion) this.s.championBeaten = true;
         for (const u of [...this.s.board]) this.runTriggers(u, 'arenaWin');
       }
       else { confLost = true; this.s.confidence--; gold = R.arenaLoseGold + segBonus; exp = R.arenaLoseExp; }
@@ -993,6 +1013,19 @@ export class Game {
     }
     ph.result = msg;
     return msg;
+  }
+
+  /** 通关阵容快照 */
+  championSnapshot(): Champion {
+    const d = new Date();
+    const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return {
+      id: `${this.s.heroId}-${Date.now().toString(36)}`,
+      name: `${this.hero.name}的冠军阵容`,
+      heroId: this.s.heroId, level: this.s.level,
+      board: this.s.board.map((u) => ({ ...u })), relics: [...this.s.relics], cells: [...this.s.cells],
+      bonusHp: this.s.bonusHp, mode: this.s.mode, difficulty: this.s.difficulty, date,
+    };
   }
 
   ghostSnapshot(): Ghost {

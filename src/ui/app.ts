@@ -9,7 +9,22 @@ import { canPlace, cellsAt, ROWS, COLS, cellKey, defSpan } from '../core/grid';
 import { partnerDef } from '../data/partners';
 import { HEROES, HERO_MAP, RELIC_MAP } from '../data/relics';
 import { EVENT_MAP } from '../data/events';
-import { addGhost, loadGhosts, loadMeta, loadReplays, loadRun, saveMeta, saveReplay, saveRun, type ReplayRecord } from './storage';
+import { addGhost, deleteChampion, loadChampions, loadGhosts, loadMeta, loadReplays, loadRun, saveChampion, saveMeta, saveReplay, saveRun, type ReplayRecord } from './storage';
+import { decodeChampion, encodeChampion, type Champion } from '../core/champion';
+import { BUILTIN_CHAMPIONS } from '../data/champions';
+import { ACHIEVEMENTS, checkAchievements, type Achievement } from '../data/achievements';
+
+/** 阵容上传：在仓库里开一个预填好的 issue（不需要服务器和密钥） */
+const UPLOAD_URL = 'https://github.com/yan43050030/bank-flow-analyzer/issues/new';
+
+/** 每日挑战：按日期固定种子和主角 */
+function dailyInfo() {
+  const d = new Date();
+  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  let h = 2166136261;
+  for (const ch of 'hdqx-daily-' + date) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  return { date, seed: h, heroId: HEROES[h % HEROES.length].id };
+}
 import { avatarHTML, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
 import { mountBattle } from './battleView';
 import { RULES_HTML, CREDITS_HTML } from './rules';
@@ -23,6 +38,8 @@ interface UiState {
   toast: string;
   benchOpen: boolean;
   newHero?: string;
+  newAch?: Achievement[];
+  lastChampion?: Champion;
 }
 
 interface DragState {
@@ -126,6 +143,11 @@ export class App {
       ${IMAGES.ui_logo ? `<img class="logo-img" src="${IMAGES.ui_logo}" alt="荒灯棋匣">` : '<div class="logo"><span>荒灯</span><span>棋匣</span></div>'}
       <p class="sub">格子编队 · 自动对决 · 经典模式 / 故事模式</p>
       ${canContinue ? `<button class="btn pri big" data-act="continue">继续冒险 <small>（${g!.hero.name} · ${g!.isStory ? g!.chapter.name : '🏆' + g!.s.trophies}）</small></button>` : ''}
+      <div class="title-extra">
+        <button class="btn" data-act="daily">${svgIcon(UI_ICON.arena, 'ui-ic gold')} 每日挑战<small>${(() => { const d = dailyInfo(); const r = this.meta.daily?.date === d.date ? this.meta.daily : undefined; return `${HERO_MAP[d.heroId].name}${r ? (r.won ? ' · 已通关' : ` · 最佳 ${r.trophies} 杯`) : ''}`; })()}</small></button>
+        <button class="btn" data-act="champions">${svgIcon(UI_ICON.boss, 'ui-ic gold')} 冠军阵容<small>${loadChampions().length} 个本机 · ${BUILTIN_CHAMPIONS.length} 个内置</small></button>
+        <button class="btn" data-act="achievements">${svgIcon(UI_ICON.treasure, 'ui-ic gold')} 成就<small>${(this.meta.ach ?? []).length} / ${ACHIEVEMENTS.length}</small></button>
+      </div>
       <h3>选择主角，开始新的冒险</h3>
       <div class="heroes">${HEROES.map((h) => `<button class="hero-card" data-act="new" data-hero="${h.id}">
         ${avatarHTML(h.art, h.icon, 'hero-big', 'hero_' + h.id)}<b>${h.name}</b><span class="hc-hp">❤ ${h.hp}</span>
@@ -360,6 +382,34 @@ export class App {
       .join('')}</div>`);
   }
 
+  private allChampions(): Champion[] {
+    return [...loadChampions(), ...BUILTIN_CHAMPIONS];
+  }
+
+  private showChampions() {
+    const mine = loadChampions();
+    const row = (c: Champion) => `<li class="champ"><div><b>${esc(c.name)}</b><small>${HERO_MAP[c.heroId].name} Lv${c.level} · ${c.board.length} 个伙伴 · ${c.mode === 'story' ? '故事' : '经典'} · ${c.date}</small></div>
+      <span><button class="btn sm" data-act="champ-share" data-id="${c.id}">分享</button>${c.builtin ? '' : ` <button class="btn sm warn" data-act="champ-del" data-id="${c.id}">删除</button>`}</span></li>`;
+    this.modal(`<h3>冠军阵容</h3>
+      <p class="muted small">通关的阵容会自动保存。开启"冠军擂台"时，经典模式的最后一座擂台会随机对阵其中一支。分享给朋友阵容码，或点"上传"发到云端，之后的版本会把它收录为内置冠军。</p>
+      <h4>本机（${mine.length}）</h4><ul class="champ-list">${mine.map(row).join('') || '<li class="muted small">还没有，通关一次就有了</li>'}</ul>
+      <h4>内置（${BUILTIN_CHAMPIONS.length}）</h4><ul class="champ-list">${BUILTIN_CHAMPIONS.map(row).join('')}</ul>
+      <h4>导入阵容码</h4><textarea id="champ-code" rows="2" placeholder="粘贴 HDQX1: 开头的阵容码"></textarea>
+      <button class="btn wide" data-act="champ-import">导入</button>`);
+  }
+
+  private showShare(c: Champion) {
+    const code = encodeChampion(c);
+    const body = `游戏版本 v${APP_VERSION}\n主角：${HERO_MAP[c.heroId].name} Lv${c.level}\n模式：${c.mode} / ${c.difficulty}\n\n阵容码：\n\n${code}\n`;
+    const url = `${UPLOAD_URL}?title=${encodeURIComponent('冠军阵容：' + c.name)}&labels=champion&body=${encodeURIComponent(body)}`;
+    this.modal(`<h3>分享「${esc(c.name)}」</h3>
+      <p class="muted small">把阵容码发给别人，对方在"冠军阵容 → 导入"里粘贴即可。</p>
+      <textarea id="share-code" rows="4" readonly>${esc(code)}</textarea>
+      <button class="btn wide" data-act="copy-code">复制阵容码</button>
+      <a class="btn pri wide" href="${url}" target="_blank" rel="noopener">上传到云端（GitHub）</a>
+      <p class="muted small">上传会打开浏览器，在 GitHub 上提交一条记录（需要登录）。之后发版本时会把收到的阵容加入内置冠军。</p>`);
+  }
+
   private mapBg() {
     const g = this.game!;
     if (g.isStory && IMAGES['bg_' + g.chapter.id]) return g.chapter.id;
@@ -381,6 +431,7 @@ export class App {
       <h4>出现的种族 <small class="muted">（至少 2 个，越少越容易凑出羁绊）</small></h4><div class="setup-row races">
         ${ALL_RACES.map((r) => opt('race', r, st.races.includes(r), RACE_INFO[r].name)).join('')}
       </div>
+      ${st.mode === 'classic' ? `<h4>冠军擂台</h4><div class="setup-row">${opt('champ', 'on', this.meta.championFight !== false, '开启', '最后一座擂台对阵冠军阵容')}${opt('champ', 'off', this.meta.championFight === false, '关闭', '最后一座擂台是普通对手')}</div>` : ''}
       <button class="btn pri wide big" data-act="start-run">出发</button>`, '返回');
   }
 
@@ -417,7 +468,9 @@ export class App {
       <h1>${ph.won ? '冒险成功' : '旅途终结'}</h1>
       <p>${ph.won ? (g.isStory ? '荒原的灯，全部重新亮起。' : '你集齐了 7 座奖杯！') : '信心耗尽，这次就到这里。'}</p>
       <ul class="rw-lines"><li>主角：${g.hero.name} Lv${g.s.level} · ${CONFIG.difficulty[g.s.difficulty].name}</li><li>${g.isStory ? `进度：${g.chapter.name}，击败首领 ${g.s.bosses ?? 0} / ${CHAPTERS.length}` : `奖杯：${g.s.trophies} / ${TROPHIES_TO_WIN}`}</li><li>战斗：${g.s.stats.battles} 场（胜 ${g.s.stats.wins} / 负 ${g.s.stats.losses}）</li><li>合成升星：${g.s.stats.merges} 次</li></ul>
+      ${this.ui.newAch?.length ? `<div class="ach-new"><b>解锁成就</b>${this.ui.newAch.map((a) => `<span>★ ${esc(a.name)}</span>`).join('')}</div>` : ''}
       <div class="over-board">${gridHTML(g.s.board, g.unlocked)}</div>
+      ${ph.won && this.ui.lastChampion ? `<p class="muted small">这套阵容已存为冠军阵容，之后的冒险会在最后一座擂台遇到它。</p><button class="btn" data-act="champ-share">分享 / 上传这套阵容</button>` : ''}
       <button class="btn pri big" data-act="to-title">再来一局</button>
     </div>`;
   }
@@ -599,6 +652,7 @@ export class App {
         const k = el.dataset.k!, v = el.dataset.v!;
         if (k === 'mode') st.mode = v as 'classic' | 'story';
         else if (k === 'diff') st.difficulty = v as Difficulty;
+        else if (k === 'champ') this.meta.championFight = v === 'on';
         else if (k === 'race') {
           if (st.races.includes(v)) { if (st.races.length <= 2) return this.toast('至少保留 2 个种族', true); st.races = st.races.filter((r) => r !== v); }
           else st.races.push(v);
@@ -608,7 +662,7 @@ export class App {
       }
       case 'start-run': {
         const st = this.meta.setup!;
-        this.game = Game.newRun(this.ui.newHero!, undefined, { mode: st.mode, difficulty: st.difficulty, races: st.races as Race[] });
+        this.game = Game.newRun(this.ui.newHero!, undefined, { mode: st.mode, difficulty: st.difficulty, races: st.races as Race[], championFight: this.meta.championFight !== false });
         this.meta.runs++;
         saveMeta(this.meta);
         this.ui = { mode: 'normal', toast: '', benchOpen: false };
@@ -619,6 +673,59 @@ export class App {
       }
       case 'continue':
         return this.render();
+      case 'daily': {
+        const d = dailyInfo();
+        const r = this.meta.daily?.date === d.date ? this.meta.daily : { date: d.date, trophies: 0, won: false, tries: 0 };
+        return this.modal(`<h3>每日挑战 · ${d.date}</h3>
+          <p>今天所有人都用同一个随机种子：同样的路线、商店和对手。</p>
+          <ul class="rw-lines"><li>主角：${HERO_MAP[d.heroId].name}</li><li>经典模式 · 普通难度 · 全部种族 · 冠军擂台开启</li>
+          <li>今日记录：${r.won ? '已通关 🏆' : `最佳 ${r.trophies} 杯`}（尝试 ${r.tries} 次）</li></ul>
+          ${this.game && this.game.s.phase.kind !== 'over' ? '<p class="bad small">开始挑战会覆盖当前未完成的冒险。</p>' : ''}
+          <button class="btn pri wide big" data-act="daily-start">开始挑战</button>`);
+      }
+      case 'daily-start': {
+        const d = dailyInfo();
+        this.game = Game.newRun(d.heroId, d.seed, { mode: 'classic', difficulty: 'normal', championFight: true, daily: d.date });
+        const r = this.meta.daily?.date === d.date ? this.meta.daily : { date: d.date, trophies: 0, won: false, tries: 0 };
+        r.tries++;
+        this.meta.daily = r;
+        this.meta.runs++;
+        saveMeta(this.meta);
+        this.ui = { mode: 'normal', toast: '', benchOpen: false };
+        this.save();
+        return this.render();
+      }
+      case 'champions':
+        return this.showChampions();
+      case 'champ-share': {
+        const c = this.allChampions().find((x) => x.id === el.dataset.id) ?? this.ui.lastChampion;
+        if (c) this.showShare(c);
+        return;
+      }
+      case 'champ-del':
+        deleteChampion(el.dataset.id!);
+        return this.showChampions();
+      case 'champ-import': {
+        const ta = this.root.querySelector('#champ-code') as HTMLTextAreaElement | null;
+        const c = decodeChampion(ta?.value ?? '');
+        if (!c) return this.toast('阵容码无效（或包含当前版本没有的伙伴）', true);
+        c.id = 'import-' + Date.now().toString(36);
+        c.builtin = false;
+        saveChampion(c);
+        this.toast('已导入：' + c.name);
+        return this.showChampions();
+      }
+      case 'copy-code': {
+        const ta = this.root.querySelector('#share-code') as HTMLTextAreaElement | null;
+        if (!ta) return;
+        ta.select();
+        navigator.clipboard?.writeText(ta.value).then(() => this.toast('已复制阵容码'), () => this.toast('请长按文本框手动复制'));
+        return;
+      }
+      case 'achievements': {
+        const have = this.meta.ach ?? [];
+        return this.modal(`<h3>成就 ${have.length} / ${ACHIEVEMENTS.length}</h3><ul class="ach-list">${ACHIEVEMENTS.map((a) => `<li class="${have.includes(a.id) ? 'got' : ''}"><b>${have.includes(a.id) ? '★' : '☆'} ${esc(a.name)}</b><small>${esc(a.desc)}</small></li>`).join('')}</ul>`);
+      }
       case 'story-next':
         this.game!.continueStory();
         if (this.game!.s.phase.kind === 'over') return this.endRun();
@@ -702,7 +809,7 @@ export class App {
     switch (act) {
       case 'node': {
         this.ui.benchOpen = false;
-        g.chooseNode(el.dataset.node as NodeType, loadGhosts());
+        g.chooseNode(el.dataset.node as NodeType, loadGhosts(), this.allChampions());
         break;
       }
       case 'leave':
@@ -862,6 +969,18 @@ export class App {
     const g = this.game!;
     const won = g.s.phase.kind === 'over' && g.s.phase.won;
     if (won) { this.meta.wins++; if (g.isStory) this.meta.storyWins = (this.meta.storyWins ?? 0) + 1; }
+    this.ui.lastChampion = undefined;
+    if (won && g.s.board.length) {
+      this.ui.lastChampion = g.championSnapshot();
+      saveChampion(this.ui.lastChampion);
+    }
+    if (g.s.daily && this.meta.daily?.date === g.s.daily) {
+      this.meta.daily.trophies = Math.max(this.meta.daily.trophies, g.s.trophies);
+      this.meta.daily.won ||= won;
+    }
+    const fresh = checkAchievements({ g, won }, this.meta.ach ?? []);
+    this.meta.ach = [...(this.meta.ach ?? []), ...fresh.map((a) => a.id)];
+    this.ui.newAch = fresh;
     this.meta.bestTrophies = Math.max(this.meta.bestTrophies, g.s.trophies);
     saveMeta(this.meta);
     this.sfx(won ? 'trophy' : 'lose');

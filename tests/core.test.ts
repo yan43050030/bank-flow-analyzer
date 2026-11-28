@@ -502,3 +502,45 @@ describe('附魔分级 / 药剂 / 神秘附魔', () => {
     expect(items.find((i) => i.type === 'potion')!.price).toBe(CONFIG.potionPrice + CONFIG.potionStep);
   });
 });
+
+describe('冠军阵容', () => {
+  it('阵容码可往返编码，伙伴不存在时拒绝', async () => {
+    const { encodeChampion, decodeChampion } = await import('../src/core/champion');
+    const g = Game.newRun('tamer', 11);
+    const c = g.championSnapshot();
+    const code = encodeChampion(c);
+    expect(code.startsWith('HDQX1:')).toBe(true);
+    const back = decodeChampion('  ' + code + '\n')!;
+    expect(back.heroId).toBe('tamer');
+    expect(back.board.length).toBe(c.board.length);
+    const bad = encodeChampion({ ...c, board: [{ uid: 1, defId: 'no_such', star: 1, r: 0, c: 0 }] });
+    expect(decodeChampion(bad)).toBeNull();
+    expect(decodeChampion('garbage')).toBeNull();
+  });
+
+  it('经典模式第 7 座奖杯的擂台对阵冠军，赢了记录', async () => {
+    const { BUILTIN_CHAMPIONS } = await import('../src/data/champions');
+    expect(BUILTIN_CHAMPIONS.length).toBeGreaterThan(0);
+    const g = Game.newRun('keeper', 3, { championFight: true });
+    g.s.trophies = 6; g.s.step = g.steps; g.genOptions();
+    g.chooseNode('arena', [], BUILTIN_CHAMPIONS);
+    const ph = g.s.phase;
+    expect(ph.kind === 'battle' && ph.champion).toBe(true);
+    g.finishBattle(true);
+    expect(g.s.championBeaten).toBe(true);
+    const off = Game.newRun('keeper', 3, { championFight: false });
+    off.s.trophies = 6; off.s.step = off.steps; off.genOptions();
+    off.chooseNode('arena', [], BUILTIN_CHAMPIONS);
+    expect(off.s.phase.kind === 'battle' && !off.s.phase.champion).toBe(true);
+  });
+
+  it('成就检查', async () => {
+    const { checkAchievements } = await import('../src/data/achievements');
+    const g = Game.newRun('keeper', 3);
+    const got = checkAchievements({ g, won: true }, []).map((a) => a.id);
+    expect(got).toContain('first_win');
+    expect(got).toContain('hero_keeper');
+    expect(got).not.toContain('story_clear');
+    expect(checkAchievements({ g, won: true }, got).length).toBe(0);
+  });
+});

@@ -707,3 +707,21 @@ body { background: transparent; }
 .mcard.ench-card.elv-3 { box-shadow: 0 0 14px var(--ench); }
 .mcard.mystery .mc-art { animation: enchGlow 1.6s infinite; }
 @media (prefers-reduced-motion: reduce) { .tile.ench::after, .mcard.mystery .mc-art { animation: none; } }
+/* 标题页额外入口 */
+.title-extra { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; max-width: 520px; margin: 4px auto 8px; }
+.title-extra .btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; font-size: 13px; }
+.title-extra small { font-size: 10px; color: var(--muted); font-weight: 400; }
+/* 冠军阵容 / 成就 */
+.champ-list, .ach-list { list-style: none; padding: 0; margin: 4px 0; display: flex; flex-direction: column; gap: 4px; max-height: 32vh; overflow-y: auto; }
+.champ-list li.champ { display: flex; justify-content: space-between; align-items: center; gap: 6px; background: rgba(255,255,255,.04); border-radius: 8px; padding: 6px 8px; }
+.champ-list b, .ach-list b { display: block; font-size: 13px; }
+.champ-list small, .ach-list small { color: var(--muted); font-size: 11px; }
+.ach-list { max-height: 60vh; }
+.ach-list li { padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,.03); opacity: .55; }
+.ach-list li.got { opacity: 1; background: rgba(240,181,77,.12); }
+.ach-list li.got b { color: var(--gold); }
+.modal-card textarea { width: 100%; box-sizing: border-box; background: #120e1c; color: var(--text, #eee); border: 1px solid #4a3d66; border-radius: 8px; padding: 6px; font-size: 11px; word-break: break-all; }
+.modal-card a.btn { display: block; text-align: center; text-decoration: none; margin-top: 6px; }
+.ach-new { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; margin: 6px 0; }
+.ach-new b { color: var(--gold); }
+.ach-new span { background: rgba(240,181,77,.15); border: 1px solid var(--gold); border-radius: 999px; padding: 2px 8px; font-size: 12px; }

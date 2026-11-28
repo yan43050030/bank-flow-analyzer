@@ -5,6 +5,7 @@ import { PARTNERS, partnerDef } from '../data/partners';
 import { cellsAt, findSpot, unlockedSet } from './grid';
 import { CONFIG, type Difficulty } from './config';
 import { Game, basePrice, type GameMode } from './run';
+import { BUILTIN_CHAMPIONS } from '../data/champions';
 
 const SECONDS = 29.5; // 疲劳之前
 
@@ -85,8 +86,8 @@ export interface SimResult {
 }
 
 /** 一个"会摆阵的普通玩家"机器人：优先打怪和逛商店，能买就买，自动上阵、自动解锁格子 */
-export function simulateRun(seed: number, heroId: string, difficulty: Difficulty, races?: Race[], mode: GameMode = 'classic') {
-  const g = Game.newRun(heroId, seed, { difficulty, races, mode });
+export function simulateRun(seed: number, heroId: string, difficulty: Difficulty, races?: Race[], mode: GameMode = 'classic', champions = false) {
+  const g = Game.newRun(heroId, seed, { difficulty, races, mode, championFight: champions });
   let guard = 0;
   let earned = 0;
   const lossBy: Record<string, number> = {};
@@ -99,7 +100,7 @@ export function simulateRun(seed: number, heroId: string, difficulty: Difficulty
     } else if (ph.kind === 'map') {
       const pref = ['boss', 'arena', 'shop', 'wild', 'elite', 'training', 'treasure', 'enchanter', 'event'];
       const opts = [...g.s.options].sort((a, b) => pref.indexOf(a) - pref.indexOf(b));
-      g.chooseNode(g.s.level < 3 && opts.includes('wild') ? 'wild' : opts[0]);
+      g.chooseNode(g.s.level < 3 && opts.includes('wild') ? 'wild' : opts[0], [], BUILTIN_CHAMPIONS);
     } else if (ph.kind === 'battle') {
       const b = new Battle(g.playerLoadout(), ph.enemy, ph.seed);
       const won = b.runToEnd() === 0;
@@ -136,7 +137,8 @@ export function simulateRun(seed: number, heroId: string, difficulty: Difficulty
     // 仓库里的伙伴尽量上阵
     for (const u of [...g.s.bench]) g.autoPlace(u.uid);
   }
-  return { won: g.s.phase.kind === 'over' && g.s.phase.won, segment: g.s.segment, trophies: g.s.trophies, level: g.s.level, gold: g.s.gold, earned, lossBy };
+  const won = g.s.phase.kind === 'over' && g.s.phase.won;
+  return { won, champion: won ? g.championSnapshot() : undefined, segment: g.s.segment, trophies: g.s.trophies, level: g.s.level, gold: g.s.gold, earned, lossBy };
 }
 
 export function simulate(runs: number, difficulty: Difficulty = 'normal', races?: Race[], seed0 = 1, mode: GameMode = 'classic'): SimResult {

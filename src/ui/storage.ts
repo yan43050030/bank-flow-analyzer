@@ -1,4 +1,5 @@
 import type { Ghost, RunState } from '../core/run';
+import { validChampion, type Champion } from '../core/champion';
 
 const RUN_KEY = 'hdqx-run-v1';
 const GHOST_KEY = 'hdqx-ghosts-v1';
@@ -43,6 +44,11 @@ export interface Meta {
   /** 上次开局选择 */
   setup?: { mode: 'classic' | 'story'; difficulty: 'easy' | 'normal' | 'hard' | 'nightmare'; races: string[] };
   storyWins?: number;
+  /** 已解锁成就 id */
+  ach?: string[];
+  /** 每日挑战记录 */
+  daily?: { date: string; trophies: number; won: boolean; tries: number };
+  championFight?: boolean;
 }
 export const loadMeta = (): Meta => ({ runs: 0, wins: 0, bestTrophies: 0, speed: 1, music: true, sfx: true, ...(read<Meta>(META_KEY) ?? {}) });
 export const saveMeta = (m: Meta) => write(META_KEY, m);
@@ -69,4 +75,16 @@ export function saveReplay(r: ReplayRecord) {
   const list = loadReplays().filter((x) => x.id !== r.id);
   list.unshift(r);
   write(REPLAY_KEY, list.slice(0, 10));
+}
+
+// ───────── 冠军阵容（本机保存，最多 30 个） ─────────
+const CHAMP_KEY = 'hdqx-champions-v1';
+export const loadChampions = (): Champion[] => (read<Champion[]>(CHAMP_KEY) ?? []).filter((c) => validChampion(c));
+export function saveChampion(c: Champion) {
+  const list = (read<Champion[]>(CHAMP_KEY) ?? []).filter((x) => x.id !== c.id);
+  list.unshift(c);
+  write(CHAMP_KEY, list.slice(0, 30));
+}
+export function deleteChampion(id: string) {
+  write(CHAMP_KEY, (read<Champion[]>(CHAMP_KEY) ?? []).filter((x) => x.id !== id));
 }
