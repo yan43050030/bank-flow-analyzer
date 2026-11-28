@@ -427,7 +427,8 @@ describe('故事模式', () => {
     expect(ph.kind).toBe('battle');
     if (ph.kind === 'battle') {
       expect(ph.enemy.name).toBe('灰鬃狼王');
-      expect(ph.enemy.board.some((u) => u.defId === 'iron_wolf' && u.star === 2)).toBe(true);
+      // 首领每次随机用一套招牌阵容，三套里总有一个 ★2 主力
+      expect(ph.enemy.board.some((u) => (u.defId === 'iron_wolf' || u.defId === 'rage_boar') && u.star === 2)).toBe(true);
     }
     g.s.confidence = 3;
     g.finishBattle(false);

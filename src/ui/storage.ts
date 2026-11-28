@@ -90,3 +90,34 @@ export function saveChampion(c: Champion) {
 export function deleteChampion(id: string) {
   write(CHAMP_KEY, (read<Champion[]>(CHAMP_KEY) ?? []).filter((x) => x.id !== id));
 }
+
+// ───────── 存档导出 / 导入（换手机、重装 App 时搬家用） ─────────
+const SAVE_PREFIX = 'HDQXSAVE1:';
+/** 把所有 hdqx- 开头的本地数据打包成一段文字 */
+export function exportSave(): string {
+  const data: Record<string, string> = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i)!;
+    if (k.startsWith('hdqx-')) data[k] = localStorage.getItem(k)!;
+  }
+  const bytes = new TextEncoder().encode(JSON.stringify(data));
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return SAVE_PREFIX + btoa(bin);
+}
+/** 导入存档文字，成功返回导入的条目数，格式不对返回 0 */
+export function importSave(code: string): number {
+  try {
+    const raw = code.trim().replace(/\s+/g, '');
+    const i = raw.indexOf(SAVE_PREFIX);
+    if (i < 0) return 0;
+    const bin = atob(raw.slice(i + SAVE_PREFIX.length));
+    const data = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)))) as Record<string, string>;
+    const keys = Object.keys(data).filter((k) => k.startsWith('hdqx-'));
+    if (!keys.length) return 0;
+    for (const k of keys) localStorage.setItem(k, data[k]);
+    return keys.length;
+  } catch {
+    return 0;
+  }
+}

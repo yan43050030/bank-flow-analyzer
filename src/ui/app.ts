@@ -9,7 +9,7 @@ import { canPlace, cellsAt, ROWS, COLS, cellKey, defSpan } from '../core/grid';
 import { partnerDef } from '../data/partners';
 import { HEROES, HERO_MAP, RELIC_MAP } from '../data/relics';
 import { EVENT_MAP } from '../data/events';
-import { addGhost, deleteChampion, loadChampions, loadGhosts, loadMeta, loadReplays, loadRun, saveChampion, saveMeta, saveReplay, saveRun, type ReplayRecord } from './storage';
+import { exportSave, importSave, addGhost, deleteChampion, loadChampions, loadGhosts, loadMeta, loadReplays, loadRun, saveChampion, saveMeta, saveReplay, saveRun, type ReplayRecord } from './storage';
 import { decodeChampion, encodeChampion, type Champion } from '../core/champion';
 import { BUILTIN_CHAMPIONS } from '../data/champions';
 import { loadTune, mountTuner } from './tuner';
@@ -113,8 +113,11 @@ export class App {
     if (isNative() && Date.now() - (this.meta.lastCheck ?? 0) > 20 * 3600 * 1000) setTimeout(() => void this.checkForUpdate(false), 1500);
   }
 
+  /** 导入存档后重新载入前，不能再把旧进度写回去 */
+  private frozen = false;
+
   save() {
-    if (this.game) saveRun(this.game.toJSON());
+    if (this.game && !this.frozen) saveRun(this.game.toJSON());
   }
 
   sfx(s: Sfx) {
@@ -921,6 +924,7 @@ export class App {
             <div class="set-group"><div class="set-title">关于</div>
               ${row('check-update', UI_ICON.update, '检查更新', `当前版本 v${APP_VERSION}`)}
               ${!isNative() && 'requestFullscreen' in document.documentElement ? row('fullscreen', UI_ICON.expand, document.fullscreenElement ? '退出全屏' : '全屏模式', '隐藏浏览器地址栏') : ''}
+              ${row('save-io', UI_ICON.treasure, '存档搬家', '导出 / 导入全部进度（换手机、重装前用）')}
               ${row('credits', UI_ICON.credits, '素材致谢', '图标、音乐、美术来源')}
             </div>
             ${inRun ? `<div class="set-group danger">
@@ -938,6 +942,27 @@ export class App {
           this.save();
         }
         return this.render();
+      }
+      case 'save-io': {
+        this.save();
+        const code = exportSave();
+        return this.modal(`<h3>存档搬家</h3>
+          <p class="muted small">包含当前冒险、冠军阵容、成就、设置、回放等全部本地数据。重装 App 或换手机前，先把下面这段文字复制保存（发给自己的微信 / 备忘录都可以），装好后在这里粘贴导入。</p>
+          <textarea id="share-code" rows="4" readonly>${esc(code)}</textarea>
+          <button class="btn wide" data-act="copy-code">复制存档</button>
+          <h4>导入存档</h4>
+          <textarea id="save-in" rows="3" placeholder="粘贴 HDQXSAVE1: 开头的存档文字"></textarea>
+          <button class="btn pri wide" data-act="save-import">导入（会覆盖当前进度）</button>
+          <p class="muted small">存档大小 ${Math.round(code.length / 1024)} KB</p>`);
+      }
+      case 'save-import': {
+        const ta = this.root.querySelector('#save-in') as HTMLTextAreaElement | null;
+        const n = importSave(ta?.value ?? '');
+        if (!n) return this.toast('存档文字不对，请完整复制后再试', true);
+        this.frozen = true;
+        this.toast(`已导入 ${n} 项数据，正在重新载入…`);
+        setTimeout(() => location.reload(), 800);
+        return;
       }
       case 'music-menu':
         return this.showMusic();

@@ -4,6 +4,7 @@ import { SHOP_PARTNERS as PARTNERS, partnerDef } from '../data/partners';
 import { RELICS } from '../data/relics';
 import { findSpot, unlockedSet } from './grid';
 import { Rng } from './rng';
+import { ENEMY_DECKS, type EnemyDeck } from '../data/enemyDecks';
 
 export interface EnemyLook {
   id: string;
@@ -48,6 +49,15 @@ export interface EnemyOpts {
   look?: { name: string; icon: string; art: string; img: string };
   hpMul?: number;
   relicIds?: string[];
+  /** 指定卡组主题（不指定则随机挑一个适合本局的） */
+  deck?: EnemyDeck | null;
+}
+
+/** 挑一个本局能组起来的卡组主题（有本章种族时优先该种族的主题） */
+export function pickDeck(rng: Rng, pool: PartnerDef[], bias?: Race): EnemyDeck | null {
+  const ok = ENEMY_DECKS.filter((d) => (!d.races || d.races.some((r) => pool.some((p) => p.race === r))) && pool.filter((p) => d.score(p) >= 2).length >= 4);
+  if (!ok.length) return null;
+  return rng.weighted(ok, (d) => (bias && d.races?.includes(bias) ? 4 : 1));
 }
 
 export interface EnemySpec {
@@ -95,7 +105,8 @@ export function genEnemy(
     board.push({ uid: uid++, defId: id, star: st, r: spot[0], c: spot[1] });
     used += sizeOf(def);
   }
-  const w = (d: PartnerDef) => (d.tier === 3 ? 0.5 : d.tier === 2 ? 1 : 1.4) * (opts.bias && d.race === opts.bias ? 3 : 1);
+  const deck = opts.deck === undefined ? pickDeck(rng, pool, opts.bias) : opts.deck;
+  const w = (d: PartnerDef) => (d.tier === 3 ? 0.5 : d.tier === 2 ? 1 : 1.4) * (opts.bias && d.race === opts.bias ? 2 : 1) * (deck ? Math.pow(deck.score(d), 1.7) : 1);
   // 尽量填满：剩 1 格时只挑小型
   while (attempts < 80 && used < cells) {
     attempts++;
@@ -112,14 +123,17 @@ export function genEnemy(
   }
   const relicCount = Math.max(0, Math.min(6, Math.floor(p / 2.5) + (kind === 'elite' ? 1 : 0) + (kind === 'arena' ? 1 : 0) + diff.relics));
   const fixedRelics = (opts.relicIds ?? []).map((id) => RELICS.find((r) => r.id === id)!).filter(Boolean);
-  const relics = [...fixedRelics, ...rng.sample(RELICS.filter((r) => r.tier <= maxTier && !fixedRelics.includes(r)), Math.max(0, relicCount - fixedRelics.length))];
+  // 秘宝：先放卡组主题偏好的，再随机补齐
+  const deckRelics = deck ? rng.sample(RELICS.filter((r) => deck.relics.includes(r.id) && r.tier <= maxTier + 1 && !fixedRelics.includes(r)), Math.min(2, relicCount)) : [];
+  const chosen = [...fixedRelics, ...deckRelics];
+  const relics = [...chosen, ...rng.sample(RELICS.filter((r) => r.tier <= maxTier && !chosen.includes(r)), Math.max(0, relicCount - chosen.length))].slice(0, Math.max(relicCount, fixedRelics.length));
   const pickFoe = kind === 'wild' ? rng.pick(WILD_FOES) : rng.pick(ARENA_FOES);
   const foe = opts.look ?? { name: pickFoe.name, icon: pickFoe.icon, art: pickFoe.art, img: 'enemy_' + pickFoe.id };
   const baseHp = kind === 'wild' ? 150 : kind === 'elite' ? 200 : 220;
   return {
     level,
     loadout: {
-      name: foe.name,
+      name: deck && !opts.look ? `${foe.name}·${deck.name}` : foe.name,
       icon: foe.icon,
       art: foe.art,
       img: foe.img,

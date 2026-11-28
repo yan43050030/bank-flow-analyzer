@@ -208,9 +208,9 @@ export class Game {
     return this.isStory && isBossSegment(this.s.segment) ? 'boss' : 'arena';
   }
 
-  /** 某段旅程（可带小数）的基准敌人强度：经典每段 +1.3，故事每段 +0.8 */
+  /** 某段旅程（可带小数）的基准敌人强度：经典每段 +1.12，故事每段 +0.78 */
   segPower(seg: number) {
-    return 1 + seg * (this.isStory ? 0.8 : 1.3);
+    return 1 + seg * (this.isStory ? 0.78 : 1.12);
   }
 
   /** 故事模式剧情推进 */
@@ -412,7 +412,7 @@ export class Game {
     if (node === 'boss') {
       const b = this.chapter.boss;
       const spec = genEnemy(this.rng, power, 'arena', this.diff, this.pool, {
-        bias, fixed: b.fixed, hpMul: b.hpMul, relicIds: b.relics, look: { name: b.name, icon: b.icon, art: b.art, img: 'boss_' + b.id },
+        bias, fixed: this.rng.pick([b.fixed, ...(b.alts ?? [])]), hpMul: b.hpMul, relicIds: b.relics, look: { name: b.name, icon: b.icon, art: b.art, img: 'boss_' + b.id },
       });
       this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
       return;
