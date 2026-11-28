@@ -120,7 +120,7 @@ export interface Unit {
   defId: string;
   star: Star;
   /** 附魔：每颗星一个附魔槽（★1 一个、★2 两个、★3 三个） */
-  enchants?: { k: EnchantKind; lv: 1 | 2 | 3 }[];
+  enchants?: { k: EnchantKind; lv: 1 | 2 | 3; q?: number }[];
   /** 旧版单附魔（读档时转换成 enchants） */
   enchant?: EnchantKind;
   enchantLv?: 1 | 2 | 3;

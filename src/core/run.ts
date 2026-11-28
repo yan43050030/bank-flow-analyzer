@@ -3,12 +3,13 @@ import { SHOP_PARTNERS as PARTNERS, partnerDef } from '../data/partners';
 import { HERO_MAP, RELICS, RELIC_MAP } from '../data/relics';
 import { EVENTS } from '../data/events';
 import { canPlace, cellsAt, findSpot, occupancy, unlockedSet, cellKey, UNLOCK_ORDER, buildAdjacency } from './grid';
-import { scaleTrigger } from './stats';
+import { scaleAction, scaleTrigger } from './stats';
 import { CONFIG, type Difficulty } from './config';
 import { Rng, newSeed } from './rng';
 import { captureOptions, genEnemy } from './enemy';
 import { ENCHANT_BASE, ENCHANT_CFG, enchantDesc, enchantName, enchantSlots, enchantsOf, mergeEnchants, rollQuality, setEnchants, type EnchantLv } from './enchant';
 import { championLoadout, type Champion } from './champion';
+import { BAG_SIZE, ITEM_MAP, type ItemId } from '../data/items';
 import { CHAPTERS, STORY_STEPS, chapterOf, isBossSegment } from '../data/story';
 
 export type NodeType = 'wild' | 'elite' | 'shop' | 'enchanter' | 'event' | 'training' | 'treasure' | 'arena' | 'boss';
@@ -56,7 +57,7 @@ export interface RunOptions {
 }
 
 export interface ShopItem {
-  type: 'partner' | 'relic' | 'enchant' | 'mystery' | 'potion' | 'exp';
+  type: 'partner' | 'relic' | 'enchant' | 'mystery' | 'potion' | 'exp' | 'item';
   /** 附魔档次 */
   lv?: EnchantLv;
   id: string;
@@ -68,7 +69,7 @@ export interface ShopItem {
 export type Phase =
   | { kind: 'map' }
   | { kind: 'battle'; node: NodeType; enemy: Loadout; enemyLevel: number; seed: number; ghost?: boolean; champion?: boolean }
-  | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number }
+  | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number; skipped?: boolean }
   | { kind: 'shop'; items: ShopItem[]; refreshes: number; variant?: 'enchanter'; enchBought?: number }
   | { kind: 'event'; eventId: string; result?: string }
   | { kind: 'training'; done?: boolean }
@@ -107,6 +108,12 @@ export interface RunState {
   bonusHp?: number; // 生命药剂累计
   potions?: number; // 已买药剂数（涨价用）
   pendingRelic?: string; // 秘宝栏满时等待替换
+  /** 秘宝等级（没有记录 = 1 级） */
+  relicLv?: Record<string, number>;
+  /** 背包道具 */
+  items?: ItemId[];
+  /** 烟雾弹：跳过下一场野怪 / 精英 */
+  skipNext?: boolean;
   difficulty: Difficulty;
   races: Race[]; // 本局可出现的种族
   cells: number[]; // 已解锁的格子
@@ -277,6 +284,32 @@ export class Game {
     for (const [r, c] of UNLOCK_ORDER) if (this.s.pendingUnlocks > 0) this.unlockCell(r, c);
   }
 
+  /** 秘宝等级倍率：Lv1 ×1，Lv2 ×1.5，Lv3 ×2 */
+  relicLevel(id: string) {
+    return Math.max(1, Math.min(3, this.s.relicLv?.[id] ?? 1));
+  }
+
+  /** 按等级放大后的秘宝效果 */
+  relicEffect(id: string): RelicEffect {
+    const m = [1, 1, 1.5, 2][this.relicLevel(id)];
+    const out: RelicEffect = {};
+    for (const [k, v] of Object.entries(RELIC_MAP[id].effect)) (out as Record<string, number>)[k] = typeof v === 'number' ? Math.round(v * m * 10) / 10 : v;
+    return out;
+  }
+
+  /** 得到一个秘宝：已有的升 1 级（最高 3 级）；没有的放进秘宝栏（满了返回 full） */
+  addRelic(id: string): 'ok' | 'up' | 'full' | 'max' {
+    if (this.s.relics.includes(id)) {
+      const lv = this.relicLevel(id);
+      if (lv >= 3) return 'max';
+      (this.s.relicLv ??= {})[id] = lv + 1;
+      return 'up';
+    }
+    if (this.s.relics.length >= this.relicSlots) return 'full';
+    this.s.relics.push(id);
+    return 'ok';
+  }
+
   get relicSlots() {
     return BASE_RELIC_SLOTS + (this.s.level >= 9 ? 1 : 0) + (this.s.level >= 12 ? 1 : 0);
   }
@@ -299,7 +332,7 @@ export class Game {
       img: 'hero_' + h.id,
       maxHp: this.maxHp,
       board: this.s.board.map((p) => ({ ...p })),
-      effects: [h.effect, ...(this.s.level >= 5 ? [h.lv5Effect] : []), ...this.s.relics.map((id) => RELIC_MAP[id].effect), ...(this.s.nextFx ? [this.s.nextFx] : [])],
+      effects: [h.effect, ...(this.s.level >= 5 ? [h.lv5Effect] : []), ...this.s.relics.map((id) => this.relicEffect(id)), ...(this.s.nextFx ? [this.s.nextFx] : [])],
       relicIds: [...this.s.relics],
       cells: [...this.s.cells],
     };
@@ -349,6 +382,18 @@ export class Game {
       case 'elite':
       case 'arena':
         this.startBattle(t, ghosts, champions);
+        // 烟雾弹：跳过野怪 / 精英战斗，算胜利但金币减半
+        if (this.s.skipNext && (t === 'wild' || t === 'elite')) {
+          this.s.skipNext = false;
+          this.finishBattle(true);
+          const ph = this.s.phase as Phase;
+          if (ph.kind === 'reward') {
+            const cut = Math.floor(ph.gold / 2);
+            this.s.gold -= cut;
+            ph.gold -= cut;
+            ph.skipped = true;
+          }
+        }
         break;
       case 'boss':
         this.s.phase = { kind: 'story', scenes: [this.chapter.id + ':boss'], idx: 0, next: 'boss' };
@@ -564,11 +609,12 @@ export class Game {
     const ph = this.s.phase;
     const list = ph.kind === 'reward' ? ph.relics : ph.kind === 'treasure' ? ph.relics : null;
     if (!list || !list.includes(id)) return 'bad';
-    if (this.s.relics.length >= this.relicSlots) {
+    const r = this.addRelic(id);
+    if (r === 'full') {
       this.s.pendingRelic = id;
       return 'full';
     }
-    this.s.relics.push(id);
+    if (r === 'max') return 'bad';
     list.length = 0;
     return 'ok';
   }
@@ -593,7 +639,8 @@ export class Game {
 
   relicChoices(n: number): string[] {
     const maxTier = this.s.segment < 2 ? 2 : 3;
-    const pool = RELICS.filter((r) => r.tier <= maxTier && !this.s.relics.includes(r.id));
+    // 已有的秘宝也可能再出现（拿到就升级），满级的不再出现
+    const pool = RELICS.filter((r) => r.tier <= maxTier && (!this.s.relics.includes(r.id) || this.relicLevel(r.id) < 3));
     return this.rng.sample(pool, n).map((r) => r.id);
   }
 
@@ -616,6 +663,7 @@ export class Game {
     const roll = this.rng.next();
     if (roll < 0.4) items.push(this.enchantItem(this.rollEnchantLv({ 1: 50, 2: 35, 3: 15 })));
     else if (roll < 0.55) items.push({ type: 'mystery', id: 'mystery', price: ENCHANT_CFG.mysteryPrice });
+    else if (roll < 0.8) items.push(this.itemItem());
     else items.push({ type: 'exp', id: 'exp', price: CONFIG.expPrice });
     items.push(this.potionItem());
     return items;
@@ -641,6 +689,77 @@ export class Game {
 
   private enchantItem(lv: EnchantLv, kind?: EnchantKind): ShopItem {
     return { type: 'enchant', id: kind ?? this.rng.pick(ENCHANT_KINDS), lv, price: ENCHANT_CFG.price[lv] };
+  }
+
+  private itemItem(): ShopItem {
+    const d = this.rng.pick(Object.values(ITEM_MAP));
+    return { type: 'item', id: d.id, price: d.price };
+  }
+
+  // ───────── 背包道具 ─────────
+  /** 能不能在当前位置用（不能用时返回原因） */
+  itemBlock(id: ItemId): string | null {
+    const d = ITEM_MAP[id];
+    const k = this.s.phase.kind;
+    if (k === 'battle' || k === 'over' || k === 'story') return '现在不能用';
+    if (d.where === 'map' && k !== 'map') return '只能在路线上使用';
+    if (d.where === 'shop' && k !== 'shop') return '只能在商店里使用';
+    if (id === 'smoke' && this.s.skipNext) return '已经准备好一颗烟雾弹了';
+    if (id === 'scout' && (this.s.step >= this.steps && !this.s.detour)) return '前方是擂台 / 首领，没有别的路可选';
+    if (id === 'refine' && !this.s.relics.some((r) => this.relicLevel(r) < 3)) return '没有可以精炼的秘宝';
+    if (id === 'whet' && !this.allUnits().some((u) => partnerDef(u.defId).actions.length)) return '没有可以强化的伙伴';
+    return null;
+  }
+
+  /** 使用背包第 index 个道具；需要目标的道具传 target（伙伴 uid 或秘宝 id）。返回提示文字，失败返回 null */
+  useItem(index: number, target?: number | string): string | null {
+    const id = this.s.items?.[index];
+    if (!id || this.itemBlock(id)) return null;
+    let msg = '';
+    switch (id) {
+      case 'whet': {
+        const f = typeof target === 'number' ? this.findUnit(target) : null;
+        const a = f ? partnerDef(f.unit.defId).actions[0] : undefined;
+        if (!f || !a) return null;
+        const add = Math.max(2, Math.round(scaleAction(a, f.unit.star).value * 0.2));
+        (f.unit.perm ??= {})[a.kind as Stat] = (f.unit.perm[a.kind as Stat] ?? 0) + add;
+        msg = `${partnerDef(f.unit.defId).name}的主效果永久 +${add}`;
+        break;
+      }
+      case 'armor_scroll':
+        this.s.nextFx = { ...(this.s.nextFx ?? {}), startShield: (this.s.nextFx?.startShield ?? 0) + 60 };
+        msg = '下一场战斗开局获得 60 点护甲';
+        break;
+      case 'smoke':
+        this.s.skipNext = true;
+        msg = '下一场野怪 / 精英战斗会被跳过';
+        break;
+      case 'recruit': {
+        const ph = this.s.phase;
+        if (ph.kind !== 'shop') return null;
+        const cnt: Partial<Record<Race, number>> = {};
+        for (const u of this.s.board) { const r = partnerDef(u.defId).race; cnt[r] = (cnt[r] ?? 0) + 1; }
+        const race = (Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0] ?? this.rng.pick(this.s.races)) as Race;
+        const pool = this.pool.filter((p) => p.race === race);
+        if (!pool.length) return null;
+        ph.items = ph.items.map((it) => (it.type === 'partner' && !it.sold ? (() => { const d = this.rng.pick(pool); return { type: 'partner' as const, id: d.id, star: 1 as Star, price: starPrice(d, 1) }; })() : it));
+        msg = `商人拿出了一批${race === 'beast' ? '野兽' : race === 'dragon' ? '龙族' : race === 'mech' ? '机械' : race === 'plant' ? '植物' : race === 'spirit' ? '灵族' : ''}伙伴`;
+        break;
+      }
+      case 'refine': {
+        const rid = typeof target === 'string' ? target : '';
+        if (!this.s.relics.includes(rid) || this.relicLevel(rid) >= 3) return null;
+        (this.s.relicLv ??= {})[rid] = this.relicLevel(rid) + 1;
+        msg = `${RELIC_MAP[rid].name}升到 Lv${this.relicLevel(rid)}`;
+        break;
+      }
+      case 'scout':
+        this.genOptions();
+        msg = '找到了另外几条路';
+        break;
+    }
+    this.s.items!.splice(index, 1);
+    return msg;
   }
 
   private potionItem(): ShopItem {
@@ -748,12 +867,18 @@ export class Game {
       case 'partner':
         if (!this.acquire(it.id, it.star ?? 1)) return 'full';
         break;
-      case 'relic':
-        if (this.s.relics.length >= this.relicSlots) {
+      case 'relic': {
+        const r = this.addRelic(it.id);
+        if (r === 'full') {
           this.s.pendingRelic = it.id;
           return 'relicFull';
         }
-        this.s.relics.push(it.id);
+        if (r === 'max') return 'bad';
+        break;
+      }
+      case 'item':
+        if ((this.s.items ?? []).length >= BAG_SIZE) return 'full';
+        (this.s.items ??= []).push(it.id as ItemId);
         break;
       case 'enchant':
         this.grantEnchant(it.id as EnchantKind, it.lv ?? 3);

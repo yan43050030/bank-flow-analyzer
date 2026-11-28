@@ -1643,3 +1643,15 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .live-box li small { font-size: 11px; color: #cdbfa6; }
 .live-box .lv-num { font-weight: 800; white-space: nowrap; }
 .live-box em { font-style: normal; color: #8fd17a; }
+/* 秘宝等级、背包 */
+.rslot { position: relative; }
+.rs-lv { position: absolute; right: -3px; bottom: -3px; min-width: 13px; height: 13px; border-radius: 7px; font-style: normal; font-size: 9px; font-weight: 900; line-height: 13px; text-align: center;
+  color: #3a1e04; background: linear-gradient(#fff0b8, #f0b54d); box-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.rslot.lv3 { box-shadow: 0 0 8px rgba(255, 200, 80, .8); }
+.bag-list { list-style: none; padding: 0; margin: 4px 0; display: flex; flex-direction: column; gap: 6px; }
+.bag-list li { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 10px; background: rgba(255,255,255,.05); border: 1px solid rgba(240,181,77,.2); }
+.bag-list li > span { display: flex; flex-direction: column; min-width: 0; }
+.bag-list b { font-size: 14px; }
+.bag-list small { font-size: 11px; color: var(--muted); }
+.bag-list small.bad { color: #ff9a86; }
+.bag-ic { width: 30px; height: 30px; fill: url(#g-gold); }

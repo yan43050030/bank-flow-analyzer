@@ -150,11 +150,12 @@ export function relicCardHTML(id: string, extra = '') {
   return `<div class="rcard t${r.tier}">${relicArt(id)}<div><b>${esc(r.name)}</b><div class="rc-desc">${richText(r.desc)}</div></div>${extra}</div>`;
 }
 
-export function relicSlotsHTML(relics: string[], slots: number, cls = '') {
+export function relicSlotsHTML(relics: string[], slots: number, cls = '', lv: Record<string, number> = {}) {
   let out = '';
   for (let i = 0; i < slots; i++) {
     const id = relics[i];
-    out += id ? `<button class="rslot on ${cls}" data-act="relic-info" data-id="${id}" title="${esc(RELIC_MAP[id].name)}">${svgIcon(RELIC_MAP[id].art, '', RELIC_MAP[id].icon)}</button>` : `<span class="rslot ${cls}"></span>`;
+    const l = lv[id] ?? 1;
+    out += id ? `<button class="rslot on ${cls}${l > 1 ? ' lv' + l : ''}" data-act="relic-info" data-id="${id}" title="${esc(RELIC_MAP[id].name)}">${svgIcon(RELIC_MAP[id].art, '', RELIC_MAP[id].icon)}${l > 1 ? `<i class="rs-lv">${l}</i>` : ''}</button>` : `<span class="rslot ${cls}"></span>`;
   }
   return out;
 }

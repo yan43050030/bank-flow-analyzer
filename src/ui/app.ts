@@ -11,6 +11,7 @@ import { HEROES, HERO_MAP, RELIC_MAP } from '../data/relics';
 import { EVENT_MAP } from '../data/events';
 import { exportSave, importSave, addGhost, deleteChampion, loadChampions, loadGhosts, loadMeta, loadReplays, loadRun, saveChampion, saveMeta, saveReplay, saveRun, type ReplayRecord } from './storage';
 import { previewUnit } from '../core/preview';
+import { BAG_SIZE, ITEM_MAP, type ItemId } from '../data/items';
 import { decodeChampion, encodeChampion, type Champion } from '../core/champion';
 import { BUILTIN_CHAMPIONS } from '../data/champions';
 import { loadTune, mountTuner } from './tuner';
@@ -38,7 +39,9 @@ import { IMAGES } from '../data/images';
 import { APP_VERSION, applyUpdate, checkUpdate, fmtBytes, isNative, markAppReady, rankMirrors, type UpdateInfo } from './updater';
 
 interface UiState {
-  mode: 'normal' | 'train';
+  mode: 'normal' | 'train' | 'item';
+  /** 正在使用的背包道具下标（选伙伴时） */
+  itemIdx?: number;
   toast: string;
   benchOpen: boolean;
   newHero?: string;
@@ -257,6 +260,7 @@ export class App {
       <section class="board-panel">
         ${s.pendingUnlocks > 0 ? `<div class="pending unlock">🔓 升级了！点任意一个带锁的格子解锁（还可解锁 ${s.pendingUnlocks} 个）</div>` : ''}
         ${s.pendingEnchant ? `<div class="pending">✨ 点一个伙伴施加「${enchantName(s.pendingEnchant, s.pendingEnchantLv)}」（${enchantDesc(s.pendingEnchant, s.pendingEnchantLv)}） <button class="btn sm ghost" data-act="drop-enchant">放弃</button></div>` : ''}
+        ${this.ui.mode === 'item' ? `<div class="pending">🎒 点一个伙伴使用「${ITEM_MAP[s.items?.[this.ui.itemIdx ?? -1] ?? 'whet'].name}」 <button class="btn sm ghost" data-act="train-cancel">取消</button></div>` : ''}
         ${this.ui.mode === 'train' ? `<div class="pending">🏋️ 点一个 ★1 伙伴升到 ★2 <button class="btn sm ghost" data-act="train-cancel">取消</button></div>` : ''}
         ${gridHTML(s.board, unl, { id: 'myboard', unlockable: s.pendingUnlocks > 0 })}
         <div class="hud hud2">
@@ -274,7 +278,8 @@ export class App {
             </div>
             <div class="hud-exp" title="经验"><i style="width:${expPct}%"></i><span>Lv${s.level} · ${s.level >= MAX_LEVEL ? '满级' : `${s.exp}/${expToNext(s.level)}`}</span></div>
             <div class="hud-bottom">
-              <div class="hud-relics">${relicSlotsHTML(s.relics, g.relicSlots)}</div>
+              <div class="hud-relics">${relicSlotsHTML(s.relics, g.relicSlots, '', s.relicLv ?? {})}</div>
+              <button class="bench-btn icon bag-btn" data-act="bag" aria-label="背包">${svgIcon(UI_ICON.bag, 'ui-ic gold')}${(s.items ?? []).length ? `<i>${(s.items ?? []).length}</i>` : ''}</button>
               <button class="bench-btn icon${this.ui.benchOpen ? ' on' : ''}" data-act="toggle-bench" aria-label="仓库">${svgIcon(UI_ICON.treasure, 'ui-ic gold')}<i>${g.benchUsed()}</i></button>
               <button class="hud-menu icon" data-act="menu" aria-label="菜单">${svgIcon(UI_ICON.tuner, 'ui-ic gold')}</button>
             </div>
@@ -365,8 +370,9 @@ export class App {
             const capped = ((it.type === 'enchant' || it.type === 'mystery') && g.enchantBuysLeft() <= 0) || (it.type === 'potion' && g.potionsLeft() <= 0);
             const buy = it.sold ? '<div class="sold">已售出</div>' : capped ? '<div class="sold">已达限购</div>' : `<button class="btn sm pri buy" data-act="buy" data-i="${i}" ${s.gold < p ? 'disabled' : ''}>${p !== it.price ? `<s>${it.price}</s> ` : ''}${p} 金</button>`;
             if (it.type === 'partner') return miniCardHTML(it.id, it.star ?? 1, buy, (it.star ?? 1) === 1 ? this.owned1(it.id) : 0);
-            if (it.type === 'relic') return miniRelicHTML(it.id, buy);
+            if (it.type === 'relic') return miniRelicHTML(it.id, buy.replace('金</button>', `金${g.s.relics.includes(it.id) ? ' · 升级' : ''}</button>`));
             if (it.type === 'enchant') { const k = it.id as keyof typeof ENCHANTS; return miniItemHTML(UI_ICON.enchant, enchantName(k, it.lv), `${enchantDesc(k, it.lv)}。买下后点一个伙伴施加；每个伙伴的附魔槽数 = 星级（★1 一个、★2 两个、★3 三个），施加时在区间内随机（10% 几率完美、10% 几率最低）；同种附魔可以叠加，合成升星时附魔都会保留。`, buy, 'enchant_' + it.id, `ench-card elv-${it.lv ?? 3}`, ENCHANT_BASE[k].color); }
+            if (it.type === 'item') { const d = ITEM_MAP[it.id as ItemId]; return miniItemHTML(UI_ICON[('item_' + d.id) as keyof typeof UI_ICON], d.name, `${d.desc}。买下后放进背包，需要时使用（背包最多 ${BAG_SIZE} 个）。`, buy, 'item_' + d.id, 'bag-card'); }
             if (it.type === 'mystery') return miniItemHTML(UI_ICON.mystery, '神秘附魔', '随机效果、随机档次（小 45% / 中 35% / 大 20%）。买下后才揭晓，点一个伙伴施加。', buy, 'item_mystery', 'ench-card mystery', '#d6a6ff');
             if (it.type === 'potion') return miniItemHTML(UI_ICON.potion, '生命药剂', `最大生命永久 +${CONFIG.potionHp}（已喝 ${s.potions ?? 0} 瓶，每瓶涨价 ${CONFIG.potionStep} 金）`, buy, 'item_potion');
             return miniItemHTML(UI_ICON.book, '修行手册', '获得 4 点经验', buy, 'item_exp');
@@ -383,7 +389,8 @@ export class App {
           <h2 class="${ph.won ? 'good' : 'bad'}">${ph.won ? '胜利' : '失败'} · ${NODE_INFO[ph.node].name}</h2>
           <ul class="rw-lines inline">${lines}</ul>
           ${ph.capture.length ? `<h3>俘获一个伙伴（三选一：带走或直接卖钱，点图看详情）</h3><div class="mcards">${ph.capture.map((id) => miniCardHTML(id, 1, `<div class="mc-btns"><button class="btn sm pri" data-act="capture" data-id="${id}">带走</button><button class="btn sm" data-act="capture-sell" data-id="${id}">卖 ${g.captureSellPrice(id)} 金</button></div>`, this.owned1(id))).join('')}</div>` : ''}
-          ${ph.relics.length ? `<h3>选择一个秘宝</h3><div class="mcards">${ph.relics.map((id) => miniRelicHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">拿取</button>`)).join('')}</div>` : ''}
+          ${ph.skipped ? '<p class="muted small">烟雾弹：跳过了这场战斗，金币减半。</p>' : ''}
+          ${ph.relics.length ? `<h3>选择一个秘宝</h3><div class="mcards">${ph.relics.map((id) => miniRelicHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">${g.s.relics.includes(id) ? `升到 Lv${g.relicLevel(id) + 1}` : '拿取'}</button>`)).join('')}</div>` : ''}
           <button class="btn pri wide" data-act="leave">${ph.capture.length || ph.relics.length ? '放弃剩余奖励，继续' : '继续'}</button>
         </div>`;
       }
@@ -407,7 +414,7 @@ export class App {
         return `<div class="reward treasure${fresh ? ' opening' : ''}">
           ${fresh ? `<div class="chest-show"><div class="chest-beam"></div>${artOrIcon('node_treasure', UI_ICON.treasure, 'chest-img')}</div>` : ''}
           <h2>${svgIcon(UI_ICON.treasure, 'ui-ic gold')} 宝箱</h2>
-          ${ph.relics.length ? `<div class="mcards chest-cards">${ph.relics.map((id) => miniRelicHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">拿取</button>`)).join('')}</div>` : '<p>已拿取。</p>'}
+          ${ph.relics.length ? `<div class="mcards chest-cards">${ph.relics.map((id) => miniRelicHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">${g.s.relics.includes(id) ? `升到 Lv${g.relicLevel(id) + 1}` : '拿取'}</button>`)).join('')}</div>` : '<p>已拿取。</p>'}
           <button class="btn ${ph.relics.length ? 'ghost' : 'pri'} wide" data-act="leave">${ph.relics.length ? '都不要，跳过' : '继续'}</button></div>`;
       }
       default:
@@ -577,7 +584,7 @@ export class App {
     const sources = [
       { name: `主角「${h.name}」`, fx: h.effect },
       ...(g.s.level >= 5 ? [{ name: `主角 Lv5`, fx: h.lv5Effect }] : []),
-      ...g.s.relics.map((id) => ({ name: `秘宝「${RELIC_MAP[id].name}」`, fx: RELIC_MAP[id].effect })),
+      ...g.s.relics.map((id) => ({ name: `秘宝「${RELIC_MAP[id].name}」${g.relicLevel(id) > 1 ? ' Lv' + g.relicLevel(id) : ''}`, fx: g.relicEffect(id) })),
       ...(g.s.nextFx ? [{ name: `技能「${g.skill.name}」`, fx: g.s.nextFx }] : []),
     ];
     const pv = previewUnit(g.playerLoadout(), uid, sources);
@@ -588,6 +595,15 @@ export class App {
     if (pv.cd) rows.unshift(`<li><b>冷却</b><span class="lv-num">${pv.cd.base}s${pv.cd.now !== pv.cd.base ? ` → <em>${pv.cd.now}s</em>` : ''}</span>${src(pv.cd.sources)}</li>`);
     if (pv.crit.now) rows.push(`<li><b>暴击率</b><span class="lv-num"><em>${pv.crit.now}%</em></span>${src(pv.crit.sources)}</li>`);
     return rows.length ? `<div class="live-box"><div class="lv-title">当前实际数值（开战时）</div><ul>${rows.join('')}</ul><p class="muted small">战斗中的临时成长（例如每次激活 +2）不算在内。</p></div>` : '';
+  }
+
+  /** 背包 */
+  private showBag() {
+    const g = this.game!;
+    const items = g.s.items ?? [];
+    this.modal(`<h3>背包 ${items.length} / ${BAG_SIZE}</h3>
+      ${items.length ? `<ul class="bag-list">${items.map((id, i) => { const d = ITEM_MAP[id]; const block = g.itemBlock(id); return `<li>${svgIcon(UI_ICON[('item_' + id) as keyof typeof UI_ICON], 'bag-ic')}<span><b>${esc(d.name)}</b><small>${esc(d.desc)}</small>${block ? `<small class="bad">${esc(block)}</small>` : ''}</span><button class="btn sm ${block ? '' : 'pri'}" data-act="use-item" data-i="${i}"${block ? ' disabled' : ''}>使用</button></li>`; }).join('')}</ul>` : '<p class="muted">背包是空的。商店里有时会卖道具（强化石、护盾卷轴、烟雾弹、招募令、秘宝精炼石、探路罗盘）。</p>'}
+      ${g.s.skipNext ? '<p class="good small">烟雾弹已准备：下一场野怪 / 精英会被跳过。</p>' : ''}`);
   }
 
   /** 附魔槽满了：选一个旧附魔替换掉 */
@@ -838,6 +854,16 @@ export class App {
         this.save();
       } else if (r === 'full') return this.askEnchantReplace(uid);
       else this.toast('被动型伙伴不能附魔', true);
+      return this.render();
+    }
+    if (this.ui.mode === 'item') {
+      const msg = g.useItem(this.ui.itemIdx ?? -1, uid);
+      this.ui.mode = 'normal';
+      if (msg) {
+        this.sfx('levelup');
+        this.toast(msg);
+        this.save();
+      } else this.toast('这个伙伴不能用', true);
       return this.render();
     }
     if (this.ui.mode === 'train') {
@@ -1111,7 +1137,40 @@ export class App {
       }
       case 'relic-info': {
         const r = RELIC_MAP[el.dataset.id!];
-        return this.modal(`<div class="detail"><div class="dt-hero relic">${relicArt(r.id, 'big')}<div class="dt-name"><h2>${esc(r.name)}</h2><div class="muted">${['', '普通', '稀有', '史诗'][r.tier]}秘宝</div></div></div><p class="flavor rich">${richText(r.desc)}</p></div>`);
+        const owned = !!g && g.s.relics.includes(r.id);
+        const lv = owned ? g!.relicLevel(r.id) : 1;
+        return this.modal(`<div class="detail"><div class="dt-hero relic">${relicArt(r.id, 'big')}<div class="dt-name"><h2>${esc(r.name)}${owned ? ` <small>Lv${lv}</small>` : ''}</h2><div class="muted">${['', '普通', '稀有', '史诗'][r.tier]}秘宝</div></div></div><p class="flavor rich">${richText(r.desc)}</p>
+          <p class="muted small">秘宝可以升级：再次获得同一个秘宝（商店、宝箱、精英奖励）或使用「秘宝精炼石」升 1 级。Lv2 效果 ×1.5，Lv3 效果 ×2。${owned ? `当前 Lv${lv}${lv > 1 ? `，效果 ×${[1, 1, 1.5, 2][lv]}` : ''}。` : ''}</p></div>`);
+      }
+      case 'bag':
+        return this.showBag();
+      case 'use-item': {
+        const i = Number(el.dataset.i);
+        const id = g!.s.items?.[i];
+        if (!id) return;
+        const d = ITEM_MAP[id];
+        const block = g!.itemBlock(id);
+        if (block) return this.toast(block, true);
+        if (d.target === 'unit') {
+          this.closeModal();
+          this.ui.mode = 'item';
+          this.ui.itemIdx = i;
+          this.toast('点一个伙伴使用');
+          return this.render();
+        }
+        if (d.target === 'relic') {
+          return this.modal(`<h3>精炼哪个秘宝？</h3><div class="ev-opts">${g!.s.relics.filter((r) => g!.relicLevel(r) < 3).map((r) => `<button class="btn ev-opt" data-act="refine-relic" data-i="${i}" data-id="${r}"><b>${esc(RELIC_MAP[r].name)} Lv${g!.relicLevel(r)} → Lv${g!.relicLevel(r) + 1}</b><small>${esc(RELIC_MAP[r].desc)}</small></button>`).join('')}</div>`);
+        }
+        const msg = g!.useItem(i);
+        this.closeModal();
+        if (msg) { this.sfx('levelup'); this.toast(msg); this.save(); }
+        break;
+      }
+      case 'refine-relic': {
+        const msg = g!.useItem(Number(el.dataset.i), el.dataset.id);
+        this.closeModal();
+        if (msg) { this.sfx('merge'); this.toast(msg); this.save(); }
+        break;
       }
       case 'hero-info': {
         if (!g) return;

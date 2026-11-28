@@ -601,3 +601,36 @@ describe('数值调整', () => {
     expect(ENCHANT_CFG.price[1]).toBe(4);
   });
 });
+
+describe('秘宝升级 / 背包道具', () => {
+  it('再次获得同一秘宝升级，效果按等级放大；精炼石升级', () => {
+    const g = Game.newRun('keeper', 31);
+    expect(g.addRelic('whetstone')).toBe('ok');
+    expect(g.relicEffect('whetstone').attackPlus).toBe(3);
+    expect(g.addRelic('whetstone')).toBe('up');
+    expect(g.relicEffect('whetstone').attackPlus).toBe(4.5);
+    g.s.items = ['refine'];
+    g.s.phase = { kind: 'map' };
+    expect(g.useItem(0, 'whetstone')).toContain('Lv3');
+    expect(g.relicEffect('whetstone').attackPlus).toBe(6);
+    expect(g.addRelic('whetstone')).toBe('max');
+  });
+
+  it('强化石、护盾卷轴、烟雾弹', () => {
+    const g = Game.newRun('keeper', 32);
+    g.s.phase = { kind: 'map' };
+    g.s.items = ['whet', 'armor_scroll', 'smoke'];
+    const u = g.s.board[0];
+    expect(g.useItem(0, u.uid)).toBeTruthy();
+    expect(Object.values(u.perm ?? {})[0]).toBeGreaterThanOrEqual(2);
+    expect(g.useItem(0)).toContain('60');
+    expect(g.s.nextFx?.startShield).toBe(60);
+    expect(g.useItem(0)).toBeTruthy();
+    g.s.options = ['wild'];
+    const gold = g.s.gold;
+    g.chooseNode('wild');
+    expect(g.s.phase.kind).toBe('reward');
+    expect(g.s.gold).toBeGreaterThan(gold);
+    expect(g.s.items).toEqual([]);
+  });
+});
