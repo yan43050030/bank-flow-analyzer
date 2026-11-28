@@ -15,6 +15,8 @@ export interface BattleViewOpts {
   playerLevel: number;
   seed: number;
   title: string;
+  replay?: boolean; // 回放模式：不影响存档和奖励
+  onReplay?: () => void; // 结算页"回放"按钮
   speed: number;
   onSpeed: (s: number) => void;
   onDone: (won: boolean) => void;
@@ -356,9 +358,10 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         <h2>${won ? '胜利' : '失败'}</h2>
         <p>用时 ${b.t.toFixed(1)} 秒 · 我方剩余生命 ${Math.max(0, b.heroes[0].hp)}</p>
         <div class="stats"><div class="st-head">本场贡献（伤害 / 治疗 / 护甲 · 激活次数）</div>${top.map(row).join('') || '<p>没有伙伴上阵</p>'}</div>
-        <button class="btn pri" id="b-continue">继续</button>
+        <div class="br-btns">${o.onReplay ? '<button class="btn" id="b-replay">回放</button>' : ''}<button class="btn pri" id="b-continue">${o.replay ? '返回' : '继续'}</button></div>
       </div>`;
       res.querySelector('#b-continue')!.addEventListener('click', () => o.onDone(won));
+      res.querySelector('#b-replay')?.addEventListener('click', () => o.onReplay!());
     }, 500);
   }
 

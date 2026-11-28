@@ -4,7 +4,7 @@ import { canPlace, cellsAt, ROWS, COLS, cellKey, defSpan } from '../core/grid';
 import { partnerDef } from '../data/partners';
 import { HEROES, HERO_MAP, RELIC_MAP } from '../data/relics';
 import { EVENT_MAP } from '../data/events';
-import { addGhost, loadGhosts, loadMeta, loadRun, saveMeta, saveRun } from './storage';
+import { addGhost, loadGhosts, loadMeta, loadReplays, loadRun, saveMeta, saveReplay, saveRun, type ReplayRecord } from './storage';
 import { avatarHTML, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
 import { mountBattle } from './battleView';
 import { RULES_HTML, CREDITS_HTML } from './rules';
@@ -287,27 +287,63 @@ export class App {
     const ph = g.s.phase;
     if (ph.kind !== 'battle') return;
     if (ph.node === 'arena') addGhost(g.ghostSnapshot());
-    this.root.innerHTML = '<div class="battle-root"></div>';
-    this.stopBattle = mountBattle(this.root.querySelector('.battle-root') as HTMLElement, {
+    const rec: ReplayRecord = {
+      id: ph.seed,
+      time: Date.now(),
+      title: `${NODE_INFO[ph.node].name}${ph.ghost ? ' · 幽灵' : ''} · 第 ${g.s.segment + 1} 段 · ${ph.enemy.name}`,
       player: g.playerLoadout(),
       enemy: ph.enemy,
-      playerUnlocked: g.unlocked,
+      playerCells: [...g.unlocked],
       enemyLevel: ph.enemyLevel,
       playerLevel: g.s.level,
       seed: ph.seed,
-      title: NODE_INFO[ph.node].name + (ph.ghost ? ' · 幽灵' : ''),
+    };
+    this.playBattle(rec, false, (won) => {
+      saveReplay({ ...rec, won });
+      this.track(() => g.finishBattle(won));
+      this.save();
+      this.render();
+    });
+  }
+
+  /** 播放一场战斗（正式或回放）。正式战斗结束后在结算页可以立即回放 */
+  private playBattle(rec: ReplayRecord, replay: boolean, onDone: (won: boolean) => void) {
+    this.stopBattle?.();
+    this.root.innerHTML = '<div class="battle-root"></div>';
+    let result: boolean | null = null;
+    this.stopBattle = mountBattle(this.root.querySelector('.battle-root') as HTMLElement, {
+      player: rec.player,
+      enemy: rec.enemy,
+      playerUnlocked: new Set(rec.playerCells),
+      enemyLevel: rec.enemyLevel,
+      playerLevel: rec.playerLevel,
+      seed: rec.seed,
+      title: (replay ? '回放 · ' : '') + rec.title.split(' · ')[0],
+      replay,
       speed: this.meta.speed,
       onSpeed: (sp) => {
         this.meta.speed = sp;
         saveMeta(this.meta);
       },
+      // 正式战斗看完结算后点"回放"：重播一遍，回放结束再回到结算
+      onReplay: () => {
+        this.playBattle(rec, true, () => onDone(result ?? false));
+      },
       onDone: (won) => {
         this.stopBattle = null;
-        this.track(() => g.finishBattle(won));
-        this.save();
-        this.render();
+        result = won;
+        onDone(won);
       },
     });
+  }
+
+  private showReplays() {
+    const list = loadReplays();
+    if (!list.length) return this.modal('<h3>战斗回放</h3><p class="muted">还没有战斗记录。打完一场战斗后就能在这里重看。</p>');
+    const t = (ms: number) => new Date(ms).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    this.modal(`<h3>战斗回放</h3><p class="muted small">最近 ${list.length} 场，回放不影响存档和奖励</p><div class="ev-opts">${list
+      .map((r) => `<button class="btn ev-opt" data-act="play-replay" data-id="${r.id}"><b>${r.won === undefined ? '' : r.won ? '✅ 胜利 · ' : '❌ 失败 · '}${esc(r.title)}</b><small>${t(r.time)} · 我方 ${r.player.board.length} 个伙伴 vs 敌方 ${r.enemy.board.length} 个</small></button>`)
+      .join('')}</div>`);
   }
 
   private renderOver() {
@@ -514,6 +550,7 @@ export class App {
           <button class="btn ev-opt" data-act="toggle-music"><b>背景音乐：${this.meta.music ? '开' : '关'}</b></button>
           <button class="btn ev-opt" data-act="toggle-sfx"><b>音效：${this.meta.sfx ? '开' : '关'}</b></button>
           <button class="btn ev-opt" data-act="rules"><b>玩法说明</b></button>
+          <button class="btn ev-opt" data-act="replays"><b>战斗回放</b><small>重看最近 10 场战斗</small></button>
           <button class="btn ev-opt" data-act="credits"><b>素材致谢</b></button>
           <button class="btn ev-opt" data-act="check-update"><b>检查更新</b><small>当前版本 v${APP_VERSION}</small></button>
           ${!isNative() && 'requestFullscreen' in document.documentElement ? `<button class="btn ev-opt" data-act="fullscreen"><b>${document.fullscreenElement ? '退出全屏' : '全屏模式'}</b><small>隐藏浏览器地址栏</small></button>` : ''}
@@ -531,6 +568,15 @@ export class App {
         return this.act(g && this.root.querySelector('.game') ? 'menu' : 'settings', el);
       case 'credits':
         return this.modal(CREDITS_HTML);
+      case 'replays':
+        return this.showReplays();
+      case 'play-replay': {
+        const r = loadReplays().find((x) => x.id === Number(el.dataset.id));
+        if (!r) return;
+        // 从标题页打开就回标题页，否则回到当前冒险
+        const fromTitle = !!this.root.querySelector('.title-screen') || !this.game;
+        return this.playBattle(r, true, () => (fromTitle ? this.title() : this.render()));
+      }
       case 'fullscreen':
         this.closeModal();
         if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});

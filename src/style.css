@@ -615,3 +615,39 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
 body::before { content: ''; position: fixed; inset: 0; background: var(--page-bg, none) center / cover; filter: blur(18px) brightness(.45); transform: scale(1.1); z-index: -1; }
 html { background: var(--bg); }
 body { background: transparent; }
+
+/* ═════════ v0.5.1：底部信息栏、锁格子、回放 ═════════ */
+.game { position: relative; }
+.stage { padding-top: max(10px, env(safe-area-inset-top, 0px)); }
+.sell-zone { position: absolute; top: 0; left: 0; right: 0; height: 56px; display: none; align-items: center; justify-content: center; gap: 6px;
+  background: rgba(90, 30, 30, .92); border-bottom: 2px dashed #e2675d; color: #fff; font-weight: 700; z-index: 30; }
+.dragging .sell-zone { display: flex; }
+.hud { display: flex; align-items: center; gap: 8px; }
+.hud-hero { position: relative; background: none; border: 0; padding: 0; cursor: pointer; flex: none; }
+.avatar.hud-ava { width: 54px; height: 54px; padding: 6px; }
+.hud-lv { position: absolute; left: -2px; bottom: -2px; background: #2c4e86; color: #fff; border: 2px solid var(--gold); border-radius: 6px; font-size: 11px; font-weight: 800; padding: 0 4px; line-height: 16px; }
+.hud-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.hud-stats { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
+.hs-gold, .hs-cup { display: inline-flex; align-items: center; color: var(--gold); }
+.hs-conf { color: var(--bad); letter-spacing: -1px; font-size: 12px; }
+.hs-conf s { text-decoration: none; color: #4a3540; }
+.hs-hp { color: #f08a80; font-size: 12px; }
+.hud-exp { position: relative; height: 12px; background: #120e17; border-radius: 6px; overflow: hidden; }
+.hud-exp i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #3f78a8, #6fb0e0); }
+.hud-exp span { position: absolute; inset: 0; text-align: center; font-size: 9.5px; line-height: 12px; font-weight: 700; text-shadow: 0 1px 2px #000; }
+.hud-relics { display: flex; gap: 3px; }
+.hud-relics .rslot { width: 24px; height: 24px; padding: 3px; }
+.hud-btns { display: flex; flex-direction: column; gap: 4px; flex: none; }
+.hud-menu { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; font-size: 18px; line-height: 1; padding: 4px 0; cursor: pointer; }
+.hero-row { display: none; }
+/* 锁住的格子 */
+.cell.lock { display: grid; place-items: center; }
+.lock-ic { width: 42%; height: 42%; fill: #8a7f96; opacity: .75; filter: drop-shadow(0 1px 2px #000); }
+.cell.lock.unlockable { cursor: pointer; background: repeating-linear-gradient(45deg, #2a2236 0 6px, #241d2f 6px 12px); outline: 2px dashed var(--gold); outline-offset: -3px; animation: unlockPulse 1.2s ease-in-out infinite alternate; }
+.cell.lock.unlockable .lock-ic { fill: var(--gold); opacity: 1; }
+@keyframes unlockPulse { to { box-shadow: inset 0 0 14px rgba(240,181,77,.55); } }
+.pending.unlock { background: #2c3a1a; border-color: var(--good); }
+/* 回放 */
+.br-btns { display: flex; gap: 8px; }
+.br-btns .btn { flex: 1; }
+@media (prefers-reduced-motion: reduce) { .cell.lock.unlockable { animation: none; } }
