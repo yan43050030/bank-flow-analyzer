@@ -1,12 +1,44 @@
 // 背景音乐（CC0，cynicmusic @ OpenGameArt）+ WebAudio 实时合成音效
 
-export type MusicTrack = 'town' | 'battle' | null;
+/** 场景：平时（地图 / 商店）、战斗、首领战 */
+export type MusicScene = 'town' | 'battle' | 'boss' | null;
+/** 兼容旧调用 */
+export type MusicTrack = MusicScene;
+
+export interface TrackInfo {
+  id: string;
+  name: string;
+  kind: 'calm' | 'battle';
+  author: string;
+}
+
+/** 内置曲目（全部来自 OpenGameArt，CC0） */
+export const TRACKS: TrackInfo[] = [
+  { id: 'town', name: '月下小镇', kind: 'calm', author: 'cynicmusic《Town Theme RPG》' },
+  { id: 'new_town', name: '新的旅途', kind: 'calm', author: 'cynicmusic《A New Town》' },
+  { id: 'dark_forest', name: '幽暗森林', kind: 'calm', author: 'cynicmusic《Dark Forest Theme》' },
+  { id: 'crystal_cave', name: '水晶洞窟', kind: 'calm', author: 'cynicmusic《Crystal Cave》' },
+  { id: 'mysterious', name: '迷雾低语', kind: 'calm', author: 'cynicmusic《Mysterious Ambience》' },
+  { id: 'tower_inn', name: '古塔酒馆', kind: 'calm', author: 'RandomMind《The Old Tower Inn》' },
+  { id: 'rising_moon', name: '升起的月亮', kind: 'calm', author: 'RandomMind《Rising Moon》' },
+  { id: 'magic_town', name: '魔法小镇', kind: 'calm', author: 'controllerhead《Magic Town》' },
+  { id: 'battle', name: '擂台之战', kind: 'battle', author: 'cynicmusic《Battle Theme A》' },
+  { id: 'battle_b', name: '刀光剑影', kind: 'battle', author: 'cynicmusic《Battle Theme B》' },
+  { id: 'swords', name: '拔剑吧', kind: 'battle', author: 'bojidar-bg《Prepare Your Swords》' },
+  { id: 'boss', name: '首领降临', kind: 'battle', author: 'cynicmusic《Sinister Boss Appears》' },
+];
+
+/** 每个场景的选择：'shuffle' = 同类曲目轮流随机播放，或者固定某一首 */
+export interface MusicPrefs {
+  calm: string;
+  battle: string;
+}
+
 export type Sfx =
   | 'hit' | 'crit' | 'poison' | 'burn' | 'heal' | 'shield' | 'freeze' | 'slow' | 'haste'
   | 'explode' | 'spawn' | 'click' | 'coin' | 'buy' | 'merge' | 'levelup' | 'win' | 'lose'
   | 'place' | 'error' | 'pickup' | 'trophy';
 
-const MUSIC_SRC: Record<'town' | 'battle', string> = { town: 'audio/town.mp3', battle: 'audio/battle.mp3' };
 const MUSIC_VOL = 0.38;
 
 class AudioManager {
@@ -14,9 +46,12 @@ class AudioManager {
   sfxOn = true;
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
-  private els: Partial<Record<'town' | 'battle', HTMLAudioElement>> = {};
-  private want: MusicTrack = null;
-  private current: MusicTrack = null;
+  prefs: MusicPrefs = { calm: 'shuffle', battle: 'shuffle' };
+  private els: Record<string, HTMLAudioElement> = {};
+  private want: MusicScene = null;
+  private scene: MusicScene = null;
+  private current: string | null = null; // 正在播放的曲目 id
+  private lastCalm = '';
   private unlocked = false;
   private last: Partial<Record<Sfx, number>> = {};
   private recent: number[] = [];
@@ -47,19 +82,31 @@ class AudioManager {
     this.sfxOn = on;
   }
 
-  music(track: MusicTrack) {
-    this.want = track;
+  setPrefs(p: MusicPrefs) {
+    this.prefs = { ...p };
+    this.scene = null; // 强制重新选曲
     this.applyMusic();
   }
 
-  private el(track: 'town' | 'battle') {
-    let a = this.els[track];
+  music(scene: MusicScene) {
+    this.want = scene;
+    this.applyMusic();
+  }
+
+  /** 试听某一首（设置里用） */
+  preview(id: string) {
+    this.scene = null;
+    this.playTrack(id);
+  }
+
+  private el(id: string) {
+    let a = this.els[id];
     if (!a) {
-      a = new Audio(MUSIC_SRC[track]);
-      a.loop = true;
+      a = new Audio(`audio/${id}.mp3`);
       a.volume = 0;
       a.preload = 'auto';
-      this.els[track] = a;
+      a.addEventListener('ended', () => this.onEnded(id));
+      this.els[id] = a;
     }
     return a;
   }
@@ -76,24 +123,55 @@ class AudioManager {
     requestAnimationFrame(tick);
   }
 
-  private applyMusic() {
-    if (!this.unlocked) return;
-    const target = this.musicOn ? this.want : null;
-    if (target === this.current) return;
+  /** 按场景和偏好选一首 */
+  private pick(scene: Exclude<MusicScene, null>): string {
+    const kind = scene === 'town' ? 'calm' : 'battle';
+    const pref = kind === 'calm' ? this.prefs.calm : this.prefs.battle;
+    if (pref !== 'shuffle' && TRACKS.some((t) => t.id === pref)) return pref;
+    if (scene === 'boss') return 'boss';
+    const pool = TRACKS.filter((t) => t.kind === kind && t.id !== 'boss' && t.id !== this.lastCalm);
+    return pool[Math.floor(Math.random() * pool.length)].id;
+  }
+
+  /** 平时音乐随机模式：一首放完接下一首；其他情况单曲循环 */
+  private onEnded(id: string) {
+    if (id !== this.current) return;
+    if (this.scene === 'town' && this.prefs.calm === 'shuffle') {
+      this.lastCalm = id;
+      this.playTrack(this.pick('town'));
+    } else {
+      const a = this.els[id];
+      a.currentTime = 0;
+      a.play().catch(() => {});
+    }
+  }
+
+  private playTrack(id: string | null) {
+    if (id === this.current) return;
     const prev = this.current;
-    this.current = target;
+    this.current = id;
     if (prev) {
-      const a = this.el(prev);
-      this.fade(a, 0, 500, () => {
+      const a = this.els[prev];
+      if (a) this.fade(a, 0, 500, () => {
         if (this.current !== prev) a.pause();
       });
     }
-    if (target) {
-      const a = this.el(target);
-      if (target === 'battle') a.currentTime = 0;
+    if (id) {
+      const a = this.el(id);
+      if (TRACKS.find((t) => t.id === id)?.kind === 'battle') a.currentTime = 0;
       a.play().catch(() => {});
       this.fade(a, MUSIC_VOL, 700);
     }
+  }
+
+  private applyMusic() {
+    if (!this.unlocked) return;
+    const scene = this.musicOn ? this.want : null;
+    if (scene === this.scene && (scene !== null || this.current === null)) return;
+    // 平时音乐在地图、商店之间切换时不打断
+    if (scene === 'town' && this.scene === 'town') return;
+    this.scene = scene;
+    this.playTrack(scene ? this.pick(scene) : null);
   }
 
   // ───────── 合成音效 ─────────

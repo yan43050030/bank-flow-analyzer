@@ -153,8 +153,8 @@ export function miniCardHTML(defId: string, star: Star = 1, footer = '', owned =
   const def = partnerDef(defId);
   const d = describe(def, star);
   const merge = owned > 0 ? `<span class="mc-merge">已有 ${owned}/3${owned >= 2 ? ' · 再买升★2' : ''}</span>` : '';
-  return `<div class="mcard t${def.tier} r-${def.race}${owned >= 2 ? ' will-merge' : ''}">${merge}
-    <button class="mc-art" data-act="detail" data-def="${defId}" data-star="${star}" aria-label="查看${esc(def.name)}详情">${artOrIcon(def.id, def.art, '', def.icon)}${sizeBadgeHTML(def)}</button>
+  return `<div class="mcard t${def.tier} r-${def.race}${owned >= 2 ? ' will-merge' : ''}">
+    <button class="mc-art" data-act="detail" data-def="${defId}" data-star="${star}" aria-label="查看${esc(def.name)}详情">${artOrIcon(def.id, def.art, '', def.icon)}${sizeBadgeHTML(def)}${merge}</button>
     <b class="mc-name">${esc(def.name)}${star > 1 ? ` <span class="pc-star">${stars(star)}</span>` : ''}</b>
     <span class="mc-tags">${RACE_INFO[def.race].name} · ${sizeLabel(def)}${d.cd !== undefined ? ` · ${d.cd}s` : ''}</span>
     <span class="mc-text">${esc(d.lines.join('；'))}</span>

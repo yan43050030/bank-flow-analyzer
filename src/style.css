@@ -791,3 +791,62 @@ body { background: transparent; }
 .tn-table th, .tn-table td { padding: 3px 4px; border-bottom: 1px solid rgba(255,255,255,.07); text-align: right; }
 .tn-table th:first-child, .tn-table td:first-child { text-align: left; }
 .tn-table small { color: var(--muted); }
+/* 音乐设置 */
+.mus-list { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; max-height: 26vh; overflow-y: auto; }
+.mus-opt { display: flex; flex-direction: column; align-items: flex-start; padding: 7px 9px; font-size: 13px; text-align: left; }
+.mus-opt small { font-size: 10px; color: var(--muted); font-weight: 400; }
+.mus-opt.on { border-color: var(--gold); background: rgba(240,181,77,.15); color: var(--gold); }
+.mus-opt:disabled { opacity: .4; }
+
+/* ── v0.6.2 美化：路线选项去掉框，只留图标和文字，露出背景图 ── */
+.node, .node.n-elite, .node.n-arena, .node.n-shop, .node.n-treasure, .node.n-event, .node.n-training, .node.n-enchanter, .node.n-boss, .node.n-wild {
+  background: none; border: none; box-shadow: none; border-radius: 0; min-height: 0; padding: 4px 2px; gap: 4px; justify-content: flex-start; }
+.node .n-icon { position: relative; display: grid; place-items: center; width: 96px; height: 96px; }
+/* 图标下方一团柔光，让图标"浮"在背景上 */
+.node .n-icon::before { content: ''; position: absolute; inset: -10px; border-radius: 50%; z-index: -1;
+  background: radial-gradient(circle, rgba(255, 220, 150, .28), rgba(255, 200, 120, .08) 55%, transparent 70%); }
+.node.n-elite .n-icon::before, .node.n-boss .n-icon::before { background: radial-gradient(circle, rgba(255, 90, 70, .35), rgba(200, 40, 40, .1) 55%, transparent 70%); }
+.node.n-event .n-icon::before, .node.n-training .n-icon::before, .node.n-enchanter .n-icon::before { background: radial-gradient(circle, rgba(170, 150, 255, .35), rgba(120, 100, 220, .1) 55%, transparent 70%); }
+.node.n-arena .n-icon::before { background: radial-gradient(circle, rgba(255, 210, 90, .5), rgba(240, 181, 77, .15) 55%, transparent 72%); animation: nodeGlow 2.4s ease-in-out infinite; }
+.node.n-boss .n-icon::before { animation: nodeGlow 1.8s ease-in-out infinite; }
+@keyframes nodeGlow { 0%, 100% { opacity: .75; transform: scale(.95); } 50% { opacity: 1; transform: scale(1.06); } }
+/* AI 图标自带深紫底：用圆形渐隐遮罩把方框边缘融进背景 */
+.node .pimg.node-ic { width: 96px; height: 96px; border-radius: 50%; object-fit: cover;
+  -webkit-mask-image: radial-gradient(circle, #000 52%, transparent 71%); mask-image: radial-gradient(circle, #000 52%, transparent 71%); }
+.node svg.node-ic { width: 60px; height: 60px; filter: drop-shadow(0 3px 6px rgba(0,0,0,.8)); }
+.node b { font-size: 17px; color: #fff3d6; letter-spacing: 1px; text-shadow: 0 2px 4px #000, 0 0 10px rgba(0,0,0,.9); }
+.node.n-arena b, .node.n-boss b { color: var(--gold); }
+.node small { font-size: 11px; color: #e8dcc6; max-width: 15em; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0,0,0,1); }
+.node { transition: transform .15s; }
+.node:active { transform: scale(.94); }
+@media (hover: hover) { .node:hover { transform: translateY(-3px); } }
+@media (max-height: 700px) { .node .n-icon, .node .pimg.node-ic { width: 76px; height: 76px; } }
+@media (prefers-reduced-motion: reduce) { .node .n-icon::before { animation: none; } }
+
+/* ── v0.6.2 美化：商店 / 奖励卡改成半透明深色玻璃，背景图能透出来 ── */
+.mcard { background: linear-gradient(rgba(44, 32, 56, .78), rgba(20, 14, 28, .86)); color: #f1e6d0;
+  border: 1px solid var(--tier, rgba(240, 181, 77, .4)); box-shadow: 0 6px 16px rgba(0, 0, 0, .45);
+  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.mcard.t3 { box-shadow: 0 0 12px rgba(240, 181, 77, .45), 0 6px 16px rgba(0, 0, 0, .45); }
+.mc-name { color: #fff3d6; }
+.mc-tags { color: #b9aec6; }
+.mc-text { color: #ddd2bf; }
+.mcard .sold { color: #8f849c; }
+/* "已有 N/3" 放在图片底部，不和左上角的占格徽章重叠 */
+.mc-art .mc-merge { top: auto; bottom: 4px; }
+/* 锁住的格子更低调：图标淡一些，不抢视线 */
+.cell.lock:not(.unlockable) { background: rgba(14, 10, 18, .55); }
+.cell.lock:not(.unlockable) .lock-ic { width: 30%; height: 30%; opacity: .32; }
+/* 奇遇：图片不再把选项挤出屏幕 */
+.stage > .event { overflow-y: auto; justify-content: flex-start; }
+.ev-pic { max-height: 26vh; flex: none; }
+.event h2 { margin: 2px 0; }
+@media (max-height: 760px) {
+  .ev-pic { max-height: 17vh; }
+  .event p { margin: 2px 0; }
+  .ev-opts .ev-opt { padding: 6px 10px; }
+}
+@media (max-height: 760px) {
+  .event .ev-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px; }
+  .event .ev-opt small { font-size: 10px; }
+}

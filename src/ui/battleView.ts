@@ -9,6 +9,8 @@ import { audio } from './audio';
 import { IMAGES } from '../data/images';
 
 export interface BattleViewOpts {
+  /** 首领 / 冠军战用首领音乐 */
+  boss?: boolean;
   player: Loadout;
   enemy: Loadout;
   playerUnlocked: Set<number>;
@@ -70,7 +72,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   let raf = 0;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const grids = [el.querySelector('#g0') as HTMLElement, el.querySelector('#g1') as HTMLElement];
-  audio.music('battle');
+  audio.music(o.boss ? 'boss' : 'battle');
 
   el.querySelectorAll<HTMLButtonElement>('.spd').forEach((btn) =>
     btn.addEventListener('click', () => {

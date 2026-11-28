@@ -31,7 +31,7 @@ import { avatarHTML, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicH
 import { mountBattle } from './battleView';
 import { RULES_HTML, CREDITS_HTML } from './rules';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
-import { audio, type Sfx } from './audio';
+import { audio, TRACKS, type Sfx } from './audio';
 import { IMAGES } from '../data/images';
 import { APP_VERSION, applyUpdate, checkUpdate, fmtBytes, isNative, markAppReady, type UpdateInfo } from './updater';
 
@@ -80,6 +80,7 @@ export class App {
       }
     }
     audio.setMusic(this.meta.music);
+    if (this.meta.musicPrefs) audio.setPrefs(this.meta.musicPrefs);
     audio.setSfx(this.meta.sfx);
     root.addEventListener('click', (e) => this.onClick(e));
     root.addEventListener('pointerdown', (e) => this.onPointerDown(e));
@@ -351,6 +352,7 @@ export class App {
     this.root.innerHTML = '<div class="battle-root"></div>';
     let result: boolean | null = null;
     this.stopBattle = mountBattle(this.root.querySelector('.battle-root') as HTMLElement, {
+      boss: !!rec.enemy.img?.startsWith('boss_') || /冠军阵容|^传说·/.test(rec.enemy.name),
       player: rec.player,
       enemy: rec.enemy,
       playerUnlocked: new Set(rec.playerCells),
@@ -383,6 +385,27 @@ export class App {
     this.modal(`<h3>战斗回放</h3><p class="muted small">最近 ${list.length} 场，回放不影响存档和奖励</p><div class="ev-opts">${list
       .map((r) => `<button class="btn ev-opt" data-act="play-replay" data-id="${r.id}"><b>${r.won === undefined ? '' : r.won ? '✅ 胜利 · ' : '❌ 失败 · '}${esc(r.title)}</b><small>${t(r.time)} · 我方 ${r.player.board.length} 个伙伴 vs 敌方 ${r.enemy.board.length} 个</small></button>`)
       .join('')}</div>`);
+  }
+
+  private showMusic() {
+    const on = this.meta.music;
+    const p = this.meta.musicPrefs ?? { calm: 'shuffle', battle: 'shuffle' };
+    const list = (kind: 'calm' | 'battle') => {
+      const cur = p[kind];
+      const btn = (v: string, label: string, sub = '') => `<button class="btn mus-opt${cur === v ? ' on' : ''}" data-act="music-set" data-k="${kind}" data-v="${v}"${on ? '' : ' disabled'}><b>${cur === v ? '♪ ' : ''}${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
+      return btn('shuffle', kind === 'calm' ? '随机轮播' : '随机（首领战用专属曲）', kind === 'calm' ? '一首放完自动换下一首' : '') + TRACKS.filter((t) => t.kind === kind).map((t) => btn(t.id, t.name)).join('');
+    };
+    this.modal(`<h3>背景音乐</h3>
+      <div class="setup-row">
+        <button class="btn setup-opt${on ? ' on' : ''}" data-act="music-set" data-k="mode" data-v="on"><b>内置音乐</b><small>${TRACKS.length} 首奇幻配乐</small></button>
+        <button class="btn setup-opt${on ? '' : ' on'}" data-act="music-set" data-k="mode" data-v="off"><b>关闭</b><small>用手机音乐 App 听歌</small></button>
+      </div>
+      ${on ? '' : '<p class="muted small">已关闭内置音乐：游戏不再播放背景音乐，不会打断你手机上正在放的歌。音效是否保留可以在菜单里单独设置。</p>'}
+      <h4>平时（地图 / 商店）</h4><div class="mus-list">${list('calm')}</div>
+      <h4>战斗</h4><div class="mus-list">${list('battle')}</div>
+      <p class="muted small">点一首会立即试听并设为固定曲目。</p>`, '');
+    const card = this.root.querySelector('.modal-card');
+    card?.insertAdjacentHTML('beforeend', '<button class="btn ghost wide" data-act="music-back">完成</button>');
   }
 
   private allChampions(): Champion[] {
@@ -746,7 +769,7 @@ export class App {
       case 'settings':
       case 'menu':
         return this.modal(`<h3>菜单</h3><div class="ev-opts">
-          <button class="btn ev-opt" data-act="toggle-music"><b>背景音乐：${this.meta.music ? '开' : '关'}</b></button>
+          <button class="btn ev-opt" data-act="music-menu"><b>背景音乐：${this.meta.music ? '内置音乐' : '关闭'}</b><small>${this.meta.music ? '选曲 / 随机轮播' : '可以边用手机音乐 App 听歌边玩'}</small></button>
           <button class="btn ev-opt" data-act="toggle-sfx"><b>音效：${this.meta.sfx ? '开' : '关'}</b></button>
           <button class="btn ev-opt" data-act="rules"><b>玩法说明</b></button>
           <button class="btn ev-opt" data-act="replays"><b>战斗回放</b><small>重看最近 10 场战斗</small></button>
@@ -756,6 +779,25 @@ export class App {
           ${!isNative() && 'requestFullscreen' in document.documentElement ? `<button class="btn ev-opt" data-act="fullscreen"><b>${document.fullscreenElement ? '退出全屏' : '全屏模式'}</b><small>隐藏浏览器地址栏</small></button>` : ''}
           ${g && act === 'menu' ? `<button class="btn ev-opt" data-act="to-title"><b>返回标题</b><small>进度已自动保存</small></button>
           <button class="btn ev-opt warn" data-act="abandon"><b>放弃本局</b><small>直接结束这次冒险</small></button>` : ''}</div>`);
+      case 'music-menu':
+        return this.showMusic();
+      case 'music-set': {
+        const k = el.dataset.k!, v = el.dataset.v!;
+        if (k === 'mode') {
+          this.meta.music = v === 'on';
+          audio.setMusic(this.meta.music);
+        } else {
+          const p = (this.meta.musicPrefs ??= { calm: 'shuffle', battle: 'shuffle' });
+          p[k as 'calm' | 'battle'] = v;
+          audio.setPrefs(p);
+          if (this.meta.music && v !== 'shuffle') audio.preview(v);
+        }
+        saveMeta(this.meta);
+        return this.showMusic();
+      }
+      case 'music-back':
+        audio.setPrefs(this.meta.musicPrefs ?? { calm: 'shuffle', battle: 'shuffle' }); // 回到当前场景的音乐
+        return this.act(g && this.root.querySelector('.game') ? 'menu' : 'settings', el);
       case 'toggle-music':
         this.meta.music = !this.meta.music;
         audio.setMusic(this.meta.music);

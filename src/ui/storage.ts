@@ -49,6 +49,8 @@ export interface Meta {
   /** 每日挑战记录 */
   daily?: { date: string; trophies: number; won: boolean; tries: number };
   championFight?: boolean;
+  /** 背景音乐选曲：'shuffle' 或曲目 id */
+  musicPrefs?: { calm: string; battle: string };
 }
 export const loadMeta = (): Meta => ({ runs: 0, wins: 0, bestTrophies: 0, speed: 1, music: true, sfx: true, ...(read<Meta>(META_KEY) ?? {}) });
 export const saveMeta = (m: Meta) => write(META_KEY, m);

@@ -1,3 +1,4 @@
+import { TRACKS } from './audio';
 export const RULES_HTML = `<h3>玩法说明</h3>
 <div class="rules">
 <p><b>经典模式</b>：沿路线前进，每走 4 步会遇到奖杯擂台。赢下擂台得 1 座奖杯，<b>集齐 7 座通关</b>；开启"冠军擂台"时，最后一座擂台的对手是一支冠军阵容。输掉任何战斗扣 1 点信心（♥），信心归零冒险结束。</p>
@@ -36,6 +37,6 @@ export const RULES_HTML = `<h3>玩法说明</h3>
 export const CREDITS_HTML = `<h3>素材致谢</h3>
 <div class="rules">
 <p><b>图标</b>：game-icons.net，作者 Lorc、Delapouite 等，CC BY 3.0 授权。</p>
-<p><b>背景音乐</b>：cynicmusic《Battle Theme A》《Town Theme RPG》，OpenGameArt，CC0。</p>
+<p><b>背景音乐</b>（OpenGameArt，均为 CC0）：${TRACKS.map((t) => t.author).join('、')}。</p>
 <p><b>音效</b>：游戏内实时合成。</p>
 </div>`;
