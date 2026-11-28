@@ -81,6 +81,50 @@ describe('战斗规则', () => {
     expect(wolf.frozen).toBeGreaterThan(1.3);
   });
 
+  it('机械：耐久耗尽自毁，造成伤害并在原位生成齿轮虫', () => {
+    const b = new Battle(lo([{ uid: 1, defId: 'bomb_spider', star: 1, r: 1, c: 1 }]), empty, 1);
+    for (let i = 0; i < 240; i++) b.step(); // 12 秒：激活 3 次 → 自毁
+    const ev = b.events.map((e) => e.type);
+    expect(ev).toContain('destroy');
+    expect(ev).toContain('spawn');
+    expect(b.units[0].map((u) => u.def.id)).toEqual(['gear_bug']);
+    expect(b.units[0][0].r).toBe(1);
+    // 3 次 6 伤害 + 自爆 20
+    expect(b.heroes[1].hp).toBe(200 - 18 - 20);
+  });
+
+  it('机关师：耐久 +1', () => {
+    const b = new Battle(lo([{ uid: 1, defId: 'bomb_spider', star: 1, r: 1, c: 1 }], [{ mechDurability: 1 }]), empty, 1);
+    for (let i = 0; i < 240; i++) b.step();
+    expect(b.events.some((e) => e.type === 'destroy')).toBe(false);
+  });
+
+  it('其他机械自毁时触发', () => {
+    const b = new Battle(lo([
+      { uid: 1, defId: 'bomb_spider', star: 1, r: 1, c: 0 },
+      { uid: 2, defId: 'assembler', star: 1, r: 0, c: 4 },
+    ]), empty, 1);
+    for (let i = 0; i < 240; i++) b.step();
+    expect(b.events.some((e) => e.type === 'apply' && e.kind === 'shield' && e.from === 2)).toBe(true);
+  });
+
+  it('龙蛋 8 秒后孵化成赤鳞幼龙，幼龙越打越强', () => {
+    const b = new Battle(lo([{ uid: 1, defId: 'dragon_egg', star: 1, r: 1, c: 1 }]), empty, 1);
+    for (let i = 0; i < 160; i++) b.step();
+    expect(b.units[0].map((u) => u.def.id)).toEqual(['red_whelp']);
+    for (let i = 0; i < 240; i++) b.step(); // 再 12 秒：激活 2 次 → 10 + 12
+    expect(b.heroes[1].hp).toBe(200 - 10 - 12);
+  });
+
+  it('种族数量加成：每个其他龙族使龙王伤害 +8', () => {
+    const b = new Battle(lo([
+      { uid: 1, defId: 'elder_dragon', star: 1, r: 0, c: 0 },
+      { uid: 2, defId: 'red_whelp', star: 1, r: 2, c: 0 },
+      { uid: 3, defId: 'dragon_egg', star: 1, r: 2, c: 4 },
+    ]), empty, 1);
+    expect(b.units[0][0].bonus.attack).toBe(16);
+  });
+
   it('战斗一定会结束', () => {
     const rng = new Rng(7);
     for (let i = 0; i < 30; i++) {
@@ -118,7 +162,7 @@ describe('一局流程', () => {
 
   it('自动跑完整局不崩溃', () => {
     for (let seed = 1; seed <= 5; seed++) {
-      const g = Game.newRun(['keeper', 'tamer', 'alchemist'][seed % 3], seed);
+      const g = Game.newRun(["keeper", "tamer", "alchemist", "machinist"][seed % 4], seed);
       let guard = 0;
       while (g.s.phase.kind !== 'over' && guard++ < 400) {
         const ph = g.s.phase;

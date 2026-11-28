@@ -8,7 +8,7 @@ const trophyHist: number[] = Array(8).fill(0);
 const lossByNode: Record<string, number> = {};
 let levels = 0;
 for (let seed = 1; seed <= N; seed++) {
-  const g = Game.newRun(['keeper', 'tamer', 'alchemist'][seed % 3], seed * 7919);
+  const g = Game.newRun(['keeper', 'tamer', 'alchemist', 'machinist'][seed % 4], seed * 7919);
   let guard = 0;
   while (g.s.phase.kind !== 'over' && guard++ < 600) {
     const ph = g.s.phase;

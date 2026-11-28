@@ -1,4 +1,4 @@
-import type { Action, ActionKind, BattleEvent, Buff, Dir, EnchantKind, Loadout, PartnerDef, Placed, RelicEffect, Side, Star, Stat, Trigger } from './types';
+import type { Action, ActionKind, BattleEvent, Buff, Dir, EnchantKind, Loadout, PartnerDef, Placed, Race, RelicEffect, Side, Star, Stat, Trigger } from './types';
 import { partnerDef } from '../data/partners';
 import { buildAdjacency } from './grid';
 import { Rng } from './rng';
@@ -28,6 +28,12 @@ export interface UnitState {
   activations: number;
   dealt: number; // 统计：造成的伤害 / 治疗 / 护甲
   adj: Record<Dir, number[]>;
+  r: number;
+  c: number;
+  dead: boolean;
+  age: number;
+  durability?: number; // 剩余可激活次数
+  spawned?: boolean;
 }
 
 export interface HeroState {
@@ -62,6 +68,7 @@ export class Battle {
   ];
   private fatigueN = 0;
   private fatigueTimer = 0;
+  private nextUid = 90000;
 
   constructor(a: Loadout, b: Loadout, seed: number) {
     this.rng = new Rng(seed);
@@ -77,11 +84,15 @@ export class Battle {
   }
 
   private makeUnits(l: Loadout, side: Side): UnitState[] {
-    const fx = this.heroes[side].fx;
     const adj = buildAdjacency(l.board);
-    return l.board.map((p: Placed) => {
+    return l.board.map((p: Placed) => this.makeUnit(p, side, adj.get(p.uid)!));
+  }
+
+  private makeUnit(p: Placed, side: Side, adj: Record<Dir, number[]>): UnitState {
+      const fx = this.heroes[side].fx;
       const def = partnerDef(p.defId);
-      const extra = (def.cd === undefined ? fx.triggerPct ?? 0 : 0) + (def.size === 'l' ? fx.bigValuePct ?? 0 : 0);
+      const racePct: Partial<Record<Race, number>> = { dragon: fx.dragonPct, plant: fx.plantPct, spirit: fx.spiritPct };
+      const extra = (def.cd === undefined ? fx.triggerPct ?? 0 : 0) + (def.size === 'l' ? fx.bigValuePct ?? 0 : 0) + (racePct[def.race] ?? 0);
       return {
         uid: p.uid,
         side,
@@ -99,9 +110,57 @@ export class Battle {
         isDamage: isDamageDef(def),
         activations: 0,
         dealt: 0,
-        adj: adj.get(p.uid)!,
+        adj,
+        r: p.r,
+        c: p.c,
+        dead: false,
+        age: 0,
+        durability: def.durability !== undefined ? def.durability + (def.race === 'mech' ? fx.mechDurability ?? 0 : 0) : undefined,
       };
-    });
+  }
+
+  /** 单位变动后重算一侧的邻接关系 */
+  private rebuildAdjacency(side: Side) {
+    const board: Placed[] = this.units[side].filter((u) => !u.dead).map((u) => ({ uid: u.uid, defId: u.def.id, star: u.star, r: u.r, c: u.c }));
+    const adj = buildAdjacency(board);
+    for (const u of this.units[side]) if (!u.dead) u.adj = adj.get(u.uid)!;
+  }
+
+  /** 自毁 / 孵化：执行自毁效果、通知同伴、亡语生成 */
+  private destroy(u: UnitState, reason: 'durability' | 'expire') {
+    if (u.dead || this.over) return;
+    u.dead = true;
+    const fx = this.heroes[u.side].fx;
+    this.emit({ t: this.t, type: 'destroy', side: u.side, uid: u.uid, reason });
+    const pct = fx.deathPct ?? 0;
+    for (const a of u.def.deathActions ?? []) {
+      const scaled = scaleAction(a, u.star, pct);
+      this.doAction(u, scaled);
+      if (this.over) return;
+    }
+    if (u.def.deathSpawn) {
+      const star = Math.min(3, u.star + (fx.tokenStar ?? 0)) as Star;
+      const p: Placed = { uid: this.nextUid++, defId: u.def.deathSpawn, star, r: u.r, c: u.c };
+      const nu = this.makeUnit(p, u.side, { adjacent: [], left: [], right: [], up: [], down: [], other: [] });
+      nu.spawned = true;
+      this.units[u.side].push(nu);
+      this.emit({ t: this.t, type: 'spawn', side: u.side, uid: nu.uid, defId: p.defId, star, r: p.r, c: p.c });
+    }
+    this.rebuildAdjacency(u.side);
+    for (const ally of this.units[u.side]) {
+      if (ally.dead || ally.uid === u.uid) continue;
+      for (const tr of ally.triggers) {
+        if (tr.on !== 'allyDestroyed') continue;
+        if (tr.fromRace && tr.fromRace !== u.def.race) continue;
+        this.fireTrigger(ally, tr, MAX_CHAIN - 1, new Set());
+      }
+    }
+  }
+
+  private checkDurability(u: UnitState) {
+    if (u.durability === undefined || u.dead) return;
+    u.durability -= 1;
+    if (u.durability <= 0) this.destroy(u, 'durability');
   }
 
   private start() {
@@ -122,6 +181,7 @@ export class Battle {
     const fx = this.heroes[u.side].fx;
     let pct = (fx.cdPct ?? 0) + (u.bonus.cdPct ?? 0);
     if (u.def.size === 's') pct += fx.smallCdPct ?? 0;
+    if (u.def.race === 'beast') pct += fx.beastCdPct ?? 0;
     pct = Math.min(pct, 60);
     let cd = u.baseCd * (1 - pct / 100);
     if (u.def.orient === 'v' && u.def.size !== 's') cd -= fx.vertCd ?? 0;
@@ -141,10 +201,17 @@ export class Battle {
     if (this.over) return;
     this.t = Math.round((this.t + dt) * 1000) / 1000;
     const ready: UnitState[] = [];
+    const expiring: UnitState[] = [];
     for (const side of [0, 1] as Side[]) {
       for (const u of this.units[side]) {
+        if (u.dead) continue;
         u.slowedFx = Math.max(0, u.slowedFx - dt);
         u.hastedFx = Math.max(0, u.hastedFx - dt);
+        u.age += dt;
+        if (u.def.expire !== undefined && u.age + 1e-6 >= u.def.expire) {
+          expiring.push(u);
+          continue;
+        }
         if (u.baseCd === undefined) continue;
         if (u.frozen > 0) {
           u.frozen = Math.max(0, u.frozen - dt);
@@ -155,8 +222,10 @@ export class Battle {
       }
     }
     this.rng.shuffle(ready);
+    for (const u of expiring) this.destroy(u, 'expire');
     for (const u of ready) {
       if (this.over) return;
+      if (u.dead) continue;
       const cd = this.cdOf(u);
       if (u.prog + 1e-6 < cd) continue;
       u.prog = Math.max(0, Math.min(u.prog - cd, cd * 0.5));
@@ -164,6 +233,7 @@ export class Battle {
     }
     this.tickStatuses(dt);
     this.checkEnd();
+    for (const side of [0, 1] as Side[]) if (this.units[side].some((u) => u.dead)) this.units[side] = this.units[side].filter((u) => !u.dead);
   }
 
   runToEnd() {
@@ -233,6 +303,7 @@ export class Battle {
     this.emit({ t: this.t, type: 'activate', side: u.side, uid: u.uid });
     for (const a of u.actions) this.doAction(u, a);
     this.afterActivate(u, depth, chain);
+    this.checkDurability(u);
   }
 
   private afterActivate(u: UnitState, depth: number, chain: Set<number>) {
@@ -241,8 +312,8 @@ export class Battle {
       if (tr.on === 'selfActivate') this.fireTrigger(u, tr, depth, chain);
     }
     // 通知同侧其它伙伴
-    for (const other of this.units[u.side]) {
-      if (other.uid === u.uid) continue;
+    for (const other of [...this.units[u.side]]) {
+      if (other.uid === u.uid || other.dead) continue;
       for (const tr of other.triggers) {
         if (tr.on !== 'allyActivate') continue;
         const dir = tr.from ?? 'other';
@@ -250,13 +321,14 @@ export class Battle {
         if (tr.fromGroup === 'damage' && !u.isDamage) continue;
         if (tr.fromGroup === 'support' && u.isDamage) continue;
         if (tr.fromKind && !u.actions.some((a) => a.kind === tr.fromKind)) continue;
+        if (tr.fromRace && tr.fromRace !== u.def.race) continue;
         this.fireTrigger(other, tr, depth, chain);
       }
     }
   }
 
   private fireTrigger(u: UnitState, tr: Trigger, depth: number, chain: Set<number>) {
-    if (this.over) return;
+    if (this.over || u.dead) return;
     if (tr.buffs) this.applyBuffs(u, tr.buffs);
     if (tr.actions?.length) {
       if (depth >= MAX_CHAIN || chain.has(u.uid)) return;
@@ -265,13 +337,14 @@ export class Battle {
       this.emit({ t: this.t, type: 'activate', side: u.side, uid: u.uid });
       for (const a of tr.actions) this.doAction(u, a);
       this.afterActivate(u, depth + 1, chain);
+      this.checkDurability(u);
     }
   }
 
   private applyBuffs(u: UnitState, buffs: Buff[]) {
     for (const b of buffs) {
       let targets: UnitState[] = [];
-      const allies = this.units[u.side];
+      const allies = this.units[u.side].filter((x) => !x.dead);
       const byUids = (ids: number[]) => allies.filter((x) => ids.includes(x.uid));
       switch (b.target) {
         case 'self': targets = [u]; break;
@@ -279,9 +352,12 @@ export class Battle {
         case 'up-down': targets = byUids([...u.adj.up, ...u.adj.down]); break;
         case 'left-right': targets = byUids([...u.adj.left, ...u.adj.right]); break;
         case 'allAllies': targets = allies.filter((x) => x.uid !== u.uid); break;
+        case 'raceAllies': targets = allies.filter((x) => x.def.race === b.raceFilter); break;
         case 'kindAllies': targets = allies.filter((x) => x.actions.some((a) => a.kind === b.kindFilter) || x.triggers.some((t) => t.actions?.some((a) => a.kind === b.kindFilter))); break;
       }
-      for (const t of targets) t.bonus[b.stat] = round1((t.bonus[b.stat] ?? 0) + b.amount);
+      const amount = b.perRace ? b.amount * allies.filter((x) => x.uid !== u.uid && x.def.race === b.perRace).length : b.amount;
+      if (!amount) continue;
+      for (const t of targets) t.bonus[b.stat] = round1((t.bonus[b.stat] ?? 0) + amount);
     }
   }
 
@@ -360,7 +436,7 @@ export class Battle {
         break;
       case 'haste': {
         const sel = a?.sel ?? 'random';
-        const pool = this.units[me].filter((x) => x.baseCd !== undefined);
+        const pool = this.units[me].filter((x) => x.baseCd !== undefined && !x.dead);
         let targets: UnitState[];
         if (sel === 'self') targets = u.baseCd !== undefined ? [u] : [];
         else if (sel === 'random') targets = this.rng.sample(pool.filter((x) => x.uid !== u.uid), a?.count ?? 1);
@@ -376,7 +452,7 @@ export class Battle {
       }
       case 'slow':
       case 'freeze': {
-        const pool = this.units[foe].filter((x) => x.baseCd !== undefined);
+        const pool = this.units[foe].filter((x) => x.baseCd !== undefined && !x.dead);
         const count = a?.count ?? 1;
         let candidates = pool;
         if (kind === 'freeze') {
@@ -393,7 +469,7 @@ export class Battle {
           }
           this.emit({ t: this.t, type: 'unitFx', side: foe, from: u.uid, target: t.uid, kind, secs: v });
           if (kind === 'freeze') {
-            for (const ally of this.units[me]) for (const tr of ally.triggers) if (tr.on === 'enemyFrozen') this.fireTrigger(ally, tr, MAX_CHAIN, new Set());
+            for (const ally of this.units[me]) if (!ally.dead) for (const tr of ally.triggers) if (tr.on === 'enemyFrozen') this.fireTrigger(ally, tr, MAX_CHAIN, new Set());
           }
         }
         break;
@@ -446,7 +522,7 @@ export class Battle {
     this.emit({ t: this.t, type: 'heal', side, from: from.uid, amount });
     // 通知对面"敌方主角被治疗"
     const foe = (1 - side) as Side;
-    for (const u of this.units[foe]) for (const tr of u.triggers) if (tr.on === 'enemyHealed') this.fireTrigger(u, tr, MAX_CHAIN - 1, new Set());
+    for (const u of this.units[foe]) if (!u.dead) for (const tr of u.triggers) if (tr.on === 'enemyHealed') this.fireTrigger(u, tr, MAX_CHAIN - 1, new Set());
   }
 
   private addShield(side: Side, amount: number, from: number) {

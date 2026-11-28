@@ -2,7 +2,8 @@ import { Battle, FATIGUE_START, TICK, type UnitState } from '../core/battle';
 import type { BattleEvent, Loadout, Side } from '../core/types';
 import { unlockedSet } from '../core/grid';
 import { partnerDef } from '../data/partners';
-import { esc, gridHTML, relicSlotsHTML } from './components';
+import { avatarHTML, esc, gridHTML, relicSlotsHTML, tileHTML } from './components';
+import { audio } from './audio';
 
 export interface BattleViewOpts {
   player: Loadout;
@@ -21,7 +22,7 @@ const SPEEDS = [1, 2, 4];
 
 function heroBarHTML(l: Loadout, side: Side, level: number) {
   return `<div class="hbar side${side}" data-side="${side}">
-    <span class="h-ava">${l.icon}</span>
+    <span class="h-ava">${avatarHTML(l.art, l.icon)}</span>
     <div class="h-main">
       <div class="h-name">${esc(l.name)} <small>Lv${level}</small></div>
       <div class="hp"><i class="hp-fill"></i><span class="hp-txt"></span></div>
@@ -60,6 +61,8 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   let started = false;
   let raf = 0;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const grids = [el.querySelector('#g0') as HTMLElement, el.querySelector('#g1') as HTMLElement];
+  audio.music('battle');
 
   el.querySelectorAll<HTMLButtonElement>('.spd').forEach((btn) =>
     btn.addEventListener('click', () => {
@@ -153,6 +156,27 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       case 'activate':
         pulse(tiles[ev.side].get(ev.uid));
         break;
+      case 'destroy': {
+        const t = tiles[ev.side].get(ev.uid);
+        if (!t) break;
+        audio.play(ev.reason === 'expire' ? 'spawn' : 'explode');
+        burst(t, ev.reason === 'expire' ? 'pj-haste' : 'pj-burn');
+        floatText(t, ev.reason === 'expire' ? '孵化！' : '自毁！', ev.reason === 'expire' ? 'f-haste' : 'f-burn');
+        t.classList.add('dying');
+        tiles[ev.side].delete(ev.uid);
+        setTimeout(() => t.remove(), 450);
+        break;
+      }
+      case 'spawn': {
+        const holder = document.createElement('div');
+        holder.innerHTML = tileHTML({ uid: ev.uid, defId: ev.defId, star: ev.star, r: ev.r, c: ev.c } as never, { battle: true, side: ev.side });
+        const t = holder.firstElementChild as HTMLElement;
+        t.classList.add('spawning');
+        grids[ev.side].appendChild(t);
+        tiles[ev.side].set(ev.uid, t);
+        setTimeout(() => audio.play('spawn'), 200);
+        break;
+      }
       case 'damage': {
         const target = heroAva(ev.side);
         const txt = (ev.crit ? '暴击 ' : '') + '-' + ev.amount + (ev.blocked ? ` (挡${ev.blocked})` : '');
@@ -160,11 +184,13 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         const src = ev.from !== undefined ? tiles[(1 - ev.side) as Side].get(ev.from) : undefined;
         if (src && ev.kind === 'attack') {
           projectile(src, target, ev.crit ? 'pj-crit' : 'pj-attack', () => {
+            audio.play(ev.crit ? 'crit' : 'hit');
             floatText(target, txt, cls);
             pulse(bars[ev.side] as HTMLElement, 'hit');
           });
         } else if (ev.amount > 0 || ev.blocked > 0) {
           floatText(target, txt, cls);
+          if (ev.kind === 'attack') audio.play('hit');
         }
         break;
       }
@@ -173,8 +199,14 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         const target = heroAva(ev.side);
         const label = { poison: '剧毒', burn: '燃烧', regen: '恢复', shield: '护甲' }[ev.kind];
         const cls = { poison: 'f-poison', burn: 'f-burn', regen: 'f-heal', shield: 'f-shield' }[ev.kind];
-        if (src && (ev.kind === 'poison' || ev.kind === 'burn')) projectile(src, target, 'pj-' + ev.kind, () => floatText(target, `+${ev.amount} ${label}`, cls));
-        else {
+        if (src && (ev.kind === 'poison' || ev.kind === 'burn')) {
+          const k = ev.kind;
+          projectile(src, target, 'pj-' + k, () => {
+            audio.play(k);
+            floatText(target, `+${ev.amount} ${label}`, cls);
+          });
+        } else {
+          audio.play(ev.kind === 'shield' ? 'shield' : 'heal');
           floatText(target, `+${ev.amount} ${label}`, cls);
           burst(target, 'pj-' + ev.kind);
         }
@@ -182,7 +214,10 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       }
       case 'heal':
         if (ev.amount > 0) floatText(heroAva(ev.side), '+' + ev.amount, ev.regen ? 'f-heal small' : 'f-heal');
-        if (!ev.regen) burst(heroAva(ev.side), 'pj-heal');
+        if (!ev.regen) {
+          burst(heroAva(ev.side), 'pj-heal');
+          audio.play('heal');
+        }
         break;
       case 'unitFx': {
         const srcSide = ev.kind === 'haste' ? ev.side : ((1 - ev.side) as Side);
@@ -190,7 +225,11 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         const tgt = tiles[ev.side].get(ev.target);
         if (!tgt) break;
         const label = { haste: `加速 ${ev.secs}s`, slow: `减速 ${ev.secs}s`, freeze: `冰冻 ${ev.secs}s` }[ev.kind];
-        const go = () => floatText(tgt, label, 'f-' + ev.kind);
+        const kind = ev.kind;
+        const go = () => {
+          audio.play(kind);
+          floatText(tgt, label, 'f-' + kind);
+        };
         if (src && src !== tgt) projectile(src, tgt, 'pj-' + ev.kind, go);
         else go();
         break;
@@ -276,6 +315,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       return `<div class="st-row"><span>${d.icon} ${esc(d.name)}</span><span class="st-bar"><i style="width:${(u.dealt / maxDealt) * 100}%"></i></span><span>${u.dealt}</span><span class="st-act">×${u.activations}</span></div>`;
     };
     setTimeout(() => {
+      audio.play(won ? 'win' : 'lose');
       res.hidden = false;
       res.innerHTML = `<div class="br-card ${won ? 'win' : 'lose'}">
         <h2>${won ? '胜利' : '失败'}</h2>

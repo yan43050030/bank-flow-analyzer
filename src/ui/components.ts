@@ -1,14 +1,21 @@
-import type { Placed, Unit } from '../core/types';
-import { partnerDef } from '../data/partners';
+import type { Placed, Star, Unit } from '../core/types';
+import { RACE_INFO, partnerDef } from '../data/partners';
 import { RELIC_MAP } from '../data/relics';
 import { COLS, ROWS, cellKey, defSpan } from '../core/grid';
 import { mainKind } from '../core/stats';
 import { ENCHANTS } from '../core/run';
 import { KIND_CLASS, describe, sizeLabel, typeLabel } from './describe';
+import { svgIcon, UI_ICON } from './icons';
 
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 export const stars = (n: number) => '★'.repeat(n);
+
+/** 伙伴头像（种族底色 + 图标） */
+export function artHTML(defId: string, cls = '') {
+  const def = partnerDef(defId);
+  return `<span class="art r-${def.race} t${def.tier} ${cls}">${svgIcon(def.art, '', def.icon)}</span>`;
+}
 
 /** 棋子方块（编队 / 战斗共用） */
 export function tileHTML(u: Unit, opts: { selected?: boolean; battle?: boolean; side?: number } = {}) {
@@ -18,12 +25,14 @@ export function tileHTML(u: Unit, opts: { selected?: boolean; battle?: boolean; 
   const p = u as Placed;
   const { w, h } = defSpan(def);
   const pos = p.r !== undefined ? `grid-row:${p.r + 1}/span ${h};grid-column:${p.c + 1}/span ${w};` : '';
-  return `<div class="tile ${k} sz-${def.size} or-${def.orient} t${def.tier}${opts.selected ? ' sel' : ''}" data-uid="${u.uid}" data-side="${opts.side ?? 0}" style="${pos}">
-    <span class="t-icon">${def.icon}</span>
+  const cdText = d.cd !== undefined ? d.cd + 's' : def.expire ? '孵化' : def.triggers?.some((t) => t.actions?.length) ? '触发' : '被动';
+  return `<div class="tile r-${def.race} sz-${def.size} or-${def.orient} t${def.tier}${opts.selected ? ' sel' : ''}" data-uid="${u.uid}" data-side="${opts.side ?? 0}" style="${pos}">
+    ${svgIcon(def.art, 't-art', def.icon)}
     <span class="t-name">${esc(def.name)}</span>
     ${u.star > 1 ? `<span class="t-star">${stars(u.star)}</span>` : ''}
     ${u.enchant ? `<span class="t-ench" title="${ENCHANTS[u.enchant].name}">${ENCHANTS[u.enchant].icon}</span>` : ''}
-    <span class="t-cd">${d.cd !== undefined ? d.cd + 's' : def.triggers?.some((t) => t.actions?.length) ? '触发' : '被动'}</span>
+    <span class="t-kind ${k}"></span>
+    <span class="t-cd">${cdText}${def.durability ? ` · 耐${def.durability}` : ''}</span>
     ${opts.battle ? '<i class="cdbar"></i><i class="frost"></i>' : ''}
   </div>`;
 }
@@ -43,31 +52,70 @@ export function gridHTML(board: Placed[], unlocked: Set<number>, opts: { selecte
 
 export function shapeHTML(def: ReturnType<typeof partnerDef>) {
   const { w, h } = defSpan(def);
-  return `<span class="shape" style="grid-template-columns:repeat(${w},8px);grid-template-rows:repeat(${h},8px)">${'<i></i>'.repeat(w * h)}</span>`;
+  return `<span class="shape" style="grid-template-columns:repeat(${w},7px);grid-template-rows:repeat(${h},7px)">${'<i></i>'.repeat(w * h)}</span>`;
 }
 
-/** 伙伴卡（商店 / 奖励 / 详情） */
-export function partnerCardHTML(defId: string, star: 1 | 2 | 3 = 1, extra = '') {
+function tagsHTML(defId: string, star: Star) {
   const def = partnerDef(defId);
   const d = describe(def, star);
-  const k = KIND_CLASS[mainKind(def)];
-  return `<div class="pcard ${k} t${def.tier}">
-    <div class="pc-head"><span class="pc-icon">${def.icon}</span><div><b>${esc(def.name)}</b>${star > 1 ? ` <span class="pc-star">${stars(star)}</span>` : ''}<div class="pc-tags"><span>${sizeLabel(def)}</span>${shapeHTML(def)}<span>${typeLabel(def)}</span>${d.cd !== undefined ? `<span>⏱ ${d.cd}s</span>` : ''}</div></div></div>
+  return `<span class="tag race r-${def.race}">${svgIcon(UI_ICON[def.race], 'tag-ic')}${RACE_INFO[def.race].name}</span><span class="tag">${sizeLabel(def)} ${shapeHTML(def)}</span><span class="tag">${typeLabel(def)}</span>${d.cd !== undefined ? `<span class="tag">⏱ ${d.cd}s</span>` : ''}`;
+}
+
+/** 伙伴卡（商店 / 奖励）：点头像看详情 */
+export function partnerCardHTML(defId: string, star: Star = 1, extra = '') {
+  const def = partnerDef(defId);
+  const d = describe(def, star);
+  return `<div class="pcard t${def.tier}">
+    <div class="pc-head"><button class="pc-art" data-act="detail" data-def="${defId}" data-star="${star}" aria-label="查看${esc(def.name)}详情">${artHTML(defId)}</button>
+    <div class="pc-title"><b>${esc(def.name)}</b>${star > 1 ? ` <span class="pc-star">${stars(star)}</span>` : ''}<div class="pc-tags">${tagsHTML(defId, star)}</div></div></div>
     <ul class="pc-lines">${d.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
     ${extra}
   </div>`;
 }
 
+/** 伙伴详情页：大图、背景、各星级属性对比 */
+export function detailHTML(defId: string, star: Star, opts: { enchant?: string; actions?: string; owned?: boolean } = {}) {
+  const def = partnerDef(defId);
+  const rows = ([1, 2, 3] as Star[]).map((s) => {
+    const d = describe(def, s);
+    return `<div class="dt-star${s === star ? ' cur' : ''}"><div class="dt-sh"><span class="pc-star">${stars(s)}</span>${d.cd !== undefined ? `<span>冷却 ${d.cd}s</span>` : ''}${s === star && opts.owned ? '<span class="dt-now">当前</span>' : ''}</div><ul>${d.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>`;
+  });
+  return `<div class="detail">
+    <div class="dt-hero r-${def.race}">
+      ${artHTML(defId, 'big')}
+      <div class="dt-name"><h2>${esc(def.name)}</h2><div class="pc-star big">${stars(star)}</div></div>
+    </div>
+    <div class="pc-tags">${tagsHTML(defId, star)}<span class="tag tier t${def.tier}">${['', '普通', '稀有', '史诗'][def.tier]}</span></div>
+    ${def.flavor ? `<p class="flavor">“${esc(def.flavor)}”</p>` : ''}
+    <p class="race-note">${RACE_INFO[def.race].name}：${RACE_INFO[def.race].desc}</p>
+    ${opts.enchant ?? ''}
+    <h3>属性与升星</h3>
+    <div class="dt-stars">${rows.join('')}</div>
+    <p class="muted small">集齐 3 个同名同星伙伴自动合成更高一星。</p>
+    ${opts.actions ?? ''}
+  </div>`;
+}
+
+export function relicArt(id: string, cls = '') {
+  const r = RELIC_MAP[id];
+  return `<span class="relic-art t${r.tier} ${cls}">${svgIcon(r.art, '', r.icon)}</span>`;
+}
+
 export function relicCardHTML(id: string, extra = '') {
   const r = RELIC_MAP[id];
-  return `<div class="rcard t${r.tier}"><span class="rc-icon">${r.icon}</span><div><b>${esc(r.name)}</b><div class="rc-desc">${esc(r.desc)}</div></div>${extra}</div>`;
+  return `<div class="rcard t${r.tier}">${relicArt(id)}<div><b>${esc(r.name)}</b><div class="rc-desc">${esc(r.desc)}</div></div>${extra}</div>`;
 }
 
 export function relicSlotsHTML(relics: string[], slots: number, cls = '') {
   let out = '';
   for (let i = 0; i < slots; i++) {
     const id = relics[i];
-    out += id ? `<span class="rslot on ${cls}" data-relic="${i}" title="${esc(RELIC_MAP[id].name)}">${RELIC_MAP[id].icon}</span>` : `<span class="rslot ${cls}"></span>`;
+    out += id ? `<button class="rslot on ${cls}" data-act="relic-info" data-id="${id}" title="${esc(RELIC_MAP[id].name)}">${svgIcon(RELIC_MAP[id].art, '', RELIC_MAP[id].icon)}</button>` : `<span class="rslot ${cls}"></span>`;
   }
   return out;
+}
+
+/** 主角 / 敌人头像 */
+export function avatarHTML(art: string | undefined, fallback: string, cls = '') {
+  return `<span class="avatar ${cls}">${svgIcon(art, '', fallback)}</span>`;
 }

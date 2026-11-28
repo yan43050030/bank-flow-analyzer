@@ -37,6 +37,8 @@ export interface Meta {
   wins: number;
   bestTrophies: number;
   speed: number;
+  music: boolean;
+  sfx: boolean;
 }
-export const loadMeta = (): Meta => ({ runs: 0, wins: 0, bestTrophies: 0, speed: 1, ...(read<Meta>(META_KEY) ?? {}) });
+export const loadMeta = (): Meta => ({ runs: 0, wins: 0, bestTrophies: 0, speed: 1, music: true, sfx: true, ...(read<Meta>(META_KEY) ?? {}) });
 export const saveMeta = (m: Meta) => write(META_KEY, m);

@@ -1,11 +1,13 @@
 import type { Loadout, Placed, Star } from './types';
-import { PARTNERS, partnerDef } from '../data/partners';
+import { SHOP_PARTNERS as PARTNERS, partnerDef } from '../data/partners';
 import { RELICS } from '../data/relics';
 import { findSpot, unlockedSet } from './grid';
 import { Rng } from './rng';
 
 const ENEMY_NAMES = ['流浪剑客', '沙丘商队', '林地猎人', '雾沼巫婆', '铁炉矮人', '雪山游侠', '夜行盗团', '古堡管家', '潮汐渔夫', '荒原牧者'];
 const ENEMY_ICONS = ['🧔', '🐪', '🏹', '🧙‍♀️', '⚒️', '🎿', '🥷', '🤵', '🎣', '🐑'];
+const ENEMY_ART = ['swordman', 'camel-head', 'archer', 'witch-face', 'dwarf-face', 'woman-elf-face', 'ninja-head', 'vampire-dracula', 'lucky-fisherman', 'shepherds-crook'];
+const WILD_ART = ['troll', 'ogre', 'imp', 'goblin-head', 'spectre', 'minotaur', 'cyclops', 'gargoyle'];
 
 export interface EnemySpec {
   loadout: Loadout;
@@ -48,7 +50,8 @@ export function genEnemy(rng: Rng, power: number, kind: 'wild' | 'elite' | 'aren
     level,
     loadout: {
       name: kind === 'wild' ? '野外魔物' : ENEMY_NAMES[idx],
-      icon: kind === 'wild' ? rng.pick(['👹', '👺', '🧌', '👻', '🐉']) : ENEMY_ICONS[idx],
+      icon: kind === 'wild' ? '👹' : ENEMY_ICONS[idx],
+      art: kind === 'wild' ? rng.pick(WILD_ART) : ENEMY_ART[idx],
       maxHp: baseHp + 20 * (level - 1),
       board,
       effects: relics.map((r) => r.effect),

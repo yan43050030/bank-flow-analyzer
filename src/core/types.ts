@@ -35,13 +35,17 @@ export type Dir = 'adjacent' | 'left' | 'right' | 'up' | 'down' | 'other';
 /** 可以在战斗中成长的属性（战斗结束即复原） */
 export type Stat = ActionKind | 'crit' | 'critDmg' | 'cdPct';
 
-export type BuffTarget = 'self' | 'adjacent' | 'up-down' | 'left-right' | 'allAllies' | 'kindAllies';
+export type BuffTarget = 'self' | 'adjacent' | 'up-down' | 'left-right' | 'allAllies' | 'kindAllies' | 'raceAllies';
+
+export type Race = 'beast' | 'dragon' | 'mech' | 'plant' | 'spirit';
 
 export interface Buff {
   stat: Stat;
   amount: number; // crit / critDmg / cdPct 为百分比
   target: BuffTarget;
   kindFilter?: ActionKind; // target 为 kindAllies 时：拥有该行动类型的伙伴
+  raceFilter?: Race; // target 为 raceAllies 时：该种族的伙伴
+  perRace?: Race; // 数值 × 我方其他该种族伙伴数量
 }
 
 export type TriggerOn =
@@ -50,13 +54,15 @@ export type TriggerOn =
   | 'enemyFrozen' // 敌方伙伴被冻结时
   | 'selfHasted' // 自身被加速时
   | 'enemyHealed' // 敌方主角被治疗时
-  | 'selfActivate'; // 自身每次激活后
+  | 'selfActivate' // 自身每次激活后
+  | 'allyDestroyed'; // 我方其他伙伴自毁 / 孵化时
 
 export interface Trigger {
   on: TriggerOn;
   from?: Dir; // allyActivate：来源方位
   fromGroup?: 'damage' | 'support'; // allyActivate：来源须为伤害类 / 辅助类
   fromKind?: ActionKind; // allyActivate：来源须拥有该行动
+  fromRace?: Race; // allyActivate / allyDestroyed：来源种族
   actions?: Action[]; // 触发时执行行动（算作一次激活，可继续连锁）
   buffs?: Buff[]; // 触发时获得战斗内成长
 }
@@ -64,7 +70,9 @@ export interface Trigger {
 export interface PartnerDef {
   id: string;
   name: string;
-  icon: string; // 头像（暂用 emoji）
+  icon: string; // 备用 emoji
+  art: string; // game-icons 图标名
+  race: Race;
   size: Size;
   orient: Orient;
   tier: Tier;
@@ -73,7 +81,12 @@ export interface PartnerDef {
   triggers?: Trigger[];
   crit?: number; // 基础暴击率 %
   critDmg?: number; // 额外暴击伤害 %
-  flavor?: string;
+  durability?: number; // 耐久：激活 N 次后自毁（机械）
+  expire?: number; // 开战 N 秒后消失（如龙蛋孵化）
+  deathActions?: Action[]; // 自毁时执行
+  deathSpawn?: string; // 亡语：在原位置生成的伙伴
+  token?: boolean; // 只能由亡语生成，不出现在商店和敌人中
+  flavor?: string; // 背景介绍
 }
 
 export type EnchantKind = 'poison' | 'burn' | 'heal' | 'shield' | 'haste' | 'slow' | 'freeze';
@@ -111,12 +124,20 @@ export interface RelicEffect {
   startEnemyPoison?: number;
   smallCdPct?: number;
   bigValuePct?: number;
+  dragonPct?: number; // 龙族数值 +N%
+  plantPct?: number; // 植物数值 +N%
+  spiritPct?: number; // 灵族数值 +N%
+  beastCdPct?: number; // 野兽冷却 -N%
+  mechDurability?: number; // 机械耐久 +N
+  deathPct?: number; // 自毁效果 +N%
+  tokenStar?: number; // 亡语生成的伙伴星级 +N
 }
 
 export interface RelicDef {
   id: string;
   name: string;
   icon: string;
+  art: string;
   tier: Tier;
   desc: string;
   effect: RelicEffect;
@@ -126,6 +147,7 @@ export interface HeroDef {
   id: string;
   name: string;
   icon: string;
+  art: string;
   hp: number;
   desc: string;
   lv5: string;
@@ -138,6 +160,7 @@ export interface HeroDef {
 export interface Loadout {
   name: string;
   icon: string;
+  art?: string;
   maxHp: number;
   board: Placed[];
   effects: RelicEffect[]; // 主角被动 + 秘宝
@@ -152,4 +175,6 @@ export type BattleEvent =
   | { t: number; type: 'apply'; side: Side; from: number; kind: 'poison' | 'burn' | 'regen' | 'shield'; amount: number }
   | { t: number; type: 'heal'; side: Side; from?: number; amount: number; regen?: boolean }
   | { t: number; type: 'unitFx'; side: Side; from: number; target: number; kind: 'haste' | 'slow' | 'freeze'; secs: number }
+  | { t: number; type: 'destroy'; side: Side; uid: number; reason: 'durability' | 'expire' }
+  | { t: number; type: 'spawn'; side: Side; uid: number; defId: string; star: Star; r: number; c: number }
   | { t: number; type: 'end'; winner: Side };

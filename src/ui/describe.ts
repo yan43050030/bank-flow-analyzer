@@ -1,4 +1,5 @@
 import type { Action, Buff, PartnerDef, Star, Trigger, ActionKind } from '../core/types';
+import { RACE_INFO, partnerDef } from '../data/partners';
 import { scaleAction, scaledCd, scaleTrigger, mainKind } from '../core/stats';
 
 export const KIND_NAME: Record<ActionKind, string> = {
@@ -16,7 +17,7 @@ export function sizeLabel(def: PartnerDef) {
 
 export function typeLabel(def: PartnerDef) {
   const k = mainKind(def);
-  if (k === 'passive') return '被动';
+  if (k === 'passive') return def.expire ? '孵化' : '被动';
   if (def.cd === undefined) return '触发·' + KIND_NAME[k];
   return KIND_NAME[k];
 }
@@ -47,18 +48,21 @@ function buffText(b: Buff): string {
   const who = {
     self: '此伙伴', adjacent: '相邻伙伴', 'up-down': '上下相邻伙伴', 'left-right': '左右相邻伙伴', allAllies: '所有伙伴',
     kindAllies: `所有${b.kindFilter ? KIND_NAME[b.kindFilter] : ''}伙伴`,
+    raceAllies: `所有${b.raceFilter ? RACE_INFO[b.raceFilter].name : ''}伙伴`,
   }[b.target];
+  const per = b.perRace ? `每有 1 个其他${RACE_INFO[b.perRace].name}，` : '';
   switch (b.stat) {
-    case 'crit': return `${who}暴击率 +${b.amount}%`;
-    case 'critDmg': return `${who}暴击伤害 +${b.amount}%`;
-    case 'cdPct': return `${who}冷却 -${b.amount}%`;
-    case 'attack': return `${who}伤害 +${b.amount}`;
-    default: return `${who}${KIND_NAME[b.stat]} +${b.amount}`;
+    case 'crit': return `${per}${who}暴击率 +${b.amount}%`;
+    case 'critDmg': return `${per}${who}暴击伤害 +${b.amount}%`;
+    case 'cdPct': return `${per}${who}冷却 -${b.amount}%`;
+    case 'attack': return `${per}${who}伤害 +${b.amount}`;
+    default: return `${per}${who}${KIND_NAME[b.stat]} +${b.amount}`;
   }
 }
 
 function triggerHead(t: Trigger): string {
   switch (t.on) {
+    case 'allyDestroyed': return `其他${t.fromRace ? RACE_INFO[t.fromRace].name : ''}伙伴自毁时`;
     case 'battleStart': return '开战时';
     case 'enemyFrozen': return '敌方伙伴被冻结时';
     case 'selfHasted': return '此伙伴被加速时';
@@ -88,6 +92,12 @@ export function describe(def: PartnerDef, star: Star): UnitDesc {
   const acts = def.actions.map((a) => scaleAction(a, star));
   if (acts.length) lines.push('激活时：' + acts.map(actionText).join('，'));
   for (const t of def.triggers ?? []) lines.push(triggerText(scaleTrigger(t, star)));
+  if (def.expire !== undefined) lines.push(`开战 ${def.expire} 秒后消失` + (def.deathSpawn ? `，变成同星级的「${partnerDef(def.deathSpawn).name}」` : ''));
+  if (def.durability !== undefined) {
+    const da = (def.deathActions ?? []).map((a) => scaleAction(a, star));
+    lines.push(`耐久 ${def.durability}：激活 ${def.durability} 次后自毁` + (da.length ? `，${da.map(actionText).join('，')}` : ''));
+    if (def.deathSpawn) lines.push(`亡语：在原位置生成同星级的「${partnerDef(def.deathSpawn).name}」`);
+  }
   if (def.crit) lines.push(`暴击率 ${def.crit}%`);
   if (def.critDmg) lines.push(`暴击伤害 +${def.critDmg}%`);
   return { cd: scaledCd(def, star), lines };
