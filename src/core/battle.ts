@@ -1,6 +1,6 @@
 import type { Action, ActionKind, BattleEvent, Buff, Dir, EnchantKind, Loadout, PartnerDef, Placed, Race, RelicEffect, Side, Star, Stat, Trigger } from './types';
 import { partnerDef } from '../data/partners';
-import { buildAdjacency } from './grid';
+import { buildAdjacency, emptyAdj, cellsOf, cellKey, unlockedSet, ROWS, COLS } from './grid';
 import { Rng } from './rng';
 import { isDamageDef, isTimeKind, round1, scaleAction, scaledCd, scaleTrigger } from './stats';
 
@@ -34,6 +34,7 @@ export interface UnitState {
   age: number;
   durability?: number; // 剩余可激活次数
   spawned?: boolean;
+  trigCount: Map<Trigger, number>; // 每个触发条件已满足的次数（用于"每第 N 次"）
 }
 
 export interface HeroState {
@@ -69,9 +70,12 @@ export class Battle {
   private fatigueN = 0;
   private fatigueTimer = 0;
   private nextUid = 90000;
+  private cells: [Set<number>, Set<number>];
+  private shieldAcc = [0, 0]; // 累计获得的护甲（反伤用）
 
   constructor(a: Loadout, b: Loadout, seed: number) {
     this.rng = new Rng(seed);
+    this.cells = [a.cells ? new Set(a.cells) : unlockedSet(15), b.cells ? new Set(b.cells) : unlockedSet(15)];
     this.heroes = [this.makeHero(a), this.makeHero(b)];
     this.units = [this.makeUnits(a, 0), this.makeUnits(b, 1)];
     this.start();
@@ -106,7 +110,7 @@ export class Battle {
         hastedFx: 0,
         actions: def.actions.map((a) => scaleAction(a, p.star, extra)),
         triggers: (def.triggers ?? []).map((t) => scaleTrigger(t, p.star, extra)),
-        bonus: { crit: def.crit ?? 0, critDmg: def.critDmg ?? 0 },
+        bonus: this.initBonus(def, p, fx),
         isDamage: isDamageDef(def),
         activations: 0,
         dealt: 0,
@@ -116,7 +120,36 @@ export class Battle {
         dead: false,
         age: 0,
         durability: def.durability !== undefined ? def.durability + (def.race === 'mech' ? fx.mechDurability ?? 0 : 0) : undefined,
+        trigCount: new Map(),
       };
+  }
+
+  /** 初始加成：基础暴击 + 局内永久成长 + 主角对野兽的暴击加成 */
+  private initBonus(def: PartnerDef, p: Placed, fx: RelicEffect): Partial<Record<Stat, number>> {
+    const b: Partial<Record<Stat, number>> = { crit: (def.crit ?? 0) + (def.race === 'beast' ? fx.beastCrit ?? 0 : 0), critDmg: def.critDmg ?? 0 };
+    for (const [k, v] of Object.entries(p.perm ?? {})) b[k as Stat] = (b[k as Stat] ?? 0) + (v as number);
+    return b;
+  }
+
+  /** 体型抗控：大型受到的冰冻 / 减速时间减半，中型 -25% */
+  private controlScale(u: UnitState) {
+    return u.def.size === 'l' ? 0.5 : u.def.size === 'm' ? 0.75 : 1;
+  }
+
+  /** 在一侧找最近的空格（召唤物用） */
+  private freeSpot(side: Side, near: { r: number; c: number }): [number, number] | null {
+    const occ = new Set<number>();
+    for (const u of this.units[side]) if (!u.dead) for (const [r, c] of cellsOf({ uid: u.uid, defId: u.def.id, star: u.star, r: u.r, c: u.c })) occ.add(cellKey(r, c));
+    let best: [number, number] | null = null;
+    let bestD = Infinity;
+    for (let r = 0; r < ROWS; r++)
+      for (let c = 0; c < COLS; c++) {
+        const k = cellKey(r, c);
+        if (occ.has(k) || !this.cells[side].has(k)) continue;
+        const d = Math.abs(r - near.r) + Math.abs(c - near.c);
+        if (d < bestD) { bestD = d; best = [r, c]; }
+      }
+    return best;
   }
 
   /** 单位变动后重算一侧的邻接关系 */
@@ -140,11 +173,17 @@ export class Battle {
     }
     if (u.def.deathSpawn) {
       const star = Math.min(3, u.star + (fx.tokenStar ?? 0)) as Star;
-      const p: Placed = { uid: this.nextUid++, defId: u.def.deathSpawn, star, r: u.r, c: u.c };
-      const nu = this.makeUnit(p, u.side, { adjacent: [], left: [], right: [], up: [], down: [], other: [] });
-      nu.spawned = true;
-      this.units[u.side].push(nu);
-      this.emit({ t: this.t, type: 'spawn', side: u.side, uid: nu.uid, defId: p.defId, star, r: p.r, c: p.c });
+      const n = u.def.spawnCount ?? 1;
+      for (let i = 0; i < n; i++) {
+        // 第一个放在原位置，之后找最近的空格
+        const spot: [number, number] | null = i === 0 ? [u.r, u.c] : this.freeSpot(u.side, u);
+        if (!spot) break;
+        const p: Placed = { uid: this.nextUid++, defId: u.def.deathSpawn, star, r: spot[0], c: spot[1] };
+        const nu = this.makeUnit(p, u.side, emptyAdj());
+        nu.spawned = true;
+        this.units[u.side].push(nu);
+        this.emit({ t: this.t, type: 'spawn', side: u.side, uid: nu.uid, defId: p.defId, star, r: p.r, c: p.c });
+      }
     }
     this.rebuildAdjacency(u.side);
     for (const ally of this.units[u.side]) {
@@ -173,6 +212,10 @@ export class Battle {
         for (const tr of u.triggers) if (tr.on === 'battleStart' && tr.buffs) this.applyBuffs(u, tr.buffs);
       }
     }
+    for (const side of [0, 1] as Side[]) {
+      const secs = this.heroes[side].fx.startFreezeAll;
+      if (secs) for (const t of this.units[(1 - side) as Side]) if (t.baseCd !== undefined) t.frozen = Math.max(t.frozen, secs * this.controlScale(t));
+    }
   }
 
   /** 当前有效冷却 */
@@ -185,6 +228,9 @@ export class Battle {
     pct = Math.min(pct, 60);
     let cd = u.baseCd * (1 - pct / 100);
     if (u.def.orient === 'v' && u.def.size !== 's') cd -= fx.vertCd ?? 0;
+    // 敌方的「毒雾」：我方每有 10 层剧毒，冷却变长
+    const auraPct = this.units[(1 - u.side) as Side].reduce((n, e) => n + (e.dead ? 0 : e.def.enemyCdPer10Poison ?? 0), 0);
+    if (auraPct) cd *= 1 + (auraPct * Math.floor(this.heroes[u.side].poison / 10)) / 100;
     return Math.max(MIN_CD, round1(cd));
   }
 
@@ -248,22 +294,31 @@ export class Battle {
       tm.poison += dt;
       tm.burn += dt;
       tm.regen += dt;
+      const foeFx = this.heroes[(1 - side) as Side].fx;
       if (tm.poison >= 1 - 1e-9) {
         tm.poison -= 1;
-        if (h.poison > 0) this.damageHero(side, h.poison, 'poison', undefined, true);
+        if (h.poison > 0) {
+          let dmg = h.poison;
+          // 炼毒师 Lv5：毒层 ≥20 时额外按最大生命比例伤害
+          if (foeFx.poisonHpPct && h.poison >= 20) dmg += Math.round((h.maxHp * foeFx.poisonHpPct) / 100);
+          this.damageHero(side, dmg, 'poison', undefined, true);
+        }
       }
       if (tm.burn >= 0.5 - 1e-9) {
         tm.burn -= 0.5;
         if (h.burn > 0) {
-          this.damageHero(side, h.burn, 'burn', undefined, false);
+          const dmg = Math.round(h.burn * (1 + (foeFx.burnPct ?? 0) / 100));
+          this.damageHero(side, dmg, 'burn', undefined, false, false, true);
           h.burn -= 1;
         }
       }
       if (tm.regen >= 1 - 1e-9) {
         tm.regen -= 1;
         if (h.regen > 0) {
-          const amt = Math.min(h.regen, h.maxHp - h.hp);
+          const missing = h.maxHp - h.hp;
+          const amt = Math.min(h.regen, missing);
           h.hp += amt;
+          this.overheal(side, h.regen - amt);
           this.emit({ t: this.t, type: 'heal', side, amount: h.regen, regen: true });
           h.regen -= 1;
         }
@@ -299,11 +354,33 @@ export class Battle {
   // ───────── 激活与行动 ─────────
   private activate(u: UnitState, depth: number, chain: Set<number>) {
     chain.add(u.uid);
-    u.activations++;
-    this.emit({ t: this.t, type: 'activate', side: u.side, uid: u.uid });
-    for (const a of u.actions) this.doAction(u, a);
+    this.castActions(u, u.actions);
+    // 驯兽人 Lv5：野兽每第 N 次激活连发
+    const br = this.heroes[u.side].fx.beastRecast;
+    if (br && u.def.race === 'beast' && u.activations % br === 0) this.castActions(u, u.actions);
+    // 龙裔 Lv5：龙族激活时引爆一部分敌方燃烧
+    const dd = this.heroes[u.side].fx.dragonDetonate;
+    if (dd && u.def.race === 'dragon') this.detonate(u, Math.floor((this.heroes[(1 - u.side) as Side].burn * dd) / 100), 2);
     this.afterActivate(u, depth, chain);
     this.checkDurability(u);
+  }
+
+  /** 执行一次激活：先掷暴击，暴击时本次所有数值效果翻倍（攻击按暴击伤害计算） */
+  private castActions(u: UnitState, actions: Action[]) {
+    u.activations++;
+    this.emit({ t: this.t, type: 'activate', side: u.side, uid: u.uid });
+    const critChance = (u.bonus.crit ?? 0) + (this.heroes[u.side].fx.critPlus ?? 0);
+    const crit = critChance > 0 && actions.some((a) => !isTimeKind(a.kind)) && this.rng.next() * 100 < critChance;
+    for (const a of actions) this.doAction(u, a, crit);
+  }
+
+  /** 引爆：消耗敌方 stacks 层燃烧，每层造成 per 点伤害（护甲只挡一半） */
+  private detonate(u: UnitState, stacks: number, per: number) {
+    const foe = (1 - u.side) as Side;
+    const n = Math.min(stacks, this.heroes[foe].burn);
+    if (n <= 0) return;
+    this.heroes[foe].burn -= n;
+    this.damageHero(foe, n * per, 'detonate', u, false, false, true);
   }
 
   private afterActivate(u: UnitState, depth: number, chain: Set<number>) {
@@ -329,13 +406,20 @@ export class Battle {
 
   private fireTrigger(u: UnitState, tr: Trigger, depth: number, chain: Set<number>) {
     if (this.over || u.dead) return;
+    if (tr.nth) {
+      const n = (u.trigCount.get(tr) ?? 0) + 1;
+      u.trigCount.set(tr, n);
+      if (n % tr.nth !== 0) return;
+    }
     if (tr.buffs) this.applyBuffs(u, tr.buffs);
+    if (tr.recast && u.actions.length) {
+      // 连发：再执行一遍自身效果（不再触发连锁，避免无限循环）
+      this.castActions(u, u.actions);
+    }
     if (tr.actions?.length) {
       if (depth >= MAX_CHAIN || chain.has(u.uid)) return;
       chain.add(u.uid);
-      u.activations++;
-      this.emit({ t: this.t, type: 'activate', side: u.side, uid: u.uid });
-      for (const a of tr.actions) this.doAction(u, a);
+      this.castActions(u, tr.actions);
       this.afterActivate(u, depth + 1, chain);
       this.checkDurability(u);
     }
@@ -351,11 +435,18 @@ export class Battle {
         case 'adjacent': targets = byUids(u.adj.adjacent); break;
         case 'up-down': targets = byUids([...u.adj.up, ...u.adj.down]); break;
         case 'left-right': targets = byUids([...u.adj.left, ...u.adj.right]); break;
+        case 'row': targets = byUids(u.adj.row); break;
+        case 'col': targets = byUids(u.adj.col); break;
         case 'allAllies': targets = allies.filter((x) => x.uid !== u.uid); break;
         case 'raceAllies': targets = allies.filter((x) => x.def.race === b.raceFilter); break;
         case 'kindAllies': targets = allies.filter((x) => x.actions.some((a) => a.kind === b.kindFilter) || x.triggers.some((t) => t.actions?.some((a) => a.kind === b.kindFilter))); break;
       }
-      const amount = b.perRace ? b.amount * allies.filter((x) => x.uid !== u.uid && x.def.race === b.perRace).length : b.amount;
+      // 附加筛选：只作用于某类行动 / 某种族
+      if (b.kindFilter && b.target !== 'kindAllies') targets = targets.filter((x) => x.actions.some((a) => a.kind === b.kindFilter) || x.triggers.some((t) => t.actions?.some((a) => a.kind === b.kindFilter)));
+      if (b.raceFilter && b.target !== 'raceAllies') targets = targets.filter((x) => x.def.race === b.raceFilter);
+      let amount = b.amount;
+      if (b.perRace) amount *= allies.filter((x) => x.uid !== u.uid && x.def.race === b.perRace).length;
+      if (b.perLine) amount *= byUids(u.adj[b.perLine]).length;
       if (!amount) continue;
       for (const t of targets) t.bonus[b.stat] = round1((t.bonus[b.stat] ?? 0) + amount);
     }
@@ -371,36 +462,33 @@ export class Battle {
       case 'burn': v += fx.burnPlus ?? 0; break;
       case 'heal': case 'regen': v *= 1 + (fx.healPct ?? 0) / 100; break;
       case 'shield': v *= 1 + (fx.shieldPct ?? 0) / 100; break;
-      case 'haste': v += fx.hastePlus ?? 0; break;
+      case 'haste': v = (v + (fx.hastePlus ?? 0)) * (1 + (fx.hastePct ?? 0) / 100); break;
       case 'slow': v += fx.slowPlus ?? 0; break;
       case 'freeze': v += fx.freezePlus ?? 0; break;
     }
     return isTimeKind(a.kind) ? round1(v) : Math.max(0, Math.round(v));
   }
 
-  private doAction(u: UnitState, a: Action) {
+  private doAction(u: UnitState, a: Action, crit = false) {
     const hits = a.hits ?? 1;
     for (let i = 0; i < hits; i++) {
       if (this.over) return;
-      const v = this.valueOf(u, a);
-      this.applyKind(u, a.kind, v, a);
+      let v = this.valueOf(u, a);
+      if (crit && !isTimeKind(a.kind) && a.kind !== 'detonate') v = Math.round(v * (a.kind === 'attack' ? 2 + (u.bonus.critDmg ?? 0) / 100 : 2));
+      this.applyKind(u, a.kind, v, a, crit);
       this.checkEnd();
     }
   }
 
-  private applyKind(u: UnitState, kind: ActionKind, v: number, a?: Action) {
+  private applyKind(u: UnitState, kind: ActionKind, v: number, a?: Action, crit = false) {
     const me = u.side;
     const foe = (1 - me) as Side;
     switch (kind) {
+      case 'detonate':
+        this.detonate(u, this.heroes[foe].burn, v);
+        break;
       case 'attack': {
-        let dmg = v;
-        const critChance = (u.bonus.crit ?? 0) + (this.heroes[me].fx.critPlus ?? 0);
-        let crit = false;
-        if (critChance > 0 && this.rng.next() * 100 < critChance) {
-          crit = true;
-          dmg = Math.round(dmg * (2 + (u.bonus.critDmg ?? 0) / 100));
-        }
-        const dealt = this.damageHero(foe, dmg, 'attack', u, false, crit);
+        const dealt = this.damageHero(foe, v, 'attack', u, false, crit);
         const ls = this.heroes[me].fx.lifesteal ?? 0;
         if (ls > 0 && dealt > 0) {
           const h = this.heroes[me];
@@ -448,6 +536,8 @@ export class Battle {
           this.emit({ t: this.t, type: 'unitFx', side: me, from: u.uid, target: t.uid, kind: 'haste', secs: v });
           for (const tr of t.triggers) if (tr.on === 'selfHasted') this.fireTrigger(t, tr, MAX_CHAIN, new Set());
         }
+        // 「我方伙伴被加速时」触发（每次加速行动触发一次）
+        if (targets.length) for (const ally of this.units[me]) if (!ally.dead) for (const tr of ally.triggers) if (tr.on === 'allyHasted') this.fireTrigger(ally, tr, MAX_CHAIN - 1, new Set());
         break;
       }
       case 'slow':
@@ -461,13 +551,14 @@ export class Battle {
         }
         const targets = a?.sel === 'all' ? pool : this.rng.sample(candidates, count);
         for (const t of targets) {
+          const secs = round1(v * this.controlScale(t));
           if (kind === 'slow') {
-            t.prog = Math.max(-this.cdOf(t), t.prog - v);
+            t.prog = Math.max(-this.cdOf(t), t.prog - secs);
             t.slowedFx = 0.8;
           } else {
-            t.frozen = Math.max(t.frozen, v);
+            t.frozen = Math.max(t.frozen, secs);
           }
-          this.emit({ t: this.t, type: 'unitFx', side: foe, from: u.uid, target: t.uid, kind, secs: v });
+          this.emit({ t: this.t, type: 'unitFx', side: foe, from: u.uid, target: t.uid, kind, secs });
           if (kind === 'freeze') {
             for (const ally of this.units[me]) if (!ally.dead) for (const tr of ally.triggers) if (tr.on === 'enemyFrozen') this.fireTrigger(ally, tr, MAX_CHAIN, new Set());
           }
@@ -500,11 +591,12 @@ export class Battle {
   }
 
   // ───────── 主角结算 ─────────
-  private damageHero(side: Side, amount: number, kind: 'attack' | 'poison' | 'burn' | 'fatigue', from?: UnitState, ignoreShield = false, crit = false): number {
+  private damageHero(side: Side, amount: number, kind: 'attack' | 'poison' | 'burn' | 'fatigue' | 'reflect' | 'detonate', from?: UnitState, ignoreShield = false, crit = false, halfShield = false): number {
     const h = this.heroes[side];
     let blocked = 0;
     if (!ignoreShield && h.shield > 0) {
-      blocked = Math.min(h.shield, amount);
+      // 燃烧 / 引爆：护甲只能挡一半
+      blocked = Math.min(h.shield, halfShield ? Math.ceil(amount / 2) : amount);
       h.shield -= blocked;
     }
     const dealt = amount - blocked;
@@ -516,7 +608,9 @@ export class Battle {
 
   private healHero(side: Side, amount: number, from: UnitState) {
     const h = this.heroes[side];
+    const missing = h.maxHp - h.hp;
     h.hp = Math.min(h.maxHp, h.hp + amount);
+    this.overheal(side, amount - Math.max(0, missing));
     from.dealt += amount;
     if (h.poison > 0) h.poison = Math.floor(h.poison / 2);
     this.emit({ t: this.t, type: 'heal', side, from: from.uid, amount });
@@ -525,8 +619,33 @@ export class Battle {
     for (const u of this.units[foe]) if (!u.dead) for (const tr of u.triggers) if (tr.on === 'enemyHealed') this.fireTrigger(u, tr, MAX_CHAIN - 1, new Set());
   }
 
+  /** 守灯人：溢出的治疗 / 恢复转为护甲 */
+  private overheal(side: Side, over: number) {
+    const pct = this.heroes[side].fx.overhealShield;
+    if (pct && over > 0) {
+      const amt = Math.round((over * pct) / 100);
+      if (amt > 0) this.addShield(side, amt, -1);
+    }
+  }
+
   private addShield(side: Side, amount: number, from: number) {
+    if (amount <= 0) return;
     this.heroes[side].shield += amount;
     this.emit({ t: this.t, type: 'apply', side, from, kind: 'shield', amount });
+    // 反伤：荆棘类伙伴每 10 护甲、守灯人 Lv5 每 20 护甲
+    const before = this.shieldAcc[side];
+    this.shieldAcc[side] += amount;
+    const foe = (1 - side) as Side;
+    const tens = Math.floor(this.shieldAcc[side] / 10) - Math.floor(before / 10);
+    if (tens > 0) {
+      for (const u of this.units[side]) {
+        if (u.dead || !u.def.reflectPer10Shield) continue;
+        const per = Math.round(u.def.reflectPer10Shield * (u.star === 1 ? 1 : u.star === 2 ? 1.8 : 3));
+        this.damageHero(foe, per * tens, 'reflect', u);
+      }
+    }
+    const twenties = Math.floor(this.shieldAcc[side] / 20) - Math.floor(before / 20);
+    const hr = this.heroes[side].fx.shieldReflect;
+    if (hr && twenties > 0) this.damageHero(foe, hr * twenties, 'reflect');
   }
 }

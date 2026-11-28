@@ -1,8 +1,9 @@
-import type { EnchantKind, Loadout, PartnerDef, Placed, Race, Star, Unit } from './types';
+import type { EnchantKind, Loadout, PartnerDef, Placed, Race, Star, Stat, TriggerOn, Unit } from './types';
 import { SHOP_PARTNERS as PARTNERS, partnerDef } from '../data/partners';
 import { HERO_MAP, RELICS, RELIC_MAP } from '../data/relics';
 import { EVENTS } from '../data/events';
-import { canPlace, cellsAt, findSpot, occupancy, unlockedSet, cellKey, UNLOCK_ORDER } from './grid';
+import { canPlace, cellsAt, findSpot, occupancy, unlockedSet, cellKey, UNLOCK_ORDER, buildAdjacency } from './grid';
+import { scaleTrigger } from './stats';
 import { CONFIG, type Difficulty } from './config';
 import { Rng, newSeed } from './rng';
 import { captureOptions, genEnemy } from './enemy';
@@ -102,14 +103,15 @@ export interface RunState {
 
 export const expToNext = (level: number) => level + 2;
 
-export const sellPrice = (u: Unit) => {
-  const base = CONFIG.partnerPrice[partnerDef(u.defId).tier];
-  return Math.max(1, Math.floor(base * STAR_COPIES[u.star] * CONFIG.sellRate));
-};
+/** ★1 买价：梯队价 + 体型加价 */
+export const basePrice = (def: PartnerDef) => CONFIG.partnerPrice[def.tier] + CONFIG.sizePrice[def.size];
+
+/** 卖价：按 ★1 份数折算后的 60%，最少 1 金 */
+export const sellPrice = (u: Unit) => Math.max(1, Math.round(basePrice(partnerDef(u.defId)) * STAR_COPIES[u.star] * CONFIG.sellRate));
 
 /** 商店里 ★N 伙伴的价格 */
 export const starPrice = (def: PartnerDef, star: Star) =>
-  star === 1 ? CONFIG.partnerPrice[def.tier] : Math.round(CONFIG.partnerPrice[def.tier] * STAR_COPIES[star] * CONFIG.shop.starDiscount);
+  star === 1 ? basePrice(def) : Math.round(basePrice(def) * STAR_COPIES[star] * (star === 2 ? CONFIG.shop.starDiscount : CONFIG.shop.star3Discount));
 
 export class Game {
   s: RunState;
@@ -224,6 +226,7 @@ export class Game {
       board: this.s.board.map((p) => ({ ...p })),
       effects: [h.effect, ...(this.s.level >= 5 ? [h.lv5Effect] : []), ...this.s.relics.map((id) => RELIC_MAP[id].effect)],
       relicIds: [...this.s.relics],
+      cells: [...this.s.cells],
     };
   }
 
@@ -303,7 +306,7 @@ export class Game {
     const p = this.progress;
     let power = 0.3 + p * 0.33;
     if (node === 'elite') power += 1.3;
-    if (node === 'arena') power = 1 + this.s.arenas * 1.45;
+    if (node === 'arena') power = 1 + this.s.arenas * 1.35;
     const ghostPool = node === 'arena' ? ghosts.filter((g) => g.arena === this.s.arenas && HERO_MAP[g.heroId]) : [];
     if (ghostPool.length && this.rng.chance(0.5)) {
       const g = this.rng.pick(ghostPool);
@@ -340,7 +343,10 @@ export class Game {
     let relics: string[] = [];
     if (node === 'arena') {
       this.s.arenas++;
-      if (won) { trophy = true; this.s.trophies++; gold = R.arenaWinGold + segBonus; exp = R.arenaWinExp; }
+      if (won) {
+        trophy = true; this.s.trophies++; gold = R.arenaWinGold + segBonus; exp = R.arenaWinExp;
+        for (const u of [...this.s.board]) this.runTriggers(u, 'arenaWin');
+      }
       else { confLost = true; this.s.confidence--; gold = R.arenaLoseGold + segBonus; exp = R.arenaLoseExp; }
     } else if (node === 'elite') {
       if (won) { gold = R.eliteGold + segBonus; exp = R.eliteExp; relics = this.relicChoices(3); capture = captureOptions(this.rng, ph.enemy, 3, this.pool); }
@@ -524,16 +530,58 @@ export class Game {
     }
     const spot = findSpot(this.s.board, this.unlocked, defId);
     if (spot) {
-      this.s.board.push({ ...u, r: spot[0], c: spot[1] });
+      const p = { ...u, r: spot[0], c: spot[1] };
+      this.s.board.push(p);
+      this.runTriggers(p, 'buy');
       return true;
     }
     const bs = this.benchSpot(defId);
     if (bs) {
-      this.s.bench.push({ ...u, r: bs[0], c: bs[1] });
+      const p = { ...u, r: bs[0], c: bs[1] };
+      this.s.bench.push(p);
+      this.runTriggers(p, 'buy');
       return true;
     }
     this.s.nextUid--;
     return false;
+  }
+
+  /**
+   * 战斗外触发（买下 / 出售 / 升星 / 赢擂台）：效果为永久成长或金币。
+   * 目标按伙伴当前所在位置（阵上 / 仓库）计算邻接。
+   */
+  runTriggers(u: Placed, on: TriggerOn) {
+    const def = partnerDef(u.defId);
+    const where = this.s.board.some((x) => x.uid === u.uid) ? this.s.board : this.s.bench;
+    for (const raw of def.triggers ?? []) {
+      if (raw.on !== on) continue;
+      const tr = scaleTrigger(raw, u.star);
+      if (tr.gold) this.s.gold += tr.gold;
+      if (!tr.buffs?.length) continue;
+      const adj = buildAdjacency(where.some((x) => x.uid === u.uid) ? where : [...where, u]).get(u.uid);
+      for (const b of tr.buffs) {
+        let targets: Placed[] = [];
+        if (b.target === 'self') targets = [u];
+        else if (b.target === 'allAllies') targets = this.s.board.filter((x) => x.uid !== u.uid);
+        else if (adj) {
+          const ids = b.target === 'up-down' ? [...adj.up, ...adj.down] : b.target === 'left-right' ? [...adj.left, ...adj.right] : b.target === 'row' ? adj.row : b.target === 'col' ? adj.col : adj.adjacent;
+          targets = where.filter((x) => ids.includes(x.uid));
+        }
+        if (b.raceFilter) targets = targets.filter((x) => partnerDef(x.defId).race === b.raceFilter);
+        if (b.kindFilter) targets = targets.filter((x) => partnerDef(x.defId).actions.some((a) => a.kind === b.kindFilter));
+        for (const t of targets) {
+          t.perm ??= {};
+          t.perm[b.stat] = Math.round(((t.perm[b.stat] ?? 0) + b.amount) * 10) / 10;
+        }
+      }
+    }
+  }
+
+  /** 合并永久成长：被合成掉的伙伴的成长加到保留者身上 */
+  private absorbPerm(keep: Unit, gone: Unit) {
+    if (!gone.perm) return;
+    keep.perm ??= {};
+    for (const [k, v] of Object.entries(gone.perm)) keep.perm[k as Stat] = (keep.perm[k as Stat] ?? 0) + (v as number);
   }
 
   /** 新单位 + 两个同名同星 → 升一星（保留在阵上的那个位置） */
@@ -543,20 +591,23 @@ export class Game {
     const others = same.filter((x) => x.uid !== keep.uid);
     const consume = others[0];
     const enchant = keep.enchant ?? consume.enchant ?? newUnit.enchant;
+    this.absorbPerm(keep, consume);
     this.removeUnit(consume.uid);
     keep.star = (keep.star + 1) as Star;
     keep.enchant = enchant;
     this.s.stats.merges++;
+    this.runTriggers(keep, 'starUp');
     // 升星后可能继续合成
     const again = this.allUnits().filter((x) => x.defId === keep.defId && x.star === keep.star && x.uid !== keep.uid);
     if (again.length >= 2 && keep.star < 3) {
       const trio = [keep, again[0], again[1]];
       const keeper = trio.find((x) => this.s.board.some((b) => b.uid === x.uid)) ?? keep;
       const ench = trio.map((x) => x.enchant).find(Boolean);
-      for (const x of trio) if (x.uid !== keeper.uid) this.removeUnit(x.uid);
+      for (const x of trio) if (x.uid !== keeper.uid) { this.absorbPerm(keeper, x); this.removeUnit(x.uid); }
       keeper.star = (keeper.star + 1) as Star;
       keeper.enchant = keeper.enchant ?? ench;
       this.s.stats.merges++;
+      this.runTriggers(keeper, 'starUp');
     }
   }
 
@@ -568,6 +619,7 @@ export class Game {
   sell(uid: number): number {
     const f = this.findUnit(uid);
     if (!f) return 0;
+    this.runTriggers(f.unit, 'sell');
     const price = sellPrice(f.unit);
     this.removeUnit(uid);
     this.s.gold += price;
@@ -688,6 +740,7 @@ export class Game {
     if (!f || f.unit.star !== 1) return false;
     f.unit.star = 2;
     ph.done = true;
+    this.runTriggers(f.unit, 'starUp');
     // 升星后若凑齐 3 个 ★2 则继续合成
     const same = this.allUnits().filter((x) => x.defId === f.unit.defId && x.star === 2 && x.uid !== uid);
     if (same.length >= 2) {

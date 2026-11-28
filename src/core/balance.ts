@@ -4,7 +4,7 @@ import { Battle } from './battle';
 import { PARTNERS, partnerDef } from '../data/partners';
 import { cellsAt, findSpot, unlockedSet } from './grid';
 import { CONFIG, type Difficulty } from './config';
-import { Game } from './run';
+import { Game, basePrice } from './run';
 
 const SECONDS = 29.5; // 疲劳之前
 
@@ -63,7 +63,7 @@ export function partnerScore(id: string, star: Star = 1, seeds = 4): PartnerScor
   }
   value = Math.round(value / seeds);
   const cells = cellsAt(def, 0, 0).length;
-  const price = CONFIG.partnerPrice[def.tier] * (star === 1 ? 1 : star === 2 ? 3 : 9);
+  const price = basePrice(def) * (star === 1 ? 1 : star === 2 ? 3 : 9);
   return { id, name: def.name, race: def.race, tier: def.tier, star, cells, price, value, perCell: Math.round(value / cells), perGold: Math.round(value / price) };
 }
 
@@ -152,4 +152,24 @@ export function simulate(runs: number, difficulty: Difficulty = 'normal', races?
   r.avgGoldLeft = +(r.avgGoldLeft / runs).toFixed(1);
   r.avgGoldEarned = +(r.avgGoldEarned / runs).toFixed(1);
   return r;
+}
+
+// ───────── 统一预算 ─────────
+export const BUDGET = {
+  tier: { 1: 2.0, 2: 2.4, 3: 2.9 } as Record<number, number>,
+  size: { s: 1, m: 1.15, l: 1.3 } as Record<string, number>,
+  value: { attack: 1, shield: 0.8, heal: 0.8, poison: 8, burn: 2.5, regen: 2, haste: 2.2, slow: 1.5, freeze: 2.5, detonate: 10 } as Record<string, number>,
+};
+
+/** 一个伙伴主动效果的"每秒价值"与预算之比（只算冷却型的主动效果，触发 / 被动效果需要实战模拟评估） */
+export function budgetCheck(id: string) {
+  const def = partnerDef(id);
+  const cells = cellsAt(def, 0, 0).length;
+  const budget = BUDGET.tier[def.tier] * cells * BUDGET.size[def.size];
+  if (!def.cd) return { id, name: def.name, budget: +budget.toFixed(2), perSec: null as number | null, ratio: null as number | null };
+  const per = def.actions.reduce((n, a) => {
+    const targets = a.kind === 'haste' || a.kind === 'slow' || a.kind === 'freeze' ? (a.sel === 'adjacent' || a.sel === 'row' || a.sel === 'col' ? 2 : a.count ?? 1) : 1;
+    return n + a.value * (a.hits ?? 1) * targets * (BUDGET.value[a.kind] ?? 1);
+  }, 0) / def.cd;
+  return { id, name: def.name, budget: +budget.toFixed(2), perSec: +per.toFixed(2), ratio: +(per / budget).toFixed(2) };
 }

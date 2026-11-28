@@ -80,7 +80,7 @@ export function buildAdjacency(board: Placed[]): Map<number, Record<Dir, number[
   const occ = occupancy(board);
   const res = new Map<number, Record<Dir, number[]>>();
   for (const p of board) {
-    const rec: Record<Dir, number[]> = { adjacent: [], left: [], right: [], up: [], down: [], other: [] };
+    const rec: Record<Dir, number[]> = emptyAdj();
     const own = new Set(cellsOf(p).map(([r, c]) => cellKey(r, c)));
     for (const d of ['left', 'right', 'up', 'down'] as const) {
       const [dr, dc] = DELTA[d];
@@ -95,7 +95,20 @@ export function buildAdjacency(board: Placed[]): Map<number, Record<Dir, number[
     }
     rec.adjacent = [...new Set([...rec.left, ...rec.right, ...rec.up, ...rec.down])];
     rec.other = board.filter((q) => q.uid !== p.uid).map((q) => q.uid);
+    // 同一行 / 同一列：只要占用的行（列）有交集就算
+    const rows = new Set(cellsOf(p).map(([r]) => r));
+    const cols = new Set(cellsOf(p).map(([, c]) => c));
+    for (const q of board) {
+      if (q.uid === p.uid) continue;
+      const qc = cellsOf(q);
+      if (qc.some(([r]) => rows.has(r))) rec.row.push(q.uid);
+      if (qc.some(([, c]) => cols.has(c))) rec.col.push(q.uid);
+    }
     res.set(p.uid, rec);
   }
   return res;
+}
+
+export function emptyAdj(): Record<Dir, number[]> {
+  return { adjacent: [], left: [], right: [], up: [], down: [], row: [], col: [], other: [] };
 }

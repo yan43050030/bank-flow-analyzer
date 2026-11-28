@@ -3,11 +3,11 @@ import { RACE_INFO, partnerDef } from '../data/partners';
 import { scaleAction, scaledCd, scaleTrigger, mainKind } from '../core/stats';
 
 export const KIND_NAME: Record<ActionKind, string> = {
-  attack: '攻击', poison: '剧毒', burn: '燃烧', heal: '治疗', shield: '护甲', regen: '恢复', haste: '加速', slow: '减速', freeze: '冰冻',
+  attack: '攻击', poison: '剧毒', burn: '燃烧', heal: '治疗', shield: '护甲', regen: '恢复', haste: '加速', slow: '减速', freeze: '冰冻', detonate: '引爆',
 };
 
 export const KIND_CLASS: Record<ActionKind | 'passive', string> = {
-  attack: 'k-attack', poison: 'k-poison', burn: 'k-burn', heal: 'k-heal', shield: 'k-shield', regen: 'k-heal', haste: 'k-haste', slow: 'k-slow', freeze: 'k-freeze', passive: 'k-passive',
+  attack: 'k-attack', poison: 'k-poison', burn: 'k-burn', heal: 'k-heal', shield: 'k-shield', regen: 'k-heal', haste: 'k-haste', slow: 'k-slow', freeze: 'k-freeze', detonate: 'k-burn', passive: 'k-passive',
 };
 
 export function sizeLabel(def: PartnerDef) {
@@ -22,7 +22,7 @@ export function typeLabel(def: PartnerDef) {
   return KIND_NAME[k];
 }
 
-const DIR_TEXT = { adjacent: '相邻', left: '左侧相邻', right: '右侧相邻', up: '上方相邻', down: '下方相邻', other: '其他' } as const;
+const DIR_TEXT = { adjacent: '相邻', left: '左侧相邻', right: '右侧相邻', up: '上方相邻', down: '下方相邻', row: '同一行', col: '同一列', other: '其他' } as const;
 
 export function actionText(a: Action): string {
   const n = a.hits && a.hits > 1 ? `${a.value}×${a.hits}` : `${a.value}`;
@@ -37,26 +37,34 @@ export function actionText(a: Action): string {
     case 'haste':
       if (a.sel === 'self') return `自身加速 ${a.value} 秒`;
       if (a.sel === 'adjacent') return `相邻伙伴加速 ${a.value} 秒`;
+      if (a.sel === 'row') return `同一行的伙伴加速 ${a.value} 秒`;
+      if (a.sel === 'col') return `同一列的伙伴加速 ${a.value} 秒`;
       if (a.sel === 'all') return `所有伙伴加速 ${a.value} 秒`;
       return `随机 ${cnt}伙伴加速 ${a.value} 秒`;
+    case 'detonate': return `引爆敌方全部燃烧，每层造成 ${a.value} 点伤害`;
     case 'slow': return `随机 ${cnt}敌方伙伴减速 ${a.value} 秒`;
-    case 'freeze': return `冻结随机 ${cnt}敌方伙伴 ${a.value} 秒`;
+    case 'freeze': return a.sel === 'all' ? `冻结所有敌方伙伴 ${a.value} 秒` : `冻结随机 ${cnt}敌方伙伴 ${a.value} 秒`;
   }
+  return '';
 }
 
 function buffText(b: Buff): string {
   const who = {
-    self: '此伙伴', adjacent: '相邻伙伴', 'up-down': '上下相邻伙伴', 'left-right': '左右相邻伙伴', allAllies: '所有伙伴',
+    self: '此伙伴', adjacent: '相邻伙伴', 'up-down': '上下相邻伙伴', 'left-right': '左右相邻伙伴', row: '同一行的伙伴', col: '同一列的伙伴', allAllies: '所有伙伴',
     kindAllies: `所有${b.kindFilter ? KIND_NAME[b.kindFilter] : ''}伙伴`,
     raceAllies: `所有${b.raceFilter ? RACE_INFO[b.raceFilter].name : ''}伙伴`,
   }[b.target];
-  const per = b.perRace ? `每有 1 个其他${RACE_INFO[b.perRace].name}，` : '';
+  const filt = (b.kindFilter && b.target !== 'kindAllies' ? `${KIND_NAME[b.kindFilter]}` : '') + (b.raceFilter && b.target !== 'raceAllies' ? RACE_INFO[b.raceFilter].name : '');
+  const whoF = filt ? who.replace('伙伴', filt + '伙伴') : who;
+  const per = b.perRace ? `每有 1 个其他${RACE_INFO[b.perRace].name}，` : b.perLine ? `同一${b.perLine === 'row' ? '行' : '列'}每有 1 个其他伙伴，` : '';
+  const perm = b.permanent ? '永久' : '';
+  const W = perm + whoF;
   switch (b.stat) {
-    case 'crit': return `${per}${who}暴击率 +${b.amount}%`;
-    case 'critDmg': return `${per}${who}暴击伤害 +${b.amount}%`;
-    case 'cdPct': return `${per}${who}冷却 -${b.amount}%`;
-    case 'attack': return `${per}${who}伤害 +${b.amount}`;
-    default: return `${per}${who}${KIND_NAME[b.stat]} +${b.amount}`;
+    case 'crit': return `${per}${W}暴击率 +${b.amount}%`;
+    case 'critDmg': return `${per}${W}暴击伤害 +${b.amount}%`;
+    case 'cdPct': return `${per}${W}冷却 -${b.amount}%`;
+    case 'attack': return `${per}${W}伤害 +${b.amount}`;
+    default: return `${per}${W}${KIND_NAME[b.stat]} +${b.amount}`;
   }
 }
 
@@ -67,7 +75,12 @@ function triggerHead(t: Trigger): string {
     case 'enemyFrozen': return '敌方伙伴被冻结时';
     case 'selfHasted': return '此伙伴被加速时';
     case 'enemyHealed': return '敌方被治疗时';
-    case 'selfActivate': return '此伙伴每次激活后';
+    case 'selfActivate': return t.nth ? `此伙伴每第 ${t.nth} 次激活` : '此伙伴每次激活后';
+    case 'allyHasted': return '我方伙伴被加速时';
+    case 'buy': return '买下 / 俘获时';
+    case 'sell': return '出售时';
+    case 'starUp': return '升星时';
+    case 'arenaWin': return '每赢一场奖杯擂台';
     case 'allyActivate': {
       const dir = DIR_TEXT[t.from ?? 'other'];
       const grp = t.fromKind ? KIND_NAME[t.fromKind] : t.fromGroup === 'damage' ? '伤害' : t.fromGroup === 'support' ? '辅助' : '';
@@ -77,8 +90,8 @@ function triggerHead(t: Trigger): string {
 }
 
 export function triggerText(t: Trigger): string {
-  const parts = [...(t.actions ?? []).map(actionText), ...(t.buffs ?? []).map(buffText)];
-  const temp = t.buffs?.length && t.on !== 'battleStart' ? '（本场战斗）' : '';
+  const parts = [...(t.recast ? ['连发（再激活一次）'] : []), ...(t.actions ?? []).map(actionText), ...(t.buffs ?? []).map(buffText), ...(t.gold ? [`获得 ${t.gold} 金币`] : [])];
+  const temp = t.buffs?.length && t.on !== 'battleStart' && !t.buffs.every((b) => b.permanent) ? '（本场战斗）' : '';
   return `${triggerHead(t)}：${parts.join('，')}${temp}`;
 }
 
@@ -92,12 +105,15 @@ export function describe(def: PartnerDef, star: Star): UnitDesc {
   const acts = def.actions.map((a) => scaleAction(a, star));
   if (acts.length) lines.push('激活时：' + acts.map(actionText).join('，'));
   for (const t of def.triggers ?? []) lines.push(triggerText(scaleTrigger(t, star)));
-  if (def.expire !== undefined) lines.push(`开战 ${def.expire} 秒后消失` + (def.deathSpawn ? `，变成同星级的「${partnerDef(def.deathSpawn).name}」` : ''));
+  if (def.expire !== undefined) lines.push(`开战 ${def.expire} 秒后消失` + (def.deathSpawn ? `，变成${def.spawnCount && def.spawnCount > 1 ? ` ${def.spawnCount} 个` : ''}同星级的「${partnerDef(def.deathSpawn).name}」` : ''));
   if (def.durability !== undefined) {
     const da = (def.deathActions ?? []).map((a) => scaleAction(a, star));
     lines.push(`耐久 ${def.durability}：激活 ${def.durability} 次后自毁` + (da.length ? `，${da.map(actionText).join('，')}` : ''));
-    if (def.deathSpawn) lines.push(`亡语：在原位置生成同星级的「${partnerDef(def.deathSpawn).name}」`);
+    if (def.deathSpawn) lines.push(`亡语：在原位置生成${def.spawnCount && def.spawnCount > 1 ? ` ${def.spawnCount} 个` : ''}同星级的「${partnerDef(def.deathSpawn).name}」`);
   }
+  if (def.reflectPer10Shield) lines.push(`我方每获得 10 点护甲，对敌方造成 ${def.reflectPer10Shield} 点伤害`);
+  if (def.enemyCdPer10Poison) lines.push(`敌方每有 10 层剧毒，敌方伙伴冷却 +${def.enemyCdPer10Poison}%`);
+  if (def.size !== 's') lines.push(def.size === 'l' ? '大型：受到的冰冻、减速时间减半' : '中型：受到的冰冻、减速时间 -25%');
   if (def.crit) lines.push(`暴击率 ${def.crit}%`);
   if (def.critDmg) lines.push(`暴击伤害 +${def.critDmg}%`);
   return { cd: scaledCd(def, star), lines };

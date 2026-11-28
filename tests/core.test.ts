@@ -7,6 +7,7 @@ import { CONFIG } from '../src/core/config';
 import { Game } from '../src/core/run';
 import { genEnemy } from '../src/core/enemy';
 import { Rng } from '../src/core/rng';
+import './fixtures';
 
 const lo = (board: Placed[], effects: RelicEffect[] = [], maxHp = 200): Loadout => ({ name: 't', icon: 'x', maxHp, board, effects, relicIds: [] });
 const empty = lo([]);
@@ -34,13 +35,13 @@ describe('邻接', () => {
 
 describe('战斗规则', () => {
   it('攻击型：5 秒 8 伤害', () => {
-    const b = new Battle(lo([{ uid: 1, defId: 'spark_beetle', star: 1, r: 1, c: 1 }]), empty, 1);
-    for (let i = 0; i < 100; i++) b.step(); // 5 秒
+    const b = new Battle(lo([{ uid: 1, defId: 't_atk', star: 1, r: 1, c: 1 }]), empty, 1);
+    for (let i = 0; i < 100; i++) b.step();
     expect(b.heroes[1].hp).toBe(200 - 8);
   });
 
-  it('剧毒：层数不减、无视护甲、治疗减半', () => {
-    const b = new Battle(lo([{ uid: 1, defId: 'toad', star: 1, r: 1, c: 1 }]), lo([], [{ startShield: 100 }]), 1);
+  it('剧毒：层数不减、无视护甲', () => {
+    const b = new Battle(lo([{ uid: 1, defId: 't_poison', star: 1, r: 1, c: 1 }]), lo([], [{ startShield: 100 }]), 1);
     for (let i = 0; i < 140; i++) b.step(); // 7 秒：施加 1×3 = 3 层
     expect(b.heroes[1].poison).toBe(3);
     const hp = b.heroes[1].hp;
@@ -50,82 +51,145 @@ describe('战斗规则', () => {
     expect(b.heroes[1].shield).toBe(100);
   });
 
-  it('燃烧：每 0.5 秒结算并减 1 层，护甲先抵挡', () => {
-    const b = new Battle(lo([{ uid: 1, defId: 'fire_fox', star: 1, r: 1, c: 1 }]), lo([], [{ startShield: 3 }]), 1);
-    for (let i = 0; i < 120; i++) b.step(); // 6 秒：施加 5 层，同一时刻结算第一跳（5 伤害，3 被护甲挡）
-    expect(b.heroes[1].shield).toBe(0);
-    expect(b.heroes[1].hp).toBe(198);
-    expect(b.heroes[1].burn).toBe(4);
-    for (let i = 0; i < 10; i++) b.step(); // 再 0.5 秒 → 4 伤害
-    expect(b.heroes[1].hp).toBe(194);
-    expect(b.heroes[1].burn).toBe(3);
+  it('治疗会让自己身上的剧毒减半', () => {
+    const b = new Battle(lo([{ uid: 1, defId: 't_heal', star: 1, r: 1, c: 1 }], [], 200), empty, 1);
+    b.heroes[0].poison = 10;
+    for (let i = 0; i < 100; i++) b.step(); // 5 秒时治疗一次
+    expect(b.heroes[0].poison).toBe(5);
+  });
+
+  it('燃烧：每 0.5 秒结算并减 1 层；护甲只挡一半', () => {
+    const b = new Battle(lo([{ uid: 1, defId: 't_burn', star: 1, r: 1, c: 1 }]), lo([], [{ startShield: 100 }]), 1);
+    for (let i = 0; i < 120; i++) b.step(); // 6 秒：施加 6 层，同一时刻结算第一跳 6：护甲挡 3，扣血 3
+    expect(b.heroes[1].shield).toBe(97);
+    expect(b.heroes[1].hp).toBe(197);
+    expect(b.heroes[1].burn).toBe(5);
   });
 
   it('触发型：左侧伤害伙伴激活时跟着打', () => {
     const b = new Battle(lo([
-      { uid: 1, defId: 'spark_beetle', star: 1, r: 1, c: 1 },
-      { uid: 2, defId: 'echo_bat', star: 1, r: 1, c: 2 },
+      { uid: 1, defId: 't_atk', star: 1, r: 1, c: 1 },
+      { uid: 2, defId: 't_left', star: 1, r: 1, c: 2 },
     ]), empty, 1);
     for (let i = 0; i < 100; i++) b.step();
     expect(b.heroes[1].hp).toBe(200 - 8 - 9);
-    // 蝙蝠在左边时不触发
     const b2 = new Battle(lo([
-      { uid: 1, defId: 'spark_beetle', star: 1, r: 1, c: 2 },
-      { uid: 2, defId: 'echo_bat', star: 1, r: 1, c: 1 },
+      { uid: 1, defId: 't_atk', star: 1, r: 1, c: 2 },
+      { uid: 2, defId: 't_left', star: 1, r: 1, c: 1 },
     ]), empty, 1);
     for (let i = 0; i < 100; i++) b2.step();
     expect(b2.heroes[1].hp).toBe(200 - 8);
   });
 
-  it('冰冻会暂停冷却', () => {
-    const b = new Battle(lo([{ uid: 1, defId: 'jellyfish', star: 1, r: 0, c: 1 }]), lo([{ uid: 9, defId: 'iron_wolf', star: 1, r: 1, c: 1 }]), 1);
-    for (let i = 0; i < 130; i++) b.step(); // 6.5 秒：水母 6 秒激活，冻结狼 2.5 秒
-    const wolf = b.unitByUid(1, 9)!;
-    expect(wolf.frozen).toBeGreaterThan(1.3);
+  it('冰冻会暂停冷却；大型伙伴冰冻时间减半、中型 -25%', () => {
+    const mk = (id: string) => {
+      const b = new Battle(lo([{ uid: 1, defId: 't_freeze', star: 1, r: 0, c: 1 }]), lo([{ uid: 9, defId: id, star: 1, r: 1, c: 0 }]), 1);
+      for (let i = 0; i < 120; i++) b.step(); // 6 秒：冻结 2 秒
+      return b.unitByUid(1, 9)!.frozen;
+    };
+    expect(mk('t_atk')).toBeCloseTo(2, 1);
+    expect(mk('t_mid')).toBeCloseTo(1.5, 1);
+    expect(mk('t_big')).toBeCloseTo(1, 1);
   });
 
-  it('机械：耐久耗尽自毁，造成伤害并在原位生成齿轮虫', () => {
-    const b = new Battle(lo([{ uid: 1, defId: 'bomb_spider', star: 1, r: 1, c: 1 }]), empty, 1);
+  it('机械：耐久耗尽自毁，造成伤害并在原位生成召唤物', () => {
+    const b = new Battle(lo([{ uid: 1, defId: 't_bomb', star: 1, r: 1, c: 1 }]), empty, 1);
     for (let i = 0; i < 240; i++) b.step(); // 12 秒：激活 3 次 → 自毁
     const ev = b.events.map((e) => e.type);
     expect(ev).toContain('destroy');
     expect(ev).toContain('spawn');
-    expect(b.units[0].map((u) => u.def.id)).toEqual(['gear_bug']);
+    expect(b.units[0].map((u) => u.def.id)).toEqual(['t_token']);
     expect(b.units[0][0].r).toBe(1);
-    // 3 次 6 伤害 + 自爆 20
     expect(b.heroes[1].hp).toBe(200 - 18 - 20);
   });
 
   it('机关师：耐久 +1', () => {
-    const b = new Battle(lo([{ uid: 1, defId: 'bomb_spider', star: 1, r: 1, c: 1 }], [{ mechDurability: 1 }]), empty, 1);
+    const b = new Battle(lo([{ uid: 1, defId: 't_bomb', star: 1, r: 1, c: 1 }], [{ mechDurability: 1 }]), empty, 1);
     for (let i = 0; i < 240; i++) b.step();
     expect(b.events.some((e) => e.type === 'destroy')).toBe(false);
   });
 
   it('其他机械自毁时触发', () => {
     const b = new Battle(lo([
-      { uid: 1, defId: 'bomb_spider', star: 1, r: 1, c: 0 },
-      { uid: 2, defId: 'assembler', star: 1, r: 0, c: 4 },
+      { uid: 1, defId: 't_bomb', star: 1, r: 1, c: 0 },
+      { uid: 2, defId: 't_mechfan', star: 1, r: 0, c: 4 },
     ]), empty, 1);
     for (let i = 0; i < 240; i++) b.step();
     expect(b.events.some((e) => e.type === 'apply' && e.kind === 'shield' && e.from === 2)).toBe(true);
   });
 
-  it('龙蛋 8 秒后孵化成赤鳞幼龙，幼龙越打越强', () => {
-    const b = new Battle(lo([{ uid: 1, defId: 'dragon_egg', star: 1, r: 1, c: 1 }]), empty, 1);
+  it('召唤多个：第一个在原位，其余放到最近的空格', () => {
+    const b = new Battle(lo([{ uid: 1, defId: 't_seed', star: 1, r: 1, c: 2 }]), empty, 1);
+    for (let i = 0; i < 125; i++) b.step();
+    const spawns = b.units[0].filter((u) => u.def.id === 't_token');
+    expect(spawns.length).toBe(2);
+    expect(spawns[0]).toMatchObject({ r: 1, c: 2 });
+    expect(Math.abs(spawns[1].r - 1) + Math.abs(spawns[1].c - 2)).toBe(1);
+  });
+
+  it('蛋孵化后越打越强', () => {
+    const b = new Battle(lo([{ uid: 1, defId: 't_egg', star: 1, r: 1, c: 1 }]), empty, 1);
     for (let i = 0; i < 160; i++) b.step();
-    expect(b.units[0].map((u) => u.def.id)).toEqual(['red_whelp']);
+    expect(b.units[0].map((u) => u.def.id)).toEqual(['t_grow']);
     for (let i = 0; i < 240; i++) b.step(); // 再 12 秒：激活 2 次 → 10 + 12
     expect(b.heroes[1].hp).toBe(200 - 10 - 12);
   });
 
-  it('种族数量加成：每个其他龙族使龙王伤害 +8', () => {
+  it('种族数量加成', () => {
     const b = new Battle(lo([
-      { uid: 1, defId: 'elder_dragon', star: 1, r: 0, c: 0 },
-      { uid: 2, defId: 'red_whelp', star: 1, r: 2, c: 0 },
-      { uid: 3, defId: 'dragon_egg', star: 1, r: 2, c: 4 },
+      { uid: 1, defId: 't_king', star: 1, r: 0, c: 0 },
+      { uid: 2, defId: 't_grow', star: 1, r: 2, c: 0 },
+      { uid: 3, defId: 't_egg', star: 1, r: 2, c: 4 },
     ]), empty, 1);
     expect(b.units[0][0].bonus.attack).toBe(16);
+  });
+
+  it('连发：每第 2 次激活再打一遍', () => {
+    const b = new Battle(lo([{ uid: 1, defId: 't_recast', star: 1, r: 1, c: 1 }]), empty, 1);
+    for (let i = 0; i < 200; i++) b.step(); // 10 秒：激活 2 次 + 连发 1 次
+    expect(b.heroes[1].hp).toBe(200 - 30);
+  });
+
+  it('引爆：消耗全部燃烧，每层 2 点', () => {
+    const b = new Battle(lo([{ uid: 1, defId: 't_det', star: 1, r: 1, c: 1 }]), lo([], [], 5000), 1);
+    b.heroes[1].burn = 40; // 前 9 秒自然烧掉 17 层（引爆在当帧燃烧结算之前），剩 23 层 × 2 = 46
+    for (let i = 0; i < 180; i++) b.step(); // 9 秒
+    const det = b.events.find((e) => e.type === 'damage' && e.kind === 'detonate');
+    expect(det && det.type === "damage" && det.amount).toBe(46);
+    expect(b.heroes[1].burn).toBe(0);
+  });
+
+  it('同列 / 同行联动', () => {
+    const b = new Battle(lo([
+      { uid: 1, defId: 't_lance', star: 1, r: 1, c: 2 },
+      { uid: 2, defId: 't_atk', star: 1, r: 0, c: 2 },
+      { uid: 3, defId: 't_atk', star: 1, r: 2, c: 2 },
+      { uid: 4, defId: 't_horn', star: 1, r: 1, c: 4 },
+      { uid: 5, defId: 't_atk', star: 1, r: 1, c: 0 },
+    ]), empty, 1);
+    expect(b.unitByUid(0, 1)!.bonus.attack).toBe(14); // 同列 2 个
+    expect(b.unitByUid(0, 5)!.bonus.cdPct).toBe(20); // 同行
+    expect(b.unitByUid(0, 2)!.bonus.cdPct ?? 0).toBe(0); // 不同行
+  });
+
+  it('暴击让剧毒、护甲等所有数值翻倍', () => {
+    const b = new Battle(lo([{ uid: 1, defId: 't_crit', star: 1, r: 1, c: 1 }]), empty, 1);
+    for (let i = 0; i < 100; i++) b.step();
+    expect(b.heroes[1].poison).toBe(4);
+    expect(b.heroes[0].shield).toBe(10);
+  });
+
+  it('荆棘反伤：每获得 10 护甲，反弹伤害', () => {
+    const b = new Battle(lo([{ uid: 1, defId: 't_reflect', star: 1, r: 1, c: 1 }]), empty, 1);
+    for (let i = 0; i < 100; i++) b.step();
+    expect(b.heroes[1].hp).toBe(200 - 4);
+  });
+
+  it('主角：溢出治疗转护甲、开战冻结全体', () => {
+    const b = new Battle(lo([{ uid: 1, defId: 't_heal', star: 1, r: 1, c: 1 }], [{ overhealShield: 50, startFreezeAll: 1.5 }]), lo([{ uid: 9, defId: 't_atk', star: 1, r: 1, c: 1 }]), 1);
+    expect(b.unitByUid(1, 9)!.frozen).toBe(1.5);
+    for (let i = 0; i < 100; i++) b.step();
+    expect(b.heroes[0].shield).toBe(5); // 满血治疗 10，溢出一半转护甲
   });
 
   it('战斗一定会结束', () => {
@@ -142,6 +206,23 @@ describe('战斗规则', () => {
 });
 
 describe('一局流程', () => {
+  it('出售触发：获得金币，相邻伙伴永久成长；赢擂台永久成长', () => {
+    const g = Game.newRun('keeper', 3);
+    g.s.board = [
+      { uid: 50, defId: 't_seller', star: 1, r: 1, c: 1 },
+      { uid: 51, defId: 't_atk', star: 1, r: 1, c: 2 },
+      { uid: 52, defId: 't_hound', star: 1, r: 1, c: 3 },
+    ];
+    const gold = g.s.gold;
+    g.sell(50);
+    expect(g.s.gold).toBe(gold + 2 + 2); // 触发 2 金 + 卖价（3 × 60% ≈ 2）
+    expect(g.s.board.find((u) => u.uid === 51)!.perm?.attack).toBe(2);
+    g.runTriggers(g.s.board.find((u) => u.uid === 52)!, 'arenaWin');
+    const b = new Battle(g.playerLoadout(), lo([]), 1);
+    expect(b.unitByUid(0, 52)!.bonus.attack).toBe(5);
+    expect(b.unitByUid(0, 51)!.bonus.attack).toBe(2);
+  });
+
   it('升级后自选解锁格子', () => {
     const g = Game.newRun('keeper', 3);
     expect(g.cellCount).toBe(3);

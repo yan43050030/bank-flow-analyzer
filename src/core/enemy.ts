@@ -101,6 +101,7 @@ export function genEnemy(
       img: 'enemy_' + foe.id,
       maxHp: Math.round((baseHp + 20 * (level - 1)) * diff.hp),
       board,
+      cells: [...unlocked],
       effects: relics.map((r) => r.effect),
       relicIds: relics.map((r) => r.id),
     },

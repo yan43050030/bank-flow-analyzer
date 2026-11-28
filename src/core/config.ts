@@ -1,5 +1,5 @@
 // 可调数值（经济 / 难度）。数值调整工具会在启动时用玩家保存的覆盖值修改 CONFIG。
-import type { Tier } from './types';
+import type { Size, Tier } from './types';
 
 export type Difficulty = 'easy' | 'normal' | 'hard' | 'nightmare';
 
@@ -16,14 +16,17 @@ export interface DiffSpec {
 
 export const DEFAULT_CONFIG = {
   startGold: 5,
+  /** 伙伴买价 = 梯队价 + 体型加价 */
   partnerPrice: { 1: 3, 2: 5, 3: 8 } as Record<Tier, number>,
+  sizePrice: { s: 0, m: 1, l: 2 } as Record<Size, number>,
   relicPrice: { 1: 7, 2: 9, 3: 12 } as Record<Tier, number>,
   enchantPrice: 5,
   expPrice: 5,
   expItemAmount: 4,
   /** 商店刷新：第一次免费，之后每次 +refreshStep */
   refreshStep: 1,
-  sellRate: 0.5,
+  /** 卖价 = 买价（按 ★1 份数折算）× sellRate */
+  sellRate: 0.6,
   reward: {
     wildGold: 4,
     eliteGold: 6,
@@ -44,6 +47,7 @@ export const DEFAULT_CONFIG = {
     star3Chance: 0.05,
     /** ★2 / ★3 售价相对 3 / 9 个 ★1 的折扣 */
     starDiscount: 0.9,
+    star3Discount: 0.85,
   },
   difficulty: {
     easy: { name: '简单', desc: '敌人较弱，适合熟悉玩法', power: 0.9, hp: 0.9, extraUnits: -1, star: -0.1, relics: -1, gold: 1.1 },

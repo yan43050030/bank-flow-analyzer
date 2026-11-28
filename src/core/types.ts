@@ -15,12 +15,13 @@ export type ActionKind =
   | 'regen' // 恢复层数：每 1 秒恢复层数生命后减 1 层
   | 'haste' // 我方伙伴加速 N 秒（直接推进冷却进度）
   | 'slow' // 敌方伙伴减速 N 秒（冷却进度倒退）
-  | 'freeze'; // 冻结敌方伙伴 N 秒（冷却暂停）
+  | 'freeze' // 冻结敌方伙伴 N 秒（冷却暂停）
+  | 'detonate'; // 引爆：消耗敌方全部燃烧层数，造成 层数 × value 的燃烧伤害
 
 export const DAMAGE_KINDS: ActionKind[] = ['attack', 'poison', 'burn'];
 
 /** 加速 / 减速 / 冰冻 的目标选择 */
-export type UnitSel = 'adjacent' | 'random' | 'all' | 'left' | 'right' | 'up' | 'down' | 'self';
+export type UnitSel = 'adjacent' | 'random' | 'all' | 'left' | 'right' | 'up' | 'down' | 'self' | 'row' | 'col';
 
 export interface Action {
   kind: ActionKind;
@@ -30,22 +31,29 @@ export interface Action {
   count?: number; // 随机目标数量（默认 1）
 }
 
-export type Dir = 'adjacent' | 'left' | 'right' | 'up' | 'down' | 'other';
+/** 方位：相邻 / 某一侧 / 同一行 / 同一列 / 其他任意 */
+export type Dir = 'adjacent' | 'left' | 'right' | 'up' | 'down' | 'row' | 'col' | 'other';
 
 /** 可以在战斗中成长的属性（战斗结束即复原） */
 export type Stat = ActionKind | 'crit' | 'critDmg' | 'cdPct';
 
-export type BuffTarget = 'self' | 'adjacent' | 'up-down' | 'left-right' | 'allAllies' | 'kindAllies' | 'raceAllies';
+export type BuffTarget = 'self' | 'adjacent' | 'up-down' | 'left-right' | 'row' | 'col' | 'allAllies' | 'kindAllies' | 'raceAllies';
 
-export type Race = 'beast' | 'dragon' | 'mech' | 'plant' | 'spirit';
+/** 种族；neutral（中立）为后续扩展预留 */
+export type Race = 'beast' | 'dragon' | 'mech' | 'plant' | 'spirit' | 'neutral';
+
+/** 六大流派（伙伴可属于 1～2 个） */
+export type Style = 'attack' | 'poison' | 'burn' | 'regen' | 'tempo' | 'mixed';
 
 export interface Buff {
   stat: Stat;
   amount: number; // crit / critDmg / cdPct 为百分比
   target: BuffTarget;
-  kindFilter?: ActionKind; // target 为 kindAllies 时：拥有该行动类型的伙伴
-  raceFilter?: Race; // target 为 raceAllies 时：该种族的伙伴
+  kindFilter?: ActionKind; // 只作用于拥有该行动类型的伙伴（任意 target 都可附加）
+  raceFilter?: Race; // 只作用于该种族的伙伴（任意 target 都可附加）
   perRace?: Race; // 数值 × 我方其他该种族伙伴数量
+  perLine?: 'row' | 'col'; // 数值 × 同一行 / 同一列的其他伙伴数量
+  permanent?: boolean; // 局内永久成长（用于购买 / 出售 / 升星 / 赢擂台等战斗外触发）
 }
 
 export type TriggerOn =
@@ -55,7 +63,13 @@ export type TriggerOn =
   | 'selfHasted' // 自身被加速时
   | 'enemyHealed' // 敌方主角被治疗时
   | 'selfActivate' // 自身每次激活后
-  | 'allyDestroyed'; // 我方其他伙伴自毁 / 孵化时
+  | 'allyDestroyed' // 我方其他伙伴自毁 / 孵化时
+  | 'allyHasted' // 我方任意伙伴被加速时
+  // ── 战斗外触发：效果只能是永久成长（buffs.permanent）或金币 ──
+  | 'buy' // 被买下 / 俘获时
+  | 'sell' // 被出售时
+  | 'starUp' // 升星时
+  | 'arenaWin'; // 赢下一场奖杯擂台时
 
 export interface Trigger {
   on: TriggerOn;
@@ -65,6 +79,9 @@ export interface Trigger {
   fromRace?: Race; // allyActivate / allyDestroyed：来源种族
   actions?: Action[]; // 触发时执行行动（算作一次激活，可继续连锁）
   buffs?: Buff[]; // 触发时获得战斗内成长
+  nth?: number; // 每第 N 次满足条件时才生效
+  recast?: boolean; // 连发：再执行一遍自身的激活效果
+  gold?: number; // 战斗外触发时获得金币
 }
 
 export interface PartnerDef {
@@ -86,6 +103,10 @@ export interface PartnerDef {
   deathActions?: Action[]; // 自毁时执行
   deathSpawn?: string; // 亡语：在原位置生成的伙伴
   token?: boolean; // 只能由亡语生成，不出现在商店和敌人中
+  spawnCount?: number; // 亡语生成数量（第 2 个起放在最近的空格）
+  styles?: Style[]; // 所属流派
+  reflectPer10Shield?: number; // 我方每获得 10 点护甲，对敌方造成 N 点伤害
+  enemyCdPer10Poison?: number; // 敌方每有 10 层剧毒，敌方伙伴冷却 +N%
   flavor?: string; // 背景介绍
 }
 
@@ -97,6 +118,7 @@ export interface Unit {
   defId: string;
   star: Star;
   enchant?: EnchantKind;
+  perm?: Partial<Record<Stat, number>>; // 局内永久成长
 }
 
 export interface Placed extends Unit {
@@ -131,6 +153,16 @@ export interface RelicEffect {
   mechDurability?: number; // 机械耐久 +N
   deathPct?: number; // 自毁效果 +N%
   tokenStar?: number; // 亡语生成的伙伴星级 +N
+  // ── 主角专属 ──
+  overhealShield?: number; // 溢出的治疗 / 恢复按 N% 转为护甲
+  shieldReflect?: number; // 每获得 20 点护甲，对敌方造成 N 点伤害
+  beastCrit?: number; // 野兽暴击率 +N%
+  beastRecast?: number; // 野兽每第 N 次激活连发
+  poisonHpPct?: number; // 敌方剧毒 ≥20 层时，每秒额外受到最大生命 N% 的伤害
+  dragonDetonate?: number; // 龙族激活时引爆 N% 的敌方燃烧层数
+  hastePct?: number; // 加速效果 +N%
+  startFreezeAll?: number; // 开战冻结敌方全部伙伴 N 秒
+  burnPct?: number; // 燃烧伤害 +N%
 }
 
 export interface RelicDef {
@@ -166,13 +198,14 @@ export interface Loadout {
   board: Placed[];
   effects: RelicEffect[]; // 主角被动 + 秘宝
   relicIds: string[];
+  cells?: number[]; // 已解锁的格子（召唤物找空位用）；缺省视为全部
 }
 
 export type Side = 0 | 1; // 0 = 我方，1 = 敌方
 
 export type BattleEvent =
   | { t: number; type: 'activate'; side: Side; uid: number }
-  | { t: number; type: 'damage'; side: Side; from?: number; kind: 'attack' | 'poison' | 'burn' | 'fatigue'; amount: number; blocked: number; crit?: boolean }
+  | { t: number; type: 'damage'; side: Side; from?: number; kind: 'attack' | 'poison' | 'burn' | 'fatigue' | 'reflect' | 'detonate'; amount: number; blocked: number; crit?: boolean }
   | { t: number; type: 'apply'; side: Side; from: number; kind: 'poison' | 'burn' | 'regen' | 'shield'; amount: number }
   | { t: number; type: 'heal'; side: Side; from?: number; amount: number; regen?: boolean }
   | { t: number; type: 'unitFx'; side: Side; from: number; target: number; kind: 'haste' | 'slow' | 'freeze'; secs: number }
