@@ -495,6 +495,7 @@ export class App {
           <button class="btn ev-opt" data-act="rules"><b>玩法说明</b></button>
           <button class="btn ev-opt" data-act="credits"><b>素材致谢</b></button>
           <button class="btn ev-opt" data-act="check-update"><b>检查更新</b><small>当前版本 v${APP_VERSION}</small></button>
+          ${!isNative() && 'requestFullscreen' in document.documentElement ? `<button class="btn ev-opt" data-act="fullscreen"><b>${document.fullscreenElement ? '退出全屏' : '全屏模式'}</b><small>隐藏浏览器地址栏</small></button>` : ''}
           ${g && act === 'menu' ? `<button class="btn ev-opt" data-act="to-title"><b>返回标题</b><small>进度已自动保存</small></button>
           <button class="btn ev-opt warn" data-act="abandon"><b>放弃本局</b><small>直接结束这次冒险</small></button>` : ''}</div>`);
       case 'toggle-music':
@@ -509,6 +510,11 @@ export class App {
         return this.act(g && this.root.querySelector('.game') ? 'menu' : 'settings', el);
       case 'credits':
         return this.modal(CREDITS_HTML);
+      case 'fullscreen':
+        this.closeModal();
+        if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+        else void document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => this.toast('当前浏览器不支持全屏', true));
+        return;
       case 'check-update':
         return void this.checkForUpdate(true);
       case 'do-update':

@@ -22,5 +22,7 @@ document.body.insertAdjacentHTML('afterbegin', `<svg width="0" height="0" style=
 // 界面底板贴图（有图片时生效）
 for (const k of ['ui_board', 'ui_bench']) if (IMAGES[k]) document.documentElement.style.setProperty('--' + k.replace('_', '-'), `url('${new URL(IMAGES[k], location.href).href}')`);
 
+if (IMAGES.bg_title) document.documentElement.style.setProperty('--page-bg', `url('${new URL(IMAGES.bg_title, location.href).href}')`);
+
 const root = document.getElementById('app')!;
 new App(root);

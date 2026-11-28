@@ -606,3 +606,12 @@ html, body, button, .tile { touch-action: manipulation; }
 .upd-bar i { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(90deg, #d8932f, #f3c063); transition: width .2s; }
 .upd-bar span { position: absolute; inset: 0; text-align: center; font-size: 11px; line-height: 18px; font-weight: 700; }
 a.btn { display: block; text-align: center; text-decoration: none; }
+
+/* ═════════ 全屏：游戏容器固定占满窗口 ═════════ */
+html, body { width: 100%; height: 100%; overflow: hidden; }
+#app { position: fixed; top: 0; bottom: 0; left: 0; right: 0; height: auto; margin: 0 auto; max-width: 560px; width: 100%;
+  padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); box-shadow: 0 0 40px rgba(0,0,0,.6); }
+/* 平板 / 电脑：两侧用模糊的标题背景填充，而不是纯黑 */
+body::before { content: ''; position: fixed; inset: 0; background: var(--page-bg, none) center / cover; filter: blur(18px) brightness(.45); transform: scale(1.1); z-index: -1; }
+html { background: var(--bg); }
+body { background: transparent; }

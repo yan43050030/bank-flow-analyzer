@@ -31,27 +31,57 @@ jobs:
         run: |
           npx cap add android
           npx cap sync android
-          # 锁定竖屏
+
+      - name: 应用图标
+        continue-on-error: true
+        run: npx --yes @capacitor/assets@3.0.5 generate --android --assetPath resources --iconBackgroundColor '#16121c' --splashBackgroundColor '#16121c'
+
+      - name: 全屏、竖屏、版本号
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          # 竖屏
           sed -i 's/<activity/<activity android:screenOrientation="portrait"/' android/app/src/main/AndroidManifest.xml
+          # 隐藏状态栏，内容延伸到刘海区域
+          python3 - <<'PY'
+          import re
+          p = 'android/app/src/main/res/values/styles.xml'
+          s = open(p, encoding='utf-8').read()
+          extra = ('<item name="android:windowFullscreen">true</item>'
+                   '<item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>'
+                   '<item name="android:windowBackground">@android:color/black</item>')
+          s = re.sub(r'(<style name="AppTheme.NoActionBar"[^>]*>)', r'\1' + extra, s)
+          open(p, 'w', encoding='utf-8').write(s)
+          PY
+          # 版本号与游戏一致
+          CODE=$(echo "$VER" | awk -F. '{print $1*10000+$2*100+$3}')
+          sed -i "s/versionCode [0-9]*/versionCode $CODE/; s/versionName \"[^\"]*\"/versionName \"$VER\"/" android/app/build.gradle
+          echo "VER=$VER" >> $GITHUB_ENV
 
       - name: 编译 APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
 
       - name: 整理文件
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk hdqx-${GITHUB_REF_NAME//\//-}.apk
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk "hdqx-v$VER.apk"
+          (cd dist && zip -qr "../hdqx-web-v$VER.zip" .)
 
       - uses: actions/upload-artifact@v4
         with:
-          name: hdqx-apk
-          path: hdqx-*.apk
+          name: hdqx-v${{ env.VER }}
+          path: |
+            hdqx-v*.apk
+            hdqx-web-v*.zip
 
-      - name: 发布到 Releases（每个分支保留最新一个）
+      - name: 发布到 Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="build-${GITHUB_REF_NAME//\//-}"
+          TAG="v$VER"
           gh release delete "$TAG" --cleanup-tag -y || true
-          gh release create "$TAG" hdqx-*.apk --prerelease --target "$GITHUB_SHA" \
-            --title "荒灯棋匣 测试版（${GITHUB_REF_NAME}）" \
-            --notes "提交 ${GITHUB_SHA::7} 自动打包。下载 APK 后在安卓手机上安装（需允许安装未知来源应用）。"
+          gh release create "$TAG" "hdqx-v$VER.apk" "hdqx-web-v$VER.zip" --target "$GITHUB_SHA" \
+            --title "荒灯棋匣 v$VER" \
+            --notes "提交 ${GITHUB_SHA::7} 打包。
+
+          - **hdqx-v$VER.apk**：安卓安装包，下载后安装（需允许安装未知来源应用）。之后的更新可在游戏菜单「检查更新」里联网增量升级。
+          - **hdqx-web-v$VER.zip**：网页版，解压后用任意静态服务器打开 index.html（例如 \`npx serve\`）。"
