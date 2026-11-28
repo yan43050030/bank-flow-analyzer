@@ -1,0 +1,617 @@
+import type { EnchantKind, Loadout, Placed, Star, Unit } from './types';
+import { PARTNERS, partnerDef } from '../data/partners';
+import { HERO_MAP, RELICS, RELIC_MAP } from '../data/relics';
+import { EVENTS } from '../data/events';
+import { canPlace, cellsAt, findSpot, occupancy, unlockedSet, cellKey } from './grid';
+import { Rng, newSeed } from './rng';
+import { captureOptions, genEnemy } from './enemy';
+
+export type NodeType = 'wild' | 'elite' | 'shop' | 'event' | 'training' | 'treasure' | 'arena';
+
+export const NODE_INFO: Record<NodeType, { name: string; icon: string; desc: string }> = {
+  wild: { name: '野怪', icon: '⚔️', desc: '较弱的敌人。胜利可俘获伙伴' },
+  elite: { name: '精英', icon: '💀', desc: '强敌。胜利获得秘宝和伙伴' },
+  shop: { name: '商人', icon: '🛒', desc: '购买伙伴、秘宝、附魔' },
+  event: { name: '奇遇', icon: '❓', desc: '随机事件' },
+  training: { name: '训练场', icon: '🏋️', desc: '免费升星一个伙伴，或获得经验' },
+  treasure: { name: '宝箱', icon: '🎁', desc: '三选一秘宝' },
+  arena: { name: '奖杯擂台', icon: '🏆', desc: '胜利获得奖杯，失败扣信心' },
+};
+
+export const ENCHANTS: Record<EnchantKind, { name: string; icon: string; desc: string }> = {
+  poison: { name: '剧毒附魔', icon: '🟢', desc: '每次激活额外施加主数值 50% 的剧毒' },
+  burn: { name: '烈焰附魔', icon: '🟠', desc: '每次激活额外施加主数值 50% 的燃烧' },
+  heal: { name: '生命附魔', icon: '💚', desc: '每次激活额外治疗主数值的 50%' },
+  shield: { name: '坚盾附魔', icon: '🔷', desc: '每次激活额外获得主数值 50% 的护甲' },
+  haste: { name: '疾风附魔', icon: '💨', desc: '每次激活为相邻伙伴加速 0.6 秒' },
+  slow: { name: '迟缓附魔', icon: '🟣', desc: '每次激活使一个敌方伙伴减速 0.8 秒' },
+  freeze: { name: '寒霜附魔', icon: '🧊', desc: '每次激活冻结一个敌方伙伴 0.5 秒' },
+};
+const ENCHANT_KINDS = Object.keys(ENCHANTS) as EnchantKind[];
+
+export const TROPHIES_TO_WIN = 7;
+export const MAX_CONF = 5;
+export const BENCH_SIZE = 8;
+export const BASE_RELIC_SLOTS = 6;
+export const MAX_LEVEL = 13;
+export const STEPS_PER_SEGMENT = 3;
+
+export const PARTNER_PRICE = { 1: 3, 2: 5, 3: 8 } as const;
+export const RELIC_PRICE = { 1: 6, 2: 8, 3: 11 } as const;
+export const ENCHANT_PRICE = 4;
+export const EXP_PRICE = 4;
+
+export interface ShopItem {
+  type: 'partner' | 'relic' | 'enchant' | 'exp';
+  id: string;
+  price: number;
+  sold?: boolean;
+}
+
+export type Phase =
+  | { kind: 'map' }
+  | { kind: 'battle'; node: NodeType; enemy: Loadout; enemyLevel: number; seed: number; ghost?: boolean }
+  | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number }
+  | { kind: 'shop'; items: ShopItem[]; refreshes: number }
+  | { kind: 'event'; eventId: string; result?: string }
+  | { kind: 'training'; done?: boolean }
+  | { kind: 'treasure'; relics: string[] }
+  | { kind: 'over'; won: boolean };
+
+export interface Ghost {
+  arena: number;
+  heroId: string;
+  level: number;
+  board: Placed[];
+  relics: string[];
+}
+
+export interface RunState {
+  v: 1;
+  rng: number;
+  heroId: string;
+  level: number;
+  exp: number;
+  gold: number;
+  confidence: number;
+  trophies: number;
+  arenas: number;
+  segment: number;
+  step: number;
+  board: Placed[];
+  bench: Unit[];
+  relics: string[];
+  nextUid: number;
+  options: NodeType[];
+  phase: Phase;
+  pendingEnchant?: EnchantKind;
+  pendingRelic?: string; // 秘宝栏满时等待替换
+  stats: { wins: number; losses: number; battles: number; merges: number };
+}
+
+export const expToNext = (level: number) => level + 2;
+
+export const sellPrice = (u: Unit) => {
+  const base = PARTNER_PRICE[partnerDef(u.defId).tier];
+  const copies = u.star === 1 ? 1 : u.star === 2 ? 3 : 9;
+  return Math.max(1, Math.floor((base * copies) / 2));
+};
+
+export class Game {
+  s: RunState;
+  rng: Rng;
+
+  constructor(state: RunState) {
+    this.s = state;
+    this.rng = new Rng(state.rng);
+  }
+
+  static newRun(heroId: string, seed = newSeed()): Game {
+    const s: RunState = {
+      v: 1, rng: seed, heroId, level: 1, exp: 0, gold: 6, confidence: MAX_CONF, trophies: 0, arenas: 0,
+      segment: 0, step: 0, board: [], bench: [], relics: [], nextUid: 1, options: [], phase: { kind: 'map' },
+      stats: { wins: 0, losses: 0, battles: 0, merges: 0 },
+    };
+    const g = new Game(s);
+    // 初始伙伴：两个普通伤害伙伴
+    const starters = g.rng.sample(PARTNERS.filter((p) => p.tier === 1 && p.size === 's' && p.cd !== undefined && p.actions.some((a) => a.kind === 'attack' || a.kind === 'poison' || a.kind === 'burn')), 3);
+    for (const d of starters) g.acquire(d.id);
+    g.genOptions();
+    return g;
+  }
+
+  toJSON(): RunState {
+    this.s.rng = this.rng.state;
+    return this.s;
+  }
+
+  get hero() {
+    return HERO_MAP[this.s.heroId];
+  }
+
+  get cellCount() {
+    return Math.min(15, 2 + this.s.level + (this.hero.extraCellAt5 && this.s.level >= 5 ? 1 : 0));
+  }
+
+  get unlocked() {
+    return unlockedSet(this.cellCount);
+  }
+
+  get relicSlots() {
+    return BASE_RELIC_SLOTS + (this.s.level >= 9 ? 1 : 0) + (this.s.level >= 12 ? 1 : 0);
+  }
+
+  get maxHp() {
+    return this.hero.hp + 20 * (this.s.level - 1);
+  }
+
+  /** 进度值：用于敌人强度 */
+  get progress() {
+    return this.s.segment * (STEPS_PER_SEGMENT + 1) + this.s.step;
+  }
+
+  playerLoadout(): Loadout {
+    const h = this.hero;
+    return {
+      name: h.name,
+      icon: h.icon,
+      maxHp: this.maxHp,
+      board: this.s.board.map((p) => ({ ...p })),
+      effects: [h.effect, ...(this.s.level >= 5 ? [h.lv5Effect] : []), ...this.s.relics.map((id) => RELIC_MAP[id].effect)],
+      relicIds: [...this.s.relics],
+    };
+  }
+
+  // ───────── 地图 ─────────
+  genOptions() {
+    if (this.s.step >= STEPS_PER_SEGMENT) {
+      this.s.options = ['arena'];
+      return;
+    }
+    const pool: NodeType[] = ['wild', 'wild', 'wild', 'elite', 'shop', 'shop', 'event', 'event', 'training', 'treasure'];
+    const n = 3;
+    const opts = new Set<NodeType>();
+    if (this.s.step === 0) opts.add('wild');
+    if (this.s.segment === 0 && this.s.step === 0) {
+      this.s.options = ['wild', 'shop'];
+      return;
+    }
+    let guard = 0;
+    while (opts.size < n && guard++ < 50) {
+      const t = this.rng.pick(pool);
+      if (t === 'elite' && this.s.segment === 0) continue;
+      opts.add(t);
+    }
+    this.s.options = [...opts];
+  }
+
+  chooseNode(t: NodeType, ghosts: Ghost[] = []) {
+    if (this.s.phase.kind !== 'map' || !this.s.options.includes(t)) return;
+    switch (t) {
+      case 'wild':
+      case 'elite':
+      case 'arena':
+        this.startBattle(t, ghosts);
+        break;
+      case 'shop':
+        this.s.phase = { kind: 'shop', items: this.genShop(), refreshes: 0 };
+        break;
+      case 'event':
+        this.s.phase = { kind: 'event', eventId: this.rng.pick(EVENTS).id };
+        break;
+      case 'training':
+        this.s.phase = { kind: 'training' };
+        break;
+      case 'treasure':
+        this.s.phase = { kind: 'treasure', relics: this.relicChoices(3) };
+        break;
+    }
+  }
+
+  /** 结束当前节点，前进一步 */
+  advance() {
+    if (this.checkOver()) return;
+    if (this.s.step >= STEPS_PER_SEGMENT) {
+      this.s.segment++;
+      this.s.step = 0;
+    } else {
+      this.s.step++;
+    }
+    this.s.phase = { kind: 'map' };
+    this.genOptions();
+  }
+
+  checkOver(): boolean {
+    if (this.s.trophies >= TROPHIES_TO_WIN) {
+      this.s.phase = { kind: 'over', won: true };
+      return true;
+    }
+    if (this.s.confidence <= 0) {
+      this.s.phase = { kind: 'over', won: false };
+      return true;
+    }
+    return false;
+  }
+
+  // ───────── 战斗 ─────────
+  private startBattle(node: NodeType, ghosts: Ghost[]) {
+    const p = this.progress;
+    let power = 0.3 + p * 0.33;
+    if (node === 'elite') power += 1.3;
+    if (node === 'arena') power = 1 + this.s.arenas * 1.45;
+    const ghostPool = node === 'arena' ? ghosts.filter((g) => g.arena === this.s.arenas && HERO_MAP[g.heroId]) : [];
+    if (ghostPool.length && this.rng.chance(0.5)) {
+      const g = this.rng.pick(ghostPool);
+      const h = HERO_MAP[g.heroId];
+      const enemy: Loadout = {
+        name: '过去的' + h.name,
+        icon: h.icon,
+        maxHp: h.hp + 20 * (g.level - 1),
+        board: g.board.map((b, i) => ({ ...b, uid: 2000 + i })),
+        effects: [h.effect, ...(g.level >= 5 ? [h.lv5Effect] : []), ...g.relics.filter((id) => RELIC_MAP[id]).map((id) => RELIC_MAP[id].effect)],
+        relicIds: g.relics,
+      };
+      this.s.phase = { kind: 'battle', node, enemy, enemyLevel: g.level, seed: this.rng.int(2 ** 31), ghost: true };
+      return;
+    }
+    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild');
+    this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
+  }
+
+  /** 战斗结束后结算 */
+  finishBattle(won: boolean) {
+    const ph = this.s.phase;
+    if (ph.kind !== 'battle') return;
+    this.s.stats.battles++;
+    if (won) this.s.stats.wins++;
+    else this.s.stats.losses++;
+    const node = ph.node;
+    const seg = this.s.segment;
+    let gold = 0, exp = 0, trophy = false, confLost = false;
+    let capture: string[] = [];
+    let relics: string[] = [];
+    if (node === 'arena') {
+      this.s.arenas++;
+      if (won) { trophy = true; this.s.trophies++; gold = 8 + seg; exp = 3; }
+      else { confLost = true; this.s.confidence--; gold = 5 + seg; exp = 2; }
+    } else if (node === 'elite') {
+      if (won) { gold = 7 + seg; exp = 4; relics = this.relicChoices(3); capture = captureOptions(this.rng, ph.enemy, 3); }
+      else { confLost = true; this.s.confidence--; exp = 1; }
+    } else {
+      if (won) { gold = 4 + Math.floor(seg / 2); exp = 2; capture = captureOptions(this.rng, ph.enemy, 3); }
+      else { confLost = true; this.s.confidence--; exp = 1; }
+    }
+    this.s.gold += gold;
+    const levelUps = this.gainExp(exp);
+    this.s.phase = { kind: 'reward', node, won, gold, exp, capture, relics, trophy, confLost, levelUps };
+  }
+
+  gainExp(n: number): number {
+    let ups = 0;
+    this.s.exp += n;
+    while (this.s.level < MAX_LEVEL && this.s.exp >= expToNext(this.s.level)) {
+      this.s.exp -= expToNext(this.s.level);
+      this.s.level++;
+      ups++;
+    }
+    if (this.s.level >= MAX_LEVEL) this.s.exp = 0;
+    return ups;
+  }
+
+  // ───────── 奖励 ─────────
+  takeCapture(defId: string): boolean {
+    const ph = this.s.phase;
+    if (ph.kind !== 'reward' || !ph.capture.includes(defId)) return false;
+    if (!this.acquire(defId)) return false;
+    ph.capture = [];
+    return true;
+  }
+
+  takeRelic(id: string): 'ok' | 'full' | 'bad' {
+    const ph = this.s.phase;
+    const list = ph.kind === 'reward' ? ph.relics : ph.kind === 'treasure' ? ph.relics : null;
+    if (!list || !list.includes(id)) return 'bad';
+    if (this.s.relics.length >= this.relicSlots) {
+      this.s.pendingRelic = id;
+      return 'full';
+    }
+    this.s.relics.push(id);
+    list.length = 0;
+    return 'ok';
+  }
+
+  /** 秘宝栏已满时，用 pendingRelic 替换 index 位置的秘宝 */
+  replaceRelic(index: number) {
+    const id = this.s.pendingRelic;
+    if (!id) return;
+    this.s.relics[index] = id;
+    this.s.pendingRelic = undefined;
+    const ph = this.s.phase;
+    if (ph.kind === 'reward' || ph.kind === 'treasure') ph.relics.length = 0;
+    if (ph.kind === 'shop') {
+      const it = ph.items.find((x) => x.type === 'relic' && x.id === id && !x.sold);
+      if (it) { it.sold = true; this.s.gold -= it.price; }
+    }
+  }
+
+  cancelRelic() {
+    this.s.pendingRelic = undefined;
+  }
+
+  relicChoices(n: number): string[] {
+    const maxTier = this.s.segment < 2 ? 2 : 3;
+    const pool = RELICS.filter((r) => r.tier <= maxTier && !this.s.relics.includes(r.id));
+    return this.rng.sample(pool, n).map((r) => r.id);
+  }
+
+  // ───────── 商店 ─────────
+  genShop(): ShopItem[] {
+    const lvl = this.s.level;
+    const w = (t: number) => (t === 1 ? 5 : t === 2 ? Math.min(4, lvl * 0.6) : Math.max(0, (lvl - 4) * 0.4));
+    const items: ShopItem[] = [];
+    for (let i = 0; i < 3; i++) {
+      const d = this.rng.weighted(PARTNERS, (p) => w(p.tier));
+      items.push({ type: 'partner', id: d.id, price: PARTNER_PRICE[d.tier] });
+    }
+    const relic = this.relicChoices(1)[0];
+    if (relic) items.push({ type: 'relic', id: relic, price: RELIC_PRICE[RELIC_MAP[relic].tier] });
+    if (this.rng.chance(0.5)) items.push({ type: 'enchant', id: this.rng.pick(ENCHANT_KINDS), price: ENCHANT_PRICE });
+    else items.push({ type: 'exp', id: 'exp', price: EXP_PRICE });
+    return items;
+  }
+
+  refreshCost(): number {
+    const ph = this.s.phase;
+    return ph.kind === 'shop' ? ph.refreshes : 0;
+  }
+
+  refreshShop(): boolean {
+    const ph = this.s.phase;
+    if (ph.kind !== 'shop') return false;
+    const cost = ph.refreshes;
+    if (this.s.gold < cost) return false;
+    this.s.gold -= cost;
+    ph.refreshes++;
+    ph.items = this.genShop();
+    return true;
+  }
+
+  buy(index: number): 'ok' | 'gold' | 'full' | 'relicFull' | 'bad' {
+    const ph = this.s.phase;
+    if (ph.kind !== 'shop') return 'bad';
+    const it = ph.items[index];
+    if (!it || it.sold) return 'bad';
+    if (this.s.gold < it.price) return 'gold';
+    switch (it.type) {
+      case 'partner':
+        if (!this.acquire(it.id)) return 'full';
+        break;
+      case 'relic':
+        if (this.s.relics.length >= this.relicSlots) {
+          this.s.pendingRelic = it.id;
+          return 'relicFull';
+        }
+        this.s.relics.push(it.id);
+        break;
+      case 'enchant':
+        this.s.pendingEnchant = it.id as EnchantKind;
+        break;
+      case 'exp':
+        this.gainExp(4);
+        break;
+    }
+    this.s.gold -= it.price;
+    it.sold = true;
+    return 'ok';
+  }
+
+  // ───────── 伙伴管理 ─────────
+  allUnits(): Unit[] {
+    return [...this.s.board, ...this.s.bench];
+  }
+
+  findUnit(uid: number): { unit: Unit; where: 'board' | 'bench' } | null {
+    const b = this.s.board.find((u) => u.uid === uid);
+    if (b) return { unit: b, where: 'board' };
+    const c = this.s.bench.find((u) => u.uid === uid);
+    if (c) return { unit: c, where: 'bench' };
+    return null;
+  }
+
+  /** 获得一个 ★1 伙伴：自动合成，优先上阵，否则进仓库。仓库满返回 false */
+  acquire(defId: string, star: Star = 1): boolean {
+    const u: Unit = { uid: this.s.nextUid++, defId, star };
+    const same = this.allUnits().filter((x) => x.defId === defId && x.star === star);
+    if (same.length >= 2 && star < 3) {
+      this.mergeInto(u, same);
+      return true;
+    }
+    const spot = findSpot(this.s.board, this.unlocked, defId);
+    if (spot) {
+      this.s.board.push({ ...u, r: spot[0], c: spot[1] });
+      return true;
+    }
+    if (this.s.bench.length < BENCH_SIZE) {
+      this.s.bench.push(u);
+      return true;
+    }
+    this.s.nextUid--;
+    return false;
+  }
+
+  /** 新单位 + 两个同名同星 → 升一星（保留在阵上的那个位置） */
+  private mergeInto(newUnit: Unit, same: Unit[]) {
+    const onBoard = same.filter((x) => this.s.board.some((b) => b.uid === x.uid));
+    const keep = onBoard[0] ?? same[0];
+    const others = same.filter((x) => x.uid !== keep.uid);
+    const consume = others[0];
+    const enchant = keep.enchant ?? consume.enchant ?? newUnit.enchant;
+    this.removeUnit(consume.uid);
+    keep.star = (keep.star + 1) as Star;
+    keep.enchant = enchant;
+    this.s.stats.merges++;
+    // 升星后可能继续合成
+    const again = this.allUnits().filter((x) => x.defId === keep.defId && x.star === keep.star && x.uid !== keep.uid);
+    if (again.length >= 2 && keep.star < 3) {
+      const trio = [keep, again[0], again[1]];
+      const keeper = trio.find((x) => this.s.board.some((b) => b.uid === x.uid)) ?? keep;
+      const ench = trio.map((x) => x.enchant).find(Boolean);
+      for (const x of trio) if (x.uid !== keeper.uid) this.removeUnit(x.uid);
+      keeper.star = (keeper.star + 1) as Star;
+      keeper.enchant = keeper.enchant ?? ench;
+      this.s.stats.merges++;
+    }
+  }
+
+  removeUnit(uid: number) {
+    this.s.board = this.s.board.filter((u) => u.uid !== uid);
+    this.s.bench = this.s.bench.filter((u) => u.uid !== uid);
+  }
+
+  sell(uid: number): number {
+    const f = this.findUnit(uid);
+    if (!f) return 0;
+    const price = sellPrice(f.unit);
+    this.removeUnit(uid);
+    this.s.gold += price;
+    return price;
+  }
+
+  toBench(uid: number): boolean {
+    const i = this.s.board.findIndex((u) => u.uid === uid);
+    if (i < 0) return false;
+    if (this.s.bench.length >= BENCH_SIZE) return false;
+    const { r: _r, c: _c, ...rest } = this.s.board[i];
+    this.s.board.splice(i, 1);
+    this.s.bench.push(rest);
+    return true;
+  }
+
+  /** 把单位移动到 (r,c)。目标被单个伙伴占用时尝试交换。 */
+  moveUnit(uid: number, r: number, c: number): boolean {
+    const f = this.findUnit(uid);
+    if (!f) return false;
+    const unl = this.unlocked;
+    const def = partnerDef(f.unit.defId);
+    if (canPlace(this.s.board, unl, f.unit.defId, r, c, [uid])) {
+      this.placeUnit(f.unit, f.where, r, c);
+      return true;
+    }
+    // 计算目标区域内被占用的单位
+    const occ = occupancy(this.s.board, [uid]);
+    const hit = new Set<number>();
+    for (const [rr, cc] of cellsAt(def, r, c)) {
+      const o = occ.get(cellKey(rr, cc));
+      if (o !== undefined) hit.add(o);
+    }
+    if (hit.size !== 1) return false;
+    const otherUid = [...hit][0];
+    const other = this.s.board.find((u) => u.uid === otherUid)!;
+    const boardWithout = this.s.board.filter((u) => u.uid !== otherUid && u.uid !== uid);
+    if (!canPlace(boardWithout, unl, f.unit.defId, r, c)) return false;
+    if (f.where === 'board') {
+      const me = f.unit as Placed;
+      const tmp = [...boardWithout, { ...me, r, c }];
+      if (!canPlace(tmp, unl, other.defId, me.r, me.c)) return false;
+      const or = me.r, oc = me.c;
+      me.r = r; me.c = c;
+      other.r = or; other.c = oc;
+      return true;
+    }
+    // 来自仓库：对方回仓库
+    this.s.board = this.s.board.filter((u) => u.uid !== otherUid);
+    const { r: _r, c: _c, ...rest } = other;
+    this.s.bench.push(rest);
+    this.placeUnit(f.unit, 'bench', r, c);
+    return true;
+  }
+
+  private placeUnit(u: Unit, where: 'board' | 'bench', r: number, c: number) {
+    if (where === 'board') {
+      const p = u as Placed;
+      p.r = r; p.c = c;
+    } else {
+      this.s.bench = this.s.bench.filter((x) => x.uid !== u.uid);
+      this.s.board.push({ ...u, r, c });
+    }
+  }
+
+  applyEnchant(uid: number): boolean {
+    const f = this.findUnit(uid);
+    if (!f || !this.s.pendingEnchant) return false;
+    const def = partnerDef(f.unit.defId);
+    const hasActive = def.actions.length > 0 || def.triggers?.some((t) => t.actions?.length);
+    if (!hasActive) return false;
+    f.unit.enchant = this.s.pendingEnchant;
+    this.s.pendingEnchant = undefined;
+    return true;
+  }
+
+  // ───────── 训练场 ─────────
+  trainUpgrade(uid: number): boolean {
+    const ph = this.s.phase;
+    if (ph.kind !== 'training' || ph.done) return false;
+    const f = this.findUnit(uid);
+    if (!f || f.unit.star !== 1) return false;
+    f.unit.star = 2;
+    ph.done = true;
+    // 升星后若凑齐 3 个 ★2 则继续合成
+    const same = this.allUnits().filter((x) => x.defId === f.unit.defId && x.star === 2 && x.uid !== uid);
+    if (same.length >= 2) {
+      this.removeUnit(uid);
+      this.mergeInto({ uid: -1, defId: f.unit.defId, star: 2, enchant: f.unit.enchant }, same);
+    }
+    return true;
+  }
+
+  trainExp() {
+    const ph = this.s.phase;
+    if (ph.kind !== 'training' || ph.done) return;
+    this.gainExp(5);
+    ph.done = true;
+  }
+
+  // ───────── 奇遇 ─────────
+  resolveEvent(optionId: string): string {
+    const ph = this.s.phase;
+    if (ph.kind !== 'event' || ph.result) return '';
+    const rare = () => this.rng.pick(PARTNERS.filter((p) => p.tier >= 2)).id;
+    const common = () => this.rng.pick(PARTNERS.filter((p) => p.tier === 1)).id;
+    let msg = '';
+    switch (ph.eventId + ':' + optionId) {
+      case 'traveler:buy':
+        if (this.s.gold < 4) { msg = '金币不够，旅人摇摇头走了。'; break; }
+        { const id = rare(); if (this.acquire(id)) { this.s.gold -= 4; msg = `获得了 ${partnerDef(id).name}！`; } else msg = '仓库满了，装不下。'; }
+        break;
+      case 'fountain:wish':
+        if (this.s.gold < 2) { msg = '你摸了摸口袋，一枚硬币都没有。'; break; }
+        this.s.gold -= 2;
+        this.s.pendingEnchant = this.rng.pick(ENCHANT_KINDS);
+        msg = `泉水赐予你 ${ENCHANTS[this.s.pendingEnchant].name}，点选一个伙伴附魔。`;
+        break;
+      case 'fountain:fish': this.s.gold += 3; msg = '获得 3 金。'; break;
+      case 'camp:notes': this.gainExp(4); msg = '获得 4 经验。'; break;
+      case 'camp:loot': this.s.gold += 5; msg = '获得 5 金。'; break;
+      case 'altar:enchant':
+        this.s.pendingEnchant = this.rng.pick(ENCHANT_KINDS);
+        msg = `符文化作 ${ENCHANTS[this.s.pendingEnchant].name}，点选一个伙伴附魔。`;
+        break;
+      case 'gambler:bet':
+        if (this.s.gold < 4) { msg = '“没钱就别来凑热闹。”'; break; }
+        this.s.gold -= 4;
+        if (this.rng.chance(0.5)) { this.s.gold += 12; msg = '赢了！获得 12 金。'; } else msg = '输了，4 金打了水漂。';
+        break;
+      case 'cub:adopt': { const id = common(); msg = this.acquire(id) ? `${partnerDef(id).name} 加入了队伍！` : '仓库满了，只好放它走。'; break; }
+      case 'cub:feed': this.gainExp(2); msg = '获得 2 经验。'; break;
+      case 'spring:drink': this.s.confidence = Math.min(MAX_CONF, this.s.confidence + 1); msg = '信心 +1。'; break;
+      case 'spring:coins': this.s.gold += 4; msg = '获得 4 金。'; break;
+      default: msg = '你离开了。';
+    }
+    ph.result = msg;
+    return msg;
+  }
+
+  ghostSnapshot(): Ghost {
+    return { arena: this.s.arenas, heroId: this.s.heroId, level: this.s.level, board: this.s.board.map((p) => ({ ...p })), relics: [...this.s.relics] };
+  }
+}

@@ -1,0 +1,58 @@
+name: 打包安卓 APK
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: 生成安卓工程
+        run: |
+          npx cap add android
+          npx cap sync android
+          # 锁定竖屏
+          sed -i 's/<activity/<activity android:screenOrientation="portrait"/' android/app/src/main/AndroidManifest.xml
+
+      - name: 编译 APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: 整理文件
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk hdqx-${GITHUB_REF_NAME//\//-}.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hdqx-apk
+          path: hdqx-*.apk
+
+      - name: 发布到 Releases（每个分支保留最新一个）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${GITHUB_REF_NAME//\//-}"
+          gh release delete "$TAG" --cleanup-tag -y || true
+          gh release create "$TAG" hdqx-*.apk --prerelease --target "$GITHUB_SHA" \
+            --title "荒灯棋匣 测试版（${GITHUB_REF_NAME}）" \
+            --notes "提交 ${GITHUB_SHA::7} 自动打包。下载 APK 后在安卓手机上安装（需允许安装未知来源应用）。"

@@ -1,0 +1,155 @@
+// 核心类型定义：伙伴、秘宝、主角、编队、战斗事件
+
+export type Size = 's' | 'm' | 'l';
+export type Orient = 'h' | 'v';
+export type Tier = 1 | 2 | 3;
+export type Star = 1 | 2 | 3;
+
+/** 行动类型：前三种打敌方主角，中间三种作用于我方主角，后三种作用于伙伴 */
+export type ActionKind =
+  | 'attack' // 直接伤害（护甲可抵挡，可暴击）
+  | 'poison' // 剧毒层数：每 1 秒造成层数伤害，层数不减；无视护甲；被治疗一次层数减半
+  | 'burn' // 燃烧层数：每 0.5 秒造成层数伤害后减 1 层；护甲可抵挡
+  | 'heal' // 治疗我方主角（会使我方剧毒层数减半）
+  | 'shield' // 我方主角护甲
+  | 'regen' // 恢复层数：每 1 秒恢复层数生命后减 1 层
+  | 'haste' // 我方伙伴加速 N 秒（直接推进冷却进度）
+  | 'slow' // 敌方伙伴减速 N 秒（冷却进度倒退）
+  | 'freeze'; // 冻结敌方伙伴 N 秒（冷却暂停）
+
+export const DAMAGE_KINDS: ActionKind[] = ['attack', 'poison', 'burn'];
+
+/** 加速 / 减速 / 冰冻 的目标选择 */
+export type UnitSel = 'adjacent' | 'random' | 'all' | 'left' | 'right' | 'up' | 'down' | 'self';
+
+export interface Action {
+  kind: ActionKind;
+  value: number; // 伤害 / 层数 / 治疗量 / 秒数
+  hits?: number; // 连击次数（默认 1）
+  sel?: UnitSel; // 加速 / 减速 / 冰冻的目标
+  count?: number; // 随机目标数量（默认 1）
+}
+
+export type Dir = 'adjacent' | 'left' | 'right' | 'up' | 'down' | 'other';
+
+/** 可以在战斗中成长的属性（战斗结束即复原） */
+export type Stat = ActionKind | 'crit' | 'critDmg' | 'cdPct';
+
+export type BuffTarget = 'self' | 'adjacent' | 'up-down' | 'left-right' | 'allAllies' | 'kindAllies';
+
+export interface Buff {
+  stat: Stat;
+  amount: number; // crit / critDmg / cdPct 为百分比
+  target: BuffTarget;
+  kindFilter?: ActionKind; // target 为 kindAllies 时：拥有该行动类型的伙伴
+}
+
+export type TriggerOn =
+  | 'battleStart' // 开战时（光环类被动）
+  | 'allyActivate' // 我方伙伴激活时
+  | 'enemyFrozen' // 敌方伙伴被冻结时
+  | 'selfHasted' // 自身被加速时
+  | 'enemyHealed' // 敌方主角被治疗时
+  | 'selfActivate'; // 自身每次激活后
+
+export interface Trigger {
+  on: TriggerOn;
+  from?: Dir; // allyActivate：来源方位
+  fromGroup?: 'damage' | 'support'; // allyActivate：来源须为伤害类 / 辅助类
+  fromKind?: ActionKind; // allyActivate：来源须拥有该行动
+  actions?: Action[]; // 触发时执行行动（算作一次激活，可继续连锁）
+  buffs?: Buff[]; // 触发时获得战斗内成长
+}
+
+export interface PartnerDef {
+  id: string;
+  name: string;
+  icon: string; // 头像（暂用 emoji）
+  size: Size;
+  orient: Orient;
+  tier: Tier;
+  cd?: number; // 冷却秒数；无则为触发型 / 被动型
+  actions: Action[];
+  triggers?: Trigger[];
+  crit?: number; // 基础暴击率 %
+  critDmg?: number; // 额外暴击伤害 %
+  flavor?: string;
+}
+
+export type EnchantKind = 'poison' | 'burn' | 'heal' | 'shield' | 'haste' | 'slow' | 'freeze';
+
+/** 一个拥有的伙伴实例 */
+export interface Unit {
+  uid: number;
+  defId: string;
+  star: Star;
+  enchant?: EnchantKind;
+}
+
+export interface Placed extends Unit {
+  r: number; // 锚点（左上角）行
+  c: number; // 锚点列
+}
+
+export interface RelicEffect {
+  attackPlus?: number; // 所有直接伤害 +N
+  cdPct?: number; // 所有伙伴冷却 -N%
+  startShield?: number;
+  lifesteal?: number; // 直接伤害的 N% 转为生命
+  triggerPct?: number; // 触发型伙伴数值 +N%
+  vertCd?: number; // 竖排伙伴冷却 -N 秒
+  poisonPlus?: number;
+  burnPlus?: number;
+  healPct?: number;
+  shieldPct?: number;
+  startRegen?: number;
+  freezePlus?: number;
+  hastePlus?: number;
+  slowPlus?: number;
+  hpPlus?: number;
+  critPlus?: number;
+  startEnemyPoison?: number;
+  smallCdPct?: number;
+  bigValuePct?: number;
+}
+
+export interface RelicDef {
+  id: string;
+  name: string;
+  icon: string;
+  tier: Tier;
+  desc: string;
+  effect: RelicEffect;
+}
+
+export interface HeroDef {
+  id: string;
+  name: string;
+  icon: string;
+  hp: number;
+  desc: string;
+  lv5: string;
+  effect: RelicEffect; // 被动按秘宝效果实现
+  lv5Effect: RelicEffect;
+  extraCellAt5?: boolean;
+}
+
+/** 一方进入战斗所需的全部信息 */
+export interface Loadout {
+  name: string;
+  icon: string;
+  maxHp: number;
+  board: Placed[];
+  effects: RelicEffect[]; // 主角被动 + 秘宝
+  relicIds: string[];
+}
+
+export type Side = 0 | 1; // 0 = 我方，1 = 敌方
+
+export type BattleEvent =
+  | { t: number; type: 'activate'; side: Side; uid: number }
+  | { t: number; type: 'damage'; side: Side; from?: number; kind: 'attack' | 'poison' | 'burn' | 'fatigue'; amount: number; blocked: number; crit?: boolean }
+  | { t: number; type: 'apply'; side: Side; from: number; kind: 'poison' | 'burn' | 'regen' | 'shield'; amount: number }
+  | { t: number; type: 'heal'; side: Side; from?: number; amount: number; regen?: boolean }
+  | { t: number; type: 'unitFx'; side: Side; from: number; target: number; kind: 'haste' | 'slow' | 'freeze'; secs: number }
+  | { t: number; type: 'end'; winner: Side };

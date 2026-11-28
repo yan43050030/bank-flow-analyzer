@@ -1,0 +1,143 @@
+import { describe, expect, it } from 'vitest';
+import { Battle } from '../src/core/battle';
+import type { Loadout, Placed, RelicEffect } from '../src/core/types';
+import { buildAdjacency, canPlace, unlockedSet } from '../src/core/grid';
+import { Game } from '../src/core/run';
+import { genEnemy } from '../src/core/enemy';
+import { Rng } from '../src/core/rng';
+
+const lo = (board: Placed[], effects: RelicEffect[] = [], maxHp = 200): Loadout => ({ name: 't', icon: 'x', maxHp, board, effects, relicIds: [] });
+const empty = lo([]);
+
+describe('邻接', () => {
+  it('左右上下与多格伙伴', () => {
+    const board: Placed[] = [
+      { uid: 1, defId: 'iron_wolf', star: 1, r: 1, c: 0 }, // 中·横 占 (1,0)(1,1)
+      { uid: 2, defId: 'echo_bat', star: 1, r: 1, c: 2 },
+      { uid: 3, defId: 'toad', star: 1, r: 0, c: 1 },
+    ];
+    const adj = buildAdjacency(board);
+    expect(adj.get(2)!.left).toEqual([1]);
+    expect(adj.get(1)!.right).toEqual([2]);
+    expect(adj.get(1)!.up).toEqual([3]);
+    expect(adj.get(3)!.adjacent).toEqual([1]);
+  });
+  it('锁住的格子不能放', () => {
+    const unl = unlockedSet(3);
+    expect(canPlace([], unl, 'echo_bat', 1, 1)).toBe(true);
+    expect(canPlace([], unl, 'echo_bat', 0, 0)).toBe(false);
+    expect(canPlace([], unl, 'iron_wolf', 1, 3)).toBe(false); // 超出解锁范围
+  });
+});
+
+describe('战斗规则', () => {
+  it('攻击型：5 秒 8 伤害', () => {
+    const b = new Battle(lo([{ uid: 1, defId: 'spark_beetle', star: 1, r: 1, c: 1 }]), empty, 1);
+    for (let i = 0; i < 100; i++) b.step(); // 5 秒
+    expect(b.heroes[1].hp).toBe(200 - 8);
+  });
+
+  it('剧毒：层数不减、无视护甲、治疗减半', () => {
+    const b = new Battle(lo([{ uid: 1, defId: 'toad', star: 1, r: 1, c: 1 }]), lo([], [{ startShield: 100 }]), 1);
+    for (let i = 0; i < 140; i++) b.step(); // 7 秒：施加 6 层
+    expect(b.heroes[1].poison).toBe(6);
+    const hp = b.heroes[1].hp;
+    for (let i = 0; i < 40; i++) b.step(); // 再 2 秒 → 12 点
+    expect(hp - b.heroes[1].hp).toBe(12);
+    expect(b.heroes[1].shield).toBe(100);
+  });
+
+  it('燃烧：每 0.5 秒结算并减 1 层，护甲先抵挡', () => {
+    const b = new Battle(lo([{ uid: 1, defId: 'fire_fox', star: 1, r: 1, c: 1 }]), lo([], [{ startShield: 3 }]), 1);
+    for (let i = 0; i < 120; i++) b.step(); // 6 秒：施加 5 层，同一时刻结算第一跳（5 伤害，3 被护甲挡）
+    expect(b.heroes[1].shield).toBe(0);
+    expect(b.heroes[1].hp).toBe(198);
+    expect(b.heroes[1].burn).toBe(4);
+    for (let i = 0; i < 10; i++) b.step(); // 再 0.5 秒 → 4 伤害
+    expect(b.heroes[1].hp).toBe(194);
+    expect(b.heroes[1].burn).toBe(3);
+  });
+
+  it('触发型：左侧伤害伙伴激活时跟着打', () => {
+    const b = new Battle(lo([
+      { uid: 1, defId: 'spark_beetle', star: 1, r: 1, c: 1 },
+      { uid: 2, defId: 'echo_bat', star: 1, r: 1, c: 2 },
+    ]), empty, 1);
+    for (let i = 0; i < 100; i++) b.step();
+    expect(b.heroes[1].hp).toBe(200 - 8 - 7);
+    // 蝙蝠在左边时不触发
+    const b2 = new Battle(lo([
+      { uid: 1, defId: 'spark_beetle', star: 1, r: 1, c: 2 },
+      { uid: 2, defId: 'echo_bat', star: 1, r: 1, c: 1 },
+    ]), empty, 1);
+    for (let i = 0; i < 100; i++) b2.step();
+    expect(b2.heroes[1].hp).toBe(200 - 8);
+  });
+
+  it('冰冻会暂停冷却', () => {
+    const b = new Battle(lo([{ uid: 1, defId: 'jellyfish', star: 1, r: 0, c: 1 }]), lo([{ uid: 9, defId: 'iron_wolf', star: 1, r: 1, c: 1 }]), 1);
+    for (let i = 0; i < 160; i++) b.step(); // 8 秒：水母激活，冻结狼 1.5 秒
+    const wolf = b.unitByUid(1, 9)!;
+    expect(wolf.frozen).toBeGreaterThan(1.3);
+  });
+
+  it('战斗一定会结束', () => {
+    const rng = new Rng(7);
+    for (let i = 0; i < 30; i++) {
+      const a = genEnemy(rng, 1 + (i % 12), 'arena').loadout;
+      const c = genEnemy(rng, 1 + ((i * 7) % 12), 'arena').loadout;
+      const b = new Battle(a, c, i);
+      b.runToEnd();
+      expect(b.over).toBe(true);
+      expect(b.t).toBeLessThanOrEqual(120.05);
+    }
+  });
+});
+
+describe('一局流程', () => {
+  it('合成：3 个同名 ★1 → ★2', () => {
+    const g = Game.newRun('keeper', 3);
+    g.s.board = []; g.s.bench = [];
+    g.acquire('toad'); g.acquire('toad');
+    expect(g.allUnits().length).toBe(2);
+    g.acquire('toad');
+    expect(g.allUnits().length).toBe(1);
+    expect(g.allUnits()[0].star).toBe(2);
+  });
+
+  it('交换位置', () => {
+    const g = Game.newRun('keeper', 3);
+    g.s.board = [
+      { uid: 50, defId: 'toad', star: 1, r: 1, c: 1 },
+      { uid: 51, defId: 'fire_fox', star: 1, r: 1, c: 2 },
+    ];
+    expect(g.moveUnit(50, 1, 2)).toBe(true);
+    expect(g.s.board.find((u) => u.uid === 50)!.c).toBe(2);
+    expect(g.s.board.find((u) => u.uid === 51)!.c).toBe(1);
+  });
+
+  it('自动跑完整局不崩溃', () => {
+    for (let seed = 1; seed <= 5; seed++) {
+      const g = Game.newRun(['keeper', 'tamer', 'alchemist'][seed % 3], seed);
+      let guard = 0;
+      while (g.s.phase.kind !== 'over' && guard++ < 400) {
+        const ph = g.s.phase;
+        if (ph.kind === 'map') g.chooseNode(g.s.options[0]);
+        else if (ph.kind === 'battle') {
+          const b = new Battle(g.playerLoadout(), ph.enemy, ph.seed);
+          g.finishBattle(b.runToEnd() === 0);
+        } else if (ph.kind === 'reward') {
+          if (ph.capture[0]) g.takeCapture(ph.capture[0]);
+          if (ph.relics[0]) g.takeRelic(ph.relics[0]);
+          g.cancelRelic();
+          g.advance();
+        } else if (ph.kind === 'shop') { g.buy(0); g.s.pendingEnchant = undefined; g.advance(); }
+        else if (ph.kind === 'event') { g.resolveEvent('leave'); g.s.pendingEnchant = undefined; g.advance(); }
+        else if (ph.kind === 'training') { g.trainExp(); g.advance(); }
+        else if (ph.kind === 'treasure') { g.takeRelic(ph.relics[0]); g.cancelRelic(); g.advance(); }
+      }
+      expect(g.s.phase.kind).toBe('over');
+      JSON.stringify(g.toJSON());
+    }
+  });
+});

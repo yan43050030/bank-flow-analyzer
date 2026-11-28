@@ -1,0 +1,6 @@
+{
+  "appId": "com.hdqx.game",
+  "appName": "荒灯棋匣",
+  "webDir": "dist",
+  "android": { "backgroundColor": "#16121c" }
+}
