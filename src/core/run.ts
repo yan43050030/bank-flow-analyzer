@@ -532,36 +532,68 @@ export class Game {
 
   /**
    * 把单位移动到 dst 网格的 (r,c)（阵上或仓库）。
-   * 目标被单个伙伴占用时，尝试与它交换位置（对方去到本单位原来的位置）。
+   * 目标位置上的伙伴（可以是多个）会整体平移到本单位原来的位置；
+   * 平移放不下时，就近找空位（来源网格放不下再试仓库）。全部放好才生效，否则不动。
    */
   moveUnit(uid: number, r: number, c: number, dst: Where = 'board'): boolean {
     const f = this.findUnit(uid);
     if (!f) return false;
     const me = f.unit;
     const src = f.where;
-    const dstGrid = this.gridOf(dst);
+    if (src === dst && me.r === r && me.c === c) return true;
     const dstUnl = this.unlockedOf(dst);
-    if (canPlace(dstGrid, dstUnl, me.defId, r, c, [uid])) {
-      this.relocate(me, src, dst, r, c);
-      return true;
+    // 目标区域必须全部是可用格子
+    for (const [rr, cc] of cellsAt(partnerDef(me.defId), r, c)) {
+      if (rr < 0 || cc < 0 || rr >= 3 || cc >= 5 || !dstUnl.has(cellKey(rr, cc))) return false;
     }
-    const occ = occupancy(dstGrid, [uid]);
-    const hit = new Set<number>();
+    const occ = occupancy(this.gridOf(dst), [uid]);
+    const hitIds = new Set<number>();
     for (const [rr, cc] of cellsAt(partnerDef(me.defId), r, c)) {
       const o = occ.get(cellKey(rr, cc));
-      if (o !== undefined) hit.add(o);
+      if (o !== undefined) hitIds.add(o);
     }
-    if (hit.size !== 1) return false;
-    const other = dstGrid.find((u) => u.uid === [...hit][0])!;
-    if (!canPlace(dstGrid, dstUnl, me.defId, r, c, [uid, other.uid])) return false;
-    // 对方去本单位原来的位置
-    const srcGrid = this.gridOf(src);
-    const srcAfter = src === dst ? [...srcGrid.filter((u) => u.uid !== uid && u.uid !== other.uid), { ...me, r, c }] : srcGrid.filter((u) => u.uid !== uid);
-    if (!canPlace(srcAfter, this.unlockedOf(src), other.defId, me.r, me.c)) return false;
-    const or = me.r, oc = me.c;
-    this.relocate(other, dst, src, or, oc);
-    this.relocate(me, src, dst, r, c);
+    // 在副本上试摆，成功再写回
+    const board = this.s.board.map((u) => ({ ...u }));
+    const bench = this.s.bench.map((u) => ({ ...u }));
+    const grid = (w: Where) => (w === 'board' ? board : bench);
+    const take = (w: Where, id: number) => {
+      const g = grid(w);
+      const i = g.findIndex((u) => u.uid === id);
+      return g.splice(i, 1)[0];
+    };
+    const mover = take(src, uid);
+    const displaced = [...hitIds].map((id) => take(dst, id));
+    mover.r = r;
+    mover.c = c;
+    grid(dst).push(mover);
+    const dr = me.r - r, dc = me.c - c;
+    for (const u of displaced) {
+      const tr = u.r + dr, tc = u.c + dc;
+      if (canPlace(grid(src), this.unlockedOf(src), u.defId, tr, tc)) {
+        u.r = tr; u.c = tc;
+        grid(src).push(u);
+        continue;
+      }
+      const spot = src === 'bench' ? this.spotIn(bench, BENCH_CELLS, u.defId) : findSpot(board, this.unlocked, u.defId);
+      if (spot) {
+        u.r = spot[0]; u.c = spot[1];
+        grid(src).push(u);
+        continue;
+      }
+      const bs = this.spotIn(bench, BENCH_CELLS, u.defId);
+      if (!bs) return false;
+      u.r = bs[0]; u.c = bs[1];
+      bench.push(u);
+    }
+    // 写回（保持原对象引用不重要，存档只看数据）
+    this.s.board = board;
+    this.s.bench = bench;
     return true;
+  }
+
+  private spotIn(grid: Placed[], unl: Set<number>, defId: string): [number, number] | null {
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++) if (canPlace(grid, unl, defId, r, c)) return [r, c];
+    return null;
   }
 
   private relocate(u: Placed, from: Where, to: Where, r: number, c: number) {

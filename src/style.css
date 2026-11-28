@@ -573,3 +573,7 @@ html, body, button, .tile { touch-action: manipulation; }
   .hbar { padding: 4px 6px; }
   .h-ava { width: 34px; height: 34px; }
 }
+.binspect { z-index: 45; }
+.live { background: rgba(240,181,77,.08); border: 1px solid var(--gold); border-radius: 10px; padding: 6px 10px; font-size: 12.5px; }
+.live ul { margin: 4px 0 0; padding-left: 18px; line-height: 1.55; }
+.in-battle .tile { cursor: pointer; }

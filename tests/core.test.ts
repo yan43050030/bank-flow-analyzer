@@ -189,6 +189,49 @@ describe('一局流程', () => {
     expect(g.s.bench[0].r).toBe(0);
   });
 
+  it('中型拖到两个小型上：两个小型整体挪到中型原来的位置', () => {
+    const g = Game.newRun('keeper', 3);
+    g.s.level = 5; // 中排 3 格 + 中列
+    g.s.board = [
+      { uid: 60, defId: 'iron_wolf', star: 1, r: 1, c: 1 }, // 占 (1,1)(1,2)
+      { uid: 61, defId: 'toad', star: 1, r: 1, c: 3 },
+    ];
+    g.s.level = 7; // 再开 (0,1)(2,1)，中排仍是 1~3
+    // 把小型放到 (0,2)，狼拖到 (1,2)-(1,3)：盖住蟾蜍
+    expect(g.moveUnit(60, 1, 2)).toBe(true);
+    expect(g.s.board.find((u) => u.uid === 60)).toMatchObject({ r: 1, c: 2 });
+    expect(g.s.board.find((u) => u.uid === 61)).toMatchObject({ r: 1, c: 1 });
+  });
+
+  it('中型拖到两个小型上（完全覆盖）', () => {
+    const g = Game.newRun('keeper', 3);
+    g.s.level = 13;
+    g.s.board = [
+      { uid: 70, defId: 'iron_wolf', star: 1, r: 0, c: 0 },
+      { uid: 71, defId: 'toad', star: 1, r: 1, c: 0 },
+      { uid: 72, defId: 'mantis', star: 1, r: 1, c: 1 },
+    ];
+    expect(g.moveUnit(70, 1, 0)).toBe(true);
+    expect(g.s.board.find((u) => u.uid === 70)).toMatchObject({ r: 1, c: 0 });
+    expect(g.s.board.find((u) => u.uid === 71)).toMatchObject({ r: 0, c: 0 });
+    expect(g.s.board.find((u) => u.uid === 72)).toMatchObject({ r: 0, c: 1 });
+  });
+
+  it('换位放不下时不改动任何东西', () => {
+    const g = Game.newRun('keeper', 3);
+    g.s.level = 1; // 只有中排 (1,1)(1,2)(1,3)
+    g.s.board = [
+      { uid: 80, defId: 'iron_wolf', star: 1, r: 1, c: 1 },
+      { uid: 81, defId: 'toad', star: 1, r: 1, c: 3 },
+    ];
+    g.s.bench = [];
+    for (let i = 0; i < 15; i++) g.s.bench.push({ uid: 200 + i, defId: 'mantis', star: 1, r: Math.floor(i / 5), c: i % 5 });
+    const before = JSON.stringify([g.s.board, g.s.bench]);
+    // 蟾蜍拖到 (1,2)：狼被挤开，但阵上没有两格连续空位、仓库也满 → 失败且不改动
+    expect(g.moveUnit(81, 1, 2)).toBe(false);
+    expect(JSON.stringify([g.s.board, g.s.bench])).toBe(before);
+  });
+
   it('交换位置', () => {
     const g = Game.newRun('keeper', 3);
     g.s.board = [

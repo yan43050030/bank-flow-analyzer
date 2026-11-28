@@ -2,7 +2,9 @@ import { Battle, FATIGUE_START, TICK, type UnitState } from '../core/battle';
 import type { BattleEvent, Loadout, Side } from '../core/types';
 import { unlockedSet } from '../core/grid';
 import { partnerDef } from '../data/partners';
-import { avatarHTML, bgStyle, esc, gridHTML, relicSlotsHTML, tileHTML } from './components';
+import { avatarHTML, bgStyle, detailHTML, esc, gridHTML, relicSlotsHTML, tileHTML } from './components';
+import { ENCHANTS } from '../core/run';
+import { KIND_NAME } from './describe';
 import { audio } from './audio';
 
 export interface BattleViewOpts {
@@ -48,6 +50,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     <div class="fx-layer"></div>
     <div class="banner">战斗开始</div>
     <div class="bresult" hidden></div>
+    <div class="modal binspect" hidden></div>
   </div>`;
   const el = root.querySelector('.battle') as HTMLElement;
   const fx = el.querySelector('.fx-layer') as HTMLElement;
@@ -59,6 +62,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   let evIdx = 0;
   let done = false;
   let started = false;
+  let paused = false;
   let raf = 0;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const grids = [el.querySelector('#g0') as HTMLElement, el.querySelector('#g1') as HTMLElement];
@@ -71,6 +75,37 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       el.querySelectorAll('.spd').forEach((x) => x.classList.toggle('on', x === btn));
     }),
   );
+  // 战斗中点棋子：暂停并查看详情（含本场实时数据）
+  const inspect = el.querySelector('.binspect') as HTMLElement;
+  el.addEventListener('click', (e) => {
+    const t = (e.target as HTMLElement).closest('.tile') as HTMLElement | null;
+    if (!t || done) return;
+    const side = Number(t.dataset.side) as Side;
+    const u = b.unitByUid(side, Number(t.dataset.uid));
+    if (!u) return;
+    paused = true;
+    const bonus = Object.entries(u.bonus)
+      .filter(([k, v]) => v && !(k === 'crit' && v === (u.def.crit ?? 0)) && !(k === 'critDmg' && v === (u.def.critDmg ?? 0)))
+      .map(([k, v]) => (k === 'crit' ? `暴击率 ${v}%` : k === 'critDmg' ? `暴击伤害 +${v}%` : k === 'cdPct' ? `冷却 -${v}%` : `${KIND_NAME[k as keyof typeof KIND_NAME]} +${v}`));
+    const live = `<div class="live"><b>${side === 0 ? '我方' : '敌方'} · 本场战斗</b><ul>
+      <li>当前冷却 ${u.baseCd === undefined ? '无（触发 / 被动）' : b.cdOf(u) + ' 秒'}${u.frozen > 0 ? '，冰冻中' : ''}</li>
+      <li>已激活 ${u.activations} 次，累计 ${u.dealt}（伤害 / 治疗 / 护甲 / 层数）</li>
+      ${bonus.length ? `<li>战斗中获得：${bonus.join('，')}</li>` : ''}
+      ${u.durability !== undefined ? `<li>剩余耐久 ${u.durability}</li>` : ''}
+      ${u.enchant ? `<li>${ENCHANTS[u.enchant].icon} ${ENCHANTS[u.enchant].name}</li>` : ''}
+    </ul></div>`;
+    inspect.hidden = false;
+    inspect.innerHTML = `<div class="modal-card">${detailHTML(u.def.id, u.star, { enchant: live })}<button class="btn pri wide" data-close-inspect>继续战斗</button></div>`;
+  });
+  inspect.addEventListener('click', (e) => {
+    const tgt = e.target as HTMLElement;
+    if (tgt.closest('[data-close-inspect]') || tgt === inspect) {
+      inspect.hidden = true;
+      paused = false;
+      last = performance.now();
+    }
+  });
+
   el.querySelector('.skip')!.addEventListener('click', () => {
     if (done) return;
     started = true;
@@ -284,7 +319,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   function frame(now: number) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    if (started && !done) {
+    if (started && !done && !paused) {
       acc += dt * speed;
       let n = 0;
       while (acc >= TICK && !b.over && n < 200) {
