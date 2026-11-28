@@ -41,6 +41,7 @@ interface UiState {
   toast: string;
   benchOpen: boolean;
   newHero?: string;
+  chestFor?: string;
   lightsOff?: boolean;
   lampIntro?: boolean;
   newAch?: Achievement[];
@@ -142,7 +143,8 @@ export class App {
     fn();
     if (g.s.stats.merges > before.merges) {
       this.sfx('merge');
-      this.toast('合成升星！');
+      if (g.lastMerge) setTimeout(() => this.mergeFx(g.lastMerge!.defId, g.lastMerge!.star), 30);
+      else this.toast('合成升星！');
     } else if (g.s.level > before.level) {
       this.sfx('levelup');
       this.toast(`升到 Lv${g.s.level}，解锁新格子！`);
@@ -346,10 +348,18 @@ export class App {
           ${ph.done ? '<p class="ev-result">训练完成。</p><button class="btn pri wide" data-act="leave">继续</button>' : `<div class="ev-opts">
           <button class="btn ev-opt" data-act="train-star"><b>专项训练</b><small>选择一个 ★1 伙伴，直接升到 ★2</small></button>
           <button class="btn ev-opt" data-act="train-exp"><b>体能训练</b><small>获得 5 点经验</small></button></div>`}</div>`;
-      case 'treasure':
-        return `<div class="reward"><h2>${svgIcon(UI_ICON.treasure, 'ui-ic gold')} 宝箱</h2>
-          ${ph.relics.length ? `<div class="mcards">${ph.relics.map((id) => miniRelicHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">拿取</button>`)).join('')}</div>` : '<p>已拿取。</p>'}
+      case 'treasure': {
+        const fresh = ph.relics.length && this.ui.chestFor !== `${s.segment}-${s.step}`;
+        if (fresh) {
+          this.ui.chestFor = `${s.segment}-${s.step}`;
+          setTimeout(() => this.sfx('trophy'), 700);
+        }
+        return `<div class="reward treasure${fresh ? ' opening' : ''}">
+          ${fresh ? `<div class="chest-show"><div class="chest-beam"></div>${artOrIcon('node_treasure', UI_ICON.treasure, 'chest-img')}</div>` : ''}
+          <h2>${svgIcon(UI_ICON.treasure, 'ui-ic gold')} 宝箱</h2>
+          ${ph.relics.length ? `<div class="mcards chest-cards">${ph.relics.map((id) => miniRelicHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">拿取</button>`)).join('')}</div>` : '<p>已拿取。</p>'}
           <button class="btn ${ph.relics.length ? 'ghost' : 'pri'} wide" data-act="leave">${ph.relics.length ? '都不要，跳过' : '继续'}</button></div>`;
+      }
       default:
         return '';
     }
@@ -475,6 +485,27 @@ export class App {
       <p class="muted small">点一首会立即试听并设为固定曲目。</p>`, '');
     const card = this.root.querySelector('.modal-card');
     card?.insertAdjacentHTML('beforeend', '<button class="btn ghost wide" data-act="music-back">完成</button>');
+  }
+
+  /** 升星仪式：三张卡飞到一起、金光爆开、翻面亮出新星级 */
+  private mergeFx(defId: string, star: number) {
+    const def = partnerDef(defId);
+    const host = this.root.querySelector('.game, .title-screen') as HTMLElement | null;
+    if (!host) return;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const art = artOrIcon(def.id, def.art, 'mf-art', def.icon);
+    const d = document.createElement('div');
+    d.className = 'merge-fx' + (reduced ? ' reduced' : '');
+    d.innerHTML = `<div class="mf-rays"></div>
+      ${[0, 1, 2].map((i) => `<div class="mf-card c${i}">${art}</div>`).join('')}
+      <div class="mf-burst"></div>
+      <div class="mf-final t${def.tier}"><div class="mf-face">${art}<i class="t-frame"></i></div><b>${esc(def.name)}</b>
+        <div class="mf-stars">${Array.from({ length: star }, (_, i) => `<span style="animation-delay:${1.15 + i * 0.18}s">★</span>`).join('')}</div>
+        <small>升到 ★${star}！${star === 2 ? '附魔槽 +1' : '附魔槽 +1 · 满星'}</small></div>`;
+    host.appendChild(d);
+    const close = () => d.remove();
+    d.addEventListener('click', close);
+    setTimeout(close, reduced ? 1400 : 2600);
   }
 
   /** 附魔槽满了：选一个旧附魔替换掉 */

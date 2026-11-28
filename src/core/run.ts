@@ -140,6 +140,8 @@ export const starPrice = (def: PartnerDef, star: Star) =>
 export class Game {
   s: RunState;
   rng: Rng;
+  /** 最近一次合成升星（给界面播动画，不存档） */
+  lastMerge?: { defId: string; star: Star };
 
   constructor(state: RunState) {
     this.s = state;
@@ -847,6 +849,7 @@ export class Game {
     keep.star = (keep.star + 1) as Star;
     setEnchants(keep, mergeEnchants(ench, enchantSlots(keep.star)));
     this.s.stats.merges++;
+    this.lastMerge = { defId: keep.defId, star: keep.star };
     this.runTriggers(keep, 'starUp');
     // 升星后可能继续合成
     const again = this.allUnits().filter((x) => x.defId === keep.defId && x.star === keep.star && x.uid !== keep.uid);
@@ -858,6 +861,7 @@ export class Game {
       keeper.star = (keeper.star + 1) as Star;
       setEnchants(keeper, mergeEnchants(ench2, enchantSlots(keeper.star)));
       this.s.stats.merges++;
+      this.lastMerge = { defId: keeper.defId, star: keeper.star };
       this.runTriggers(keeper, 'starUp');
     }
   }

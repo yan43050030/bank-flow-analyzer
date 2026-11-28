@@ -33,7 +33,7 @@ function heroBarHTML(l: Loadout, side: Side, level: number) {
     <span class="h-ava">${avatarHTML(l.art, l.icon, '', l.img)}</span>
     <div class="h-main">
       <div class="h-name">${esc(l.name)} <small>Lv${level}</small></div>
-      <div class="hp"><i class="hp-fill"></i><span class="hp-txt"></span></div>
+      <div class="hp"><i class="hp-chip"></i><i class="hp-fill"></i><span class="hp-txt"></span></div>
       <div class="h-status"></div>
     </div>
     <div class="h-relics">${relicSlotsHTML(l.relicIds, Math.max(l.relicIds.length, 0), 'mini')}</div>
@@ -418,9 +418,12 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
 
   function pulse(e: HTMLElement | undefined, cls = 'pop') {
     if (!e) return;
-    e.classList.remove(cls);
+    const list = cls.split(' ');
+    // 受击类动画：先清掉上一次的全部变体
+    if (list[0] === 'hurt') e.classList.remove('hurt', 'big', 'poison', 'burn');
+    e.classList.remove(...list);
     void e.offsetWidth;
-    e.classList.add(cls);
+    e.classList.add(...list);
   }
 
   function handle(ev: BattleEvent) {
@@ -475,10 +478,12 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
             audio.play(ev.crit ? 'crit' : 'hit');
             floatText(target, txt, cls);
             pulse(bars[ev.side] as HTMLElement, 'hit');
+            pulse(target as HTMLElement, big || ev.crit ? 'hurt big' : 'hurt');
             if (big) shake();
           });
         } else if (ev.amount > 0 || ev.blocked > 0) {
           floatText(target, txt, cls);
+          if (ev.amount > 0) pulse(target as HTMLElement, ev.kind === 'poison' ? 'hurt poison' : ev.kind === 'burn' ? 'hurt burn' : 'hurt');
           if (ev.kind === 'attack') audio.play('hit');
           if (ev.kind === 'detonate') { impact(target, 'detonate'); audio.play('explode'); }
           else if (big && (ev.kind === 'poison' || ev.kind === 'burn')) impact(target, ev.kind);
@@ -547,6 +552,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       const bar = bars[side];
       const pct = Math.max(0, h.hp) / h.maxHp;
       (bar.querySelector('.hp-fill') as HTMLElement).style.width = pct * 100 + '%';
+      (bar.querySelector('.hp-chip') as HTMLElement).style.width = pct * 100 + '%';
       (bar.querySelector('.hp-txt') as HTMLElement).textContent = `${Math.max(0, h.hp)} / ${h.maxHp}`;
       const st = statusHTML(side);
       if (st !== lastStatus[side]) {
@@ -558,7 +564,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         if (!t) continue;
         const cd = b.cdOf(u);
         const bar2 = t.querySelector('.cdbar') as HTMLElement | null;
-        if (bar2) bar2.style.width = (u.baseCd === undefined ? 0 : Math.max(0, Math.min(1, u.prog / cd)) * 100) + '%';
+        if (bar2) bar2.style.width = `calc((100% - 12px) * ${u.baseCd === undefined ? 0 : Math.max(0, Math.min(1, u.prog / cd)).toFixed(3)})`;
         t.classList.toggle('frozen', u.frozen > 0);
         t.classList.toggle('slowed', u.slowedFx > 0);
         t.classList.toggle('hasted', u.hastedFx > 0);

@@ -52,14 +52,14 @@ export function tileHTML(u: Unit, opts: { selected?: boolean; battle?: boolean; 
   const top = es[0];
   const ench = top ? ` ench ench-${top.k} elv-${top.lv}${es.length > 1 ? ' multi' : ''}` : '';
   const vars = es.map((e, i) => `--ench${i ? i + 1 : ''}:${ENCHANT_BASE[e.k].color};`).join('');
-  return `<div class="tile r-${def.race} sz-${def.size} or-${def.orient} t${def.tier}${opts.selected ? ' sel' : ''}${ench}" style="${vars}${pos}" data-uid="${u.uid}" data-def="${def.id}" data-side="${opts.side ?? 0}">
-    ${artOrIcon(def.id, def.art, 't-art', def.icon)}
+  return `<div class="tile r-${def.race} sz-${def.size} or-${def.orient} t${def.tier} s${u.star}${opts.selected ? ' sel' : ''}${ench}" style="${vars}${pos}" data-uid="${u.uid}" data-def="${def.id}" data-side="${opts.side ?? 0}">
+    ${artOrIcon(def.id, def.art, 't-art', def.icon)}<i class="t-frame"></i>
     <span class="t-name">${esc(def.name)}</span>
     ${u.star > 1 ? `<span class="t-star">${stars(u.star)}</span>` : ''}
     ${es.length ? `<span class="t-ench">${es.map((e) => `<span title="${enchantName(e.k, e.lv)}">${ENCHANT_BASE[e.k].icon}<i>${'小中大'[e.lv - 1]}</i></span>`).join('')}</span>` : ''}
     <span class="t-kind ${k}"></span>
     <span class="t-cd">${cdText}${def.durability ? ` · 耐${def.durability}` : ''}</span>
-    ${opts.battle ? '<i class="cdbar"></i><i class="frost"></i>' : ''}
+    ${opts.battle ? '<i class="cdtrack"></i><i class="cdbar"></i><i class="frost"></i>' : ''}
   </div>`;
 }
 
