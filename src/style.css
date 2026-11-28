@@ -1601,3 +1601,18 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .foot-ic { width: 30px; height: 30px; fill: url(#g-gold); filter: drop-shadow(0 0 6px rgba(240, 181, 77, .5)); }
 .foot-btn span { font-family: var(--title-font); font-size: 17px; letter-spacing: 1px; text-shadow: 0 2px 3px #000; }
 .home-stat { margin: 6px 0 0; font-size: 11px; color: #cdbfa6; text-shadow: 0 1px 3px #000; }
+
+/* ════════ v0.10.2 商店卡比例：图片为主，价格小药丸居中 ════════ */
+.stage > .shop, .stage > .reward { min-height: 0; }
+.stage .shop .mcards, .stage .reward .mcards { flex: 1 1 auto; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
+.stage .mcard { min-height: 0; }
+.stage .mc-art { aspect-ratio: auto !important; flex: 1 1 auto; min-height: 52px; height: auto !important; }
+.stage .mc-name { flex: none; font-size: 13px; padding: 4px 6px 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stage .mc-text { flex: none; display: -webkit-box; -webkit-line-clamp: 1 !important; min-height: 0 !important; font-size: 10px; text-align: center; padding: 0 6px; }
+.stage .mcard > .btn { align-self: center; width: auto !important; min-width: 58%; height: 22px !important; padding: 0 12px !important; font-size: 12px !important; border-radius: 11px; margin: 4px auto 6px !important; flex: none; }
+.stage .mcard > .mc-btns { flex: none; margin: 4px 6px 6px !important; }
+.stage .mc-btns .btn { height: 22px !important; font-size: 11px !important; border-radius: 11px; }
+.stage .mcard > .sold { flex: none; margin: 4px auto 6px !important; line-height: 22px; }
+@media (max-height: 760px) { .stage .mc-text { display: none !important; } .stage .mc-art { min-height: 44px; } }
+/* 底部大按钮（继续 / 放弃奖励）也收一收 */
+.stage .reward > .btn.wide { height: 38px; padding: 0; font-size: 15px; }

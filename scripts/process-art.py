@@ -37,7 +37,8 @@ def chroma_key(im):
     a = np.asarray(im).astype(np.float32)
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
     greenness = g - np.maximum(r, b)          # 绿得越多越像背景
-    alpha = np.clip(1 - (greenness - 40) / 80, 0, 1)
+    # 绿幕不一定是纯 #00FF00（AI 常给偏暗 / 偏黄的绿）：明显偏绿就当背景
+    alpha = np.clip(1 - (greenness - 25) / 40, 0, 1)
     # 去绿边：绿色通道压到不超过红蓝的较大值
     g2 = np.where(greenness > 0, np.maximum(r, b) + greenness * alpha * 0.3, g)
     out = np.dstack([r, np.minimum(g, g2), b, alpha * 255]).astype(np.uint8)
@@ -58,7 +59,15 @@ for path in sorted(glob.glob(f'{SRC}/*')):
         out, img = 'ui_logo', fit_width(no_watermark(im), 720)
     elif name.startswith(KEYED):
         # 绿幕素材：抠掉纯绿背景（含边缘发绿），裁掉多余透明边，保留透明通道
-        rgba = chroma_key(no_watermark(Image.open(path).convert('RGB'), 0.06))
+        src = Image.open(path).convert('RGB')
+        if name.startswith(('ui_frame', 'ui_node_frame', 'map_scroll')):
+            # 边框上下对称：水印压在底边上，用上边翻转过来盖住底部，不裁掉底边
+            w0, h0 = src.size
+            band = int(h0 * 0.14)
+            src.paste(src.crop((0, 0, w0, band)).transpose(Image.FLIP_TOP_BOTTOM), (0, h0 - band))
+        else:
+            src = no_watermark(src, 0.06)
+        rgba = chroma_key(src)
         bbox = rgba.getchannel('A').getbbox()
         if bbox:
             rgba = rgba.crop(bbox)

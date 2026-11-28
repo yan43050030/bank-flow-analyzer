@@ -165,8 +165,18 @@ export function avatarHTML(art: string | undefined, fallback: string, cls = '', 
 }
 
 /** 背景图（public/art/bg_*.png 存在时生效） */
+/** 同一背景有备选图（bg_xxx1、bg_xxx2…）时，每次启动随机选一张，本次运行内保持不变 */
+const bgPick: Record<string, string | undefined> = {};
+function pickBg(name: string) {
+  if (!(name in bgPick)) {
+    const all = ['bg_' + name, ...[1, 2, 3].map((i) => `bg_${name}${i}`)].filter((k) => IMAGES[k]);
+    bgPick[name] = all.length ? IMAGES[all[Math.floor(Math.random() * all.length)]] : undefined;
+  }
+  return bgPick[name];
+}
+
 export function bgStyle(name: string) {
-  const src = IMAGES['bg_' + name];
+  const src = pickBg(name);
   // 用完整地址：CSS 变量里的相对路径会按样式表目录解析，导致找不到图
   return src ? ` style="--bg-img:url('${new URL(src, location.href).href}')" data-bg="1"` : '';
 }
