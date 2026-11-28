@@ -83,6 +83,47 @@ export function saveReplay(r: ReplayRecord) {
   write(REPLAY_KEY, list.slice(0, 10));
 }
 
+export function deleteReplay(id: number | 'all') {
+  write(REPLAY_KEY, id === 'all' ? null : loadReplays().filter((x) => x.id !== id));
+}
+
+/** 可以单独清除的数据类别 */
+export type DataKind = 'replays' | 'champions' | 'run' | 'progress' | 'mods' | 'tune' | 'all';
+export const DATA_KINDS: { k: DataKind; name: string; desc: string }[] = [
+  { k: 'replays', name: '战斗回放', desc: '最近 10 场战斗的回放' },
+  { k: 'champions', name: '冠军阵容', desc: '自己保存 / 导入的冠军阵容（内置的不受影响）' },
+  { k: 'run', name: '当前冒险', desc: '正在进行的这一局，以及擂台对手记录' },
+  { k: 'progress', name: '成就与图鉴', desc: '成就、图鉴、胜场统计、每日挑战记录（设置保留）' },
+  { k: 'mods', name: '内容编辑器模组', desc: '自己新增 / 修改的伙伴和秘宝' },
+  { k: 'tune', name: '数值调整', desc: '数值调整工具里改过的数值' },
+  { k: 'all', name: '全部数据', desc: '恢复成刚安装的样子（包括设置）' },
+];
+/** 清除一类数据 */
+export function clearData(kind: DataKind) {
+  const rm = (k: string) => {
+    try {
+      localStorage.removeItem(k);
+    } catch {
+      /* 忽略 */
+    }
+  };
+  if (kind === 'replays') rm(REPLAY_KEY);
+  else if (kind === 'champions') rm(CHAMP_KEY);
+  else if (kind === 'run') {
+    rm(RUN_KEY);
+    rm(GHOST_KEY);
+  } else if (kind === 'progress') {
+    const m = loadMeta();
+    saveMeta({ runs: 0, wins: 0, bestTrophies: 0, speed: m.speed, music: m.music, sfx: m.sfx, voice: m.voice, musicPrefs: m.musicPrefs, setup: m.setup, championFight: m.championFight });
+  } else if (kind === 'mods') rm('hdqx-mod-v1');
+  else if (kind === 'tune') rm('hdqx-tune-v1');
+  else {
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) if (localStorage.key(i)!.startsWith('hdqx-')) keys.push(localStorage.key(i)!);
+    keys.forEach(rm);
+  }
+}
+
 // ───────── 冠军阵容（本机保存，最多 30 个） ─────────
 const CHAMP_KEY = 'hdqx-champions-v1';
 export const loadChampions = (): Champion[] => (read<Champion[]>(CHAMP_KEY) ?? []).filter((c) => validChampion(c));

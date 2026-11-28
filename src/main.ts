@@ -3,6 +3,7 @@ import './style.css';
 import { App } from './ui/app';
 import { IMAGES } from './data/images';
 import { applyImageAliases } from './data/imageAliases';
+import { initFit } from './ui/scale';
 
 applyImageAliases();
 
@@ -39,4 +40,5 @@ if (modalBg) document.documentElement.style.setProperty('--modal-bg', `url('${ne
 if (IMAGES.bg_title) document.documentElement.style.setProperty('--page-bg', `url('${new URL(IMAGES.bg_title, location.href).href}')`);
 
 const root = document.getElementById('app')!;
+initFit(root);
 new App(root);

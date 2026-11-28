@@ -10,7 +10,7 @@ import { canPlace, cellsAt, ROWS, COLS, cellKey, defSpan } from '../core/grid';
 import { partnerDef } from '../data/partners';
 import { HEROES, HERO_MAP, RELIC_MAP } from '../data/relics';
 import { EVENT_MAP } from '../data/events';
-import { exportSave, importSave, addGhost, deleteChampion, loadChampions, loadGhosts, loadMeta, loadReplays, loadRun, saveChampion, saveMeta, saveReplay, saveRun, type ReplayRecord } from './storage';
+import { clearData, DATA_KINDS, deleteReplay, exportSave, importSave, type DataKind, addGhost, deleteChampion, loadChampions, loadGhosts, loadMeta, loadReplays, loadRun, saveChampion, saveMeta, saveReplay, saveRun, type ReplayRecord } from './storage';
 import { previewUnit } from '../core/preview';
 import { BLESSINGS, blessingFor } from '../data/blessings';
 import { PARTNERS } from '../data/partners';
@@ -35,6 +35,7 @@ function dailyInfo() {
 }
 import { avatarHTML, enchantLinesHTML, richText, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
 import { mountBattle } from './battleView';
+import { uiK } from './scale';
 import { RULES_HTML, CREDITS_HTML } from './rules';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
 import { audio, TRACKS, type Sfx } from './audio';
@@ -558,8 +559,8 @@ export class App {
     if (!list.length) return this.modal('<h3>战斗回放</h3><p class="muted">还没有战斗记录。打完一场战斗后就能在这里重看。</p>');
     const t = (ms: number) => new Date(ms).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     this.modal(`<h3>战斗回放</h3><p class="muted small">最近 ${list.length} 场，回放不影响存档和奖励</p><div class="ev-opts">${list
-      .map((r) => `<button class="btn ev-opt" data-act="play-replay" data-id="${r.id}"><b>${r.won === undefined ? '' : r.won ? '✅ 胜利 · ' : '❌ 失败 · '}${esc(r.title)}</b><small>${t(r.time)} · 我方 ${r.player.board.length} 个伙伴 vs 敌方 ${r.enemy.board.length} 个</small></button>`)
-      .join('')}</div>`);
+      .map((r) => `<div class="rp-row"><button class="btn ev-opt" data-act="play-replay" data-id="${r.id}"><b>${r.won === undefined ? '' : r.won ? '✅ 胜利 · ' : '❌ 失败 · '}${esc(r.title)}</b><small>${t(r.time)} · 我方 ${r.player.board.length} 个伙伴 vs 敌方 ${r.enemy.board.length} 个</small></button><button class="btn sm warn rp-del" data-act="replay-del" data-id="${r.id}" aria-label="删除这场回放">删除</button></div>`)
+      .join('')}</div><button class="btn warn wide" data-act="replay-del" data-id="all">清空全部回放</button>`);
   }
 
   private showMusic() {
@@ -758,8 +759,9 @@ export class App {
     const cell = (tile.closest('#benchgrid, #myboard')?.querySelector('.cell') ?? this.root.querySelector('#myboard .cell')) as HTMLElement;
     const cr = cell.getBoundingClientRect();
     const tr = tile.getBoundingClientRect();
-    const grabC = Math.max(0, Math.min(w - 1, Math.floor((e.clientX - tr.left) / (cr.width + 4))));
-    const grabR = Math.max(0, Math.min(h - 1, Math.floor((e.clientY - tr.top) / (cr.height + 4))));
+    const gap = 4 * uiK();
+    const grabC = Math.max(0, Math.min(w - 1, Math.floor((e.clientX - tr.left) / (cr.width + gap))));
+    const grabR = Math.max(0, Math.min(h - 1, Math.floor((e.clientY - tr.top) / (cr.height + gap))));
     this.drag = { uid, startX: e.clientX, startY: e.clientY, started: false, w, h, cellW: cr.width, cellH: cr.height, pointerId: e.pointerId, grabR, grabC };
   }
 
@@ -773,8 +775,11 @@ export class App {
       const src = this.root.querySelector(`.game .tile[data-uid="${d.uid}"]`) as HTMLElement;
       const ghost = src.cloneNode(true) as HTMLElement;
       ghost.classList.add('drag-ghost');
-      ghost.style.width = d.w * d.cellW + (d.w - 1) * 4 + 'px';
-      ghost.style.height = d.h * d.cellH + (d.h - 1) * 4 + 'px';
+      // 拖动的影子放在 body 上（不受缩放影响），按缩放倍数还原卡牌原样
+      const k = uiK();
+      ghost.style.width = (d.w * d.cellW) / k + (d.w - 1) * 4 + 'px';
+      ghost.style.height = (d.h * d.cellH) / k + (d.h - 1) * 4 + 'px';
+      ghost.style.transformOrigin = '0 0';
       ghost.style.gridArea = 'auto';
       document.body.appendChild(ghost);
       d.ghost = ghost;
@@ -783,7 +788,8 @@ export class App {
       this.sfx('pickup');
     }
     e.preventDefault();
-    d.ghost!.style.transform = `translate(${e.clientX - d.cellW / 2 - d.grabC * (d.cellW + 4)}px, ${e.clientY - d.cellH / 2 - d.grabR * (d.cellH + 4)}px)`;
+    const gk = uiK(), gg = 4 * gk;
+    d.ghost!.style.transform = `translate(${e.clientX - d.cellW / 2 - d.grabC * (d.cellW + gg)}px, ${e.clientY - d.cellH / 2 - d.grabR * (d.cellH + gg)}px) scale(${gk})`;
     this.highlightDrop(e.clientX, e.clientY);
   }
 
@@ -798,8 +804,9 @@ export class App {
       // 用坐标计算格子（指针可能落在其他棋子上）
       const first = grid.querySelector('.cell[data-r="0"][data-c="0"]') as HTMLElement;
       const fr = first.getBoundingClientRect();
-      const c = Math.floor((x - fr.left) / (fr.width + 4));
-      const r = Math.floor((y - fr.top) / (fr.height + 4));
+      const gap = 4 * uiK();
+      const c = Math.floor((x - fr.left) / (fr.width + gap));
+      const r = Math.floor((y - fr.top) / (fr.height + gap));
       const ar = r - (this.drag?.grabR ?? 0);
       const ac = c - (this.drag?.grabC ?? 0);
       if (ar >= 0 && ar < ROWS && ac >= 0 && ac < COLS) return { kind: 'cell', r: ar, c: ac, where };
@@ -1092,7 +1099,7 @@ export class App {
             <div class="set-group"><div class="set-title">关于</div>
               ${row('check-update', UI_ICON.update, '检查更新', `当前版本 v${APP_VERSION}`)}
               ${!isNative() && 'requestFullscreen' in document.documentElement ? row('fullscreen', UI_ICON.expand, document.fullscreenElement ? '退出全屏' : '全屏模式', '隐藏浏览器地址栏') : ''}
-              ${row('save-io', UI_ICON.treasure, '存档搬家', '导出 / 导入全部进度（换手机、重装前用）')}
+              ${row('save-io', UI_ICON.treasure, '存档管理', '备份 / 恢复存档，删除回放、冠军阵容等数据')}
               ${row('credits', UI_ICON.credits, '素材致谢', '图标、音乐、美术来源')}
             </div>
             ${inRun ? `<div class="set-group danger">
@@ -1114,14 +1121,17 @@ export class App {
       case 'save-io': {
         this.save();
         const code = exportSave();
-        return this.modal(`<h3>存档搬家</h3>
-          <p class="muted small">包含当前冒险、冠军阵容、成就、设置、回放等全部本地数据。重装 App 或换手机前，先把下面这段文字复制保存（发给自己的微信 / 备忘录都可以），装好后在这里粘贴导入。</p>
-          <textarea id="share-code" rows="4" readonly>${esc(code)}</textarea>
-          <button class="btn wide" data-act="copy-code">复制存档</button>
-          <h4>导入存档</h4>
-          <textarea id="save-in" rows="3" placeholder="粘贴 HDQXSAVE1: 开头的存档文字"></textarea>
-          <button class="btn pri wide" data-act="save-import">导入（会覆盖当前进度）</button>
-          <p class="muted small">存档大小 ${Math.round(code.length / 1024)} KB</p>`);
+        return this.modal(`<h3>存档管理</h3>
+          <p class="muted small">游戏进度自动保存在本机（手机 App 或这个浏览器里）。重装 App、换手机、换浏览器前，先备份存档；之后在这里导入即可恢复。存档大小 ${Math.round(code.length / 1024)} KB。</p>
+          <h4>备份</h4>
+          <div class="sv-btns"><button class="btn pri" data-act="save-download">下载存档文件</button><button class="btn" data-act="copy-code">复制存档文字</button></div>
+          <textarea id="share-code" rows="3" readonly>${esc(code)}</textarea>
+          <h4>恢复</h4>
+          <div class="sv-btns"><button class="btn" data-act="save-file">从存档文件导入</button></div>
+          <textarea id="save-in" rows="2" placeholder="或者粘贴 HDQXSAVE1: 开头的存档文字"></textarea>
+          <button class="btn wide" data-act="save-import">导入文字（会覆盖当前进度）</button>
+          <h4>清除数据</h4>
+          <div class="sv-clear">${DATA_KINDS.map((d) => `<button class="btn sm${d.k === 'all' ? ' warn' : ''}" data-act="data-clear" data-k="${d.k}"><b>${d.name}</b><small>${d.desc}</small></button>`).join('')}</div>`);
       }
       case 'save-import': {
         const ta = this.root.querySelector('#save-in') as HTMLTextAreaElement | null;
@@ -1170,6 +1180,53 @@ export class App {
         return this.modal(CREDITS_HTML);
       case 'replays':
         return this.showReplays();
+      case 'replay-del': {
+        const id = el.dataset.id === 'all' ? 'all' : Number(el.dataset.id);
+        if (id === 'all' && !confirm('清空全部战斗回放？')) return;
+        deleteReplay(id);
+        this.toast(id === 'all' ? '已清空回放' : '已删除这场回放');
+        return this.showReplays();
+      }
+      case 'save-download': {
+        this.save();
+        const blob = new Blob([exportSave()], { type: 'text/plain' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `荒灯棋匣存档-${new Date().toISOString().slice(0, 10)}.txt`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        return this.toast('已下载存档文件（手机 App 里如果没反应，请用上面的"复制存档"）');
+      }
+      case 'save-file': {
+        const inp = document.createElement('input');
+        inp.type = 'file';
+        inp.accept = '.txt,text/plain';
+        inp.onchange = async () => {
+          const f = inp.files?.[0];
+          if (!f) return;
+          const n = importSave(await f.text());
+          if (!n) return this.toast('这个文件不是荒灯棋匣的存档', true);
+          this.frozen = true;
+          this.toast(`已导入 ${n} 项数据，正在重新载入…`);
+          setTimeout(() => location.reload(), 800);
+        };
+        inp.click();
+        return;
+      }
+      case 'data-clear': {
+        const k = el.dataset.k as DataKind;
+        const info = DATA_KINDS.find((x) => x.k === k)!;
+        if (!confirm(`确定清除「${info.name}」？\n${info.desc}\n清除后无法恢复，建议先下载存档备份。`)) return;
+        if (k === 'all' && !confirm('再确认一次：清除全部数据，游戏会恢复成刚安装的样子。')) return;
+        clearData(k);
+        if (k === 'replays' || k === 'champions') return this.toast(`已清除${info.name}`);
+        this.frozen = true;
+        this.toast(`已清除${info.name}，正在重新载入…`);
+        setTimeout(() => location.reload(), 700);
+        return;
+      }
       case 'play-replay': {
         const r = loadReplays().find((x) => x.id === Number(el.dataset.id));
         if (!r) return;

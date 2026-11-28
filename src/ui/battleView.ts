@@ -6,6 +6,7 @@ import { RELIC_MAP } from '../data/relics';
 import { avatarHTML, bgStyle, detailHTML, esc, gridHTML, relicSlotsHTML, tileHTML } from './components';
 import { ENCHANT_BASE, enchantDesc, enchantName } from '../core/enchant';
 import { KIND_NAME } from './describe';
+import { uiK } from './scale';
 import { audio } from './audio';
 import { IMAGES } from '../data/images';
 import { artOrIcon } from './icons';
@@ -148,7 +149,8 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   const rel = (e: Element) => {
     const a = e.getBoundingClientRect();
     const r = el.getBoundingClientRect();
-    return { x: a.left - r.left + a.width / 2, y: a.top - r.top + a.height / 2 };
+    const k = uiK();
+    return { x: (a.left - r.left + a.width / 2) / k, y: (a.top - r.top + a.height / 2) / k };
   };
   const heroAva = (side: Side) => bars[side].querySelector('.h-ava')!;
 
@@ -201,7 +203,8 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         const timer = setInterval(() => {
           const r = d.getBoundingClientRect();
           if (!r.width) return;
-          const x = r.left - host.left + r.width / 2, y = r.top - host.top + r.height / 2;
+          const k = uiK();
+          const x = (r.left - host.left + r.width / 2) / k, y = (r.top - host.top + r.height / 2) / k;
           const fall = cls === 'pj-poison' ? 26 : cls === 'pj-burn' ? -16 : 0;
           part(x + rnd(-4, 4), y + rnd(-4, 4), 'trail ' + tcls, [
             { transform: 'translate(-50%,-50%) scale(1)', opacity: 0.9 },
@@ -428,7 +431,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     d.className = 'tagfx ' + cls;
     d.textContent = text;
     d.style.left = p.x + 'px';
-    d.style.top = p.y - t.getBoundingClientRect().height / 2 + 'px';
+    d.style.top = p.y - t.getBoundingClientRect().height / 2 / uiK() + 'px';
     fx.appendChild(d);
     d.animate([
       { transform: 'translate(-50%, 0) scale(.6)', opacity: 0 },
