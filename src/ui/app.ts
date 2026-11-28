@@ -61,6 +61,11 @@ export class App {
     window.addEventListener('pointerup', (e) => this.onPointerUp(e));
     window.addEventListener('pointercancel', () => this.endDrag());
     document.addEventListener('pointerdown', () => audio.unlock(), { once: true });
+    // 切到后台 / 退出时再存一次（平时每一步操作都会自动存档）
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.save();
+    });
+    window.addEventListener('pagehide', () => this.save());
     this.title();
     void markAppReady();
     // App 内每天自动检查一次更新
@@ -135,24 +140,31 @@ export class App {
     audio.music('town');
     const unl = g.unlocked;
     const expPct = s.level >= MAX_LEVEL ? 100 : (s.exp / expToNext(s.level)) * 100;
+    const hp = g.maxHp;
     this.root.innerHTML = `<div class="game">
-      <header class="topbar">
-        <span class="tb-hero">${avatarHTML(g.hero.art, g.hero.icon, 'tiny', 'hero_' + g.hero.id)}<b>Lv${s.level}</b><span class="expbar"><i style="width:${expPct}%"></i></span></span>
-        <span class="tb-gold">${svgIcon(UI_ICON.coin, 'ui-ic gold')}${s.gold}</span>
-        <span class="tb-conf" title="信心">${'♥'.repeat(Math.max(0, s.confidence))}<s>${'♥'.repeat(Math.max(0, MAX_CONF - s.confidence))}</s></span>
-        <span class="tb-cup">${svgIcon(UI_ICON.arena, 'ui-ic gold')}${s.trophies}/${TROPHIES_TO_WIN}</span>
-        <button class="tb-menu" data-act="menu" aria-label="菜单">☰</button>
-        <div class="sell-zone">${svgIcon(UI_ICON.coin, 'ui-ic gold')} 拖到这里出售</div>
-      </header>
       <main class="stage"${bgStyle(s.phase.kind === 'shop' ? 'shop' : s.phase.kind === 'event' || s.phase.kind === 'training' ? 'event' : 'map')}>${this.ui.benchOpen ? this.benchHTML() : this.stageHTML()}</main>
+      <div class="sell-zone">${svgIcon(UI_ICON.coin, 'ui-ic gold')} 拖到这里出售</div>
       <section class="board-panel">
+        ${s.pendingUnlocks > 0 ? `<div class="pending unlock">🔓 升级了！点任意一个带锁的格子解锁（还可解锁 ${s.pendingUnlocks} 个）</div>` : ''}
         ${s.pendingEnchant ? `<div class="pending">✨ 点一个伙伴施加「${ENCHANTS[s.pendingEnchant].name}」 <button class="btn sm ghost" data-act="drop-enchant">放弃</button></div>` : ''}
         ${this.ui.mode === 'train' ? `<div class="pending">🏋️ 点一个 ★1 伙伴升到 ★2 <button class="btn sm ghost" data-act="train-cancel">取消</button></div>` : ''}
-        ${gridHTML(s.board, unl, { id: 'myboard' })}
-        <div class="hero-row">
-          <button class="hr-hero" data-act="hero-info">${avatarHTML(g.hero.art, g.hero.icon, 'small', 'hero_' + g.hero.id)}<span>${g.hero.name}<small>❤ ${g.maxHp}</small></span></button>
-          <span class="hr-relics">${relicSlotsHTML(s.relics, g.relicSlots)}</span>
-          <button class="bench-btn${this.ui.benchOpen ? ' on' : ''}" data-act="toggle-bench">${svgIcon(UI_ICON.treasure, 'ui-ic gold')}仓库<small>${g.benchUsed()}/${BENCH_SIZE}</small></button>
+        ${gridHTML(s.board, unl, { id: 'myboard', unlockable: s.pendingUnlocks > 0 })}
+        <div class="hud">
+          <button class="hud-hero" data-act="hero-info" aria-label="主角信息">${avatarHTML(g.hero.art, g.hero.icon, 'hud-ava', 'hero_' + g.hero.id)}<span class="hud-lv">${s.level}</span></button>
+          <div class="hud-mid">
+            <div class="hud-stats">
+              <span class="hs-gold" title="金币">${svgIcon(UI_ICON.coin, 'ui-ic gold')}${s.gold}</span>
+              <span class="hs-conf" title="信心（输一场扣 1）">${'♥'.repeat(Math.max(0, s.confidence))}<s>${'♥'.repeat(Math.max(0, MAX_CONF - s.confidence))}</s></span>
+              <span class="hs-cup" title="奖杯">${svgIcon(UI_ICON.arena, 'ui-ic gold')}${s.trophies}/${TROPHIES_TO_WIN}</span>
+              <span class="hs-hp" title="主角生命">❤${hp}</span>
+            </div>
+            <div class="hud-exp" title="经验"><i style="width:${expPct}%"></i><span>Lv${s.level} · ${s.level >= MAX_LEVEL ? '满级' : `${s.exp}/${expToNext(s.level)}`}</span></div>
+            <div class="hud-relics">${relicSlotsHTML(s.relics, g.relicSlots)}</div>
+          </div>
+          <div class="hud-btns">
+            <button class="bench-btn${this.ui.benchOpen ? ' on' : ''}" data-act="toggle-bench">${svgIcon(UI_ICON.treasure, 'ui-ic gold')}仓库<small>${g.benchUsed()}/${BENCH_SIZE}</small></button>
+            <button class="hud-menu" data-act="menu" aria-label="菜单">☰</button>
+          </div>
         </div>
       </section>
       <div class="toast${this.ui.toast ? ' show' : ''}">${esc(this.ui.toast)}</div>
@@ -193,7 +205,7 @@ export class App {
           <div class="st-head"><b>${svgIcon(UI_ICON.shop, 'ui-ic gold')} 旅行商人</b><span><button class="btn sm" data-act="refresh">刷新 ${g.refreshCost() ? g.refreshCost() + '金' : '（免费）'}</button> <button class="btn sm pri" data-act="leave">离开</button></span></div>
           <div class="mcards">${ph.items.map((it, i) => {
             const buy = it.sold ? '<div class="sold">已售出</div>' : `<button class="btn sm pri buy" data-act="buy" data-i="${i}" ${s.gold < it.price ? 'disabled' : ''}>${it.price} 金</button>`;
-            if (it.type === 'partner') return miniCardHTML(it.id, 1, buy, this.owned1(it.id));
+            if (it.type === 'partner') return miniCardHTML(it.id, it.star ?? 1, buy, (it.star ?? 1) === 1 ? this.owned1(it.id) : 0);
             if (it.type === 'relic') return miniRelicHTML(it.id, buy);
             if (it.type === 'enchant') { const e = ENCHANTS[it.id as keyof typeof ENCHANTS]; return miniItemHTML(UI_ICON.enchant, e.name, e.desc, buy, 'enchant_' + it.id); }
             return miniItemHTML(UI_ICON.book, '修行手册', '获得 4 点经验', buy, 'item_exp');
@@ -228,7 +240,7 @@ export class App {
       case 'treasure':
         return `<div class="reward"><h2>${svgIcon(UI_ICON.treasure, 'ui-ic gold')} 宝箱</h2>
           ${ph.relics.length ? `<div class="mcards">${ph.relics.map((id) => miniRelicHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">拿取</button>`)).join('')}</div>` : '<p>已拿取。</p>'}
-          <button class="btn pri wide" data-act="leave">继续</button></div>`;
+          <button class="btn ${ph.relics.length ? 'ghost' : 'pri'} wide" data-act="leave">${ph.relics.length ? '都不要，跳过' : '继续'}</button></div>`;
       default:
         return '';
     }
@@ -279,7 +291,7 @@ export class App {
     this.stopBattle = mountBattle(this.root.querySelector('.battle-root') as HTMLElement, {
       player: g.playerLoadout(),
       enemy: ph.enemy,
-      playerCells: g.cellCount,
+      playerUnlocked: g.unlocked,
       enemyLevel: ph.enemyLevel,
       playerLevel: g.s.level,
       seed: ph.seed,
@@ -441,6 +453,15 @@ export class App {
       return;
     }
     if (target.classList.contains('modal')) this.closeModal();
+    const cell = target.closest('#myboard .cell.lock') as HTMLElement | null;
+    if (cell && this.game) {
+      if (this.game.s.pendingUnlocks > 0 && this.game.unlockCell(Number(cell.dataset.r), Number(cell.dataset.c))) {
+        this.sfx('levelup');
+        this.toast('格子已解锁');
+        this.save();
+        this.render();
+      } else this.toast('这个格子还锁着，升级后可以选择解锁', true);
+    }
   }
 
   private tapUnit(uid: number) {

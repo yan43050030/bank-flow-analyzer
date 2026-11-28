@@ -1,4 +1,5 @@
-import type { Loadout, Placed, Star } from './types';
+import type { Loadout, PartnerDef, Placed, Star } from './types';
+import { CONFIG, type DiffSpec } from './config';
 import { SHOP_PARTNERS as PARTNERS, partnerDef } from '../data/partners';
 import { RELICS } from '../data/relics';
 import { findSpot, unlockedSet } from './grid';
@@ -47,23 +48,39 @@ export interface EnemySpec {
  * 按强度 power 生成敌方阵容。
  * power 约等于"玩家此时应有的等级"，精英 / 擂台会在此基础上加成。
  */
-export function genEnemy(rng: Rng, power: number, kind: 'wild' | 'elite' | 'arena'): EnemySpec {
-  const level = Math.max(1, Math.min(13, Math.round(power)));
-  const cells = Math.min(15, (kind === 'wild' ? 1 : 2) + level);
+export function genEnemy(
+  rng: Rng,
+  power: number,
+  kind: 'wild' | 'elite' | 'arena',
+  diff: DiffSpec = CONFIG.difficulty.normal,
+  available: PartnerDef[] = PARTNERS,
+): EnemySpec {
+  const p = power * diff.power;
+  const level = Math.max(1, Math.min(13, Math.round(p)));
+  // 敌人格子：野怪 1+等级，精英 / 擂台 2+等级，再按难度增减
+  // 难度带来的额外格子随进度逐步加满（开局不至于太难）
+  const extra = Math.round(diff.extraUnits * Math.min(1, p / 5));
+  const cells = Math.max(2, Math.min(15, (kind === 'wild' ? 1 : 2) + level + extra));
   const unlocked = unlockedSet(cells);
   const board: Placed[] = [];
-  const maxTier = power < 3 ? 1 : power < 6 ? 2 : 3;
-  const pool = PARTNERS.filter((p) => p.tier <= maxTier);
-  const starChance = Math.min(0.6, Math.max(0, (power - 3) * 0.07)) + (kind === 'elite' ? 0.1 : 0);
-  const star3Chance = Math.max(0, (power - 8) * 0.05);
+  const maxTier = p < 3 ? 1 : p < 6 ? 2 : 3;
+  let pool = available.filter((d) => d.tier <= maxTier);
+  if (pool.length < 3) pool = available.length ? available : PARTNERS;
+  const starChance = Math.max(0, Math.min(0.75, (p - 3) * 0.07 + (kind === 'elite' ? 0.1 : 0) + diff.star));
+  const star3Chance = Math.max(0, (p - 8) * 0.05 + diff.star / 2);
   let uid = 1000;
   let attempts = 0;
   let used = 0;
   // 第一个伙伴保证是伤害类
-  const damagePool = pool.filter((p) => p.cd !== undefined && p.actions.some((a) => a.kind === 'attack' || a.kind === 'poison' || a.kind === 'burn'));
-  while (attempts < 40 && used < cells) {
+  const isDmg = (d: PartnerDef) => d.cd !== undefined && d.actions.some((a) => a.kind === 'attack' || a.kind === 'poison' || a.kind === 'burn');
+  const damagePool = pool.filter(isDmg).length ? pool.filter(isDmg) : pool;
+  // 尽量填满：剩 1 格时只挑小型
+  while (attempts < 80 && used < cells) {
     attempts++;
-    const def = board.length === 0 ? rng.pick(damagePool) : rng.weighted(pool, (p) => (p.tier === 3 ? 0.5 : p.tier === 2 ? 1 : 1.4));
+    const left = cells - used;
+    const fit = pool.filter((d) => (d.size === 's' ? 1 : d.size === 'm' ? 2 : 3) <= left);
+    if (!fit.length) break;
+    const def = board.length === 0 ? rng.pick(damagePool) : rng.weighted(fit, (d) => (d.tier === 3 ? 0.5 : d.tier === 2 ? 1 : 1.4));
     const spot = findSpot(board, unlocked, def.id);
     if (!spot) continue;
     let star: Star = 1;
@@ -71,7 +88,7 @@ export function genEnemy(rng: Rng, power: number, kind: 'wild' | 'elite' | 'aren
     board.push({ uid: uid++, defId: def.id, star, r: spot[0], c: spot[1] });
     used += def.size === 's' ? 1 : def.size === 'm' ? 2 : 3;
   }
-  const relicCount = Math.min(6, Math.floor(power / 2.5) + (kind === 'elite' ? 1 : 0) + (kind === 'arena' ? 1 : 0));
+  const relicCount = Math.max(0, Math.min(6, Math.floor(p / 2.5) + (kind === 'elite' ? 1 : 0) + (kind === 'arena' ? 1 : 0) + diff.relics));
   const relics = rng.sample(RELICS.filter((r) => r.tier <= maxTier), relicCount);
   const foe = kind === 'wild' ? rng.pick(WILD_FOES) : rng.pick(ARENA_FOES);
   const baseHp = kind === 'wild' ? 150 : kind === 'elite' ? 200 : 220;
@@ -82,7 +99,7 @@ export function genEnemy(rng: Rng, power: number, kind: 'wild' | 'elite' | 'aren
       icon: foe.icon,
       art: foe.art,
       img: 'enemy_' + foe.id,
-      maxHp: baseHp + 20 * (level - 1),
+      maxHp: Math.round((baseHp + 20 * (level - 1)) * diff.hp),
       board,
       effects: relics.map((r) => r.effect),
       relicIds: relics.map((r) => r.id),
@@ -90,12 +107,15 @@ export function genEnemy(rng: Rng, power: number, kind: 'wild' | 'elite' | 'aren
   };
 }
 
-/** 可被俘获的伙伴：取敌方阵容中的伙伴（降为 ★1） */
-export function captureOptions(rng: Rng, enemy: Loadout, n = 3): string[] {
-  const ids = [...new Set(enemy.board.map((p) => p.defId))];
+/** 可被俘获的伙伴：取敌方阵容中的伙伴（降为 ★1），不足 3 个时从本局可用伙伴里补 */
+export function captureOptions(rng: Rng, enemy: Loadout, n = 3, available: PartnerDef[] = PARTNERS): string[] {
+  const allowed = new Set(available.map((d) => d.id));
+  const ids = [...new Set(enemy.board.map((q) => q.defId))].filter((id) => allowed.has(id));
   const picked = rng.sample(ids, n);
-  while (picked.length < n) {
-    const extra = rng.pick(PARTNERS.filter((p) => p.tier === 1)).id;
+  const fill = available.filter((d) => d.tier === 1).length ? available.filter((d) => d.tier === 1) : available;
+  let guard = 0;
+  while (picked.length < n && guard++ < 50) {
+    const extra = rng.pick(fill).id;
     if (!picked.includes(extra)) picked.push(extra);
   }
   return picked.filter((id) => partnerDef(id));

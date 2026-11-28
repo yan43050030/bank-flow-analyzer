@@ -21,6 +21,7 @@ export const UI_ICON = {
   mech: gi('gears'),
   plant: gi('vine-leaf'),
   spirit: gi('spark-spirit'),
+  lock: gi('padlock'),
 };
 
 /** 生成内联 SVG；cls 控制颜色和尺寸（填充用 CSS 渐变） */

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Battle } from '../src/core/battle';
 import type { Loadout, Placed, RelicEffect } from '../src/core/types';
-import { buildAdjacency, canPlace, unlockedSet } from '../src/core/grid';
+import { buildAdjacency, canPlace, cellsAt, unlockedSet } from '../src/core/grid';
+import { partnerDef } from '../src/data/partners';
+import { CONFIG } from '../src/core/config';
 import { Game } from '../src/core/run';
 import { genEnemy } from '../src/core/enemy';
 import { Rng } from '../src/core/rng';
@@ -39,11 +41,12 @@ describe('战斗规则', () => {
 
   it('剧毒：层数不减、无视护甲、治疗减半', () => {
     const b = new Battle(lo([{ uid: 1, defId: 'toad', star: 1, r: 1, c: 1 }]), lo([], [{ startShield: 100 }]), 1);
-    for (let i = 0; i < 140; i++) b.step(); // 7 秒：施加 6 层
-    expect(b.heroes[1].poison).toBe(6);
+    for (let i = 0; i < 140; i++) b.step(); // 7 秒：施加 1×3 = 3 层
+    expect(b.heroes[1].poison).toBe(3);
     const hp = b.heroes[1].hp;
-    for (let i = 0; i < 40; i++) b.step(); // 再 2 秒 → 12 点
-    expect(hp - b.heroes[1].hp).toBe(12);
+    for (let i = 0; i < 40; i++) b.step(); // 再 2 秒 → 6 点，层数不减
+    expect(hp - b.heroes[1].hp).toBe(6);
+    expect(b.heroes[1].poison).toBe(3);
     expect(b.heroes[1].shield).toBe(100);
   });
 
@@ -64,7 +67,7 @@ describe('战斗规则', () => {
       { uid: 2, defId: 'echo_bat', star: 1, r: 1, c: 2 },
     ]), empty, 1);
     for (let i = 0; i < 100; i++) b.step();
-    expect(b.heroes[1].hp).toBe(200 - 8 - 7);
+    expect(b.heroes[1].hp).toBe(200 - 8 - 9);
     // 蝙蝠在左边时不触发
     const b2 = new Battle(lo([
       { uid: 1, defId: 'spark_beetle', star: 1, r: 1, c: 2 },
@@ -76,7 +79,7 @@ describe('战斗规则', () => {
 
   it('冰冻会暂停冷却', () => {
     const b = new Battle(lo([{ uid: 1, defId: 'jellyfish', star: 1, r: 0, c: 1 }]), lo([{ uid: 9, defId: 'iron_wolf', star: 1, r: 1, c: 1 }]), 1);
-    for (let i = 0; i < 160; i++) b.step(); // 8 秒：水母激活，冻结狼 1.5 秒
+    for (let i = 0; i < 130; i++) b.step(); // 6.5 秒：水母 6 秒激活，冻结狼 2.5 秒
     const wolf = b.unitByUid(1, 9)!;
     expect(wolf.frozen).toBeGreaterThan(1.3);
   });
@@ -139,6 +142,41 @@ describe('战斗规则', () => {
 });
 
 describe('一局流程', () => {
+  it('升级后自选解锁格子', () => {
+    const g = Game.newRun('keeper', 3);
+    expect(g.cellCount).toBe(3);
+    g.gainExp(3); // Lv2
+    expect(g.s.pendingUnlocks).toBe(1);
+    expect(g.unlockCell(0, 0)).toBe(true); // 角落也能选
+    expect(g.unlockCell(0, 4)).toBe(false); // 没有剩余次数
+    expect(g.unlocked.has(0)).toBe(true);
+  });
+
+  it('自定义种族：商店、初始伙伴、敌人都只出所选种族', () => {
+    const g = Game.newRun('keeper', 5, { races: ['dragon', 'mech'] });
+    const ok = (id: string) => ['dragon', 'mech'].includes(partnerDef(id).race);
+    expect(g.allUnits().every((u) => ok(u.defId))).toBe(true);
+    for (let i = 0; i < 20; i++) expect(g.genShop().filter((x) => x.type === 'partner').every((x) => ok(x.id))).toBe(true);
+    const e = genEnemy(new Rng(1), 6, 'arena', undefined, g.pool);
+    expect(e.loadout.board.every((u) => ok(u.defId))).toBe(true);
+  });
+
+  it('难度越高，敌人格子和血量越多', () => {
+    const n = genEnemy(new Rng(2), 5, 'arena', CONFIG.difficulty.normal);
+    const h = genEnemy(new Rng(2), 5, 'arena', CONFIG.difficulty.nightmare);
+    const cells = (b: Placed[]) => b.reduce((s, u) => s + cellsAt(partnerDef(u.defId), 0, 0).length, 0);
+    expect(cells(h.loadout.board)).toBeGreaterThan(cells(n.loadout.board));
+    expect(h.loadout.maxHp).toBeGreaterThan(n.loadout.maxHp);
+  });
+
+  it('后期商店会出售 ★2', () => {
+    const g = Game.newRun('keeper', 9);
+    g.s.segment = 6;
+    let star2 = 0;
+    for (let i = 0; i < 60; i++) star2 += g.genShop().filter((x) => x.star === 2 || x.star === 3).length;
+    expect(star2).toBeGreaterThan(0);
+  });
+
   it('合成：3 个同名 ★1 → ★2', () => {
     const g = Game.newRun('keeper', 3);
     g.s.board = []; g.s.bench = [];
@@ -191,12 +229,11 @@ describe('一局流程', () => {
 
   it('中型拖到两个小型上：两个小型整体挪到中型原来的位置', () => {
     const g = Game.newRun('keeper', 3);
-    g.s.level = 5; // 中排 3 格 + 中列
     g.s.board = [
       { uid: 60, defId: 'iron_wolf', star: 1, r: 1, c: 1 }, // 占 (1,1)(1,2)
       { uid: 61, defId: 'toad', star: 1, r: 1, c: 3 },
     ];
-    g.s.level = 7; // 再开 (0,1)(2,1)，中排仍是 1~3
+    g.s.cells = [...unlockedSet(7)];
     // 把小型放到 (0,2)，狼拖到 (1,2)-(1,3)：盖住蟾蜍
     expect(g.moveUnit(60, 1, 2)).toBe(true);
     expect(g.s.board.find((u) => u.uid === 60)).toMatchObject({ r: 1, c: 2 });
@@ -205,7 +242,7 @@ describe('一局流程', () => {
 
   it('中型拖到两个小型上（完全覆盖）', () => {
     const g = Game.newRun('keeper', 3);
-    g.s.level = 13;
+    g.s.cells = [...unlockedSet(15)];
     g.s.board = [
       { uid: 70, defId: 'iron_wolf', star: 1, r: 0, c: 0 },
       { uid: 71, defId: 'toad', star: 1, r: 1, c: 0 },
@@ -219,7 +256,7 @@ describe('一局流程', () => {
 
   it('换位放不下时不改动任何东西', () => {
     const g = Game.newRun('keeper', 3);
-    g.s.level = 1; // 只有中排 (1,1)(1,2)(1,3)
+    g.s.cells = [...unlockedSet(3)]; // 只有中排 (1,1)(1,2)(1,3)
     g.s.board = [
       { uid: 80, defId: 'iron_wolf', star: 1, r: 1, c: 1 },
       { uid: 81, defId: 'toad', star: 1, r: 1, c: 3 },
@@ -248,6 +285,7 @@ describe('一局流程', () => {
       const g = Game.newRun(["keeper", "tamer", "alchemist", "machinist"][seed % 4], seed);
       let guard = 0;
       while (g.s.phase.kind !== 'over' && guard++ < 400) {
+        g.autoUnlock();
         const ph = g.s.phase;
         if (ph.kind === 'map') g.chooseNode(g.s.options[0]);
         else if (ph.kind === 'battle') {

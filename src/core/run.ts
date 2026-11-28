@@ -1,8 +1,9 @@
-import type { EnchantKind, Loadout, Placed, Star, Unit } from './types';
+import type { EnchantKind, Loadout, PartnerDef, Placed, Race, Star, Unit } from './types';
 import { SHOP_PARTNERS as PARTNERS, partnerDef } from '../data/partners';
 import { HERO_MAP, RELICS, RELIC_MAP } from '../data/relics';
 import { EVENTS } from '../data/events';
-import { canPlace, cellsAt, findSpot, occupancy, unlockedSet, cellKey } from './grid';
+import { canPlace, cellsAt, findSpot, occupancy, unlockedSet, cellKey, UNLOCK_ORDER } from './grid';
+import { CONFIG, type Difficulty } from './config';
 import { Rng, newSeed } from './rng';
 import { captureOptions, genEnemy } from './enemy';
 
@@ -38,15 +39,19 @@ export const BASE_RELIC_SLOTS = 6;
 export const MAX_LEVEL = 13;
 export const STEPS_PER_SEGMENT = 3;
 
-export const PARTNER_PRICE = { 1: 3, 2: 5, 3: 8 } as const;
-export const RELIC_PRICE = { 1: 6, 2: 8, 3: 11 } as const;
-export const ENCHANT_PRICE = 4;
-export const EXP_PRICE = 4;
+export const ALL_RACES: Race[] = ['beast', 'dragon', 'mech', 'plant', 'spirit'];
+const STAR_COPIES: Record<Star, number> = { 1: 1, 2: 3, 3: 9 };
+
+export interface RunOptions {
+  difficulty?: Difficulty;
+  races?: Race[];
+}
 
 export interface ShopItem {
   type: 'partner' | 'relic' | 'enchant' | 'exp';
   id: string;
   price: number;
+  star?: Star;
   sold?: boolean;
 }
 
@@ -88,16 +93,23 @@ export interface RunState {
   phase: Phase;
   pendingEnchant?: EnchantKind;
   pendingRelic?: string; // 秘宝栏满时等待替换
+  difficulty: Difficulty;
+  races: Race[]; // 本局可出现的种族
+  cells: number[]; // 已解锁的格子
+  pendingUnlocks: number; // 升级后待玩家选择解锁的格子数
   stats: { wins: number; losses: number; battles: number; merges: number };
 }
 
 export const expToNext = (level: number) => level + 2;
 
 export const sellPrice = (u: Unit) => {
-  const base = PARTNER_PRICE[partnerDef(u.defId).tier];
-  const copies = u.star === 1 ? 1 : u.star === 2 ? 3 : 9;
-  return Math.max(1, Math.floor((base * copies) / 2));
+  const base = CONFIG.partnerPrice[partnerDef(u.defId).tier];
+  return Math.max(1, Math.floor(base * STAR_COPIES[u.star] * CONFIG.sellRate));
 };
+
+/** 商店里 ★N 伙伴的价格 */
+export const starPrice = (def: PartnerDef, star: Star) =>
+  star === 1 ? CONFIG.partnerPrice[def.tier] : Math.round(CONFIG.partnerPrice[def.tier] * STAR_COPIES[star] * CONFIG.shop.starDiscount);
 
 export class Game {
   s: RunState;
@@ -107,6 +119,15 @@ export class Game {
     this.s = state;
     this.rng = new Rng(state.rng);
     // 兼容旧存档：仓库曾是无坐标的列表
+    // 兼容旧存档：难度 / 种族 / 自选解锁
+    state.difficulty ??= 'normal';
+    state.races ??= [...ALL_RACES];
+    state.pendingUnlocks ??= 0;
+    if (!state.cells) {
+      const lv = state.level;
+      const h = HERO_MAP[state.heroId];
+      state.cells = [...unlockedSet(Math.min(15, 2 + lv + (h?.extraCellAt5 && lv >= 5 ? 1 : 0)))];
+    }
     const old = state.bench;
     if (old.some((u) => u.r === undefined)) {
       this.s.bench = [];
@@ -117,15 +138,22 @@ export class Game {
     }
   }
 
-  static newRun(heroId: string, seed = newSeed()): Game {
+  static newRun(heroId: string, seed = newSeed(), opts: RunOptions = {}): Game {
+    const races = opts.races && opts.races.length ? opts.races : [...ALL_RACES];
     const s: RunState = {
-      v: 1, rng: seed, heroId, level: 1, exp: 0, gold: 6, confidence: MAX_CONF, trophies: 0, arenas: 0,
+      v: 1, rng: seed, heroId, level: 1, exp: 0, gold: CONFIG.startGold, confidence: MAX_CONF, trophies: 0, arenas: 0,
       segment: 0, step: 0, board: [], bench: [], relics: [], nextUid: 1, options: [], phase: { kind: 'map' },
+      difficulty: opts.difficulty ?? 'normal', races, cells: [...unlockedSet(3)], pendingUnlocks: 0,
       stats: { wins: 0, losses: 0, battles: 0, merges: 0 },
     };
     const g = new Game(s);
-    // 初始伙伴：两个普通伤害伙伴
-    const starters = g.rng.sample(PARTNERS.filter((p) => p.tier === 1 && p.size === 's' && p.cd !== undefined && p.actions.some((a) => a.kind === 'attack' || a.kind === 'poison' || a.kind === 'burn')), 3);
+    // 初始伙伴：3 个能打伤害的 ★1 小型伙伴（优先普通品质）
+    const dmg = (p: PartnerDef) => p.cd !== undefined && p.actions.some((a) => a.kind === 'attack' || a.kind === 'poison' || a.kind === 'burn');
+    const pool = g.pool;
+    let cand = pool.filter((p) => p.tier === 1 && p.size === 's' && dmg(p));
+    if (cand.length < 3) cand = pool.filter((p) => p.tier <= 2 && p.size === 's' && dmg(p));
+    if (cand.length < 3) cand = pool.filter((p) => p.size === 's' && p.cd !== undefined);
+    const starters = g.rng.sample(cand, 3);
     for (const d of starters) g.acquire(d.id);
     g.genOptions();
     return g;
@@ -141,11 +169,35 @@ export class Game {
   }
 
   get cellCount() {
-    return Math.min(15, 2 + this.s.level + (this.hero.extraCellAt5 && this.s.level >= 5 ? 1 : 0));
+    return this.s.cells.length;
   }
 
   get unlocked() {
-    return unlockedSet(this.cellCount);
+    return new Set(this.s.cells);
+  }
+
+  /** 本局可用的伙伴（按自定义种族过滤，不含亡语专属） */
+  get pool() {
+    const races = new Set(this.s.races);
+    return PARTNERS.filter((p) => races.has(p.race));
+  }
+
+  get diff() {
+    return CONFIG.difficulty[this.s.difficulty];
+  }
+
+  /** 玩家选择解锁一个格子 */
+  unlockCell(r: number, c: number): boolean {
+    const k = cellKey(r, c);
+    if (this.s.pendingUnlocks <= 0 || this.s.cells.includes(k) || r < 0 || r > 2 || c < 0 || c > 4) return false;
+    this.s.cells.push(k);
+    this.s.pendingUnlocks--;
+    return true;
+  }
+
+  /** 按默认顺序自动解锁（模拟器 / 机器人用） */
+  autoUnlock() {
+    for (const [r, c] of UNLOCK_ORDER) if (this.s.pendingUnlocks > 0) this.unlockCell(r, c);
   }
 
   get relicSlots() {
@@ -269,7 +321,7 @@ export class Game {
       this.s.phase = { kind: 'battle', node, enemy, enemyLevel: g.level, seed: this.rng.int(2 ** 31), ghost: true };
       return;
     }
-    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild');
+    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool);
     this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
   }
 
@@ -281,21 +333,23 @@ export class Game {
     if (won) this.s.stats.wins++;
     else this.s.stats.losses++;
     const node = ph.node;
-    const seg = this.s.segment;
+    const R = CONFIG.reward;
+    const segBonus = Math.floor(this.s.segment * R.goldPerSegment);
     let gold = 0, exp = 0, trophy = false, confLost = false;
     let capture: string[] = [];
     let relics: string[] = [];
     if (node === 'arena') {
       this.s.arenas++;
-      if (won) { trophy = true; this.s.trophies++; gold = 8 + seg; exp = 3; }
-      else { confLost = true; this.s.confidence--; gold = 5 + seg; exp = 2; }
+      if (won) { trophy = true; this.s.trophies++; gold = R.arenaWinGold + segBonus; exp = R.arenaWinExp; }
+      else { confLost = true; this.s.confidence--; gold = R.arenaLoseGold + segBonus; exp = R.arenaLoseExp; }
     } else if (node === 'elite') {
-      if (won) { gold = 7 + seg; exp = 4; relics = this.relicChoices(3); capture = captureOptions(this.rng, ph.enemy, 3); }
+      if (won) { gold = R.eliteGold + segBonus; exp = R.eliteExp; relics = this.relicChoices(3); capture = captureOptions(this.rng, ph.enemy, 3, this.pool); }
       else { confLost = true; this.s.confidence--; exp = 1; }
     } else {
-      if (won) { gold = 4 + Math.floor(seg / 2); exp = 2; capture = captureOptions(this.rng, ph.enemy, 3); }
+      if (won) { gold = R.wildGold + segBonus; exp = R.wildExp; capture = captureOptions(this.rng, ph.enemy, 3, this.pool); }
       else { confLost = true; this.s.confidence--; exp = 1; }
     }
+    gold = Math.round(gold * this.diff.gold);
     this.s.gold += gold;
     const levelUps = this.gainExp(exp);
     this.s.phase = { kind: 'reward', node, won, gold, exp, capture, relics, trophy, confLost, levelUps };
@@ -308,6 +362,9 @@ export class Game {
       this.s.exp -= expToNext(this.s.level);
       this.s.level++;
       ups++;
+      // 每升一级可自选解锁 1 格；驯兽人 Lv5 额外 1 格
+      if (this.s.cells.length + this.s.pendingUnlocks < 15) this.s.pendingUnlocks++;
+      if (this.s.level === 5 && this.hero.extraCellAt5 && this.s.cells.length + this.s.pendingUnlocks < 15) this.s.pendingUnlocks++;
     }
     if (this.s.level >= MAX_LEVEL) this.s.exp = 0;
     return ups;
@@ -364,26 +421,31 @@ export class Game {
     const lvl = this.s.level;
     const w = (t: number) => (t === 1 ? 5 : t === 2 ? Math.min(4, lvl * 0.6) : Math.max(0, (lvl - 4) * 0.4));
     const items: ShopItem[] = [];
+    const S = CONFIG.shop;
     for (let i = 0; i < 3; i++) {
-      const d = this.rng.weighted(PARTNERS, (p) => w(p.tier));
-      items.push({ type: 'partner', id: d.id, price: PARTNER_PRICE[d.tier] });
+      const d = this.rng.weighted(this.pool, (p) => w(p.tier));
+      // 推进到后期，商店有几率直接出售 ★2 / ★3
+      let star: Star = 1;
+      if (this.s.segment >= S.star3FromSegment && this.rng.chance(S.star3Chance)) star = 3;
+      else if (this.s.segment >= S.star2FromSegment && this.rng.chance(S.star2Chance)) star = 2;
+      items.push({ type: 'partner', id: d.id, star, price: starPrice(d, star) });
     }
     const relic = this.relicChoices(1)[0];
-    if (relic) items.push({ type: 'relic', id: relic, price: RELIC_PRICE[RELIC_MAP[relic].tier] });
-    if (this.rng.chance(0.5)) items.push({ type: 'enchant', id: this.rng.pick(ENCHANT_KINDS), price: ENCHANT_PRICE });
-    else items.push({ type: 'exp', id: 'exp', price: EXP_PRICE });
+    if (relic) items.push({ type: 'relic', id: relic, price: CONFIG.relicPrice[RELIC_MAP[relic].tier] });
+    if (this.rng.chance(0.5)) items.push({ type: 'enchant', id: this.rng.pick(ENCHANT_KINDS), price: CONFIG.enchantPrice });
+    else items.push({ type: 'exp', id: 'exp', price: CONFIG.expPrice });
     return items;
   }
 
   refreshCost(): number {
     const ph = this.s.phase;
-    return ph.kind === 'shop' ? ph.refreshes : 0;
+    return ph.kind === 'shop' ? ph.refreshes * CONFIG.refreshStep : 0;
   }
 
   refreshShop(): boolean {
     const ph = this.s.phase;
     if (ph.kind !== 'shop') return false;
-    const cost = ph.refreshes;
+    const cost = this.refreshCost();
     if (this.s.gold < cost) return false;
     this.s.gold -= cost;
     ph.refreshes++;
@@ -399,7 +461,7 @@ export class Game {
     if (this.s.gold < it.price) return 'gold';
     switch (it.type) {
       case 'partner':
-        if (!this.acquire(it.id)) return 'full';
+        if (!this.acquire(it.id, it.star ?? 1)) return 'full';
         break;
       case 'relic':
         if (this.s.relics.length >= this.relicSlots) {
@@ -412,7 +474,7 @@ export class Game {
         this.s.pendingEnchant = it.id as EnchantKind;
         break;
       case 'exp':
-        this.gainExp(4);
+        this.gainExp(CONFIG.expItemAmount);
         break;
     }
     this.s.gold -= it.price;
@@ -646,8 +708,9 @@ export class Game {
   resolveEvent(optionId: string): string {
     const ph = this.s.phase;
     if (ph.kind !== 'event' || ph.result) return '';
-    const rare = () => this.rng.pick(PARTNERS.filter((p) => p.tier >= 2)).id;
-    const common = () => this.rng.pick(PARTNERS.filter((p) => p.tier === 1)).id;
+    const pool = this.pool;
+    const rare = () => this.rng.pick(pool.filter((p) => p.tier >= 2).length ? pool.filter((p) => p.tier >= 2) : pool).id;
+    const common = () => this.rng.pick(pool.filter((p) => p.tier === 1).length ? pool.filter((p) => p.tier === 1) : pool).id;
     let msg = '';
     switch (ph.eventId + ':' + optionId) {
       case 'traveler:buy':

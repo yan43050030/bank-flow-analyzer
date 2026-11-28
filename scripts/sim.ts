@@ -33,6 +33,7 @@ for (let seed = 1; seed <= N; seed++) {
     else if (ph.kind === 'training') { const u = g.allUnits().find((x) => x.star === 1); if (u) g.trainUpgrade(u.uid); else g.trainExp(); g.advance(); }
     else if (ph.kind === 'treasure') { g.takeRelic(ph.relics[0]); g.cancelRelic(); g.advance(); }
     // 仓库里的伙伴尽量上阵
+    g.autoUnlock();
     for (const u of [...g.s.bench]) { for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++) if (g.s.bench.includes(u)) g.moveUnit(u.uid, r, c); }
   }
   if (g.s.phase.kind === 'over' && g.s.phase.won) wins++;

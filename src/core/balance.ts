@@ -1,0 +1,155 @@
+// 平衡工具：伙伴强度评估 + 机器人整局模拟（数值调整工具和命令行共用）
+import type { Loadout, Placed, Race, Star } from './types';
+import { Battle } from './battle';
+import { PARTNERS, partnerDef } from '../data/partners';
+import { cellsAt, findSpot, unlockedSet } from './grid';
+import { CONFIG, type Difficulty } from './config';
+import { Game } from './run';
+
+const SECONDS = 29.5; // 疲劳之前
+
+/** 标准对照：我方 3 个普通攻击伙伴，敌方 3 个普通攻击伙伴，双方血量很高、只比 30 秒内的输出 */
+const REF_ALLIES = ['mantis', 'iron_wolf'];
+const REF_FOES = ['mantis', 'fire_fox', 'iron_wolf'];
+
+function team(ids: string[], uid0: number, extra?: { id: string; star: Star }): Placed[] {
+  const unl = unlockedSet(15);
+  const board: Placed[] = [];
+  let uid = uid0;
+  // 被测伙伴放在中间，保证和对照伙伴相邻
+  if (extra) {
+    const spot = findSpot(board, unl, extra.id)!;
+    board.push({ uid: uid++, defId: extra.id, star: extra.star, r: spot[0], c: spot[1] });
+  }
+  for (const id of ids) {
+    const spot = findSpot(board, unl, id);
+    if (spot) board.push({ uid: uid++, defId: id, star: 1, r: spot[0], c: spot[1] });
+  }
+  return board;
+}
+
+function lo(board: Placed[]): Loadout {
+  return { name: '测试', icon: '', maxHp: 100000, board, effects: [], relicIds: [] };
+}
+
+function measure(mine: Placed[], seed: number) {
+  const b = new Battle(lo(mine), lo(team(REF_FOES, 500)), seed);
+  while (!b.over && b.t < SECONDS) b.step();
+  return { dealt: 100000 - b.heroes[1].hp, taken: 100000 - b.heroes[0].hp };
+}
+
+export interface PartnerScore {
+  id: string;
+  name: string;
+  race: Race;
+  tier: number;
+  star: Star;
+  cells: number;
+  price: number;
+  /** 30 秒内多打出的伤害 + 少承受的伤害 */
+  value: number;
+  perCell: number;
+  perGold: number;
+}
+
+/** 伙伴强度：加入标准阵容后，30 秒内"多打出的伤害 + 少承受的伤害" */
+export function partnerScore(id: string, star: Star = 1, seeds = 4): PartnerScore {
+  const def = partnerDef(id);
+  let value = 0;
+  for (let s = 1; s <= seeds; s++) {
+    const base = measure(team(REF_ALLIES, 1), s);
+    const withIt = measure(team(REF_ALLIES, 1, { id, star }), s);
+    value += withIt.dealt - base.dealt + (base.taken - withIt.taken);
+  }
+  value = Math.round(value / seeds);
+  const cells = cellsAt(def, 0, 0).length;
+  const price = CONFIG.partnerPrice[def.tier] * (star === 1 ? 1 : star === 2 ? 3 : 9);
+  return { id, name: def.name, race: def.race, tier: def.tier, star, cells, price, value, perCell: Math.round(value / cells), perGold: Math.round(value / price) };
+}
+
+export function allPartnerScores(star: Star = 1): PartnerScore[] {
+  return PARTNERS.filter((p) => !p.token).map((p) => partnerScore(p.id, star)).sort((a, b) => b.perCell - a.perCell);
+}
+
+// ───────── 机器人整局模拟 ─────────
+export interface SimResult {
+  runs: number;
+  wins: number;
+  avgTrophies: number;
+  avgLevel: number;
+  avgGoldLeft: number;
+  avgGoldEarned: number;
+  trophyHist: number[];
+  lossBy: Record<string, number>;
+}
+
+/** 一个"会摆阵的普通玩家"机器人：优先打怪和逛商店，能买就买，自动上阵、自动解锁格子 */
+export function simulateRun(seed: number, heroId: string, difficulty: Difficulty, races?: Race[]) {
+  const g = Game.newRun(heroId, seed, { difficulty, races });
+  let guard = 0;
+  let earned = 0;
+  const lossBy: Record<string, number> = {};
+  while (g.s.phase.kind !== 'over' && guard++ < 800) {
+    g.autoUnlock();
+    const ph = g.s.phase;
+    const goldBefore = g.s.gold;
+    if (ph.kind === 'map') {
+      const pref = ['arena', 'shop', 'wild', 'elite', 'training', 'treasure', 'event'];
+      const opts = [...g.s.options].sort((a, b) => pref.indexOf(a) - pref.indexOf(b));
+      g.chooseNode(g.s.level < 3 && opts.includes('wild') ? 'wild' : opts[0]);
+    } else if (ph.kind === 'battle') {
+      const b = new Battle(g.playerLoadout(), ph.enemy, ph.seed);
+      const won = b.runToEnd() === 0;
+      if (!won) lossBy[ph.node] = (lossBy[ph.node] ?? 0) + 1;
+      g.finishBattle(won);
+      earned += Math.max(0, g.s.gold - goldBefore);
+    } else if (ph.kind === 'reward') {
+      if (ph.relics[0]) { g.takeRelic(ph.relics[0]); g.cancelRelic(); }
+      if (ph.capture.length) g.takeCapture(ph.capture[0]);
+      g.advance();
+    } else if (ph.kind === 'shop') {
+      for (let i = 0; i < ph.items.length; i++) {
+        g.buy(i);
+        g.cancelRelic();
+        if (g.s.pendingEnchant) { if (g.s.board[0]) g.applyEnchant(g.s.board[0].uid); g.s.pendingEnchant = undefined; }
+      }
+      g.advance();
+    } else if (ph.kind === 'event') {
+      g.resolveEvent('notes');
+      if (g.s.phase.kind === 'event' && !g.s.phase.result) g.resolveEvent('leave');
+      g.s.pendingEnchant = undefined;
+      g.advance();
+    } else if (ph.kind === 'training') {
+      const u = g.allUnits().find((x) => x.star === 1);
+      if (u) g.trainUpgrade(u.uid); else g.trainExp();
+      g.advance();
+    } else if (ph.kind === 'treasure') {
+      if (ph.relics[0]) g.takeRelic(ph.relics[0]);
+      g.cancelRelic();
+      g.advance();
+    }
+    // 仓库里的伙伴尽量上阵
+    for (const u of [...g.s.bench]) g.autoPlace(u.uid);
+  }
+  return { won: g.s.phase.kind === 'over' && g.s.phase.won, trophies: g.s.trophies, level: g.s.level, gold: g.s.gold, earned, lossBy };
+}
+
+export function simulate(runs: number, difficulty: Difficulty = 'normal', races?: Race[], seed0 = 1): SimResult {
+  const heroes = ['keeper', 'tamer', 'alchemist', 'machinist'];
+  const r: SimResult = { runs, wins: 0, avgTrophies: 0, avgLevel: 0, avgGoldLeft: 0, avgGoldEarned: 0, trophyHist: Array(8).fill(0), lossBy: {} };
+  for (let i = 0; i < runs; i++) {
+    const x = simulateRun((seed0 + i) * 7919, heroes[i % heroes.length], difficulty, races);
+    if (x.won) r.wins++;
+    r.avgTrophies += x.trophies;
+    r.avgLevel += x.level;
+    r.avgGoldLeft += x.gold;
+    r.avgGoldEarned += x.earned;
+    r.trophyHist[x.trophies]++;
+    for (const [k, v] of Object.entries(x.lossBy)) r.lossBy[k] = (r.lossBy[k] ?? 0) + v;
+  }
+  r.avgTrophies = +(r.avgTrophies / runs).toFixed(2);
+  r.avgLevel = +(r.avgLevel / runs).toFixed(1);
+  r.avgGoldLeft = +(r.avgGoldLeft / runs).toFixed(1);
+  r.avgGoldEarned = +(r.avgGoldEarned / runs).toFixed(1);
+  return r;
+}

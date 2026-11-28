@@ -39,13 +39,15 @@ export function tileHTML(u: Unit, opts: { selected?: boolean; battle?: boolean; 
 }
 
 /** 3×5 格子 */
-export function gridHTML(board: Placed[], unlocked: Set<number>, opts: { selected?: number; battle?: boolean; side?: number; hints?: Set<number>; id?: string } = {}) {
+export function gridHTML(board: Placed[], unlocked: Set<number>, opts: { selected?: number; battle?: boolean; side?: number; hints?: Set<number>; id?: string; unlockable?: boolean } = {}) {
   let cells = '';
+  const lock = svgIcon(UI_ICON.lock, 'lock-ic');
   for (let r = 0; r < ROWS; r++)
     for (let c = 0; c < COLS; c++) {
       const k = cellKey(r, c);
-      const cls = unlocked.has(k) ? (opts.hints?.has(k) ? 'cell open hint' : 'cell open') : 'cell lock';
-      cells += `<div class="${cls}" data-r="${r}" data-c="${c}" style="grid-row:${r + 1};grid-column:${c + 1}"></div>`;
+      const open = unlocked.has(k);
+      const cls = open ? (opts.hints?.has(k) ? 'cell open hint' : 'cell open') : `cell lock${opts.unlockable ? ' unlockable' : ''}`;
+      cells += `<div class="${cls}" data-r="${r}" data-c="${c}" style="grid-row:${r + 1};grid-column:${c + 1}">${open || opts.battle ? '' : lock}</div>`;
     }
   const tiles = board.map((u) => tileHTML(u, { selected: opts.selected === u.uid, battle: opts.battle, side: opts.side })).join('');
   return `<div class="grid${opts.battle ? ' in-battle' : ''}" ${opts.id ? `id="${opts.id}"` : ''}>${cells}${tiles}</div>`;

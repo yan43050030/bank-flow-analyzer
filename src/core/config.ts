@@ -1,0 +1,75 @@
+// 可调数值（经济 / 难度）。数值调整工具会在启动时用玩家保存的覆盖值修改 CONFIG。
+import type { Tier } from './types';
+
+export type Difficulty = 'easy' | 'normal' | 'hard' | 'nightmare';
+
+export interface DiffSpec {
+  name: string;
+  desc: string;
+  power: number; // 敌人强度（等级 / 格子 / 星级的基准）倍率
+  hp: number; // 敌人主角血量倍率
+  extraUnits: number; // 敌人额外格子
+  star: number; // 敌人升星概率加成
+  relics: number; // 敌人额外秘宝
+  gold: number; // 金币收入倍率
+}
+
+export const DEFAULT_CONFIG = {
+  startGold: 5,
+  partnerPrice: { 1: 3, 2: 5, 3: 8 } as Record<Tier, number>,
+  relicPrice: { 1: 7, 2: 9, 3: 12 } as Record<Tier, number>,
+  enchantPrice: 5,
+  expPrice: 5,
+  expItemAmount: 4,
+  /** 商店刷新：第一次免费，之后每次 +refreshStep */
+  refreshStep: 1,
+  sellRate: 0.5,
+  reward: {
+    wildGold: 4,
+    eliteGold: 6,
+    arenaWinGold: 6,
+    arenaLoseGold: 4,
+    /** 每段旅程额外金币（取整） */
+    goldPerSegment: 0.5,
+    wildExp: 2,
+    eliteExp: 4,
+    arenaWinExp: 3,
+    arenaLoseExp: 2,
+  },
+  shop: {
+    /** 从第几段旅程起，商店可能出售 ★2 / ★3 伙伴 */
+    star2FromSegment: 2,
+    star2Chance: 0.15,
+    star3FromSegment: 5,
+    star3Chance: 0.05,
+    /** ★2 / ★3 售价相对 3 / 9 个 ★1 的折扣 */
+    starDiscount: 0.9,
+  },
+  difficulty: {
+    easy: { name: '简单', desc: '敌人较弱，适合熟悉玩法', power: 0.9, hp: 0.9, extraUnits: -1, star: -0.1, relics: -1, gold: 1.1 },
+    normal: { name: '普通', desc: '标准体验', power: 1, hp: 1, extraUnits: 0, star: 0, relics: 0, gold: 1 },
+    hard: { name: '困难', desc: '敌人更多、更强、血更厚', power: 1, hp: 1.12, extraUnits: 2, star: 0.06, relics: 1, gold: 0.95 },
+    nightmare: { name: '噩梦', desc: '敌人满编高星，金币更少', power: 1.05, hp: 1.25, extraUnits: 3, star: 0.12, relics: 2, gold: 0.9 },
+  } as Record<Difficulty, DiffSpec>,
+};
+
+export type GameConfig = typeof DEFAULT_CONFIG;
+
+const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
+
+/** 运行时使用的配置（可被数值调整工具覆盖） */
+export const CONFIG: GameConfig = clone(DEFAULT_CONFIG);
+
+function deepAssign(target: Record<string, unknown>, src: Record<string, unknown>) {
+  for (const [k, v] of Object.entries(src)) {
+    if (v && typeof v === 'object' && !Array.isArray(v) && target[k] && typeof target[k] === 'object') deepAssign(target[k] as Record<string, unknown>, v as Record<string, unknown>);
+    else if (k in target) target[k] = v;
+  }
+}
+
+export function applyConfig(override: Partial<GameConfig> | null | undefined) {
+  const fresh = clone(DEFAULT_CONFIG);
+  for (const k of Object.keys(CONFIG)) delete (CONFIG as Record<string, unknown>)[k];
+  Object.assign(CONFIG, fresh);
+  if (override) deepAssign(CONFIG as unknown as Record<string, unknown>, override as Record<string, unknown>);
+}

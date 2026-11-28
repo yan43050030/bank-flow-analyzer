@@ -10,7 +10,7 @@ import { audio } from './audio';
 export interface BattleViewOpts {
   player: Loadout;
   enemy: Loadout;
-  playerCells: number;
+  playerUnlocked: Set<number>;
   enemyLevel: number;
   playerLevel: number;
   seed: number;
@@ -45,7 +45,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       <span class="b-time">0.0s</span>
       <span class="b-ctrl">${SPEEDS.map((s) => `<button class="spd${s === o.speed ? ' on' : ''}" data-spd="${s}">×${s}</button>`).join('')}<button class="skip">跳过</button></span>
     </div>
-    ${gridHTML(o.player.board, unlockedSet(o.playerCells), { battle: true, side: 0, id: 'g0' })}
+    ${gridHTML(o.player.board, o.playerUnlocked, { battle: true, side: 0, id: 'g0' })}
     ${heroBarHTML(o.player, 0, o.playerLevel)}
     <div class="fx-layer"></div>
     <div class="banner">战斗开始</div>
