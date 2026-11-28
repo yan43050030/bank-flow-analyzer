@@ -12,6 +12,8 @@ export const UI_ICON = {
   treasure: gi('open-treasure-chest'),
   arena: gi('trophy-cup'),
   boss: gi('crowned-skull'),
+  duel: gi('crossed-swords'),
+  flame: gi('candle-flame'),
   music: gi('musical-notes'),
   st_attack: gi('broadsword'),
   st_poison: gi('drop'),

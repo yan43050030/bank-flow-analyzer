@@ -1,0 +1,166 @@
+// 电脑玩家：对战模式里的本地对手。skill 0 = 新手（随手买）、1 = 老手、2 = 大师（凑合成、凑种族、换掉弱卡）
+import { Battle } from './battle';
+import type { Game, ShopItem } from './run';
+import { partnerDef } from '../data/partners';
+import { BUILTIN_CHAMPIONS } from '../data/champions';
+import type { Placed } from './types';
+
+export type BotSkill = 0 | 1 | 2;
+
+/** 一个伙伴的粗略强度（品质 × 星级 × 体型） */
+const unitPower = (u: Placed) => {
+  const d = partnerDef(u.defId);
+  return (1 + d.tier * 0.6) * (u.star === 1 ? 1 : u.star === 2 ? 2.4 : 5.5) * (d.size === 's' ? 1 : d.size === 'm' ? 1.7 : 2.6);
+};
+
+function majorityRace(g: Game): string | null {
+  const n: Record<string, number> = {};
+  for (const u of g.allUnits()) {
+    const r = partnerDef(u.defId).race;
+    if (r !== 'neutral') n[r] = (n[r] ?? 0) + 1;
+  }
+  const best = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
+  return best && best[1] >= 2 ? best[0] : null;
+}
+
+/** 商品对电脑的吸引力（越大越想买；<0 不买） */
+function itemScore(g: Game, it: ShopItem, skill: BotSkill): number {
+  if (it.sold) return -1;
+  if (skill === 0) return g.rng.next() * 10;
+  switch (it.type) {
+    case 'partner': {
+      const d = partnerDef(it.id);
+      let s = 4 + d.tier * 2 + (it.star ?? 1) * 3;
+      const copies = g.allUnits().filter((u) => u.defId === it.id && u.star === 1).length;
+      if (skill === 2) {
+        s += copies * 4; // 凑三连升星
+        const maj = majorityRace(g);
+        if (maj && d.race === maj) s += 3;
+        if (d.cd === undefined && !d.triggers?.length) s -= 2;
+      }
+      return s;
+    }
+    case 'relic': return g.s.relics.length < g.relicSlots || g.s.relics.includes(it.id) ? 9 : -1;
+    case 'enchant': return g.s.board.length ? 6 + (it.lv ?? 1) : -1;
+    case 'mystery': return g.s.board.length ? 5 : -1;
+    case 'exp': return g.s.level < 8 ? 5 : 1;
+    case 'potion': return g.s.gold >= g.priceOf(it) + 6 ? 3 : -1;
+    case 'item': return skill === 2 && it.id === 'whet' ? 6 : -1;
+  }
+  return -1;
+}
+
+/** 把手上的附魔用掉：给最强的伙伴 */
+function useEnchant(g: Game) {
+  if (!g.s.pendingEnchant) return;
+  const best = [...g.s.board].sort((a, b) => unitPower(b) - unitPower(a));
+  for (const u of best) if (g.applyEnchant(u.uid) === 'ok') break;
+  g.s.pendingEnchant = undefined;
+  g.s.pendingEnchantLv = undefined;
+}
+
+/** 背包里的强化石直接用在最强伙伴身上 */
+function useItems(g: Game) {
+  const items = g.s.items ?? [];
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (items[i] === 'whet' && g.s.board.length) {
+      const best = [...g.s.board].sort((a, b) => unitPower(b) - unitPower(a))[0];
+      g.useItem(i, best.uid);
+    } else if (items[i] === 'armor_scroll') g.useItem(i);
+  }
+}
+
+/** 整理阵容：仓库里的伙伴尽量上阵；大师会把弱卡换成强卡 */
+export function botArrange(g: Game, skill: BotSkill) {
+  g.autoUnlock();
+  for (const u of [...g.s.bench]) g.autoPlace(u.uid);
+  if (skill === 0) return;
+  // 仓库里比阵上最弱的强很多：先把弱的放回仓库，强的放得下就换上，放不下就换回来
+  for (let guard = 0; guard < 6 && g.s.bench.length; guard++) {
+    const benchBest = [...g.s.bench].sort((a, b) => unitPower(b) - unitPower(a))[0];
+    const boardWorst = [...g.s.board].sort((a, b) => unitPower(a) - unitPower(b))[0];
+    if (!boardWorst || unitPower(benchBest) <= unitPower(boardWorst) * 1.25) break;
+    if (!g.toBench(boardWorst.uid)) break;
+    if (!g.autoPlace(benchBest.uid)) {
+      g.autoPlace(boardWorst.uid);
+      break;
+    }
+    for (const u of [...g.s.bench]) g.autoPlace(u.uid);
+  }
+  // 仓库太满时卖掉最弱的
+  while (g.s.bench.length > 6) {
+    const worst = [...g.s.bench].sort((a, b) => unitPower(a) - unitPower(b))[0];
+    g.sell(worst.uid);
+  }
+}
+
+/** 在商店里花钱 */
+export function botShop(g: Game, skill: BotSkill) {
+  const ph = g.s.phase;
+  if (ph.kind !== 'shop') return;
+  if (skill >= 1 && g.skill.shopDiscount && !g.skillBlock()) g.useSkill();
+  for (let round = 0; round < 3; round++) {
+    const ph2 = g.s.phase;
+    if (ph2.kind !== 'shop') return;
+    const order = ph2.items.map((it, i) => ({ i, s: itemScore(g, it, skill) })).filter((x) => x.s >= 0).sort((a, b) => b.s - a.s);
+    let bought = false;
+    for (const { i } of order) {
+      const it = ph2.items[i];
+      if (it.sold || g.s.gold < g.priceOf(it)) continue;
+      const r = g.buy(i);
+      if (r === 'ok') bought = true;
+      g.cancelRelic();
+      useEnchant(g);
+    }
+    botArrange(g, skill);
+    // 老手 / 大师：钱多就刷新一次再买
+    const cost = g.refreshCost();
+    if (skill >= 1 && g.s.gold >= cost + 4 && round < 2) g.refreshShop();
+    else if (!bought) break;
+  }
+  useItems(g);
+  if (skill >= 1 && g.skill.nextBattle && !g.skillBlock()) g.useSkill();
+  botArrange(g, skill);
+}
+
+/** 经典模式里走一步（选路线、打架、拿奖励、逛商店） */
+export function botStep(g: Game, skill: BotSkill) {
+  g.autoUnlock();
+  const ph = g.s.phase;
+  if (ph.kind === 'map') {
+    const pref = skill === 0 ? g.rng.sample(g.s.options, g.s.options.length) : [...g.s.options].sort((a, b) => PREF.indexOf(a) - PREF.indexOf(b));
+    const pick = skill >= 1 && g.s.level < 3 && pref.includes('wild') ? 'wild' : pref[0];
+    g.chooseNode(pick, [], BUILTIN_CHAMPIONS);
+  } else if (ph.kind === 'battle') {
+    const b = new Battle(g.playerLoadout(), ph.enemy, ph.seed);
+    g.finishBattle(b.runToEnd() === 0);
+  } else if (ph.kind === 'reward') {
+    if (ph.relics[0]) { g.takeRelic(ph.relics[0]); g.cancelRelic(); }
+    if (ph.capture.length) {
+      const best = [...ph.capture].sort((a, b) => partnerDef(b).tier - partnerDef(a).tier)[0];
+      g.takeCapture(best);
+    }
+    g.advance();
+  } else if (ph.kind === 'shop') {
+    botShop(g, skill);
+    g.advance();
+  } else if (ph.kind === 'event') {
+    g.resolveEvent('notes');
+    if (g.s.phase.kind === 'event' && !g.s.phase.result) g.resolveEvent('leave');
+    useEnchant(g);
+    g.advance();
+  } else if (ph.kind === 'training') {
+    const u = [...g.allUnits()].filter((x) => x.star === 1).sort((a, b) => unitPower(b) - unitPower(a))[0];
+    if (u) g.trainUpgrade(u.uid); else g.trainExp();
+    g.advance();
+  } else if (ph.kind === 'treasure') {
+    if (ph.relics[0]) g.takeRelic(ph.relics[0]);
+    g.cancelRelic();
+    g.advance();
+  } else if (ph.kind === 'story') {
+    g.continueStory();
+  }
+  botArrange(g, skill);
+}
+
+const PREF = ['boss', 'arena', 'shop', 'wild', 'elite', 'training', 'treasure', 'enchanter', 'event'];

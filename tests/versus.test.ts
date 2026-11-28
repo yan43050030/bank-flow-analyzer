@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { Game, VS_LAMP, vsDamage } from '../src/core/run';
+import { Battle } from '../src/core/battle';
+import { botArrange, botShop, botStep } from '../src/core/bot';
+
+function playArena(seed: number) {
+  const g = Game.newRun('keeper', seed, { versus: { kind: 'arena', aiLevel: 1 } });
+  for (let guard = 0; guard < 400 && g.s.phase.kind !== 'over'; guard++) {
+    const ph = g.s.phase;
+    if (ph.kind === 'treasure') { if (ph.relics[0]) g.takeRelic(ph.relics[0]); g.cancelRelic(); g.advance(); }
+    else if (ph.kind === 'shop') { botShop(g, 1); botArrange(g, 1); g.advance(); }
+    else if (ph.kind === 'battle') g.finishBattle(new Battle(g.playerLoadout(), ph.enemy, ph.seed).runToEnd() === 0);
+    else if (ph.kind === 'vsResult') g.advance();
+    else throw new Error('unexpected phase ' + ph.kind);
+  }
+  return g;
+}
+
+describe('versus', () => {
+  it('arena: rounds alternate shop → duel → result, ends when a lamp hits 0', () => {
+    const g = playArena(7);
+    expect(g.s.phase.kind).toBe('over');
+    const vs = g.s.vs!;
+    expect(Math.min(...vs.lamp)).toBe(0);
+    expect(vs.history.length).toBe(vs.round);
+    // 扣的灯火和记录一致
+    const lost = vs.history.reduce((n, h) => { n[h.won ? 1 : 0] += h.dmg; return n; }, [0, 0]);
+    expect(VS_LAMP - vs.lamp[0]).toBeLessThanOrEqual(lost[0]);
+    expect(VS_LAMP - vs.lamp[1]).toBeLessThanOrEqual(lost[1]);
+  });
+
+  it('arena: treasure every 3rd round, gold resets each round', () => {
+    const g = Game.newRun('tamer', 11, { versus: { kind: 'arena', aiLevel: 0 } });
+    expect(g.s.phase.kind).toBe('shop');
+    expect(g.s.gold).toBe(4);
+    g.advance(); // 开战
+    expect(g.s.phase.kind).toBe('battle');
+    const ph = g.s.phase as Extract<typeof g.s.phase, { kind: 'battle' }>;
+    g.finishBattle(new Battle(g.playerLoadout(), ph.enemy, ph.seed).runToEnd() === 0);
+    g.advance(); // 第 2 回合
+    expect(g.s.vs!.round).toBe(2);
+    expect(g.s.gold).toBe(5);
+    g.advance();
+    const ph2 = g.s.phase as Extract<typeof g.s.phase, { kind: 'battle' }>;
+    g.finishBattle(new Battle(g.playerLoadout(), ph2.enemy, ph2.seed).runToEnd() === 0);
+    g.advance(); // 第 3 回合：先选秘宝
+    expect(g.s.phase.kind).toBe('treasure');
+  });
+
+  it('race: a duel follows every trophy arena, AI keeps pace', () => {
+    const g = Game.newRun('alchemist', 21, { difficulty: 'easy', versus: { kind: 'race', aiLevel: 1 } });
+    let duels = 0;
+    for (let guard = 0; guard < 2000 && g.s.phase.kind !== 'over'; guard++) {
+      const ph = g.s.phase;
+      if (ph.kind === 'battle' && ph.node === 'duel') {
+        duels++;
+        expect(g.s.vs!.ai.arenas).toBeGreaterThanOrEqual(g.s.arenas);
+      }
+      if (ph.kind === 'vsResult') g.advance();
+      else botStep(g, 1);
+    }
+    expect(g.s.phase.kind).toBe('over');
+    expect(duels).toBeGreaterThan(0);
+    expect(g.s.vs!.history.length).toBe(duels);
+  });
+
+  it('damage formula', () => {
+    expect(vsDamage(1, 0)).toBe(2);
+    expect(vsDamage(6, 5)).toBe(7);
+    expect(vsDamage(40, 20)).toBe(15);
+  });
+});

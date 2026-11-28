@@ -4,7 +4,7 @@ import { CONFIG, type Difficulty } from '../core/config';
 import { ENCHANT_BASE, enchantDesc, enchantName, enchantSlots, enchantsOf } from '../core/enchant';
 import { RACE_INFO } from '../data/partners';
 import type { Race } from '../core/types';
-import { Game, ALL_RACES, NODE_INFO, ENCHANTS, BENCH_SIZE, BENCH_CELLS, TROPHIES_TO_WIN, expToNext, sellPrice, MAX_LEVEL, type NodeType } from '../core/run';
+import { Game, ALL_RACES, NODE_INFO, ENCHANTS, BENCH_SIZE, BENCH_CELLS, TROPHIES_TO_WIN, expToNext, sellPrice, MAX_LEVEL, VS_LAMP, VS_LEVEL_NAME, VS_MAX_ROUNDS, VS_PREP_SECONDS, type NodeType } from '../core/run';
 import type { Placed, Star } from '../core/types';
 import { canPlace, cellsAt, ROWS, COLS, cellKey, defSpan } from '../core/grid';
 import { partnerDef } from '../data/partners';
@@ -53,6 +53,9 @@ interface UiState {
   chestFor?: string;
   lightsOff?: boolean;
   lampIntro?: boolean;
+  /** 灯火对决备战倒计时 */
+  vsDeadline?: number;
+  vsTimerRound?: number;
   voiceScene?: string;
   newAch?: Achievement[];
   lastChampion?: Champion;
@@ -193,9 +196,10 @@ export class App {
       ${IMAGES.ui_logo ? `<img class="logo-img" src="${IMAGES.ui_logo}" alt="荒灯棋匣">` : '<div class="logo"><span>荒灯</span><span>棋匣</span></div>'}
       <p class="sub">点亮荒原的灯 · 格子编队 · 自动对决</p>
       <nav class="home-menu">
-        ${canContinue ? `<button class="btn pri big menu-continue" data-act="continue">继续冒险 <small>${g!.hero.name} · ${g!.isStory ? g!.chapter.name : '奖杯 ' + g!.s.trophies + '/' + TROPHIES_TO_WIN}</small></button>` : ''}
+        ${canContinue ? `<button class="btn pri big menu-continue" data-act="continue">继续冒险 <small>${g!.hero.name} · ${g!.s.vs ? `对战 · 灯火 ${g!.s.vs.lamp[0]}:${g!.s.vs.lamp[1]}` : g!.isStory ? g!.chapter.name : '奖杯 ' + g!.s.trophies + '/' + TROPHIES_TO_WIN}</small></button>` : ''}
         ${item('pick-mode', UI_ICON.arena, '经典模式', '每段旅程尽头是擂台，集齐 7 座奖杯', ' data-mode="classic"')}
         ${item('pick-mode', UI_ICON.boss, '故事模式', `5 章剧情，章末挑战首领${this.meta.storyWins ? ` · 已通关 ${this.meta.storyWins} 次` : ''}`, ' data-mode="story"')}
+        ${item('pick-mode', UI_ICON.duel, '对战模式', '灯火对决 / 竞速对决 · 和电脑一决高下', ' data-mode="versus"')}
         ${item('daily', UI_ICON.treasure, '每日挑战', `今日主角 ${HERO_MAP[d.heroId].name}${dr ? (dr.won ? ' · 已通关' : ` · 最佳 ${dr.trophies} 杯`) : ''}`)}
         <div class="menu-row">
           ${item('champions', UI_ICON.elite, '冠军阵容', `${loadChampions().length} 本机 · ${BUILTIN_CHAMPIONS.length} 内置`)}
@@ -224,7 +228,7 @@ export class App {
     const chip = (k: string, v: string, on: boolean, label: string) => `<button class="chip-opt${on ? ' on' : ''}" data-act="setup" data-k="${k}" data-v="${v}">${label}</button>`;
     const full = IMAGES['hero_' + h.id + '_full'];
     this.root.innerHTML = `<div class="hero-select"${bgStyle(st.mode === 'story' ? 'ch1' : 'title')}>
-      <div class="hs-top"><button class="btn ghost sm" data-act="to-title">‹ 返回</button><b>${st.mode === 'story' ? '故事模式' : '经典模式'} · 选择主角</b><span></span></div>
+      <div class="hs-top"><button class="btn ghost sm" data-act="to-title">‹ 返回</button><b>${st.mode === 'story' ? '故事模式' : st.mode === 'versus' ? '对战模式' : '经典模式'} · 选择主角</b><span></span></div>
       <div class="hs-stage" data-swipe="hero">
         ${full ? `<img class="hs-art" src="${full}" alt="${esc(h.name)}" draggable="false">` : `<div class="hs-art-ava">${avatarHTML(h.art, h.icon, 'hero-big', 'hero_' + h.id)}</div>`}
         <button class="hs-nav prev" data-act="hero-nav" data-d="-1" aria-label="上一个">‹</button>
@@ -238,7 +242,10 @@ export class App {
       </div>
       <div class="hs-thumbs">${HEROES.map((x) => `<button class="hs-thumb${x.id === h.id ? ' on' : ''}" data-act="pick-hero" data-hero="${x.id}" aria-label="${esc(x.name)}">${avatarHTML(x.art, x.icon, '', 'hero_' + x.id)}</button>`).join('')}</div>
       <div class="hs-opts">
-        <div class="hs-row"><span>难度</span>${(['easy', 'normal', 'hard', 'nightmare'] as Difficulty[]).map((dd) => chip('diff', dd, st.difficulty === dd, CONFIG.difficulty[dd].name)).join('')}</div>
+        ${st.mode === 'versus' ? `<div class="hs-row"><span>玩法</span>${chip('vskind', 'arena', (st.vsKind ?? 'arena') === 'arena', '灯火对决')}${chip('vskind', 'race', st.vsKind === 'race', '竞速对决')}</div>
+        <div class="hs-row"><span></span><small class="muted">${(st.vsKind ?? 'arena') === 'arena' ? `每回合 ${VS_PREP_SECONDS} 秒备战（买伙伴、布阵），然后和对手对战；输的一方扣灯火，先扣完 ${VS_LAMP} 点灯火的输。` : `双方各自走经典模式的路线，每到一次奖杯擂台后和对手对决一场，输的扣灯火；先拿到奖杯的一方多 3 金。灯火扣完、或信心耗尽就输。`}</small></div>
+        <div class="hs-row"><span>对手</span>${VS_LEVEL_NAME.map((n, i) => chip('vsai', String(i), (st.vsAi ?? 1) === i, '电脑·' + n)).join('')}</div>` : ''}
+        ${st.mode === 'versus' && (st.vsKind ?? 'arena') === 'arena' ? '' : `<div class="hs-row"><span>难度</span>${(['easy', 'normal', 'hard', 'nightmare'] as Difficulty[]).map((dd) => chip('diff', dd, st.difficulty === dd, CONFIG.difficulty[dd].name)).join('')}</div>`}
         <div class="hs-row"><span>种族</span>${chip('rmode', 'all', rm === 'all', '全部')}${chip('rmode', 'rand4', rm === 'rand4', '随机4')}${chip('rmode', 'rand3', rm === 'rand3', '随机3')}${chip('rmode', 'custom', rm === 'custom', '自选')}</div>
         ${rm === 'custom' ? `<div class="hs-row"><span></span>${ALL_RACES.map((r) => chip('race', r, st.races.includes(r), RACE_INFO[r].name)).join('')}</div>` : ''}
         <div class="hs-row"><span>祝福</span>${chip('bless', '', !st.blessing, '无')}${BLESSINGS.filter((b) => (this.meta.ach ?? []).includes(b.ach)).map((b) => chip('bless', b.id, st.blessing === b.id, b.name)).join('') || '<small class="muted">完成成就解锁开局祝福</small>'}</div>
@@ -275,7 +282,7 @@ export class App {
     const expPct = s.level >= MAX_LEVEL ? 100 : (s.exp / expToNext(s.level)) * 100;
     const hp = g.maxHp;
     this.root.innerHTML = `<div class="game">
-      <main class="stage"${bgStyle(s.phase.kind === 'shop' ? 'shop' : s.phase.kind === 'event' || s.phase.kind === 'training' ? 'event' : this.mapBg())}>${this.ui.benchOpen ? this.benchHTML() : this.stageHTML()}</main>
+      <main class="stage${s.vs ? ' has-vs' : ''}"${bgStyle(s.phase.kind === 'shop' ? 'shop' : s.phase.kind === 'event' || s.phase.kind === 'training' ? 'event' : this.mapBg())}>${s.vs ? this.vsBarHTML() : ''}${this.ui.benchOpen ? this.benchHTML() : this.stageHTML()}</main>
       <div class="sell-zone">${svgIcon(UI_ICON.coin, 'ui-ic gold')} 拖到这里出售</div>
       <section class="board-panel">
         ${s.pendingUnlocks > 0 ? `<div class="pending unlock">🔓 升级了！点任意一个带锁的格子解锁（还可解锁 ${s.pendingUnlocks} 个）</div>` : ''}
@@ -293,8 +300,8 @@ export class App {
             <div class="hud-name"><b>${esc(g.hero.name)}</b><span class="hs-hp" title="主角生命">❤ ${hp}</span><span class="hud-skillname">技能·${esc(g.skill.name)}${s.nextFx ? '（下场生效）' : g.s.skillCd > 0 ? `（冷却 ${g.s.skillCd}）` : '（可用）'}</span></div>
             <div class="hud-stats">
               <span class="hs-gold" title="金币">${svgIcon(UI_ICON.coin, 'ui-ic gold')}${s.gold}</span>
-              <span class="hs-conf" title="信心（输一场扣 1）">${'♥'.repeat(Math.max(0, s.confidence))}<s>${'♥'.repeat(Math.max(0, g.maxConf - s.confidence))}</s></span>
-              ${g.isStory ? `<span class="hs-cup" title="章节">${svgIcon(UI_ICON.boss, 'ui-ic gold')}${CHAPTERS.indexOf(g.chapter) + 1}/${CHAPTERS.length}</span>` : `<span class="hs-cup" title="奖杯">${svgIcon(UI_ICON.arena, 'ui-ic gold')}${s.trophies}/${TROPHIES_TO_WIN}</span>`}
+              ${s.vs?.kind === 'arena' ? '' : `<span class="hs-conf" title="信心（输一场扣 1）">${'♥'.repeat(Math.max(0, s.confidence))}<s>${'♥'.repeat(Math.max(0, g.maxConf - s.confidence))}</s></span>`}
+              ${s.vs?.kind === 'arena' ? `<span class="hs-cup" title="回合">${svgIcon(UI_ICON.duel, 'ui-ic gold')}第 ${s.vs.round} 回合</span>` : g.isStory ? `<span class="hs-cup" title="章节">${svgIcon(UI_ICON.boss, 'ui-ic gold')}${CHAPTERS.indexOf(g.chapter) + 1}/${CHAPTERS.length}</span>` : `<span class="hs-cup" title="奖杯">${svgIcon(UI_ICON.arena, 'ui-ic gold')}${s.trophies}/${TROPHIES_TO_WIN}</span>`}
             </div>
             <div class="hud-exp" title="经验"><i style="width:${expPct}%"></i><span>Lv${s.level} · ${s.level >= MAX_LEVEL ? '满级' : `${s.exp}/${expToNext(s.level)}`}</span></div>
             <div class="hud-bottom">
@@ -310,6 +317,82 @@ export class App {
       <div class="modal" hidden></div>
     </div>`;
     if (s.pendingRelic) this.showRelicReplace();
+    this.syncVsTimer();
+  }
+
+  // ───────── 对战模式 ─────────
+  private vsTimer = 0;
+
+  /** 顶部对战栏：双方灯火 */
+  private vsBarHTML(): string {
+    const g = this.game!;
+    const vs = g.s.vs!;
+    const ai = HERO_MAP[vs.ai.heroId];
+    const bar = (v: number) => `<span class="vs-lamp"><i style="width:${(Math.max(0, v) / VS_LAMP) * 100}%"></i></span>`;
+    return `<div class="vs-bar">
+      <span class="vs-side me">${avatarHTML(g.hero.art, g.hero.icon, 'vs-ava', 'hero_' + g.hero.id)}<span><b>${svgIcon(UI_ICON.flame, 'ui-ic')}${vs.lamp[0]}</b>${bar(vs.lamp[0])}</span></span>
+      <span class="vs-mid"><small>${vs.kind === 'arena' ? `第 ${vs.round} 回合` : `第 ${vs.round + 1} 次对决前`}</small><b>VS</b></span>
+      <button class="vs-side foe" data-act="vs-foe" aria-label="查看对手">${avatarHTML(ai.art, ai.icon, 'vs-ava', 'hero_' + ai.id)}<span><b>${svgIcon(UI_ICON.flame, 'ui-ic')}${vs.lamp[1]}</b>${bar(vs.lamp[1])}<small>电脑·${VS_LEVEL_NAME[vs.aiLevel]}</small></span></button>
+    </div>`;
+  }
+
+  /** 灯火对决的备战倒计时：时间到自动开战 */
+  private syncVsTimer() {
+    const g = this.game;
+    const vs = g?.s.vs;
+    const active = !!g && vs?.kind === 'arena' && g.s.phase.kind === 'shop';
+    if (!active) {
+      clearInterval(this.vsTimer);
+      this.vsTimer = 0;
+      return;
+    }
+    if (this.ui.vsTimerRound !== vs!.round || !this.ui.vsDeadline) {
+      this.ui.vsTimerRound = vs!.round;
+      this.ui.vsDeadline = Date.now() + VS_PREP_SECONDS * 1000;
+    }
+    const tick = () => {
+      const left = Math.max(0, Math.ceil(((this.ui.vsDeadline ?? 0) - Date.now()) / 1000));
+      const el = this.root.querySelector('.vs-timer');
+      if (el) {
+        el.textContent = left + 's';
+        el.classList.toggle('hurry', left <= 10);
+      }
+      if (left <= 0) {
+        clearInterval(this.vsTimer);
+        this.vsTimer = 0;
+        const gg = this.game;
+        if (!gg || gg.s.vs?.kind !== 'arena' || gg.s.phase.kind !== 'shop' || this.ui.vsTimerRound !== gg.s.vs.round) return;
+        // 时间到：放弃手上的附魔，直接开战
+        gg.s.pendingEnchant = undefined;
+        gg.s.pendingEnchantLv = undefined;
+        this.ui.mode = 'normal';
+        this.closeModal();
+        this.toast('时间到，开战！');
+        gg.advance();
+        this.save();
+        this.render();
+      }
+    };
+    tick();
+    if (!this.vsTimer) this.vsTimer = window.setInterval(tick, 250);
+  }
+
+  /** 对决结算 */
+  private vsResultHTML(): string {
+    const g = this.game!;
+    const ph = g.s.phase;
+    if (ph.kind !== 'vsResult') return '';
+    const vs = g.s.vs!;
+    const ended = vs.lamp[0] <= 0 || vs.lamp[1] <= 0 || (vs.kind === 'arena' && vs.round >= VS_MAX_ROUNDS);
+    return `<div class="vs-result ${ph.won ? 'win' : 'lose'}">
+      <h2 class="vr-title">${ph.won ? '对决胜利' : '对决失败'}</h2>
+      <p class="vr-dmg">${ph.won ? `对手的灯火 <b class="bad">-${ph.dmg}</b>` : `你的灯火 <b class="bad">-${ph.dmg}</b>`}</p>
+      <div class="vr-lamps"><span>你 ${svgIcon(UI_ICON.flame, 'ui-ic')}<b>${vs.lamp[0]}</b></span><span>对手 ${svgIcon(UI_ICON.flame, 'ui-ic')}<b>${vs.lamp[1]}</b></span></div>
+      <p class="muted small">扣除的灯火 = 1 + 回合数的一半 + 胜方存活伙伴数的一半（最多 15）</p>
+      ${ph.gold ? `<p class="good">对决奖励 +${ph.gold} 金</p>` : ''}
+      ${ph.note ? `<p class="muted">${esc(ph.note)}</p>` : ''}
+      <button class="btn pri big wide" data-act="leave">${ended ? '查看结果' : vs.kind === 'arena' ? '下一回合' : '继续冒险'}</button>
+    </div>`;
   }
 
   /** 已拥有的同名 ★1 数量（用于提示合成进度） */
@@ -381,9 +464,11 @@ export class App {
           <div class="sm-roll bottom"></div>
         </div>`;
       }
+      case 'vsResult':
+        return this.vsResultHTML();
       case 'shop':
         return `<div class="shop">
-          <div class="st-head"><b>${ph.variant === 'enchanter' ? `${svgIcon(UI_ICON.enchanter, 'ui-ic gold')} 附魔工坊` : `${svgIcon(UI_ICON.shop, 'ui-ic gold')} 旅行商人`}</b><span><button class="btn sm" data-act="refresh">刷新 ${(s.freeRefresh ?? 0) > 0 ? `（免费 ×${s.freeRefresh}）` : g.refreshCost() ? g.refreshCost() + '金' : '（免费）'}</button> <button class="btn sm pri" data-act="leave">离开</button></span></div>
+          <div class="st-head"><b>${s.vs?.kind === 'arena' ? `${svgIcon(UI_ICON.duel, 'ui-ic gold')} 第 ${s.vs.round} 回合 · 备战 <span class="vs-timer">${VS_PREP_SECONDS}s</span>` : ph.variant === 'enchanter' ? `${svgIcon(UI_ICON.enchanter, 'ui-ic gold')} 附魔工坊` : `${svgIcon(UI_ICON.shop, 'ui-ic gold')} 旅行商人`}</b><span><button class="btn sm" data-act="refresh">刷新 ${(s.freeRefresh ?? 0) > 0 ? `（免费 ×${s.freeRefresh}）` : g.refreshCost() ? g.refreshCost() + '金' : '（免费）'}</button> <button class="btn sm pri" data-act="leave">${s.vs?.kind === 'arena' ? '开战 ▶' : '离开'}</button></span></div>
           <div class="shop-limits">附魔本次还能买 <b>${g.enchantBuysLeft()}</b> 个 · 药剂本局还能买 <b>${g.potionsLeft()}</b> 瓶 <small>（${CONFIG.difficulty[s.difficulty].name}难度）</small></div>
           <div class="mcards">${ph.items.map((it, i) => {
             const p = g.priceOf(it);
@@ -408,7 +493,7 @@ export class App {
         return `<div class="reward">
           <h2 class="${ph.won ? 'good' : 'bad'}">${ph.won ? '胜利' : '失败'} · ${NODE_INFO[ph.node].name}</h2>
           <ul class="rw-lines inline">${lines}</ul>
-          ${ph.capture.length ? `<h3>俘获一个伙伴（三选一：带走或直接卖钱，点图看详情）</h3><div class="mcards">${ph.capture.map((id) => miniCardHTML(id, 1, `<div class="mc-btns"><button class="btn sm pri" data-act="capture" data-id="${id}">带走</button><button class="btn sm" data-act="capture-sell" data-id="${id}">卖 ${g.captureSellPrice(id)} 金</button></div>`, this.owned1(id))).join('')}</div>` : ''}
+          ${ph.capture.length ? `<h3>俘获一个伙伴 <small>三选一 · 可以拖到格子 / 仓库，拖到顶部出售</small></h3><div class="mcards">${ph.capture.map((id) => miniCardHTML(id, 1, `<div class="mc-btns"><button class="btn sm pri" data-act="capture" data-id="${id}">带走</button><button class="btn sm" data-act="capture-sell" data-id="${id}">卖 ${g.captureSellPrice(id)} 金</button></div>`, this.owned1(id)).replace('<div class="mcard ', `<div data-cap="${id}" class="mcard `)).join('')}</div>` : ''}
           ${ph.skipped ? '<p class="muted small">烟雾弹：跳过了这场战斗，金币减半。</p>' : ''}
           ${ph.relics.length ? `<h3>选择一个秘宝</h3><div class="mcards">${ph.relics.map((id) => miniRelicHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">${g.s.relics.includes(id) ? `升到 Lv${g.relicLevel(id) + 1}` : '拿取'}</button>`)).join('')}</div>` : ''}
           <button class="btn pri wide" data-act="leave">${ph.capture.length || ph.relics.length ? '放弃剩余奖励，继续' : '继续'}</button>
@@ -730,11 +815,11 @@ export class App {
     this.root.innerHTML = `<div class="over ${ph.won ? 'win' : 'lose'}"${bgStyle(g.isStory ? this.mapBg() : 'title')}>
       ${full ? `<img class="ov-hero" src="${full}" alt="" draggable="false">` : `<div class="ov-ava">${avatarHTML(g.hero.art, g.hero.icon, 'hero-big', 'hero_' + g.hero.id)}</div>`}
       <div class="ov-body">
-      <h1 class="ov-title">${ph.won ? '冒险成功' : '旅途终结'}</h1>
-      <p class="ov-sub">${ph.won ? (g.isStory ? '荒原的灯，全部重新亮起。' : '你集齐了 7 座奖杯！') : '信心耗尽，这次就到这里。'}</p>
+      <h1 class="ov-title">${g.s.vs ? (ph.won ? '对战胜利' : '对战失败') : ph.won ? '冒险成功' : '旅途终结'}</h1>
+      <p class="ov-sub">${ph.note ? esc(ph.note) : ph.won ? (g.isStory ? '荒原的灯，全部重新亮起。' : '你集齐了 7 座奖杯！') : '信心耗尽，这次就到这里。'}</p>
       <div class="ov-chips">
         ${chip(g.hero.name, `Lv${g.s.level} · ${CONFIG.difficulty[g.s.difficulty].name}`)}
-        ${g.isStory ? chip(`${g.s.bosses ?? 0}/${CHAPTERS.length}`, '击败首领') : chip(`${g.s.trophies}/${TROPHIES_TO_WIN}`, '奖杯')}
+        ${g.s.vs ? chip(`${g.s.vs.lamp[0]} : ${g.s.vs.lamp[1]}`, '灯火') + chip(g.s.vs.history.length, '对决场次') : g.isStory ? chip(`${g.s.bosses ?? 0}/${CHAPTERS.length}`, '击败首领') : chip(`${g.s.trophies}/${TROPHIES_TO_WIN}`, '奖杯')}
         ${chip(`${g.s.stats.wins}/${g.s.stats.battles}`, '战斗胜场')}
         ${chip(g.s.stats.merges, '合成升星')}
       </div>
@@ -747,8 +832,16 @@ export class App {
   }
 
   // ───────── 拖动 ─────────
+  /** 奖励页：拖动俘获的伙伴卡 */
+  private capDrag: { id: string; startX: number; startY: number; pointerId: number; started: boolean; ghost?: HTMLElement } | null = null;
+
   private onPointerDown(e: PointerEvent) {
     if (!this.game || this.game.s.phase.kind === 'battle' || this.game.s.phase.kind === 'over') return;
+    const card = (e.target as HTMLElement).closest('.game .mcard[data-cap]') as HTMLElement | null;
+    if (card && e.button <= 0 && !(e.target as HTMLElement).closest('button.btn')) {
+      this.capDrag = { id: card.dataset.cap!, startX: e.clientX, startY: e.clientY, pointerId: e.pointerId, started: false };
+      return;
+    }
     const tile = (e.target as HTMLElement).closest('.game .tile') as HTMLElement | null;
     if (!tile || e.button > 0) return;
     const uid = Number(tile.dataset.uid);
@@ -766,6 +859,33 @@ export class App {
   }
 
   private onPointerMove(e: PointerEvent) {
+    const cd = this.capDrag;
+    if (cd && e.pointerId === cd.pointerId) {
+      if (!cd.started) {
+        if (Math.hypot(e.clientX - cd.startX, e.clientY - cd.startY) < 10) return;
+        cd.started = true;
+        const art = this.root.querySelector(`.mcard[data-cap="${cd.id}"] .mc-art`) as HTMLElement | null;
+        const ghost = document.createElement('div');
+        ghost.className = 'drag-ghost cap-ghost';
+        ghost.innerHTML = art ? art.innerHTML : '';
+        document.body.appendChild(ghost);
+        cd.ghost = ghost;
+        this.root.querySelector('.game')?.classList.add('dragging');
+        this.sfx('pickup');
+      }
+      e.preventDefault();
+      cd.ghost!.style.transform = `translate(${e.clientX - 36}px, ${e.clientY - 36}px)`;
+      this.root.querySelectorAll('.drop-ok,.drop-bad,.drop-hot').forEach((n) => n.classList.remove('drop-ok', 'drop-bad', 'drop-hot'));
+      const t = this.dropTarget(e.clientX, e.clientY);
+      if (t?.kind === 'sell') this.root.querySelector('.sell-zone')?.classList.add('drop-hot');
+      else if (t?.kind === 'bench') this.root.querySelector('.bench-btn:not(.bag-btn)')?.classList.add('drop-hot');
+      else if (t?.kind === 'cell' && t.where === 'board') {
+        const g = this.game!;
+        const ok = canPlace(g.s.board, g.unlocked, cd.id, t.r, t.c, []);
+        for (const [r, c] of cellsAt(partnerDef(cd.id), t.r, t.c)) this.root.querySelector(`#myboard .cell[data-r="${r}"][data-c="${c}"]`)?.classList.add(ok ? 'drop-ok' : 'drop-bad');
+      }
+      return;
+    }
     const d = this.drag;
     if (!d || e.pointerId !== d.pointerId) return;
     if (!d.started) {
@@ -832,6 +952,35 @@ export class App {
   }
 
   private onPointerUp(e: PointerEvent) {
+    const cd = this.capDrag;
+    if (cd && e.pointerId === cd.pointerId) {
+      this.capDrag = null;
+      if (!cd.started) return; // 单纯点一下：交给点击（看详情 / 按钮）
+      cd.ghost?.remove();
+      this.root.querySelector('.game')?.classList.remove('dragging');
+      const g = this.game!;
+      const t = this.dropTarget(e.clientX, e.clientY);
+      if (t?.kind === 'sell') {
+        const gold = g.sellCapture(cd.id);
+        if (gold) { this.sfx('coin'); this.toast(`卖掉了，+${gold} 金`); }
+      } else if (t?.kind === 'bench' || t?.kind === 'cell') {
+        const before = g.s.nextUid;
+        let ok = false;
+        this.track(() => (ok = g.takeCapture(cd.id)));
+        if (!ok) this.toast('阵上和仓库都放不下了', true);
+        else {
+          const u = g.allUnits().find((x) => x.uid === before);
+          if (u && t.kind === 'bench' && g.findUnit(u.uid)?.where === 'board') g.toBench(u.uid);
+          else if (u && t.kind === 'cell') {
+            if (g.unlockedOf(t.where).has(cellKey(t.r, t.c))) g.moveUnit(u.uid, t.r, t.c, t.where);
+          }
+          this.sfx('place');
+        }
+      }
+      this.save();
+      this.render();
+      return;
+    }
     const d = this.drag;
     if (!d || e.pointerId !== d.pointerId) return;
     if (!d.started) {
@@ -935,7 +1084,7 @@ export class App {
       case 'pick-mode':
       case 'new': {
         this.meta.setup ??= { mode: 'classic', difficulty: 'normal', races: [...ALL_RACES] };
-        if (el.dataset.mode) this.meta.setup.mode = el.dataset.mode as 'classic' | 'story';
+        if (el.dataset.mode) this.meta.setup.mode = el.dataset.mode as 'classic' | 'story' | 'versus';
         if (el.dataset.hero) this.ui.newHero = el.dataset.hero;
         this.ui.newHero ??= HEROES[0].id;
         saveMeta(this.meta);
@@ -957,7 +1106,9 @@ export class App {
       case 'setup': {
         const st = this.meta.setup!;
         const k = el.dataset.k!, v = el.dataset.v!;
-        if (k === 'mode') st.mode = v as 'classic' | 'story';
+        if (k === 'mode') st.mode = v as 'classic' | 'story' | 'versus';
+        else if (k === 'vskind') st.vsKind = v as 'arena' | 'race';
+        else if (k === 'vsai') st.vsAi = Number(v) as 0 | 1 | 2;
         else if (k === 'diff') st.difficulty = v as Difficulty;
         else if (k === 'champ') this.meta.championFight = v === 'on';
         else if (k === 'bless') st.blessing = v || undefined;
@@ -978,7 +1129,9 @@ export class App {
         const races: Race[] = rm === 'all' ? [...ALL_RACES]
           : rm === 'custom' ? (st.races as Race[])
           : [...ALL_RACES].sort(() => Math.random() - 0.5).slice(0, rm === 'rand3' ? 3 : 4);
-        this.game = Game.newRun(this.ui.newHero!, undefined, { mode: st.mode, difficulty: st.difficulty, races, championFight: this.meta.championFight !== false, blessing: st.blessing && BLESSINGS.some((b) => b.id === st.blessing && (this.meta.ach ?? []).includes(b.ach)) ? st.blessing : undefined });
+        const vsKind = st.vsKind ?? 'arena';
+        const versus = st.mode === 'versus' ? { kind: vsKind, aiLevel: st.vsAi ?? 1 } : undefined;
+        this.game = Game.newRun(this.ui.newHero!, undefined, { mode: versus ? (vsKind === 'arena' ? 'versus' : 'classic') : st.mode, difficulty: versus && vsKind === 'arena' ? 'normal' : st.difficulty, races, versus, championFight: !versus && this.meta.championFight !== false, blessing: st.blessing && BLESSINGS.some((b) => b.id === st.blessing && (this.meta.ach ?? []).includes(b.ach)) ? st.blessing : undefined });
         if (rm === 'rand3' || rm === 'rand4') setTimeout(() => this.toast('本局种族：' + races.map((r) => RACE_INFO[r].name).join('、')), 300);
         this.meta.runs++;
         saveMeta(this.meta);
@@ -1296,6 +1449,16 @@ export class App {
         if (msg) { this.sfx('merge'); this.toast(msg); this.save(); }
         break;
       }
+      case 'vs-foe': {
+        const vs = g?.s.vs;
+        if (!vs) return;
+        const h = HERO_MAP[vs.ai.heroId];
+        const foe = vs.lastFoe;
+        const relics = (foe?.relicIds ?? []).map((id) => RELIC_MAP[id]?.name).filter(Boolean);
+        return this.modal(`<div class="foe-info"><div class="fi-head">${avatarHTML(h.art, h.icon, 'fi-ava', 'hero_' + h.id)}<div><h2>电脑·${VS_LEVEL_NAME[vs.aiLevel]} · ${esc(h.name)}</h2><small>灯火 ${vs.lamp[1]} / ${VS_LAMP} · Lv${vs.ai.level}</small></div></div>
+          ${foe ? `<h4>上一场对决的阵容</h4>${gridHTML(foe.board, new Set(vs.ai.cells))}<p class="muted small">秘宝：${relics.length ? esc(relics.join('、')) : '无'}</p>` : '<p class="muted">还没有交过手。第一场对决之后，这里能看到对手上一场的阵容。</p>'}
+          <p class="muted small">${vs.kind === 'arena' ? '每回合双方同时备战，看不到对手这一回合的新阵容。' : '对手按自己的路线发展，每到奖杯擂台后和你对决。'}</p></div>`);
+      }
       case 'hero-info': {
         if (!g) return;
         const h = HERO_MAP[g.s.heroId];
@@ -1527,7 +1690,7 @@ export class App {
     const won = g.s.phase.kind === 'over' && g.s.phase.won;
     if (won) { this.meta.wins++; if (g.isStory) this.meta.storyWins = (this.meta.storyWins ?? 0) + 1; }
     this.ui.lastChampion = undefined;
-    if (won && g.s.board.length) {
+    if (won && g.s.board.length && !g.isVersus) {
       this.ui.lastChampion = g.championSnapshot();
       saveChampion(this.ui.lastChampion);
     }
@@ -1535,7 +1698,7 @@ export class App {
       this.meta.daily.trophies = Math.max(this.meta.daily.trophies, g.s.trophies);
       this.meta.daily.won ||= won;
     }
-    const fresh = checkAchievements({ g, won }, this.meta.ach ?? []);
+    const fresh = g.isVersus ? [] : checkAchievements({ g, won }, this.meta.ach ?? []);
     this.meta.ach = [...(this.meta.ach ?? []), ...fresh.map((a) => a.id)];
     this.ui.newAch = fresh;
     this.meta.bestTrophies = Math.max(this.meta.bestTrophies, g.s.trophies);

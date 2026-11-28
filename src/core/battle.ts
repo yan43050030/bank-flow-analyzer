@@ -416,8 +416,20 @@ export class Battle {
     }
   }
 
+  /** 触发嵌套层数（加速附魔 ↔ "被加速时"触发之类的互相触发，防止无限循环） */
+  private nest = 0;
+
   private fireTrigger(u: UnitState, tr: Trigger, depth: number, chain: Set<number>) {
-    if (this.over || u.dead) return;
+    if (this.over || u.dead || this.nest >= 6) return;
+    this.nest++;
+    try {
+      this.fireTriggerInner(u, tr, depth, chain);
+    } finally {
+      this.nest--;
+    }
+  }
+
+  private fireTriggerInner(u: UnitState, tr: Trigger, depth: number, chain: Set<number>) {
     if (tr.nth) {
       const n = (u.trigCount.get(tr) ?? 0) + 1;
       u.trigCount.set(tr, n);

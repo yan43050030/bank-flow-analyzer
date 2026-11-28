@@ -12,8 +12,11 @@ import { championLoadout, type Champion } from './champion';
 import { BAG_SIZE, ITEM_MAP, type ItemId } from '../data/items';
 import { BLESSING_MAP } from '../data/blessings';
 import { CHAPTERS, STORY_STEPS, chapterOf, isBossSegment } from '../data/story';
+import { Battle } from './battle';
+import { BUILTIN_CHAMPIONS } from '../data/champions';
+import { botArrange, botShop, botStep, type BotSkill } from './bot';
 
-export type NodeType = 'wild' | 'elite' | 'shop' | 'enchanter' | 'event' | 'training' | 'treasure' | 'arena' | 'boss';
+export type NodeType = 'wild' | 'elite' | 'shop' | 'enchanter' | 'event' | 'training' | 'treasure' | 'arena' | 'boss' | 'duel';
 
 export const NODE_INFO: Record<NodeType, { name: string; icon: string; desc: string }> = {
   wild: { name: '野怪', icon: '⚔️', desc: '较弱的敌人。胜利可俘获伙伴' },
@@ -25,6 +28,7 @@ export const NODE_INFO: Record<NodeType, { name: string; icon: string; desc: str
   arena: { name: '奖杯擂台', icon: '🏆', desc: '胜利获得奖杯，失败扣信心' },
   enchanter: { name: '附魔工坊', icon: '🔮', desc: '各档附魔、神秘附魔、生命药剂' },
   boss: { name: '章节首领', icon: '👑', desc: '击败首领进入下一章；失败扣信心，可再次挑战' },
+  duel: { name: '对决', icon: '⚔️', desc: '和对手的阵容对战，输的一方扣灯火' },
 };
 
 /** 附魔一览（名称 / 图标 / 大型附魔的说明）。具体数值见 core/enchant.ts */
@@ -42,7 +46,31 @@ export const BASE_RELIC_SLOTS = 6;
 export const MAX_LEVEL = 13;
 /** 经典模式每段旅程的步数（之后是擂台） */
 export const STEPS_PER_SEGMENT = 4;
-export type GameMode = 'classic' | 'story';
+export type GameMode = 'classic' | 'story' | 'versus';
+
+/** 对战：arena = 灯火对决（每回合备战 + 对战），race = 竞速对决（各自走经典模式，每到奖杯擂台后对决一场） */
+export type VsKind = 'arena' | 'race';
+export const VS_LAMP = 30;
+export const VS_PREP_SECONDS = 60;
+export const VS_MAX_ROUNDS = 25;
+export const VS_LEVEL_NAME = ['新手', '老手', '大师'];
+export const VS_AI_GOLD = [-3, 0, 2];
+/** 输一场扣的灯火：1 + 回合数的一半 + 胜方存活伙伴数的一半（都向上取整），最多 15 */
+export const vsDamage = (round: number, alive: number) => Math.min(15, 1 + Math.ceil(round / 2) + Math.ceil(alive / 2));
+
+export interface VsState {
+  kind: VsKind;
+  aiLevel: BotSkill;
+  /** 对手的完整状态（本地电脑按它自己的进度行动） */
+  ai: RunState;
+  lamp: [number, number];
+  round: number;
+  history: { won: boolean; dmg: number }[];
+  /** 对手上一场对决的阵容（备战时可以查看） */
+  lastFoe?: Loadout;
+  /** 竞速：本段双方是否拿到奖杯 */
+  note?: string;
+}
 
 export const ALL_RACES: Race[] = ['beast', 'dragon', 'mech', 'plant', 'spirit'];
 const STAR_COPIES: Record<Star, number> = { 1: 1, 2: 3, 3: 9 };
@@ -57,6 +85,7 @@ export interface RunOptions {
   daily?: string;
   difficulty?: Difficulty;
   races?: Race[];
+  versus?: { kind: VsKind; aiLevel: BotSkill; aiHero?: string };
 }
 
 export interface ShopItem {
@@ -78,7 +107,8 @@ export type Phase =
   | { kind: 'training'; done?: boolean }
   | { kind: 'treasure'; relics: string[] }
   | { kind: 'story'; scenes: string[]; idx: number; next: 'map' | 'boss' | 'win' }
-  | { kind: 'over'; won: boolean };
+  | { kind: 'vsResult'; won: boolean; dmg: number; round: number; gold?: number; note?: string }
+  | { kind: 'over'; won: boolean; note?: string };
 
 export interface Ghost {
   arena: number;
@@ -143,6 +173,8 @@ export interface RunState {
   /** 本段旅程走过的地点 */
   trail?: NodeType[]; // 首领战失败，下一步继续挑战
   bosses?: number; // 已击败首领数
+  /** 对战模式 */
+  vs?: VsState;
 }
 
 export const expToNext = (level: number) => level + 2;
@@ -208,6 +240,15 @@ export class Game {
     g.genOptions();
     if (opts.blessing) BLESSING_MAP[opts.blessing]?.apply(g);
     if (s.mode === 'story') s.phase = { kind: 'story', scenes: [CHAPTERS[0].id + ':intro'], idx: 0, next: 'map' };
+    if (opts.versus) {
+      const v = opts.versus;
+      const others = Object.keys(HERO_MAP).filter((id) => id !== heroId);
+      const aiHero = v.aiHero && HERO_MAP[v.aiHero] ? v.aiHero : g.rng.pick(others);
+      const ai = Game.newRun(aiHero, g.rng.int(2 ** 31), { mode: v.kind === 'arena' ? 'versus' : 'classic', difficulty: s.difficulty, races, championFight: false });
+      s.championFight = false;
+      s.vs = { kind: v.kind, aiLevel: v.aiLevel, ai: ai.toJSON(), lamp: [VS_LAMP, VS_LAMP], round: 0, history: [] };
+      if (v.kind === 'arena') g.vsStartRound();
+    }
     return g;
   }
 
@@ -425,6 +466,14 @@ export class Game {
 
   /** 结束当前节点，前进一步 */
   advance() {
+    const vs = this.s.vs;
+    if (vs) {
+      const ph = this.s.phase;
+      if (vs.kind === 'arena') return this.vsAdvance();
+      // 竞速：拿完擂台奖励 → 对手追上进度 → 对决
+      if (ph.kind === 'reward' && ph.node === 'arena') return this.raceDuel();
+      if (ph.kind === 'vsResult' && this.vsEnded()) return;
+    }
     if (this.s.skillCd > 0) this.s.skillCd--;
     this.s.shopDiscount = undefined;
     this.s.sellFull = undefined;
@@ -468,11 +517,160 @@ export class Game {
 
   checkOver(): boolean {
     if (!this.isStory && this.s.trophies >= TROPHIES_TO_WIN) {
-      this.s.phase = { kind: 'over', won: true };
+      const vs = this.s.vs;
+      // 竞速对决：集齐奖杯时比剩余灯火
+      if (vs) this.s.phase = { kind: 'over', won: vs.lamp[0] >= vs.lamp[1], note: `集齐 ${TROPHIES_TO_WIN} 座奖杯！灯火 ${vs.lamp[0]} : ${vs.lamp[1]}` };
+      else this.s.phase = { kind: 'over', won: true };
+      return true;
+    }
+    if (this.s.vs && this.s.confidence <= 0) {
+      this.s.phase = { kind: 'over', won: false, note: '信心耗尽，冒险中断，输掉了对战' };
       return true;
     }
     if (this.s.confidence <= 0) {
       this.s.phase = { kind: 'over', won: false };
+      return true;
+    }
+    return false;
+  }
+
+  // ───────── 对战模式 ─────────
+  get isVersus() {
+    return !!this.s.vs;
+  }
+
+  /** 对手（电脑）的游戏状态；改动直接写回存档 */
+  aiGame(): Game {
+    return new Game(this.s.vs!.ai);
+  }
+
+  private aiSave(ai: Game) {
+    this.s.vs!.ai = ai.toJSON();
+  }
+
+  /** 对手出场的阵容 */
+  vsFoeLoadout(ai = this.aiGame()): Loadout {
+    const lo = ai.playerLoadout();
+    return { ...lo, name: `${VS_LEVEL_NAME[this.s.vs!.aiLevel]}·${ai.hero.name}` };
+  }
+
+  /** 灯火对决：开始新回合（双方发金币、加经验、开商店；第 3、6、9…回合先三选一秘宝） */
+  vsStartRound() {
+    const vs = this.s.vs!;
+    vs.round++;
+    const ai = this.aiGame();
+    for (const [side, g] of [[0, this], [1, ai]] as [number, Game][]) {
+      g.s.segment = Math.floor((vs.round - 1) / 2);
+      const bonus = side === 1 ? VS_AI_GOLD[vs.aiLevel] : 0; // 新手少拿金币，大师多拿
+      g.s.gold = Math.max(2, Math.min(10, 3 + vs.round) + bonus);
+      if (vs.round > 1) g.gainExp(3);
+      if (g.s.skillCd > 0 && vs.round > 1) g.s.skillCd--;
+      g.s.shopDiscount = undefined;
+      g.s.sellFull = undefined;
+      g.s.freeRefresh = undefined;
+      g.s.phase = vs.round % 3 === 0 ? { kind: 'treasure', relics: g.relicChoices(3) } : { kind: 'shop', items: g.genShop(), refreshes: 0 };
+    }
+    // 电脑这一回合直接备战完
+    if (ai.s.phase.kind === 'treasure') {
+      const r = ai.s.phase.relics[0];
+      if (r) ai.takeRelic(r);
+      ai.cancelRelic();
+      ai.s.phase = { kind: 'shop', items: ai.genShop(), refreshes: 0 };
+    }
+    botShop(ai, vs.aiLevel);
+    botArrange(ai, vs.aiLevel);
+    ai.s.phase = { kind: 'map' };
+    this.aiSave(ai);
+  }
+
+  /** 灯火对决里点"继续 / 准备好" */
+  private vsAdvance() {
+    const ph = this.s.phase;
+    if (ph.kind === 'treasure') {
+      this.s.phase = { kind: 'shop', items: this.genShop(), refreshes: 0 };
+      return;
+    }
+    if (ph.kind === 'shop') return this.startDuel();
+    if (ph.kind === 'vsResult') {
+      if (this.vsEnded()) return;
+      this.vsStartRound();
+    }
+  }
+
+  private startDuel() {
+    const ai = this.aiGame();
+    const enemy = this.vsFoeLoadout(ai);
+    this.s.vs!.lastFoe = enemy;
+    this.s.phase = { kind: 'battle', node: 'duel', enemy, enemyLevel: ai.s.level, seed: this.rng.int(2 ** 31) };
+  }
+
+  /** 竞速对决：拿完擂台奖励后，电脑追到同样的进度，然后对决 */
+  private raceDuel() {
+    const vs = this.s.vs!;
+    const ph = this.s.phase;
+    const meTrophy = ph.kind === 'reward' && ph.trophy;
+    const ai = this.aiGame();
+    const before = ai.s.trophies;
+    // 电脑档次：新手每段少拿金币，大师多拿
+    ai.s.gold = Math.max(0, ai.s.gold + 2 * VS_AI_GOLD[vs.aiLevel]);
+    for (let guard = 0; guard < 400 && ai.s.arenas < this.s.arenas && ai.s.phase.kind !== 'over'; guard++) botStep(ai, vs.aiLevel);
+    // 电脑停在擂台奖励之后：把奖励领完，回到路线上
+    if (ai.s.phase.kind === 'reward') botStep(ai, vs.aiLevel);
+    this.aiSave(ai);
+    if (ai.s.phase.kind === 'over') {
+      this.s.phase = { kind: 'over', won: true, note: `对手${ai.hero.name}在冒险中信心耗尽，你赢了！` };
+      return;
+    }
+    const aiTrophy = ai.s.trophies > before;
+    // 先拿到奖杯的一方多拿 3 金
+    let note = '';
+    if (meTrophy && !aiTrophy) { this.s.gold += 3; note = '你拿到了奖杯，对手没有：奖励 3 金'; }
+    else if (aiTrophy && !meTrophy) { ai.s.gold += 3; this.aiSave(ai); note = '对手拿到了奖杯，你没有：对手多得 3 金'; }
+    else if (meTrophy) note = '双方都拿到了奖杯';
+    else note = '双方都没拿到奖杯';
+    vs.note = note;
+    vs.round++;
+    this.startDuel();
+  }
+
+  /** 对决结束：输的一方扣灯火（见 vsDamage） */
+  private finishDuel(won: boolean) {
+    const ph = this.s.phase;
+    if (ph.kind !== 'battle') return;
+    const vs = this.s.vs!;
+    const b = new Battle(this.playerLoadout(), ph.enemy, ph.seed);
+    b.runToEnd();
+    const winSide = won ? 0 : 1;
+    const alive = b.units[winSide].filter((u) => !u.dead).length;
+    const dmg = vsDamage(vs.round, alive);
+    vs.lamp[won ? 1 : 0] = Math.max(0, vs.lamp[won ? 1 : 0] - dmg);
+    vs.history.push({ won, dmg });
+    this.s.stats.battles++;
+    if (won) this.s.stats.wins++;
+    else this.s.stats.losses++;
+    const ai = this.aiGame();
+    if (won) for (const u of [...this.s.board]) this.runTriggers(u, 'battleWin');
+    else for (const u of [...ai.s.board]) ai.runTriggers(u, 'battleWin');
+    this.s.nextFx = undefined;
+    ai.s.nextFx = undefined;
+    // 竞速：对决赢了多拿 2 金
+    let gold = 0;
+    if (vs.kind === 'race') {
+      gold = 2;
+      if (won) this.s.gold += gold;
+      else ai.s.gold += gold;
+    }
+    this.aiSave(ai);
+    this.s.phase = { kind: 'vsResult', won, dmg, round: vs.round, gold: won ? gold : 0, note: vs.kind === 'race' ? vs.note : undefined };
+  }
+
+  /** 灯火有一方归零 / 回合用完：结束对战（返回 true 表示已结束） */
+  vsEnded(): boolean {
+    const vs = this.s.vs!;
+    const [me, foe] = vs.lamp;
+    if (me <= 0 || foe <= 0 || (vs.kind === 'arena' && vs.round >= VS_MAX_ROUNDS)) {
+      const won = foe <= 0 ? true : me <= 0 ? false : me >= foe;
+      this.s.phase = { kind: 'over', won, note: `灯火 ${me} : ${foe}` };
       return true;
     }
     return false;
@@ -535,6 +733,7 @@ export class Game {
   finishBattle(won: boolean) {
     const ph = this.s.phase;
     if (ph.kind !== 'battle') return;
+    if (ph.node === 'duel') return this.finishDuel(won);
     this.s.stats.battles++;
     if (won) this.s.stats.wins++;
     else this.s.stats.losses++;
@@ -700,7 +899,9 @@ export class Game {
   }
 
   private itemItem(): ShopItem {
-    const d = this.rng.pick(Object.values(ITEM_MAP));
+    // 灯火对决没有路线：不出只能在路线上用的道具
+    const pool = Object.values(ITEM_MAP).filter((x) => !(this.s.vs?.kind === 'arena' && x.where === 'map'));
+    const d = this.rng.pick(pool);
     return { type: 'item', id: d.id, price: d.price };
   }
 
@@ -1241,7 +1442,7 @@ export class Game {
       name: `${this.hero.name}的冠军阵容`,
       heroId: this.s.heroId, level: this.s.level,
       board: this.s.board.map((u) => ({ ...u })), relics: [...this.s.relics], cells: [...this.s.cells],
-      bonusHp: this.s.bonusHp, mode: this.s.mode, difficulty: this.s.difficulty, date,
+      bonusHp: this.s.bonusHp, mode: this.s.mode === 'story' ? 'story' : 'classic', difficulty: this.s.difficulty, date,
     };
   }
 
