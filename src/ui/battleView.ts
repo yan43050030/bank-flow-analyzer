@@ -142,13 +142,15 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     d.animate([{ transform: 'translate(-50%,0) scale(.7)', opacity: 0 }, { transform: 'translate(-50%,-14px) scale(1.1)', opacity: 1, offset: 0.2 }, { transform: 'translate(-50%,-42px) scale(1)', opacity: 0 }], { duration: 900, easing: 'ease-out' }).onfinish = () => d.remove();
   }
 
+  /** 飞行物：按种类有不同造型，朝飞行方向旋转，飞行途中留下拖尾粒子 */
+  const TRAIL: Record<string, string> = { 'pj-burn': 'ember-trail', 'pj-poison': 'drip', 'pj-freeze': 'frost-trail', 'pj-slow': 'slow-trail', 'pj-haste': 'wind-trail', 'pj-attack': '', 'pj-crit': '' };
   function projectile(from: Element, to: Element, cls: string, then?: () => void) {
-    if (reduced || speed >= 4 || fx.childElementCount > 60) {
+    if (reduced || speed >= 4 || fx.childElementCount > 90) {
       then?.();
       return;
     }
     const a = rel(from), z = rel(to);
-    const n = cls === 'pj-poison' ? 3 : cls === 'pj-burn' ? 2 : 1;
+    const n = cls === 'pj-poison' ? 2 : 1;
     if (cls === 'pj-attack' || cls === 'pj-crit') trail(a, z, cls);
     for (let i = 0; i < n; i++) {
       const d = document.createElement('div');
@@ -157,24 +159,44 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       d.style.top = a.y + 'px';
       fx.appendChild(d);
       const dx = z.x - a.x, dy = z.y - a.y;
-      const rot = cls === 'pj-attack' || cls === 'pj-crit' ? Math.atan2(dy, dx) * 180 / Math.PI : 0;
-      d.style.setProperty('--rot', rot + 'deg');
-      const arc = cls === 'pj-poison' || cls === 'pj-burn' ? -30 - i * 10 : 0;
+      const arc = cls === 'pj-poison' ? -46 - i * 16 : cls === 'pj-burn' ? -26 : 0;
+      // 弧线飞行时，中点的朝向偏上
+      const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
+      const angMid = (Math.atan2(dy / 2 + arc, dx / 2) * 180) / Math.PI;
+      const dur = (cls === 'pj-burn' || cls === 'pj-poison' ? 480 : 360) / speed + i * 70;
       const anim = d.animate(
         [
-          { transform: 'translate(-50%,-50%) scale(.6)', opacity: 0.9 },
-          { transform: `translate(calc(-50% + ${dx / 2}px), calc(-50% + ${dy / 2 + arc}px)) scale(1.1)`, opacity: 1 },
-          { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.8)`, opacity: 0.8 },
+          { transform: `translate(-50%,-50%) rotate(${angMid}deg) scale(.5)`, opacity: 0.9 },
+          { transform: `translate(calc(-50% + ${dx / 2}px), calc(-50% + ${dy / 2 + arc}px)) rotate(${(angMid + ang) / 2}deg) scale(1.15)`, opacity: 1 },
+          { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) rotate(${ang + (ang - angMid)}deg) scale(.9)`, opacity: 0.9 },
         ],
-        { duration: 320 / speed + i * 60, easing: 'ease-in', delay: i * 50 },
+        { duration: dur, easing: 'cubic-bezier(.4,.1,.7,1)', delay: i * 60 },
       );
-      anim.onfinish = () => {
+      // 拖尾：飞行中每隔一小段时间，在当前位置留下一颗粒子
+      const tcls = TRAIL[cls];
+      if (tcls) {
+        const host = el.getBoundingClientRect();
+        const timer = setInterval(() => {
+          const r = d.getBoundingClientRect();
+          if (!r.width) return;
+          const x = r.left - host.left + r.width / 2, y = r.top - host.top + r.height / 2;
+          const fall = cls === 'pj-poison' ? 26 : cls === 'pj-burn' ? -16 : 0;
+          part(x + rnd(-4, 4), y + rnd(-4, 4), 'trail ' + tcls, [
+            { transform: 'translate(-50%,-50%) scale(1)', opacity: 0.9 },
+            { transform: `translate(-50%, calc(-50% + ${fall}px)) scale(.3)`, opacity: 0 },
+          ], 420);
+        }, 34);
+        anim.onfinish = () => clearInterval(timer);
+        anim.addEventListener('cancel', () => clearInterval(timer));
+        anim.finished.then(() => clearInterval(timer), () => clearInterval(timer));
+      }
+      anim.addEventListener('finish', () => {
         d.remove();
         if (i === n - 1) {
           then?.();
           impact(to, cls.replace('pj-', ''));
         }
-      };
+      });
     }
   }
 

@@ -41,6 +41,8 @@ interface UiState {
   toast: string;
   benchOpen: boolean;
   newHero?: string;
+  lightsOff?: boolean;
+  lampIntro?: boolean;
   newAch?: Achievement[];
   lastChampion?: Champion;
 }
@@ -103,6 +105,7 @@ export class App {
       if (document.hidden) this.save();
     });
     window.addEventListener('pagehide', () => this.save());
+    this.ui.lampIntro = true; // 进入游戏：灯慢慢亮起
     this.title();
     void markAppReady();
     // App 内每天自动检查一次更新
@@ -153,23 +156,77 @@ export class App {
     audio.music('town');
     const g = this.game;
     const canContinue = g && g.s.phase.kind !== 'over';
-    this.root.innerHTML = `<div class="title-screen"${bgStyle('title')}>
+    const d = dailyInfo();
+    const dr = this.meta.daily?.date === d.date ? this.meta.daily : undefined;
+    const item = (act: string, icon: string, label: string, sub: string, extra = '') =>
+      `<button class="menu-item" data-act="${act}"${extra}>${svgIcon(icon, 'mi-ic')}<span><b>${label}</b><small>${sub}</small></span></button>`;
+    const lit = this.ui.lightsOff ? '' : ' lit';
+    this.root.innerHTML = `<div class="title-screen home${lit}${this.ui.lampIntro ? ' intro' : ''}"${bgStyle('title')}>
+      <div class="lamp-dark"></div>
+      <button class="lamp-hit" data-act="lamp" aria-label="开灯 / 关灯"></button>
       ${IMAGES.ui_logo ? `<img class="logo-img" src="${IMAGES.ui_logo}" alt="荒灯棋匣">` : '<div class="logo"><span>荒灯</span><span>棋匣</span></div>'}
-      <p class="sub">格子编队 · 自动对决 · 经典模式 / 故事模式</p>
-      ${canContinue ? `<button class="btn pri big" data-act="continue">继续冒险 <small>（${g!.hero.name} · ${g!.isStory ? g!.chapter.name : '🏆' + g!.s.trophies}）</small></button>` : ''}
-      <div class="title-extra">
-        <button class="btn" data-act="daily">${svgIcon(UI_ICON.arena, 'ui-ic gold')} 每日挑战<small>${(() => { const d = dailyInfo(); const r = this.meta.daily?.date === d.date ? this.meta.daily : undefined; return `${HERO_MAP[d.heroId].name}${r ? (r.won ? ' · 已通关' : ` · 最佳 ${r.trophies} 杯`) : ''}`; })()}</small></button>
-        <button class="btn" data-act="champions">${svgIcon(UI_ICON.boss, 'ui-ic gold')} 冠军阵容<small>${loadChampions().length} 个本机 · ${BUILTIN_CHAMPIONS.length} 个内置</small></button>
-        <button class="btn" data-act="achievements">${svgIcon(UI_ICON.treasure, 'ui-ic gold')} 成就<small>${(this.meta.ach ?? []).length} / ${ACHIEVEMENTS.length}</small></button>
-      </div>
-      <h3>选择主角，开始新的冒险</h3>
-      <div class="heroes">${HEROES.map((h) => `<button class="hero-card" data-act="new" data-hero="${h.id}">
-        ${avatarHTML(h.art, h.icon, 'hero-big', 'hero_' + h.id)}<b>${h.name}</b><span class="hc-hp">❤ ${h.hp}</span>
-        <span class="hc-desc">${richText(h.desc)}</span><span class="hc-lv5">${richText(h.lv5)}</span>${h.skill ? `<span class="hc-skill">技能「${esc(h.skill.name)}」：${richText(h.skill.desc)}（冷却 ${h.skill.cd}）</span>` : ''}</button>`).join('')}</div>
-      <div class="title-foot"><span><button class="btn ghost" data-act="rules">玩法说明</button> <button class="btn ghost" data-act="settings">设置</button></span>
-      <span>已冒险 ${this.meta.runs} 次 · 通关 ${this.meta.wins} 次 · 最佳 ${this.meta.bestTrophies} 杯 · v${APP_VERSION}</span></div>
+      <p class="sub">点亮荒原的灯 · 格子编队 · 自动对决</p>
+      <nav class="home-menu">
+        ${canContinue ? `<button class="btn pri big menu-continue" data-act="continue">继续冒险 <small>${g!.hero.name} · ${g!.isStory ? g!.chapter.name : '奖杯 ' + g!.s.trophies + '/' + TROPHIES_TO_WIN}</small></button>` : ''}
+        ${item('pick-mode', UI_ICON.arena, '经典模式', '每段旅程尽头是擂台，集齐 7 座奖杯', ' data-mode="classic"')}
+        ${item('pick-mode', UI_ICON.boss, '故事模式', `5 章剧情，章末挑战首领${this.meta.storyWins ? ` · 已通关 ${this.meta.storyWins} 次` : ''}`, ' data-mode="story"')}
+        ${item('daily', UI_ICON.treasure, '每日挑战', `今日主角 ${HERO_MAP[d.heroId].name}${dr ? (dr.won ? ' · 已通关' : ` · 最佳 ${dr.trophies} 杯`) : ''}`)}
+        <div class="menu-row">
+          ${item('champions', UI_ICON.elite, '冠军阵容', `${loadChampions().length} 本机 · ${BUILTIN_CHAMPIONS.length} 内置`)}
+          ${item('achievements', UI_ICON.relic, '成就', `${(this.meta.ach ?? []).length} / ${ACHIEVEMENTS.length}`)}
+        </div>
+      </nav>
+      <div class="title-foot"><span><button class="btn ghost sm" data-act="rules">玩法说明</button> <button class="btn ghost sm" data-act="settings">设置</button></span>
+      <span>冒险 ${this.meta.runs} 次 · 通关 ${this.meta.wins} 次 · v${APP_VERSION}</span></div>
       <div class="modal" hidden></div>
     </div>`;
+    this.ui.lampIntro = false;
+  }
+
+  /** 选主角页：大立绘轮播 + 难度 / 种族设置 */
+  private heroSelect() {
+    const st = this.meta.setup!;
+    const idx = Math.max(0, HEROES.findIndex((x) => x.id === this.ui.newHero));
+    const h = HEROES[idx];
+    this.ui.newHero = h.id;
+    const rm = st.raceMode ?? (st.races.length >= ALL_RACES.length ? 'all' : 'custom');
+    const chip = (k: string, v: string, on: boolean, label: string) => `<button class="chip-opt${on ? ' on' : ''}" data-act="setup" data-k="${k}" data-v="${v}">${label}</button>`;
+    const full = IMAGES['hero_' + h.id + '_full'];
+    this.root.innerHTML = `<div class="hero-select"${bgStyle(st.mode === 'story' ? 'ch1' : 'title')}>
+      <div class="hs-top"><button class="btn ghost sm" data-act="to-title">‹ 返回</button><b>${st.mode === 'story' ? '故事模式' : '经典模式'} · 选择主角</b><span></span></div>
+      <div class="hs-stage" data-swipe="hero">
+        ${full ? `<img class="hs-art" src="${full}" alt="${esc(h.name)}" draggable="false">` : `<div class="hs-art-ava">${avatarHTML(h.art, h.icon, 'hero-big', 'hero_' + h.id)}</div>`}
+        <button class="hs-nav prev" data-act="hero-nav" data-d="-1" aria-label="上一个">‹</button>
+        <button class="hs-nav next" data-act="hero-nav" data-d="1" aria-label="下一个">›</button>
+        <div class="hs-info">
+          <h2 class="hs-name">${esc(h.name)} <small>❤ ${h.hp}</small></h2>
+          <p class="hs-line">${richText(h.desc)}</p>
+          <p class="hs-line lv5">${richText(h.lv5)}</p>
+          ${h.skill ? `<p class="hs-line skill"><b>技能「${esc(h.skill.name)}」</b>${richText(h.skill.desc)}（冷却 ${h.skill.cd}）</p>` : ''}
+        </div>
+      </div>
+      <div class="hs-thumbs">${HEROES.map((x) => `<button class="hs-thumb${x.id === h.id ? ' on' : ''}" data-act="pick-hero" data-hero="${x.id}" aria-label="${esc(x.name)}">${avatarHTML(x.art, x.icon, '', 'hero_' + x.id)}</button>`).join('')}</div>
+      <div class="hs-opts">
+        <div class="hs-row"><span>难度</span>${(['easy', 'normal', 'hard', 'nightmare'] as Difficulty[]).map((dd) => chip('diff', dd, st.difficulty === dd, CONFIG.difficulty[dd].name)).join('')}</div>
+        <div class="hs-row"><span>种族</span>${chip('rmode', 'all', rm === 'all', '全部')}${chip('rmode', 'rand4', rm === 'rand4', '随机4')}${chip('rmode', 'rand3', rm === 'rand3', '随机3')}${chip('rmode', 'custom', rm === 'custom', '自选')}</div>
+        ${rm === 'custom' ? `<div class="hs-row"><span></span>${ALL_RACES.map((r) => chip('race', r, st.races.includes(r), RACE_INFO[r].name)).join('')}</div>` : ''}
+        ${st.mode === 'classic' ? `<div class="hs-row"><span>冠军擂台</span>${chip('champ', 'on', this.meta.championFight !== false, '开启')}${chip('champ', 'off', this.meta.championFight === false, '关闭')}<small class="muted">最后一座擂台对阵冠军阵容</small></div>` : ''}
+      </div>
+      <button class="btn pri big hs-go" data-act="start-run">以 ${esc(h.name)} 出发</button>
+      <div class="toast${this.ui.toast ? ' show' : ''}">${esc(this.ui.toast)}</div>
+      <div class="modal" hidden></div>
+    </div>`;
+    // 左右滑动切换主角
+    const stage = this.root.querySelector('.hs-stage') as HTMLElement;
+    let x0 = 0;
+    stage.addEventListener('touchstart', (e) => (x0 = e.touches[0].clientX), { passive: true });
+    stage.addEventListener('touchend', (e) => {
+      const dx = e.changedTouches[0].clientX - x0;
+      if (Math.abs(dx) < 50) return;
+      const i = HEROES.findIndex((x) => x.id === this.ui.newHero);
+      this.ui.newHero = HEROES[(i + (dx < 0 ? 1 : -1) + HEROES.length) % HEROES.length].id;
+      this.heroSelect();
+    });
   }
 
   // ───────── 主界面 ─────────
@@ -468,28 +525,6 @@ export class App {
     return 'map';
   }
 
-  private showSetup() {
-    const st = this.meta.setup!;
-    const rm = st.raceMode ?? (st.races.length >= ALL_RACES.length ? 'all' : 'custom');
-    const h = HEROES.find((x) => x.id === this.ui.newHero)!;
-    const opt = (k: string, v: string, on: boolean, label: string, sub = '') => `<button class="btn setup-opt${on ? ' on' : ''}" data-act="setup" data-k="${k}" data-v="${v}"><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</button>`;
-    this.modal(`<h3>新的冒险 · ${esc(h.name)}</h3>
-      <h4>模式</h4><div class="setup-row">
-        ${opt('mode', 'classic', st.mode === 'classic', '经典', `每段 ${4} 步 + 擂台，集齐 7 座奖杯`)}
-        ${opt('mode', 'story', st.mode === 'story', '故事', '5 章剧情，章末首领战')}
-      </div>
-      <h4>难度</h4><div class="setup-row four">
-        ${(['easy', 'normal', 'hard', 'nightmare'] as Difficulty[]).map((d) => opt('diff', d, st.difficulty === d, CONFIG.difficulty[d].name)).join('')}
-      </div><p class="muted small">${esc(CONFIG.difficulty[st.difficulty].desc)}</p>
-      <h4>出现的种族 <small class="muted">（越少越容易凑出羁绊）</small></h4>
-      <div class="setup-row four">
-        ${opt('rmode', 'all', rm === 'all', '全部 5 种')}${opt('rmode', 'rand4', rm === 'rand4', '随机 4 种')}${opt('rmode', 'rand3', rm === 'rand3', '随机 3 种')}${opt('rmode', 'custom', rm === 'custom', '自己选')}
-      </div>
-      ${rm === 'custom' ? `<div class="setup-row races">${ALL_RACES.map((r) => opt('race', r, st.races.includes(r), RACE_INFO[r].name)).join('')}</div><p class="muted small">至少选 2 个</p>` : `<p class="muted small">${rm === 'all' ? '五个种族都会出现。' : '出发时随机抽取，开局会告诉你是哪几个。'}</p>`}
-      ${st.mode === 'classic' ? `<h4>冠军擂台 <small class="muted">（优先对阵同难度通关的阵容）</small></h4><div class="setup-row">${opt('champ', 'on', this.meta.championFight !== false, '开启', '最后一座擂台对阵冠军阵容')}${opt('champ', 'off', this.meta.championFight === false, '关闭', '最后一座擂台是普通对手')}</div>` : ''}
-      <button class="btn pri wide big" data-act="start-run">出发</button>`, '返回');
-  }
-
   private renderStory() {
     const g = this.game!;
     const ph = g.s.phase;
@@ -709,11 +744,28 @@ export class App {
   private act(act: string, el: HTMLElement): void {
     const g = this.game;
     switch (act) {
+      case 'pick-mode':
       case 'new': {
-        this.ui.newHero = el.dataset.hero!;
         this.meta.setup ??= { mode: 'classic', difficulty: 'normal', races: [...ALL_RACES] };
-        return this.showSetup();
+        if (el.dataset.mode) this.meta.setup.mode = el.dataset.mode as 'classic' | 'story';
+        if (el.dataset.hero) this.ui.newHero = el.dataset.hero;
+        this.ui.newHero ??= HEROES[0].id;
+        saveMeta(this.meta);
+        return this.heroSelect();
       }
+      case 'pick-hero':
+        this.ui.newHero = el.dataset.hero!;
+        return this.heroSelect();
+      case 'hero-nav': {
+        const i = HEROES.findIndex((x) => x.id === this.ui.newHero);
+        this.ui.newHero = HEROES[(i + Number(el.dataset.d) + HEROES.length) % HEROES.length].id;
+        return this.heroSelect();
+      }
+      case 'lamp':
+        this.ui.lightsOff = !this.ui.lightsOff;
+        this.root.querySelector('.title-screen')?.classList.toggle('lit', !this.ui.lightsOff);
+        this.sfx(this.ui.lightsOff ? 'click' : 'levelup');
+        return;
       case 'setup': {
         const st = this.meta.setup!;
         const k = el.dataset.k!, v = el.dataset.v!;
@@ -729,7 +781,7 @@ export class App {
           else st.races.push(v);
         }
         saveMeta(this.meta);
-        return this.showSetup();
+        return this.heroSelect();
       }
       case 'start-run': {
         const st = this.meta.setup!;
