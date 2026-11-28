@@ -42,7 +42,9 @@ export interface Meta {
   sfx: boolean;
   lastCheck?: number;
   /** 上次开局选择 */
-  setup?: { mode: 'classic' | 'story'; difficulty: 'easy' | 'normal' | 'hard' | 'nightmare'; races: string[]; raceMode?: 'all' | 'rand3' | 'rand4' | 'custom' };
+  setup?: { mode: 'classic' | 'story'; difficulty: 'easy' | 'normal' | 'hard' | 'nightmare'; races: string[]; raceMode?: 'all' | 'rand3' | 'rand4' | 'custom'; blessing?: string };
+  /** 图鉴：拥有过的伙伴 */
+  seen?: string[];
   storyWins?: number;
   /** 已解锁成就 id */
   ach?: string[];

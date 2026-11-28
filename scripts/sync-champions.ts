@@ -15,7 +15,10 @@ interface Issue { number: number; title: string; body?: string | null; user?: { 
 
 async function loadIssues(): Promise<Issue[]> {
   const file = process.argv[2];
-  if (file) return JSON.parse(fs.readFileSync(file, 'utf8')) as Issue[];
+  // 玩家直接发来的阵容码：粘贴进项目根目录的 champions-inbox.txt（一行或多行，随便夹杂文字）
+  const inbox: Issue[] = fs.existsSync('champions-inbox.txt') ? [{ number: 0, title: 'inbox', body: fs.readFileSync('champions-inbox.txt', 'utf8') }] : [];
+  if (file) return [...inbox, ...(JSON.parse(fs.readFileSync(file, 'utf8')) as Issue[])];
+  if (process.argv.includes('--inbox-only')) return inbox;
   const all: Issue[] = [];
   for (let page = 1; page < 50; page++) {
     const r = await fetch(`https://api.github.com/repos/${REPO}/issues?state=all&per_page=100&page=${page}`, {
@@ -24,6 +27,7 @@ async function loadIssues(): Promise<Issue[]> {
     if (!r.ok) throw new Error(`GitHub API ${r.status}`);
     const list = (await r.json()) as Issue[];
     all.push(...list);
+    if (page === 1) all.push(...inbox);
     if (list.length < 100) break;
   }
   return all;

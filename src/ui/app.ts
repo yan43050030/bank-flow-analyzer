@@ -11,6 +11,8 @@ import { HEROES, HERO_MAP, RELIC_MAP } from '../data/relics';
 import { EVENT_MAP } from '../data/events';
 import { exportSave, importSave, addGhost, deleteChampion, loadChampions, loadGhosts, loadMeta, loadReplays, loadRun, saveChampion, saveMeta, saveReplay, saveRun, type ReplayRecord } from './storage';
 import { previewUnit } from '../core/preview';
+import { BLESSINGS, blessingFor } from '../data/blessings';
+import { PARTNERS } from '../data/partners';
 import { BAG_SIZE, ITEM_MAP, type ItemId } from '../data/items';
 import { decodeChampion, encodeChampion, type Champion } from '../core/champion';
 import { BUILTIN_CHAMPIONS } from '../data/champions';
@@ -121,7 +123,17 @@ export class App {
   private frozen = false;
 
   save() {
-    if (this.game && !this.frozen) saveRun(this.game.toJSON());
+    if (this.game && !this.frozen) {
+      saveRun(this.game.toJSON());
+      // 图鉴：记下拥有过的伙伴
+      const seen = new Set(this.meta.seen ?? []);
+      const before = seen.size;
+      for (const u of this.game.allUnits()) seen.add(u.defId);
+      if (seen.size !== before) {
+        this.meta.seen = [...seen];
+        saveMeta(this.meta);
+      }
+    }
   }
 
   sfx(s: Sfx) {
@@ -183,6 +195,7 @@ export class App {
         <div class="menu-row">
           ${item('champions', UI_ICON.elite, '冠军阵容', `${loadChampions().length} 本机 · ${BUILTIN_CHAMPIONS.length} 内置`)}
           ${item('achievements', UI_ICON.relic, '成就', `${(this.meta.ach ?? []).length} / ${ACHIEVEMENTS.length}`)}
+          ${item('gallery', UI_ICON.book, '图鉴', `${(this.meta.seen ?? []).length} / ${PARTNERS.filter((p) => !p.token).length}`)}
         </div>
       </nav>
       <div class="home-foot">
@@ -223,6 +236,8 @@ export class App {
         <div class="hs-row"><span>难度</span>${(['easy', 'normal', 'hard', 'nightmare'] as Difficulty[]).map((dd) => chip('diff', dd, st.difficulty === dd, CONFIG.difficulty[dd].name)).join('')}</div>
         <div class="hs-row"><span>种族</span>${chip('rmode', 'all', rm === 'all', '全部')}${chip('rmode', 'rand4', rm === 'rand4', '随机4')}${chip('rmode', 'rand3', rm === 'rand3', '随机3')}${chip('rmode', 'custom', rm === 'custom', '自选')}</div>
         ${rm === 'custom' ? `<div class="hs-row"><span></span>${ALL_RACES.map((r) => chip('race', r, st.races.includes(r), RACE_INFO[r].name)).join('')}</div>` : ''}
+        <div class="hs-row"><span>祝福</span>${chip('bless', '', !st.blessing, '无')}${BLESSINGS.filter((b) => (this.meta.ach ?? []).includes(b.ach)).map((b) => chip('bless', b.id, st.blessing === b.id, b.name)).join('') || '<small class="muted">完成成就解锁开局祝福</small>'}</div>
+        ${st.blessing && BLESSINGS.find((b) => b.id === st.blessing) ? `<div class="hs-row"><span></span><small class="muted">${esc(BLESSINGS.find((b) => b.id === st.blessing)!.desc)}</small></div>` : ''}
         ${st.mode === 'classic' ? `<div class="hs-row"><span>冠军擂台</span>${chip('champ', 'on', this.meta.championFight !== false, '开启')}${chip('champ', 'off', this.meta.championFight === false, '关闭')}<small class="muted">最后一座擂台对阵冠军阵容</small></div>` : ''}
       </div>
       <button class="btn pri big hs-go" data-act="start-run">以 ${esc(h.name)} 出发</button>
@@ -631,6 +646,7 @@ export class App {
       <h4>本机（${mine.length}）</h4><ul class="champ-list">${mine.map(row).join('') || '<li class="muted small">还没有，通关一次就有了</li>'}</ul>
       <h4>内置（${BUILTIN_CHAMPIONS.length}）</h4>
       ${(['easy', 'normal', 'hard', 'nightmare'] as Difficulty[]).map((d) => { const l = BUILTIN_CHAMPIONS.filter((c) => c.difficulty === d); return l.length ? `<p class="small muted">${dn(d)}（${l.length}）</p><ul class="champ-list">${l.map(row).join('')}</ul>` : ''; }).join('')}
+      ${mine.length ? '<button class="btn wide" data-act="champ-export-all">复制全部本机阵容码</button>' : ''}
       <h4>导入阵容码</h4><textarea id="champ-code" rows="2" placeholder="粘贴 HDQX1: 开头的阵容码"></textarea>
       <button class="btn wide" data-act="champ-import">导入</button>`);
   }
@@ -641,11 +657,13 @@ export class App {
     const dname = CONFIG.difficulty[c.difficulty as Difficulty]?.name ?? c.difficulty;
     const url = `${UPLOAD_URL}?title=${encodeURIComponent(`冠军阵容【${dname}】${c.name}`)}&labels=${encodeURIComponent('champion,' + c.difficulty)}&body=${encodeURIComponent(body)}`;
     this.modal(`<h3>分享「${esc(c.name)}」</h3>
-      <p class="muted small">把阵容码发给别人，对方在"冠军阵容 → 导入"里粘贴即可。</p>
       <textarea id="share-code" rows="4" readonly>${esc(code)}</textarea>
-      <button class="btn wide" data-act="copy-code">复制阵容码</button>
-      <a class="btn pri wide" href="${url}" target="_blank" rel="noopener">上传到云端（GitHub）</a>
-      <p class="muted small">上传会打开浏览器，进入本项目的 GitHub 提交页面（需要登录 GitHub），阵容码已经填好，点页面上的「Create / Submit new issue」就完成了。收到的阵容会存进项目，每次发新版本时自动收录为内置冠军。</p>`);
+      <button class="btn pri wide" data-act="copy-code">复制阵容码</button>
+      <div class="share-ways">
+        <p><b>收录进游戏（不用登录）</b>：复制阵容码，直接发给开发者（比如在和 Claude 的对话里粘贴），下次发版本时会收录为内置冠军。</p>
+        <p><b>分享给朋友</b>：对方在「冠军阵容 → 导入」里粘贴即可。</p>
+        <p><b>自己提交到项目</b>（需要 GitHub 账号）：<a href="${url}" target="_blank" rel="noopener">打开提交页面</a>，阵容码已填好。</p>
+      </div>`);
   }
 
   private mapBg() {
@@ -912,6 +930,7 @@ export class App {
         if (k === 'mode') st.mode = v as 'classic' | 'story';
         else if (k === 'diff') st.difficulty = v as Difficulty;
         else if (k === 'champ') this.meta.championFight = v === 'on';
+        else if (k === 'bless') st.blessing = v || undefined;
         else if (k === 'rmode') {
           st.raceMode = v as 'all' | 'rand3' | 'rand4' | 'custom';
           if (v === 'custom' && st.races.length >= ALL_RACES.length) st.races = [...ALL_RACES];
@@ -929,7 +948,7 @@ export class App {
         const races: Race[] = rm === 'all' ? [...ALL_RACES]
           : rm === 'custom' ? (st.races as Race[])
           : [...ALL_RACES].sort(() => Math.random() - 0.5).slice(0, rm === 'rand3' ? 3 : 4);
-        this.game = Game.newRun(this.ui.newHero!, undefined, { mode: st.mode, difficulty: st.difficulty, races, championFight: this.meta.championFight !== false });
+        this.game = Game.newRun(this.ui.newHero!, undefined, { mode: st.mode, difficulty: st.difficulty, races, championFight: this.meta.championFight !== false, blessing: st.blessing && BLESSINGS.some((b) => b.id === st.blessing && (this.meta.ach ?? []).includes(b.ach)) ? st.blessing : undefined });
         if (rm === 'rand3' || rm === 'rand4') setTimeout(() => this.toast('本局种族：' + races.map((r) => RACE_INFO[r].name).join('、')), 300);
         this.meta.runs++;
         saveMeta(this.meta);
@@ -965,6 +984,12 @@ export class App {
       }
       case 'champions':
         return this.showChampions();
+      case 'gallery': {
+        const seen = new Set(this.meta.seen ?? []);
+        const all = PARTNERS.filter((p) => !p.token);
+        return this.modal(`<h3>伙伴图鉴 ${all.filter((p) => seen.has(p.id)).length} / ${all.length}</h3><p class="muted small">拥有过的伙伴会点亮，点开能看全身立绘和完整说明。</p>
+          <div class="gallery">${all.map((p) => seen.has(p.id) ? `<button class="gal on r-${p.race}" data-act="detail" data-def="${p.id}" data-star="1">${artOrIcon(p.id, p.art, 'gal-art', p.icon)}<b>${esc(p.name)}</b></button>` : `<div class="gal off">${artOrIcon(p.id, p.art, 'gal-art', p.icon)}<b>？？？</b></div>`).join('')}</div>`);
+      }
       case 'tuner': {
         this.stopBattle?.();
         const inRun = !!this.game && this.game.s.phase.kind !== 'over';
@@ -973,6 +998,11 @@ export class App {
       case 'champ-share': {
         const c = this.allChampions().find((x) => x.id === el.dataset.id) ?? this.ui.lastChampion;
         if (c) this.showShare(c);
+        return;
+      }
+      case 'champ-export-all': {
+        const txt = loadChampions().map((c) => `【${CONFIG.difficulty[c.difficulty as Difficulty]?.name ?? c.difficulty}】${c.name}\n${encodeChampion(c)}`).join('\n\n');
+        navigator.clipboard?.writeText(txt).then(() => this.toast(`已复制 ${loadChampions().length} 个阵容码，可以一次全部发出去`), () => this.toast('复制失败，请逐个分享', true));
         return;
       }
       case 'champ-del':
@@ -997,7 +1027,7 @@ export class App {
       }
       case 'achievements': {
         const have = this.meta.ach ?? [];
-        return this.modal(`<h3>成就 ${have.length} / ${ACHIEVEMENTS.length}</h3><ul class="ach-list">${ACHIEVEMENTS.map((a) => `<li class="${have.includes(a.id) ? 'got' : ''}"><b>${have.includes(a.id) ? '★' : '☆'} ${esc(a.name)}</b><small>${esc(a.desc)}</small></li>`).join('')}</ul>`);
+        return this.modal(`<h3>成就 ${have.length} / ${ACHIEVEMENTS.length}</h3><p class="muted small">完成成就会解锁「开局祝福」，在选主角页面选择使用。</p><ul class="ach-list">${ACHIEVEMENTS.map((a) => { const b = blessingFor(a.id); return `<li class="${have.includes(a.id) ? 'got' : ''}"><b>${have.includes(a.id) ? '★' : '☆'} ${esc(a.name)}</b><small>${esc(a.desc)}</small>${b ? `<small class="ach-rw">奖励：祝福「${esc(b.name)}」— ${esc(b.desc)}</small>` : ''}</li>`; }).join('')}</ul>`);
       }
       case 'story-next':
         this.game!.continueStory();

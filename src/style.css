@@ -1655,3 +1655,16 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .bag-list small { font-size: 11px; color: var(--muted); }
 .bag-list small.bad { color: #ff9a86; }
 .bag-ic { width: 30px; height: 30px; fill: url(#g-gold); }
+/* 图鉴 / 成就奖励 */
+.menu-row { grid-template-columns: repeat(3, 1fr) !important; }
+.ach-list .ach-rw { color: #c9b8ff !important; display: block; }
+.gallery { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.gal { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid rgba(240,181,77,.25); cursor: pointer; }
+.gal .gal-art { width: 100%; aspect-ratio: 1; border-radius: 8px; object-fit: cover; }
+.gal b { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; color: #f1e4c8; font-weight: 400; font-family: var(--title-font); }
+.gal.off { cursor: default; }
+.gal.off .gal-art { filter: brightness(0) drop-shadow(0 0 2px rgba(240,181,77,.4)); opacity: .55; }
+.gal.off b { color: var(--muted); }
+.share-ways { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.share-ways p { margin: 0; font-size: 12px; line-height: 1.5; color: #e8dcc6; padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,.04); }
+.share-ways a { color: var(--gold); }

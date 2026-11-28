@@ -10,6 +10,7 @@ import { captureOptions, genEnemy } from './enemy';
 import { ENCHANT_BASE, ENCHANT_CFG, enchantDesc, enchantName, enchantSlots, enchantsOf, mergeEnchants, rollQuality, setEnchants, type EnchantLv } from './enchant';
 import { championLoadout, type Champion } from './champion';
 import { BAG_SIZE, ITEM_MAP, type ItemId } from '../data/items';
+import { BLESSING_MAP } from '../data/blessings';
 import { CHAPTERS, STORY_STEPS, chapterOf, isBossSegment } from '../data/story';
 
 export type NodeType = 'wild' | 'elite' | 'shop' | 'enchanter' | 'event' | 'training' | 'treasure' | 'arena' | 'boss';
@@ -50,6 +51,8 @@ export interface RunOptions {
   mode?: GameMode;
   /** 经典模式最后一座擂台对阵冠军阵容 */
   championFight?: boolean;
+  /** 起始祝福（成就解锁） */
+  blessing?: string;
   /** 每日挑战日期 YYYY-MM-DD */
   daily?: string;
   difficulty?: Difficulty;
@@ -112,6 +115,8 @@ export interface RunState {
   relicLv?: Record<string, number>;
   /** 背包道具 */
   items?: ItemId[];
+  /** 起始祝福带来的额外信心上限 */
+  bonusLives?: number;
   /** 烟雾弹：跳过下一场野怪 / 精英 */
   skipNext?: boolean;
   difficulty: Difficulty;
@@ -201,13 +206,14 @@ export class Game {
     const starters = g.rng.sample(cand, 3);
     for (const d of starters) g.acquire(d.id);
     g.genOptions();
+    if (opts.blessing) BLESSING_MAP[opts.blessing]?.apply(g);
     if (s.mode === 'story') s.phase = { kind: 'story', scenes: [CHAPTERS[0].id + ':intro'], idx: 0, next: 'map' };
     return g;
   }
 
   /** 信心上限（随难度） */
   get maxConf() {
-    return this.diff.lives ?? MAX_CONF;
+    return (this.diff.lives ?? MAX_CONF) + (this.s.bonusLives ?? 0);
   }
 
   get isStory() {
