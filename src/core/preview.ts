@@ -86,3 +86,15 @@ export function previewUnit(lo: Loadout, uid: number, sources: { name: string; f
     crit: { now: fin.crit, sources: critSrc },
   };
 }
+
+/** 阵上每个伙伴开战时的实际冷却和数值（卡牌角标显示用） */
+export function liveStatsOf(lo: Loadout): Map<number, { cd?: number; vals: number[] }> {
+  const out = new Map<number, { cd?: number; vals: number[] }>();
+  try {
+    const b = new Battle(lo, EMPTY, 1);
+    for (const u of b.units[0]) out.set(u.uid, { cd: u.baseCd === undefined ? undefined : b.cdOf(u), vals: u.actions.map((a) => b.valueOf(u, a)) });
+  } catch {
+    /* 出错时退回基础数值 */
+  }
+  return out;
+}

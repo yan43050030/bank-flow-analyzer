@@ -76,11 +76,15 @@ export interface VsState {
   aiPending?: boolean;
   /** 对手说的话 */
   say?: string;
+  /** 竞速对决里大模型定的发展方向（第几次对决前定的） */
+  plan?: { races?: string[]; ids?: string[]; round: number };
 }
 
 /** 大模型给出的备战操作 */
 export type AiAction =
-  | { do: 'buy'; item: number }
+  | { do: 'buy'; item: number; r?: number; c?: number }
+  | { do: 'move'; unit: number; r: number; c: number }
+  | { do: 'bench'; unit: number }
   | { do: 'sell'; unit: number }
   | { do: 'enchant'; unit: number }
   | { do: 'skill' }
@@ -270,7 +274,7 @@ export class Game {
       const aiHero = v.aiHero && HERO_MAP[v.aiHero] ? v.aiHero : g.rng.pick(others);
       const ai = Game.newRun(aiHero, g.rng.int(2 ** 31), { mode: v.kind === 'arena' ? 'versus' : 'classic', difficulty: s.difficulty, races, championFight: false });
       s.championFight = false;
-      s.vs = { kind: v.kind, aiLevel: v.aiLevel, ai: ai.toJSON(), lamp: [VS_LAMP, VS_LAMP], round: 0, history: [], llm: v.kind === 'arena' && v.llm ? true : undefined };
+      s.vs = { kind: v.kind, aiLevel: v.aiLevel, ai: ai.toJSON(), lamp: [VS_LAMP, VS_LAMP], round: 0, history: [], llm: v.llm ? true : undefined };
       if (v.kind === 'arena') g.vsStartRound();
     }
     return g;
@@ -657,8 +661,17 @@ export class Game {
       if (ai.s.phase.kind !== 'shop') break;
       if (a.do === 'buy' && Number.isInteger(a.item)) {
         const it = shopItems[a.item];
-        if (ai.buy(a.item) === 'ok') log.push('买 ' + shopItemName(it));
+        const uid = ai.s.nextUid;
+        if (ai.buy(a.item) === 'ok') {
+          log.push('买 ' + shopItemName(it));
+          // 指定了位置：放到那一格（合成升星时新卡不存在，就不用放）
+          if (a.r !== undefined && a.c !== undefined && ai.findUnit(uid)) ai.moveUnit(uid, a.r, a.c, 'board');
+        }
         ai.cancelRelic();
+      } else if (a.do === 'move' && ai.findUnit(a.unit)) {
+        if (ai.moveUnit(a.unit, a.r, a.c, 'board')) log.push(`${partnerDef(ai.findUnit(a.unit)!.unit.defId).name} 移到 ${a.r + 1} 行 ${a.c + 1} 列`);
+      } else if (a.do === 'bench' && ai.findUnit(a.unit)?.where === 'board') {
+        ai.toBench(a.unit);
       } else if (a.do === 'sell' && ai.findUnit(a.unit)) {
         const name = partnerDef(ai.findUnit(a.unit)!.unit.defId).name;
         ai.sell(a.unit);
@@ -676,7 +689,9 @@ export class Game {
       ai.s.pendingEnchant = undefined;
       ai.s.pendingEnchantLv = undefined;
     }
-    botArrange(ai, 2);
+    // 大模型自己决定站位：只把仓库里的伙伴补进空格，不再调换它摆好的阵型
+    ai.autoUnlock();
+    for (const u of [...ai.s.bench]) ai.autoPlace(u.uid);
     ai.s.phase = { kind: 'map' };
     vs.aiPending = false;
     vs.say = say ? String(say).slice(0, 40) : undefined;
@@ -720,9 +735,9 @@ export class Game {
     const before = ai.s.trophies;
     // 电脑档次：新手每段少拿金币，大师多拿
     ai.s.gold = Math.max(0, ai.s.gold + 2 * VS_AI_GOLD[vs.aiLevel]);
-    for (let guard = 0; guard < 400 && ai.s.arenas < this.s.arenas && ai.s.phase.kind !== 'over'; guard++) botStep(ai, vs.aiLevel);
+    for (let guard = 0; guard < 400 && ai.s.arenas < this.s.arenas && ai.s.phase.kind !== 'over'; guard++) botStep(ai, vs.aiLevel, vs.plan);
     // 电脑停在擂台奖励之后：把奖励领完，回到路线上
-    if (ai.s.phase.kind === 'reward') botStep(ai, vs.aiLevel);
+    if (ai.s.phase.kind === 'reward') botStep(ai, vs.aiLevel, vs.plan);
     this.aiSave(ai);
     if (ai.s.phase.kind === 'over') {
       this.s.phase = { kind: 'over', won: true, note: `对手${ai.hero.name}在冒险中信心耗尽，你赢了！` };

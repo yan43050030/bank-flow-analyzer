@@ -1842,3 +1842,28 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .vs-say { flex: none; margin: -2px 0 6px auto; max-width: 80%; padding: 4px 10px; border-radius: 12px 4px 12px 12px; background: rgba(200, 60, 50, .35); border: 1px solid rgba(255, 140, 120, .45); color: #ffe6dc; font-size: 12px; text-align: right; }
 .ds-key { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 8px; border: 1px solid #4a3d66; background: #0f0b16; color: #fff; font-size: 14px; margin: 6px 0; user-select: text; -webkit-user-select: text; }
 .stage > div.vs-say { flex: none; display: block; }
+
+/* v0.14.2 角标实际数值：变强为绿、变弱为红，战斗中变化时跳一下 */
+.chip-st.up b, .t-gem.up { color: #8dff9a; }
+.chip-st.down b, .t-gem.down { color: #ff9a8a; }
+.t-gem.up { box-shadow: 0 0 0 1.5px #0a1830, 0 0 0 2.5px #6fdc7a, 0 0 8px rgba(110, 230, 120, .7); }
+.chip-st.bump, .t-gem.bump { animation: chipBump .45s ease-out; }
+@keyframes chipBump { 0% { transform: scale(1); } 35% { transform: scale(1.35); filter: brightness(1.6); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .chip-st.bump, .t-gem.bump { animation: none; } }
+
+/* v0.14.2 对战栏压缩：一行显示；对手的话做成浮动气泡，几秒后淡出，不占位置 */
+.stage.has-vs { position: relative; }
+.stage > div.vs-bar { padding: 3px 8px; margin-bottom: 4px; gap: 4px; }
+.vs-ava { width: 28px; height: 28px; }
+.vs-side > span { flex-direction: row; align-items: center; gap: 5px; }
+.vs-side.foe > span { flex-direction: row-reverse; }
+.vs-side b { font-size: 14px; }
+.vs-lamp { height: 5px; max-width: 70px; }
+.vs-side small { display: none; }
+.vs-mid b { font-size: 16px; }
+.vs-mid small { font-size: 9.5px; }
+.stage > div.vs-say { position: absolute; z-index: 6; top: 44px; right: 10px; margin: 0; max-width: 72%; pointer-events: none;
+  animation: saySlide 6s ease-out forwards; box-shadow: 0 4px 12px rgba(0, 0, 0, .5); background: rgba(120, 30, 25, .92); }
+@keyframes saySlide { 0% { opacity: 0; transform: translateY(-6px); } 8% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+.vs-status { font-size: 9.5px; color: #ffd36a; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .stage > div.vs-say { animation: none; } }

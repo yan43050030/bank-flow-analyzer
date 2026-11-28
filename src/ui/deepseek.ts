@@ -7,6 +7,7 @@ import { describe } from './describe';
 import { enchantDesc, enchantName, enchantsOf } from '../core/enchant';
 import { ITEM_MAP, type ItemId } from '../data/items';
 import { CONFIG } from '../core/config';
+import { cellKey, cellsAt } from '../core/grid';
 import type { EnchantKind } from '../core/types';
 
 const API = 'https://api.deepseek.com/chat/completions';
@@ -21,7 +22,8 @@ export const SYSTEM_PROMPT = `你在玩一款叫《荒灯棋匣》的自动战�
 - 每 3 回合先从 3 个秘宝里选 1 个（免费）。
 
 【战斗规则】
-- 伙伴放在 3 行 × 5 列的格子里，小型占 1 格、中型占 2 格、大型占 3 格（横排或竖排）。可用格子数随等级增加（每回合自动加经验，买"修行手册"能多加经验，升级多开格子）。阵上放不下的伙伴进仓库，不参战。站位由系统自动安排。
+- 伙伴放在 3 行 × 5 列的格子里，小型占 1 格、中型占 2 格、大型占 3 格（横排的向右占格，竖排的向下占格）。只有解锁的格子能放；可用格子数随等级增加（每回合自动加经验，买"修行手册"能多加经验，升级多开格子）。仓库里的伙伴不参战，最后系统会把它们补进空格。
+- 站位由你决定，很重要："相邻"指上下左右挨着；"同一行 / 同一列"指整行整列。把有联动的伙伴摆在一起，加速伙伴放在冷却长的强力伙伴旁边。
 - 伙伴按冷却时间（秒）自动激活。主要效果：伤害（打对方主角，护甲能挡）、剧毒（叠层，每秒掉层数的血，无视护甲）、燃烧（叠层，护甲挡一半）、护甲、治疗、恢复、加速（让己方伙伴冷却变快）、减速/冰冻（拖慢对方伙伴）、引爆（消耗对方燃烧层数打出大伤害）。
 - 很多伙伴有"相邻 / 同行 / 同列伙伴激活时触发"之类的联动，同种族伙伴之间常有加成。
 - 同名同星的伙伴凑齐 3 个会自动合成升一星（★2 约 1.8 倍、★3 约 3 倍数值），附魔会保留。所以买已经有 1～2 个的伙伴往往很划算。
@@ -29,7 +31,9 @@ export const SYSTEM_PROMPT = `你在玩一款叫《荒灯棋匣》的自动战�
 - 主角技能有冷却（按回合计）。
 
 【你能做的操作】（按顺序执行，不合法的会被跳过）
-- {"do":"buy","item":商品序号}
+- {"do":"buy","item":商品序号,"r":行,"c":列}   买下；伙伴可以同时指定放在哪一格（r 行 0~2、c 列 0~4，指伙伴左上角所在格；不写就自动找空位，放不下进仓库）
+- {"do":"move","unit":伙伴编号,"r":行,"c":列}   移动阵上或仓库里的伙伴到某一格（目标有其他伙伴时会互换）
+- {"do":"bench","unit":伙伴编号}   把阵上伙伴收回仓库（不参战）
 - {"do":"sell","unit":伙伴编号}   出售返还部分金币，可以腾地方或凑钱
 - {"do":"enchant","unit":伙伴编号}   买下附魔后马上指定给阵上伙伴（没指定会自动给星级最高的）
 - {"do":"skill"}   使用主角技能（可用时）
@@ -47,7 +51,7 @@ export const SYSTEM_PROMPT = `你在玩一款叫《荒灯棋匣》的自动战�
 const partnerLine = (defId: string, star: number) => {
   const d = partnerDef(defId);
   const ds = describe(d, star as 1 | 2 | 3);
-  return `${d.name}★${star}（${RACE_INFO[d.race].name}，${({ s: '小', m: '中', l: '大' } as Record<string, string>)[d.size]}型，${ds.cd !== undefined ? `冷却 ${ds.cd}s` : '触发型'}）：${ds.lines.join('；')}`;
+  return `${d.name}★${star}（${RACE_INFO[d.race].name}，${({ s: '小', m: '中', l: '大' } as Record<string, string>)[d.size]}型${d.size === 's' ? '' : d.orient === 'h' ? '横排' : '竖排'}，${ds.cd !== undefined ? `冷却 ${ds.cd}s` : '触发型'}）：${ds.lines.join('；')}`;
 };
 
 /** 把这一回合的局面整理成文字 */
@@ -59,8 +63,14 @@ export function buildState(g: Game): string {
   lines.push(`第 ${vs.round} 回合。灯火：你 ${vs.lamp[1]}，对手（人类）${vs.lamp[0]}。本回合输了大约扣 ${vsDamage(vs.round, 3)} 点。`);
   lines.push(`你的主角：${ai.hero.name}（生命 ${ai.maxHp}）。被动：${ai.hero.desc}。技能「${ai.skill.name}」：${ai.skill.desc}，${ai.skillBlock() ? '现在不可用（' + ai.skillBlock() + '）' : '现在可用'}。`);
   lines.push(`金币 ${ai.s.gold}，等级 ${ai.s.level}，可用格子 ${ai.cellCount} 个（已用 ${ai.s.board.reduce((n, u) => n + (partnerDef(u.defId).size === 's' ? 1 : partnerDef(u.defId).size === 'm' ? 2 : 3), 0)} 格）。`);
+  // 格子图：. 空格  x 未解锁  数字 = 伙伴编号
+  const occ = new Map<string, number>();
+  for (const u of ai.s.board) for (const [r, c] of cellsAt(partnerDef(u.defId), u.r, u.c)) occ.set(`${r},${c}`, u.uid);
+  const unl = ai.unlocked;
+  lines.push('你的格子（行 0~2，列 0~4；. 空格，x 未解锁，数字是伙伴编号）：');
+  for (let r = 0; r < 3; r++) lines.push('  ' + [0, 1, 2, 3, 4].map((c) => (occ.has(`${r},${c}`) ? String(occ.get(`${r},${c}`)) : unl.has(cellKey(r, c)) ? '.' : 'x').padStart(3)).join(''));
   lines.push('你的阵上伙伴：');
-  for (const u of ai.s.board) lines.push(`  #${u.uid} ${partnerLine(u.defId, u.star)}${enchantsOf(u).length ? '，附魔：' + enchantsOf(u).map((e) => enchantName(e.k, e.lv)).join('、') : ''}`);
+  for (const u of ai.s.board) lines.push(`  #${u.uid}（${u.r} 行 ${u.c} 列）${partnerLine(u.defId, u.star)}${enchantsOf(u).length ? '，附魔：' + enchantsOf(u).map((e) => enchantName(e.k, e.lv)).join('、') : ''}`);
   if (!ai.s.board.length) lines.push('  （空）');
   if (ai.s.bench.length) {
     lines.push('你的仓库（不参战）：');
@@ -108,7 +118,10 @@ export function parsePlan(text: string): { actions: AiAction[]; say?: string } |
     for (const a of Array.isArray(j.actions) ? j.actions : []) {
       const o = a as Record<string, unknown>;
       const n = (k: string) => Number(o[k]);
-      if (o.do === 'buy' && Number.isInteger(n('item'))) actions.push({ do: 'buy', item: n('item') });
+      const pos = Number.isInteger(n('r')) && Number.isInteger(n('c')) ? { r: n('r'), c: n('c') } : {};
+      if (o.do === 'buy' && Number.isInteger(n('item'))) actions.push({ do: 'buy', item: n('item'), ...pos });
+      else if (o.do === 'move' && Number.isInteger(n('unit')) && 'r' in pos) actions.push({ do: 'move', unit: n('unit'), r: n('r'), c: n('c') });
+      else if (o.do === 'bench' && Number.isInteger(n('unit'))) actions.push({ do: 'bench', unit: n('unit') });
       else if (o.do === 'sell' && Number.isInteger(n('unit'))) actions.push({ do: 'sell', unit: n('unit') });
       else if (o.do === 'enchant' && Number.isInteger(n('unit'))) actions.push({ do: 'enchant', unit: n('unit') });
       else if (o.do === 'skill') actions.push({ do: 'skill' });
@@ -122,6 +135,10 @@ export function parsePlan(text: string): { actions: AiAction[]; say?: string } |
 
 /** 调用 DeepSeek（超时或出错抛异常） */
 export async function askDeepseek(key: string, user: string, timeoutMs = 45000): Promise<string> {
+  return askDeepseekRaw(key, SYSTEM_PROMPT, user, timeoutMs);
+}
+
+async function askDeepseekRaw(key: string, system: string, user: string, timeoutMs: number): Promise<string> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
@@ -131,7 +148,7 @@ export async function askDeepseek(key: string, user: string, timeoutMs = 45000):
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
       body: JSON.stringify({
         model: DEEPSEEK_MODEL,
-        messages: [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: user }],
+        messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
         response_format: { type: 'json_object' },
         temperature: 0.7,
         max_tokens: 600,
@@ -151,4 +168,43 @@ export async function askDeepseek(key: string, user: string, timeoutMs = 45000):
 export async function testKey(key: string): Promise<string> {
   const text = await askDeepseek(key, '这是连通性测试。请回复 {"actions":[],"say":"准备好了"}', 20000);
   return parsePlan(text)?.say ?? text.slice(0, 40);
+}
+
+// ───────── 竞速对决：每段旅程问一次"发展方向"，电脑照着走（不用等回复） ─────────
+export const RACE_PROMPT = `你在玩自动战斗卡牌游戏《荒灯棋匣》的"竞速对决"，和人类玩家各自走一条冒险路线（打野怪、逛商店、拿秘宝），每到一次奖杯擂台后双方阵容对战一场，输的扣灯火（${VS_LAMP} 点扣完就输）。
+你的路线由一个执行助手代走，你只需要给出这一段的"发展方向"：主力种族（1~2 个）和最想要的伙伴（最多 6 个，必须从给出的伙伴池里选名字）。执行助手会优先购买它们。
+规则要点：伙伴按冷却自动激活；同名同星 3 个合成升一星；同种族之间常有联动加成；剧毒克制护甲、治疗克制剧毒、减速冰冻克制快攻。
+只回复一个 JSON：{"races":["种族名"],"want":["伙伴名"],"say":"对人类玩家说的一句话（20 字以内）"}`;
+
+export function buildRaceState(g: Game): string {
+  const vs = g.s.vs!;
+  const ai = g.aiGame();
+  const lines: string[] = [];
+  lines.push(`已对决 ${vs.history.length} 次，灯火：你 ${vs.lamp[1]}，人类 ${vs.lamp[0]}。你有 ${ai.s.trophies} 座奖杯，等级 ${ai.s.level}，金币 ${ai.s.gold}。主角：${ai.hero.name}（${ai.hero.desc}）。`);
+  lines.push('你的阵容：' + (ai.s.board.map((u) => `${partnerDef(u.defId).name}★${u.star}（${RACE_INFO[partnerDef(u.defId).race].name}）`).join('、') || '无'));
+  lines.push('你的秘宝：' + (ai.s.relics.map((id) => RELIC_MAP[id]?.name).join('、') || '无'));
+  lines.push('人类的阵容：' + (g.s.board.map((u) => `${partnerDef(u.defId).name}★${u.star}`).join('、') || '无'));
+  lines.push('可选种族：' + [...new Set(ai.pool.map((p) => RACE_INFO[p.race].name))].join('、'));
+  lines.push('伙伴池（名字：种族，主要效果）：');
+  for (const p of ai.pool.filter((x) => !x.token)) lines.push(`  ${p.name}：${RACE_INFO[p.race].name}，${describe(p, 1).lines.join('；').slice(0, 60)}`);
+  return lines.join('\n');
+}
+
+export function parseRacePlan(text: string, g: Game): { races: string[]; ids: string[]; say?: string } | null {
+  try {
+    const m = text.replace(/```(?:json)?/g, '').match(/\{[\s\S]*\}/);
+    if (!m) return null;
+    const j = JSON.parse(m[0]) as { races?: unknown[]; want?: unknown[]; say?: unknown };
+    const pool = g.aiGame().pool;
+    const raceByName = Object.fromEntries(Object.entries(RACE_INFO).map(([k, v]) => [v.name, k]));
+    const races = (Array.isArray(j.races) ? j.races : []).map((x) => raceByName[String(x)] ?? String(x)).filter((r) => r in RACE_INFO).slice(0, 2);
+    const ids = (Array.isArray(j.want) ? j.want : []).map((x) => pool.find((p) => p.name === String(x))?.id).filter((x): x is string => !!x).slice(0, 6);
+    return { races, ids, say: typeof j.say === 'string' ? j.say : undefined };
+  } catch {
+    return null;
+  }
+}
+
+export async function askDeepseekWith(key: string, system: string, user: string, timeoutMs = 45000): Promise<string> {
+  return askDeepseekRaw(key, system, user, timeoutMs);
 }

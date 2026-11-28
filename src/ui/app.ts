@@ -11,7 +11,7 @@ import { partnerDef } from '../data/partners';
 import { HEROES, HERO_MAP, RELIC_MAP } from '../data/relics';
 import { EVENT_MAP } from '../data/events';
 import { clearData, DATA_KINDS, deleteReplay, exportSave, importSave, type DataKind, addGhost, deleteChampion, loadChampions, loadGhosts, loadMeta, loadReplays, loadRun, saveChampion, saveMeta, saveReplay, saveRun, type ReplayRecord } from './storage';
-import { previewUnit } from '../core/preview';
+import { liveStatsOf, previewUnit } from '../core/preview';
 import { BLESSINGS, blessingFor } from '../data/blessings';
 import { PARTNERS } from '../data/partners';
 import { BAG_SIZE, ITEM_MAP, type ItemId } from '../data/items';
@@ -40,7 +40,7 @@ import { RULES_HTML, CREDITS_HTML } from './rules';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
 import { audio, TRACKS, type Sfx } from './audio';
 import { setKeepAwake, watchAppState } from './lifecycle';
-import { askDeepseek, buildState, parsePlan, testKey } from './deepseek';
+import { askDeepseek, askDeepseekWith, buildRaceState, buildState, parsePlan, parseRacePlan, RACE_PROMPT, testKey } from './deepseek';
 import { IMAGES } from '../data/images';
 import { APP_VERSION, applyUpdate, checkUpdate, isNewer, latestVersion, RELEASES_URL, fmtBytes, isNative, markAppReady, rankMirrors, type UpdateInfo } from './updater';
 
@@ -249,8 +249,8 @@ export class App {
       <div class="hs-opts">
         ${st.mode === 'versus' ? `<div class="hs-row"><span>玩法</span>${chip('vskind', 'arena', (st.vsKind ?? 'arena') === 'arena', '灯火对决')}${chip('vskind', 'race', st.vsKind === 'race', '竞速对决')}</div>
         <div class="hs-row"><span></span><small class="muted">${(st.vsKind ?? 'arena') === 'arena' ? `每回合 ${VS_PREP_SECONDS} 秒备战（买伙伴、布阵），然后和对手对战；输的一方扣灯火，先扣完 ${VS_LAMP} 点灯火的输。` : `双方各自走经典模式的路线，每到一次奖杯擂台后和对手对决一场，输的扣灯火；先拿到奖杯的一方多 3 金。灯火扣完、或信心耗尽就输。`}</small></div>
-        <div class="hs-row"><span>对手</span>${VS_LEVEL_NAME.map((n, i) => chip('vsai', String(i), (st.vsAi ?? 1) === i, '电脑·' + n)).join('')}${(st.vsKind ?? 'arena') === 'arena' ? chip('vsai', '3', st.vsAi === 3, 'DeepSeek') : ''}</div>
-        ${st.vsAi === 3 && (st.vsKind ?? 'arena') === 'arena' ? `<div class="hs-row"><span></span><small class="muted">大模型对手：每回合把局面发给 DeepSeek，由它决定买什么、卖什么。${this.meta.deepseekKey ? '已设置 API Key。' : '<b class="bad">还没有设置 API Key</b>，'}<button class="btn sm" data-act="deepseek">${this.meta.deepseekKey ? '修改 Key' : '去设置'}</button></small></div>` : ''}` : ''}
+        <div class="hs-row"><span>对手</span>${VS_LEVEL_NAME.map((n, i) => chip('vsai', String(i), (st.vsAi ?? 1) === i, '电脑·' + n)).join('')}${chip('vsai', '3', st.vsAi === 3, 'DeepSeek')}</div>
+        ${st.vsAi === 3 ? `<div class="hs-row"><span></span><small class="muted">大模型对手：${(st.vsKind ?? 'arena') === 'arena' ? '每回合把局面发给 DeepSeek，由它决定买卖和站位。' : '每段旅程 DeepSeek 在后台定发展方向（主力种族、想要的伙伴），电脑照着走，不用等它。'}${this.meta.deepseekKey ? '已设置 API Key。' : '<b class="bad">还没有设置 API Key</b>，'}<button class="btn sm" data-act="deepseek">${this.meta.deepseekKey ? '修改 Key' : '去设置'}</button></small></div>` : ''}` : ''}
         ${st.mode === 'versus' && (st.vsKind ?? 'arena') === 'arena' ? '' : `<div class="hs-row"><span>难度</span>${(['easy', 'normal', 'hard', 'nightmare'] as Difficulty[]).map((dd) => chip('diff', dd, st.difficulty === dd, CONFIG.difficulty[dd].name)).join('')}</div>`}
         <div class="hs-row"><span>种族</span>${chip('rmode', 'all', rm === 'all', '全部')}${chip('rmode', 'rand4', rm === 'rand4', '随机4')}${chip('rmode', 'rand3', rm === 'rand3', '随机3')}${chip('rmode', 'custom', rm === 'custom', '自选')}</div>
         ${rm === 'custom' ? `<div class="hs-row"><span></span>${ALL_RACES.map((r) => chip('race', r, st.races.includes(r), RACE_INFO[r].name)).join('')}</div>` : ''}
@@ -295,7 +295,7 @@ export class App {
         ${s.pendingEnchant ? `<div class="pending">✨ 点一个伙伴施加「${enchantName(s.pendingEnchant, s.pendingEnchantLv)}」（${enchantDesc(s.pendingEnchant, s.pendingEnchantLv)}） <button class="btn sm ghost" data-act="drop-enchant">放弃</button></div>` : ''}
         ${this.ui.mode === 'item' ? `<div class="pending">🎒 点一个伙伴使用「${ITEM_MAP[s.items?.[this.ui.itemIdx ?? -1] ?? 'whet'].name}」 <button class="btn sm ghost" data-act="train-cancel">取消</button></div>` : ''}
         ${this.ui.mode === 'train' ? `<div class="pending">🏋️ 点一个 ★1 伙伴升到 ★2 <button class="btn sm ghost" data-act="train-cancel">取消</button></div>` : ''}
-        ${gridHTML(s.board, unl, { id: 'myboard', unlockable: s.pendingUnlocks > 0 })}
+        ${gridHTML(s.board, unl, { id: 'myboard', unlockable: s.pendingUnlocks > 0, live: liveStatsOf(g.playerLoadout()) })}
         <div class="hud hud2">
           <div class="hud-left">
             <button class="hud-hero" data-act="hero-info" aria-label="主角信息">${avatarHTML(g.hero.art, g.hero.icon, 'hud-ava', 'hero_' + g.hero.id)}<span class="hud-lv">${s.level}</span></button>
@@ -327,10 +327,42 @@ export class App {
     this.syncLlm();
   }
 
+  /** 竞速对决：每次对决后（新的一段开始）在后台问一次发展方向 */
+  private syncRacePlan() {
+    const g = this.game!;
+    const vs = g.s.vs!;
+    const key = this.meta.deepseekKey;
+    if (!key || (vs.plan && vs.plan.round === vs.round) || this.ui.llmRound === vs.round + 1000) return;
+    if (g.s.phase.kind === 'battle' || g.s.phase.kind === 'over') return;
+    const round = vs.round;
+    this.ui.llmRound = round + 1000;
+    void (async () => {
+      try {
+        const text = await askDeepseekWith(key, RACE_PROMPT, buildRaceState(g));
+        if (this.game !== g || g.s.vs?.round !== round) return;
+        const plan = parseRacePlan(text, g);
+        if (!plan) throw new Error('回复格式不对');
+        g.s.vs.plan = { races: plan.races, ids: plan.ids, round };
+        g.s.vs.say = plan.say?.slice(0, 40);
+        const names = plan.ids.map((id) => partnerDef(id).name);
+        this.ui.llmLog = `主力种族：${plan.races.map((r) => RACE_INFO[r as Race]?.name ?? r).join('、') || '不限'}；想要：${names.join('、') || '无'}`;
+        this.save();
+        const bar = this.root.querySelector('.vs-bar');
+        if (bar) {
+          this.root.querySelector('.vs-say')?.remove();
+          bar.outerHTML = this.vsBarHTML();
+        }
+      } catch {
+        /* 没回应就按电脑自己的思路走 */
+      }
+    })();
+  }
+
   /** DeepSeek 对手：新回合开始时去问它怎么备战（和玩家备战同时进行） */
   private syncLlm() {
     const g = this.game;
     const vs = g?.s.vs;
+    if (g && vs?.llm && vs.kind === 'race') return this.syncRacePlan();
     if (!g || !vs?.llm || !vs.aiPending || this.ui.llmRound === vs.round) return;
     const key = this.meta.deepseekKey;
     const round = vs.round;
@@ -375,8 +407,8 @@ export class App {
     const bar = (v: number) => `<span class="vs-lamp"><i style="width:${(Math.max(0, v) / VS_LAMP) * 100}%"></i></span>`;
     return `<div class="vs-bar">
       <span class="vs-side me">${avatarHTML(g.hero.art, g.hero.icon, 'vs-ava', 'hero_' + g.hero.id)}<span><b>${svgIcon(UI_ICON.flame, 'ui-ic')}${vs.lamp[0]}</b>${bar(vs.lamp[0])}</span></span>
-      <span class="vs-mid"><small>${vs.kind === 'arena' ? `第 ${vs.round} 回合` : `第 ${vs.round + 1} 次对决前`}</small><b>VS</b></span>
-      <button class="vs-side foe" data-act="vs-foe" aria-label="查看对手">${avatarHTML(ai.art, ai.icon, 'vs-ava', 'hero_' + ai.id)}<span><b>${svgIcon(UI_ICON.flame, 'ui-ic')}${vs.lamp[1]}</b>${bar(vs.lamp[1])}<small>${vs.llm ? `DeepSeek${vs.aiPending ? ' · 思考中…' : ' · 已备战'}` : '电脑·' + VS_LEVEL_NAME[vs.aiLevel]}</small></span></button>
+      <span class="vs-mid"><small>${vs.kind === 'arena' ? `第 ${vs.round} 回合` : `第 ${vs.round + 1} 次对决前`}</small><b>VS</b>${vs.llm && vs.kind === 'arena' ? `<span class="vs-status">${vs.aiPending ? 'DeepSeek 思考中…' : 'DeepSeek 已备战'}</span>` : ''}</span>
+      <button class="vs-side foe" data-act="vs-foe" aria-label="查看对手">${avatarHTML(ai.art, ai.icon, 'vs-ava', 'hero_' + ai.id)}<span><b>${svgIcon(UI_ICON.flame, 'ui-ic')}${vs.lamp[1]}</b>${bar(vs.lamp[1])}<small>${vs.llm ? 'DeepSeek' : '电脑·' + VS_LEVEL_NAME[vs.aiLevel]}</small></span></button>
     </div>${vs.say ? `<div class="vs-say">「${esc(vs.say)}」</div>` : ''}`;
   }
 
@@ -1174,7 +1206,7 @@ export class App {
           : rm === 'custom' ? (st.races as Race[])
           : [...ALL_RACES].sort(() => Math.random() - 0.5).slice(0, rm === 'rand3' ? 3 : 4);
         const vsKind = st.vsKind ?? 'arena';
-        const useLlm = st.mode === 'versus' && vsKind === 'arena' && st.vsAi === 3;
+        const useLlm = st.mode === 'versus' && st.vsAi === 3;
         if (useLlm && !this.meta.deepseekKey) return this.act('deepseek', el);
         const versus = st.mode === 'versus' ? { kind: vsKind, aiLevel: (useLlm ? 2 : Math.min(2, st.vsAi ?? 1)) as 0 | 1 | 2, llm: useLlm } : undefined;
         this.game = Game.newRun(this.ui.newHero!, undefined, { mode: versus ? (vsKind === 'arena' ? 'versus' : 'classic') : st.mode, difficulty: versus && vsKind === 'arena' ? 'normal' : st.difficulty, races, versus, championFight: !versus && this.meta.championFight !== false, blessing: st.blessing && BLESSINGS.some((b) => b.id === st.blessing && (this.meta.ach ?? []).includes(b.ach)) ? st.blessing : undefined });

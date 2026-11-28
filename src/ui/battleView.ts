@@ -3,7 +3,7 @@ import type { BattleEvent, Loadout, Side } from '../core/types';
 import { unlockedSet } from '../core/grid';
 import { partnerDef } from '../data/partners';
 import { RELIC_MAP } from '../data/relics';
-import { avatarHTML, bgStyle, detailHTML, esc, gridHTML, relicSlotsHTML, tileHTML } from './components';
+import { avatarHTML, bgStyle, detailHTML, esc, gridHTML, relicSlotsHTML, tileHTML, chipText } from './components';
 import { ENCHANT_BASE, enchantDesc, enchantName } from '../core/enchant';
 import { KIND_NAME } from './describe';
 import { uiK } from './scale';
@@ -46,16 +46,32 @@ function heroBarHTML(l: Loadout, side: Side, level: number) {
 
 export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   const b = new Battle(o.player, o.enemy, o.seed);
+  // 角标显示实际数值：开战时先算一次，战斗中随加成实时刷新
+  const liveOf = (side: Side) => new Map(b.units[side].map((u) => [u.uid, { cd: u.baseCd === undefined ? undefined : b.cdOf(u), vals: u.actions.map((a) => b.valueOf(u, a)) }]));
+  const liveShown = new Map<HTMLElement, string>();
+  const setText = (el: HTMLElement, txt: string) => {
+    if (liveShown.get(el) === txt) return;
+    const prev = liveShown.get(el);
+    liveShown.set(el, txt);
+    if (el.textContent === txt) return;
+    el.textContent = txt;
+    if (prev !== undefined) {
+      const chip = el.closest('.chip-st, .t-gem') as HTMLElement | null;
+      chip?.classList.remove('bump');
+      void chip?.offsetWidth;
+      chip?.classList.add('bump');
+    }
+  };
   const enemyUnlocked = unlockedSet(2 + o.enemyLevel);
   root.innerHTML = `<div class="battle"${bgStyle('battle')}>
     ${heroBarHTML(o.enemy, 1, o.enemyLevel)}
-    ${gridHTML(o.enemy.board, enemyUnlocked, { battle: true, side: 1, id: 'g1' })}
+    ${gridHTML(o.enemy.board, enemyUnlocked, { battle: true, side: 1, id: 'g1', live: liveOf(1) })}
     <div class="bmid">
       <span class="b-title">${esc(o.title)}</span>
       <span class="b-time">0.0s</span>
       <span class="b-ctrl">${SPEEDS.map((s) => `<button class="spd${s === o.speed ? ' on' : ''}" data-spd="${s}">×${s}</button>`).join('')}<button class="skip">跳过</button></span>
     </div>
-    ${gridHTML(o.player.board, o.playerUnlocked, { battle: true, side: 0, id: 'g0' })}
+    ${gridHTML(o.player.board, o.playerUnlocked, { battle: true, side: 0, id: 'g0', live: liveOf(0) })}
     ${heroBarHTML(o.player, 0, o.playerLevel)}
     <div class="fx-layer"></div>
     <div class="sweep-layer"></div>
@@ -594,6 +610,14 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         t.classList.toggle('slowed', u.slowedFx > 0);
         t.classList.toggle('hasted', u.hastedFx > 0);
         t.classList.toggle('ready', u.baseCd !== undefined && !u.dead && u.frozen <= 0 && u.prog / cd >= 0.85);
+        // 实时数值：冷却、每个效果的数值
+        const gem = t.querySelector('.t-gem:not(.txt)') as HTMLElement | null;
+        if (gem && u.baseCd !== undefined) setText(gem, String(cd));
+        t.querySelectorAll<HTMLElement>('.chip-st[data-i]').forEach((chip) => {
+          const a = u.actions[Number(chip.dataset.i)];
+          const bEl = chip.querySelector('b') as HTMLElement | null;
+          if (a && bEl) setText(bEl, chipText(a.kind, b.valueOf(u, a), a.hits));
+        });
       }
     }
   }

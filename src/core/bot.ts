@@ -7,6 +7,12 @@ import type { Placed } from './types';
 
 export type BotSkill = 0 | 1 | 2;
 
+/** 发展方向（大模型给的）：偏好的种族、想要的伙伴 */
+export interface BotPrefer {
+  races?: string[];
+  ids?: string[];
+}
+
 /** 一个伙伴的粗略强度（品质 × 星级 × 体型） */
 const unitPower = (u: Placed) => {
   const d = partnerDef(u.defId);
@@ -24,7 +30,7 @@ function majorityRace(g: Game): string | null {
 }
 
 /** 商品对电脑的吸引力（越大越想买；<0 不买） */
-function itemScore(g: Game, it: ShopItem, skill: BotSkill): number {
+function itemScore(g: Game, it: ShopItem, skill: BotSkill, prefer?: BotPrefer): number {
   if (it.sold) return -1;
   if (skill === 0) return g.rng.next() * 10;
   switch (it.type) {
@@ -32,6 +38,8 @@ function itemScore(g: Game, it: ShopItem, skill: BotSkill): number {
       const d = partnerDef(it.id);
       let s = 4 + d.tier * 2 + (it.star ?? 1) * 3;
       const copies = g.allUnits().filter((u) => u.defId === it.id && u.star === 1).length;
+      if (prefer?.races?.includes(d.race)) s += 4;
+      if (prefer?.ids?.includes(d.id)) s += 6;
       if (skill === 2) {
         s += copies * 4; // 凑三连升星
         const maj = majorityRace(g);
@@ -95,14 +103,14 @@ export function botArrange(g: Game, skill: BotSkill) {
 }
 
 /** 在商店里花钱 */
-export function botShop(g: Game, skill: BotSkill) {
+export function botShop(g: Game, skill: BotSkill, prefer?: BotPrefer) {
   const ph = g.s.phase;
   if (ph.kind !== 'shop') return;
   if (skill >= 1 && g.skill.shopDiscount && !g.skillBlock()) g.useSkill();
   for (let round = 0; round < 3; round++) {
     const ph2 = g.s.phase;
     if (ph2.kind !== 'shop') return;
-    const order = ph2.items.map((it, i) => ({ i, s: itemScore(g, it, skill) })).filter((x) => x.s >= 0).sort((a, b) => b.s - a.s);
+    const order = ph2.items.map((it, i) => ({ i, s: itemScore(g, it, skill, prefer) })).filter((x) => x.s >= 0).sort((a, b) => b.s - a.s);
     let bought = false;
     for (const { i } of order) {
       const it = ph2.items[i];
@@ -124,7 +132,7 @@ export function botShop(g: Game, skill: BotSkill) {
 }
 
 /** 经典模式里走一步（选路线、打架、拿奖励、逛商店） */
-export function botStep(g: Game, skill: BotSkill) {
+export function botStep(g: Game, skill: BotSkill, prefer?: BotPrefer) {
   g.autoUnlock();
   const ph = g.s.phase;
   if (ph.kind === 'map') {
@@ -142,7 +150,7 @@ export function botStep(g: Game, skill: BotSkill) {
     }
     g.advance();
   } else if (ph.kind === 'shop') {
-    botShop(g, skill);
+    botShop(g, skill, prefer);
     g.advance();
   } else if (ph.kind === 'event') {
     g.resolveEvent('notes');

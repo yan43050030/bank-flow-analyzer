@@ -99,3 +99,20 @@ describe('deepseek opponent (offline)', () => {
     expect(parsePlan('不是 JSON')).toBeNull();
   });
 });
+
+describe('live badge stats', () => {
+  it('war horn lowers cooldown of same-row partners in the badge values', async () => {
+    const { liveStatsOf } = await import('../src/core/preview');
+    const { partnerDef } = await import('../src/data/partners');
+    const { scaledCd } = await import('../src/core/stats');
+    const lo = { name: 'x', icon: '', maxHp: 300, effects: [], relicIds: [], board: [
+      { uid: 1, defId: 'war_horn', star: 1 as const, r: 1, c: 0 },
+      { uid: 2, defId: 'fire_fox', star: 1 as const, r: 1, c: 1 },
+      { uid: 3, defId: 'mantis', star: 1 as const, r: 0, c: 3 },
+    ] };
+    const live = liveStatsOf(lo);
+    const base = scaledCd(partnerDef('fire_fox'), 1);
+    expect(live.get(2)!.cd!).toBeLessThan(base!); // 同一行：冷却变短
+    expect(live.get(3)!.cd!).toBe(scaledCd(partnerDef('mantis'), 1)); // 不同行：不变
+  });
+});

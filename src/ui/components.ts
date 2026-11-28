@@ -39,29 +39,44 @@ export function artHTML(defId: string, cls = '') {
   return `<span class="art r-${def.race} t${def.tier} ${cls}">${artOrIcon(def.id, def.art, '', def.icon)}</span>`;
 }
 
-/** 卡牌角标：主要能力的图标 + 数字（冷却型的主动效果；没有的话显示触发效果，带闪电标记） */
-export function statChips(def: ReturnType<typeof partnerDef>, star: Star, max = 3): string {
-  const own = def.actions.map((a) => ({ a: scaleAction(a, star, 0, def.starMult), trig: false }));
-  const trig = own.length ? [] : (def.triggers ?? []).flatMap((t) => (t.actions ?? []).map((a) => ({ a: scaleAction(a, star, 0, def.starMult), trig: true })));
+/** 实际数值（算上同阵伙伴、主角、秘宝的加成；战斗中还会实时变化） */
+export interface LiveStats {
+  cd?: number;
+  /** 按 actions 顺序 */
+  vals?: number[];
+}
+
+/** 卡牌角标：主要能力的图标 + 数字（冷却型的主动效果；没有的话显示触发效果，带闪电标记）。有 live 时显示实际数值 */
+export function statChips(def: ReturnType<typeof partnerDef>, star: Star, max = 3, live?: LiveStats): string {
+  const own = def.actions.map((a, i) => {
+    const base = scaleAction(a, star, 0, def.starMult);
+    const now = live?.vals?.[i];
+    return { a: now === undefined ? base : { ...base, value: now }, trig: false, i, delta: now === undefined ? 0 : now - base.value };
+  });
+  const trig = own.length ? [] : (def.triggers ?? []).flatMap((t) => (t.actions ?? []).map((a) => ({ a: scaleAction(a, star, 0, def.starMult), trig: true, i: -1, delta: 0 })));
   const list = [...own, ...trig].slice(0, max);
-  const chips = list.map(({ a, trig: tg }) => {
-    const v = isTimeKind(a.kind) ? `${a.value}s` : `${a.value}${a.hits && a.hits > 1 ? '×' + a.hits : ''}`;
+  const chips = list.map(({ a, trig: tg, i, delta }) => {
     const ic = UI_ICON[('st_' + a.kind) as keyof typeof UI_ICON] ?? UI_ICON.st_attack;
-    return `<span class="chip-st k-${a.kind}${tg ? ' trig' : ''}">${svgIcon(ic, 'cs-ic')}<b>${v}</b></span>`;
+    return `<span class="chip-st k-${a.kind}${tg ? ' trig' : ''}${delta > 0 ? ' up' : delta < 0 ? ' down' : ''}"${i >= 0 ? ` data-i="${i}"` : ''}>${svgIcon(ic, 'cs-ic')}<b>${chipText(a.kind, a.value, a.hits)}</b></span>`;
   });
   if (def.durability) chips.push(`<span class="chip-st k-dur">${svgIcon(UI_ICON.st_dur, 'cs-ic')}<b>${def.durability}</b></span>`);
   return chips.length ? `<span class="t-stats">${chips.join('')}</span>` : '';
 }
 
-/** 冷却宝石（右上角）：冷却型显示秒数，孵化 / 触发 / 被动显示文字 */
-export function cdGem(def: ReturnType<typeof partnerDef>, star: Star): string {
-  const cd = def.cd !== undefined ? scaledCd(def, star) : undefined;
+export const chipText = (kind: string, value: number, hits?: number) =>
+  isTimeKind(kind as Parameters<typeof isTimeKind>[0]) ? `${value}s` : `${value}${hits && hits > 1 ? '×' + hits : ''}`;
+
+/** 冷却宝石（右上角）：冷却型显示秒数（有加成时显示实际冷却，变快为绿色），孵化 / 触发 / 被动显示文字 */
+export function cdGem(def: ReturnType<typeof partnerDef>, star: Star, live?: LiveStats): string {
+  const base = def.cd !== undefined ? scaledCd(def, star) : undefined;
+  const cd = base !== undefined && live?.cd !== undefined ? live.cd : base;
   const txt = cd !== undefined ? String(cd) : def.expire ? '孵' : def.triggers?.some((t) => t.actions?.length) ? '触' : '被';
-  return `<span class="t-gem${cd === undefined ? ' txt' : ''}" title="${cd !== undefined ? '冷却 ' + cd + ' 秒' : ''}">${txt}</span>`;
+  const mod = base !== undefined && cd !== undefined && cd !== base ? (cd < base ? ' up' : ' down') : '';
+  return `<span class="t-gem${cd === undefined ? ' txt' : ''}${mod}" title="${cd !== undefined ? `冷却 ${cd} 秒${mod ? `（基础 ${base} 秒）` : ''}` : ''}">${txt}</span>`;
 }
 
 /** 棋子方块（编队 / 战斗共用） */
-export function tileHTML(u: Unit, opts: { selected?: boolean; battle?: boolean; side?: number } = {}) {
+export function tileHTML(u: Unit, opts: { selected?: boolean; battle?: boolean; side?: number; live?: LiveStats } = {}) {
   const def = partnerDef(u.defId);
   const k = KIND_CLASS[mainKind(def)];
   const d = describe(def, u.star);
@@ -79,14 +94,14 @@ export function tileHTML(u: Unit, opts: { selected?: boolean; battle?: boolean; 
     ${u.star > 1 ? `<span class="t-star">${stars(u.star)}</span>` : ''}
     ${es.length ? `<span class="t-ench">${es.map((e) => `<span title="${enchantName(e.k, e.lv)}">${ENCHANT_BASE[e.k].icon}<i>${'小中大'[e.lv - 1]}</i></span>`).join('')}</span>` : ''}
     <span class="t-kind ${k}"></span>
-    ${cdGem(def, u.star)}
-    ${statChips(def, u.star, def.size === 's' ? 2 : 3)}
+    ${cdGem(def, u.star, opts.live)}
+    ${statChips(def, u.star, def.size === 's' ? 2 : 3, opts.live)}
     ${opts.battle ? '<i class="cdtrack"></i><i class="cdbar"></i><i class="frost"></i>' : ''}
   </div>`;
 }
 
 /** 3×5 格子 */
-export function gridHTML(board: Placed[], unlocked: Set<number>, opts: { selected?: number; battle?: boolean; side?: number; hints?: Set<number>; id?: string; unlockable?: boolean } = {}) {
+export function gridHTML(board: Placed[], unlocked: Set<number>, opts: { selected?: number; battle?: boolean; side?: number; hints?: Set<number>; id?: string; unlockable?: boolean; live?: Map<number, LiveStats> } = {}) {
   let cells = '';
   const lock = svgIcon(UI_ICON.lock, 'lock-ic');
   for (let r = 0; r < ROWS; r++)
@@ -96,7 +111,7 @@ export function gridHTML(board: Placed[], unlocked: Set<number>, opts: { selecte
       const cls = open ? (opts.hints?.has(k) ? 'cell open hint' : 'cell open') : `cell lock${opts.unlockable ? ' unlockable' : ''}`;
       cells += `<div class="${cls}" data-r="${r}" data-c="${c}" style="grid-row:${r + 1};grid-column:${c + 1}">${open || opts.battle ? '' : lock}</div>`;
     }
-  const tiles = board.map((u) => tileHTML(u, { selected: opts.selected === u.uid, battle: opts.battle, side: opts.side })).join('');
+  const tiles = board.map((u) => tileHTML(u, { selected: opts.selected === u.uid, battle: opts.battle, side: opts.side, live: opts.live?.get(u.uid) })).join('');
   return `<div class="grid${opts.battle ? ' in-battle' : ''}" ${opts.id ? `id="${opts.id}"` : ''}>${cells}${tiles}</div>`;
 }
 
