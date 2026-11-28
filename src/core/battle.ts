@@ -112,7 +112,7 @@ export class Battle {
         frozen: 0,
         slowedFx: 0,
         hastedFx: 0,
-        actions: def.actions.map((a) => scaleAction(a, p.star, extra)),
+        actions: def.actions.map((a) => scaleAction(a, p.star, extra, def.starMult)),
         triggers: (def.triggers ?? []).map((t) => scaleTrigger(t, p.star, extra)),
         bonus: this.initBonus(def, p, fx),
         isDamage: isDamageDef(def),

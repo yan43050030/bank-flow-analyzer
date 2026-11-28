@@ -301,6 +301,52 @@ export const PARTNERS: PartnerDef[] = [
     actions: [], expire: 6, deathSpawn: 'sprout', spawnCount: 2,
     flavor: '风一吹就散开，落在哪里就在哪里发芽。',
   },
+  // ───── v0.11 新伙伴：节奏 / 经济 / 大器晚成 ─────
+  {
+    id: 'gale_hare', name: '疾风兔', icon: '🐇', art: 'rabbit', race: 'beast', size: 's', orient: 'h', tier: 1, cd: 4, styles: ['tempo', 'attack'],
+    actions: [{ kind: 'attack', value: 5 }, { kind: 'haste', value: 0.5, sel: 'adjacent' }],
+    flavor: '跑得太快，连带着身边的伙伴也停不下来。',
+  },
+  {
+    id: 'tar_golem', name: '沥青傀儡', icon: '🛢️', art: 'golem-head', race: 'mech', size: 'm', orient: 'h', tier: 2, cd: 8, styles: ['tempo', 'regen'],
+    actions: [{ kind: 'slow', value: 2, count: 2 }, { kind: 'shield', value: 14 }],
+    flavor: '浑身淌着黑色沥青，碰到谁谁就慢下来。',
+  },
+  {
+    id: 'time_moth', name: '时光蛾', icon: '🦋', art: 'butterfly', race: 'spirit', size: 's', orient: 'h', tier: 2, styles: ['tempo'],
+    actions: [], triggers: [{ on: 'allyHasted', actions: [{ kind: 'attack', value: 6 }] }],
+    flavor: '翅膀上的鳞粉记录着时间，时间一快，它就扑向敌人。',
+  },
+  {
+    id: 'chrono_dragon', name: '时砂龙', icon: '⌛', art: 'dragon-spiral', race: 'dragon', size: 'l', orient: 'h', tier: 3, cd: 11, styles: ['tempo', 'attack'],
+    actions: [{ kind: 'freeze', value: 1, sel: 'all' }, { kind: 'attack', value: 55 }],
+    flavor: '吐出的不是火，是凝固的时间。',
+  },
+  {
+    id: 'gold_beetle', name: '金龟子', icon: '🪲', art: 'scarab-beetle', race: 'neutral', size: 's', orient: 'h', tier: 1, price: 2, cd: 6, styles: ['attack'],
+    actions: [{ kind: 'attack', value: 4 }], triggers: [{ on: 'battleWin', gold: 1 }],
+    flavor: '打不过谁，但每打赢一场，壳上就多一点金粉。',
+  },
+  {
+    id: 'pawn_imp', name: '当铺小鬼', icon: '👺', art: 'imp-laugh', race: 'neutral', size: 's', orient: 'h', tier: 2, price: 4, styles: ['mixed'],
+    actions: [], triggers: [{ on: 'sell', gold: 4, buffs: [{ stat: 'attack', amount: 1, target: 'allAllies', permanent: true }] }],
+    flavor: '把自己当掉换钱，顺手给每个同伴塞一点好处。',
+  },
+  {
+    id: 'treasure_mimic', name: '宝箱怪', icon: '🧰', art: 'locked-chest', race: 'neutral', size: 'm', orient: 'h', tier: 2, cd: 7, styles: ['attack'],
+    actions: [{ kind: 'attack', value: 18 }], triggers: [{ on: 'battleWin', buffs: [{ stat: 'attack', amount: 2, target: 'self', permanent: true }] }],
+    flavor: '吃掉的战利品越多，牙就越利。',
+  },
+  {
+    id: 'seed_sage', name: '种子贤者', icon: '🌰', art: 'plant-roots', race: 'plant', size: 's', orient: 'h', tier: 2, price: 4, cd: 6, styles: ['regen', 'attack'],
+    starMult: [1, 2.6, 6], actions: [{ kind: 'attack', value: 4 }, { kind: 'regen', value: 1 }],
+    flavor: '还只是一颗种子的时候谁都看不起它，长成了才知道厉害。',
+  },
+  {
+    id: 'pebble_golem', name: '小石像', icon: '🗿', art: 'rock-golem', race: 'neutral', size: 'm', orient: 'v', tier: 1, price: 3, cd: 8, styles: ['attack'],
+    starMult: [1, 2.6, 6], actions: [{ kind: 'attack', value: 12 }],
+    flavor: '小时候是块会走路的石头，长大了是座会走路的山。',
+  },
   {
     id: 'sprout', name: '幼苗', icon: '🌱', art: 'sprout', race: 'plant', size: 's', orient: 'h', tier: 1, cd: 5, token: true, styles: ['regen'],
     actions: [{ kind: 'attack', value: 4 }, { kind: 'regen', value: 1 }],

@@ -17,6 +17,7 @@ const RACE_SCENE: Record<string, string> = {
   mech: '蒸汽弥漫的地下机械工坊，齿轮、管道、闪烁的电弧和黄铜仪表',
   plant: '晨雾中的魔法花园，巨大的花朵、藤蔓拱门和闪光的露珠',
   spirit: '星空下的远古遗迹，漂浮的符文石、紫青色的魔法光柱',
+  neutral: '热闹的旅行商队营地，篝火、货箱、挂着彩色灯笼的帐篷',
 };
 const HERO_SCENE = '夜色中的古老高塔顶端，远处是一轮巨大的圆月和山谷';
 const FOE_SCENE = '昏暗的月夜荒野，远处有火把和石砌竞技场';
@@ -26,6 +27,7 @@ const RACE_LOOK: Record<string, string> = {
   mech: '蒸汽朋克机械造物，黄铜齿轮、铆钉、蒸汽管道与蓝色电光',
   plant: '会动的植物精怪，藤蔓叶片与花瓣，翠绿与粉色调，带晨露微光',
   spirit: '神秘的魔法生灵，紫色与青色魔光，飘逸的符文与粒子',
+  neutral: '不属于任何种族的奇妙生物，金色与棕色调，带点市井气和狡黠',
 };
 const HERO_DESC: Record<string, string> = {
   keeper: '身披深蓝斗篷的守灯人，手提一盏燃着金色火焰的古旧提灯，坚毅的眼神',

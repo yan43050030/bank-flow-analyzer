@@ -78,6 +78,7 @@ function triggerHead(t: Trigger): string {
     case 'enemyHealed': return '敌方被治疗时';
     case 'selfActivate': return t.nth ? `此伙伴每第 ${t.nth} 次激活` : '此伙伴每次激活后';
     case 'allyHasted': return '我方伙伴被加速时';
+    case 'battleWin': return '每赢一场战斗（战斗结束后）';
     case 'buy': return '买下 / 俘获时';
     case 'sell': return '出售时';
     case 'starUp': return '升星时';
@@ -104,7 +105,7 @@ export interface UnitDesc {
 
 export function describe(def: PartnerDef, star: Star): UnitDesc {
   const lines: string[] = [];
-  const acts = def.actions.map((a) => scaleAction(a, star));
+  const acts = def.actions.map((a) => scaleAction(a, star, 0, def.starMult));
   if (acts.length) lines.push('激活时：' + acts.map(actionText).join('，'));
   for (const t of def.triggers ?? []) lines.push(triggerText(scaleTrigger(t, star)));
   if (def.expire !== undefined && def.deathSpawn) {

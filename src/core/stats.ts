@@ -13,9 +13,10 @@ export function round1(x: number) {
   return Math.round(x * 10) / 10;
 }
 
-export function scaleAction(a: Action, star: Star, extraPct = 0): Action {
+export function scaleAction(a: Action, star: Star, extraPct = 0, starMult?: [number, number, number]): Action {
   const time = isTimeKind(a.kind);
-  const m = (time ? TIME_MULT[star] : VALUE_MULT[star]) * (time ? 1 : 1 + extraPct / 100);
+  const sm = !time && starMult ? starMult[star - 1] : time ? TIME_MULT[star] : VALUE_MULT[star];
+  const m = sm * (time ? 1 : 1 + extraPct / 100);
   const value = time ? round1(a.value * m) : Math.max(1, Math.round(a.value * m));
   return { ...a, value };
 }

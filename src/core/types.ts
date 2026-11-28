@@ -65,6 +65,7 @@ export type TriggerOn =
   | 'selfActivate' // 自身每次激活后
   | 'allyDestroyed' // 我方其他伙伴自毁 / 孵化时
   | 'allyHasted' // 我方任意伙伴被加速时
+  | 'battleWin' // 每赢一场战斗（局外）
   // ── 战斗外触发：效果只能是永久成长（buffs.permanent）或金币 ──
   | 'buy' // 被买下 / 俘获时
   | 'sell' // 被出售时
@@ -97,6 +98,8 @@ export interface PartnerDef {
   actions: Action[];
   triggers?: Trigger[];
   crit?: number; // 基础暴击率 %
+  /** 升星倍率（不填按通用的 ★2 ×1.8 / ★3 ×3）：大器晚成的伙伴 ★1 弱、★3 很强 */
+  starMult?: [number, number, number];
   /** 单独定价（不填则按 梯队价 + 体型加价） */
   price?: number;
   critDmg?: number; // 额外暴击伤害 %

@@ -263,7 +263,8 @@ export class Game {
   /** 本局可用的伙伴（按自定义种族过滤，不含亡语专属） */
   get pool() {
     const races = new Set(this.s.races);
-    return PARTNERS.filter((p) => races.has(p.race));
+    // 中立伙伴不属于任何种族，任何种族组合都会出现
+    return PARTNERS.filter((p) => races.has(p.race) || p.race === 'neutral');
   }
 
   get diff() {
@@ -532,6 +533,7 @@ export class Game {
     if (won) this.s.stats.wins++;
     else this.s.stats.losses++;
     this.s.loseStreak = won ? 0 : (this.s.loseStreak ?? 0) + 1;
+    if (won) for (const u of [...this.s.board]) this.runTriggers(u, 'battleWin');
     const node = ph.node;
     const R = CONFIG.reward;
     const segBonus = Math.floor(this.s.segment * R.goldPerSegment);

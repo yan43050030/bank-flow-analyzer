@@ -257,7 +257,7 @@ describe('一局流程', () => {
 
   it('自定义种族：商店、初始伙伴、敌人都只出所选种族', () => {
     const g = Game.newRun('keeper', 5, { races: ['dragon', 'mech'] });
-    const ok = (id: string) => ['dragon', 'mech'].includes(partnerDef(id).race);
+    const ok = (id: string) => ['dragon', 'mech', 'neutral'].includes(partnerDef(id).race);
     expect(g.allUnits().every((u) => ok(u.defId))).toBe(true);
     for (let i = 0; i < 20; i++) expect(g.genShop().filter((x) => x.type === 'partner').every((x) => ok(x.id))).toBe(true);
     const e = genEnemy(new Rng(1), 6, 'arena', undefined, g.pool);
