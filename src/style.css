@@ -500,3 +500,76 @@ h1, h2, h3 { margin: 0; font-weight: 700; }
 .ev-pic { width: 100%; max-height: 38vh; object-fit: cover; border-radius: 12px; border: 2px solid #8a6a3a; }
 .logo-img { width: min(80%, 320px); filter: drop-shadow(0 4px 12px rgba(0,0,0,.6)); }
 .mc-art .relic-art .pimg { border-radius: 50%; }
+/* 禁止双击缩放但不吞掉快速连点 */
+html, body, button, .tile { touch-action: manipulation; }
+.tile { touch-action: none; }
+@media (max-height: 700px) {
+  .title-screen { gap: 8px; padding: 16px 12px; }
+  .logo { font-size: 40px; }
+  .logo span:last-child { font-size: 30px; }
+  .avatar.hero-big { width: 56px; height: 56px; padding: 8px; }
+  .hero-card { padding: 8px 6px; }
+  .hc-lv5 { display: none; }
+}
+
+/* ═════════ v0.4：大棋子 ═════════ */
+:root {
+  /* 格子宽 = (屏宽 - 边距) / 5，高 = 宽 × 1.12（偏竖的卡牌比例） */
+  --cell-w: calc((min(100vw, 520px) - 40px) / 5);
+  --cell-h: min(calc(var(--cell-w) * 1.12), 104px);
+}
+.grid, #myboard, #benchgrid { grid-template-rows: repeat(3, var(--cell-h)); gap: 4px; padding: 4px; }
+.grid.in-battle { grid-template-rows: repeat(3, minmax(0, 1fr)); }
+.board-panel { padding: 6px 8px 8px; gap: 5px; }
+.tile { justify-content: center; padding: 0; border-radius: 9px; }
+.t-art { width: 62%; height: 62%; max-width: 56px; max-height: 56px; margin-bottom: 10px; }
+.sz-m.or-h .t-art, .sz-l.or-h .t-art { width: auto; height: 62%; aspect-ratio: 1; max-width: none; max-height: 62px; }
+.sz-m.or-v .t-art, .sz-l.or-v .t-art { width: 62%; height: auto; aspect-ratio: 1; max-height: none; max-width: 62px; }
+.in-battle .t-art { width: 58%; height: 58%; max-width: 54px; max-height: 54px; }
+.tile .pimg.t-art { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; }
+.tile .t-name { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font-size: 10.5px; padding: 8px 2px 2px; margin: 0;
+  background: linear-gradient(transparent, rgba(0,0,0,.75)); border-radius: 0 0 7px 7px; }
+.tile:has(.pimg) .t-name { background: linear-gradient(transparent, rgba(0,0,0,.8)); padding-top: 10px; margin: 0; border-radius: 0 0 7px 7px; }
+.t-cd { top: 2px; right: 3px; bottom: auto; font-size: 9px; background: rgba(0,0,0,.55); border-radius: 4px; padding: 0 3px; }
+.t-kind { top: 3px; bottom: auto; left: auto; right: auto; left: 3px; }
+.t-star { top: auto; bottom: 15px; left: 3px; font-size: 10px; }
+.t-ench { top: 16px; right: 3px; }
+.tile.t3 { box-shadow: inset 0 0 0 1px rgba(0,0,0,.5), 0 0 12px rgba(240,195,90,.45); }
+.hero-row { min-height: 36px; }
+
+/* 上半屏变矮后，卡片更紧凑 */
+.mc-art { aspect-ratio: 16 / 10; }
+.mc-text { -webkit-line-clamp: 2; min-height: 2.7em; }
+.mcard { gap: 2px; padding: 4px; }
+.mcard .btn { padding: 4px 2px; }
+.node { min-height: 140px; padding: 16px 8px 12px; }
+.node .node-ic { width: 48px; height: 48px; }
+
+@media (max-height: 760px) {
+  :root { --cell-h: min(calc(var(--cell-w) * 0.95), 70px); }
+  .mc-art { aspect-ratio: 2 / 1; }
+  .mc-tags { display: none; }
+  .node { min-height: 110px; padding: 10px 6px 8px; gap: 4px; }
+  .node small { display: none; }
+  .stage { padding: 6px 8px; }
+  .reward h2, .event h2 { font-size: 17px; }
+}
+@media (max-width: 390px) {
+  .hr-relics { gap: 2px; flex-wrap: nowrap; }
+  .rslot { width: 22px; height: 22px; padding: 3px; }
+  .hr-hero span { font-size: 12px; }
+  .bench-btn { padding: 3px 6px; }
+}
+@media (max-height: 700px) {
+  :root { --cell-h: min(calc(var(--cell-w) * 0.88), 60px); }
+  .shop .st-head { margin-bottom: 2px; }
+  .mc-art { aspect-ratio: 5 / 2; }
+}
+.battle { height: 100%; overflow: hidden; }
+.grid.in-battle { min-height: 0; }
+.in-battle .tile { min-height: 0; }
+@media (max-height: 700px) {
+  .battle { gap: 4px; padding: 6px; }
+  .hbar { padding: 4px 6px; }
+  .h-ava { width: 34px; height: 34px; }
+}

@@ -29,6 +29,8 @@ interface DragState {
   cellW: number;
   cellH: number;
   pointerId: number;
+  grabR: number; // 按住的是伙伴的第几行 / 第几列
+  grabC: number;
 }
 
 export class App {
@@ -314,7 +316,10 @@ export class App {
     const { w, h } = defSpan(def);
     const cell = (tile.closest('#benchgrid, #myboard')?.querySelector('.cell') ?? this.root.querySelector('#myboard .cell')) as HTMLElement;
     const cr = cell.getBoundingClientRect();
-    this.drag = { uid, startX: e.clientX, startY: e.clientY, started: false, w, h, cellW: cr.width, cellH: cr.height, pointerId: e.pointerId };
+    const tr = tile.getBoundingClientRect();
+    const grabC = Math.max(0, Math.min(w - 1, Math.floor((e.clientX - tr.left) / (cr.width + 4))));
+    const grabR = Math.max(0, Math.min(h - 1, Math.floor((e.clientY - tr.top) / (cr.height + 4))));
+    this.drag = { uid, startX: e.clientX, startY: e.clientY, started: false, w, h, cellW: cr.width, cellH: cr.height, pointerId: e.pointerId, grabR, grabC };
   }
 
   private onPointerMove(e: PointerEvent) {
@@ -337,7 +342,7 @@ export class App {
       this.sfx('pickup');
     }
     e.preventDefault();
-    d.ghost!.style.transform = `translate(${e.clientX - d.cellW / 2}px, ${e.clientY - d.cellH / 2}px)`;
+    d.ghost!.style.transform = `translate(${e.clientX - d.cellW / 2 - d.grabC * (d.cellW + 4)}px, ${e.clientY - d.cellH / 2 - d.grabR * (d.cellH + 4)}px)`;
     this.highlightDrop(e.clientX, e.clientY);
   }
 
@@ -354,7 +359,9 @@ export class App {
       const fr = first.getBoundingClientRect();
       const c = Math.floor((x - fr.left) / (fr.width + 4));
       const r = Math.floor((y - fr.top) / (fr.height + 4));
-      if (r >= 0 && r < ROWS && c >= 0 && c < COLS) return { kind: 'cell', r, c, where };
+      const ar = r - (this.drag?.grabR ?? 0);
+      const ac = c - (this.drag?.grabC ?? 0);
+      if (ar >= 0 && ar < ROWS && ac >= 0 && ac < COLS) return { kind: 'cell', r: ar, c: ac, where };
     }
     return null;
   }
