@@ -125,3 +125,31 @@ export function bgStyle(name: string) {
   const src = IMAGES['bg_' + name];
   return src ? ` style="--bg-img:url('${src}')" data-bg="1"` : '';
 }
+
+/** 紧凑伙伴卡（商店 / 奖励并排显示），点图看详情 */
+export function miniCardHTML(defId: string, star: Star = 1, footer = '') {
+  const def = partnerDef(defId);
+  const d = describe(def, star);
+  return `<div class="mcard t${def.tier} r-${def.race}">
+    <button class="mc-art" data-act="detail" data-def="${defId}" data-star="${star}" aria-label="查看${esc(def.name)}详情">${artOrIcon(def.id, def.art, '', def.icon)}${shapeHTML(def)}</button>
+    <b class="mc-name">${esc(def.name)}${star > 1 ? ` <span class="pc-star">${stars(star)}</span>` : ''}</b>
+    <span class="mc-tags">${RACE_INFO[def.race].name} · ${sizeLabel(def)}${d.cd !== undefined ? ` · ${d.cd}s` : ''}</span>
+    <span class="mc-text">${esc(d.lines.join('；'))}</span>
+    ${footer}
+  </div>`;
+}
+
+export function miniRelicHTML(id: string, footer = '') {
+  const r = RELIC_MAP[id];
+  return `<div class="mcard relic t${r.tier}">
+    <button class="mc-art" data-act="relic-info" data-id="${id}">${relicArt(id)}</button>
+    <b class="mc-name">${esc(r.name)}</b>
+    <span class="mc-tags">秘宝</span>
+    <span class="mc-text">${esc(r.desc)}</span>
+    ${footer}
+  </div>`;
+}
+
+export function miniItemHTML(icon: string, name: string, desc: string, footer = '') {
+  return `<div class="mcard relic t2"><span class="mc-art"><span class="relic-art t2">${svgIcon(icon)}</span></span><b class="mc-name">${esc(name)}</b><span class="mc-tags">道具</span><span class="mc-text">${esc(desc)}</span>${footer}</div>`;
+}

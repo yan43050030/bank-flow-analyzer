@@ -149,6 +149,46 @@ describe('一局流程', () => {
     expect(g.allUnits()[0].star).toBe(2);
   });
 
+  it('第 5 格时中间一列已全开，可以放竖排大型', () => {
+    const unl = unlockedSet(5);
+    expect(canPlace([], unl, 'ancient_tree', 0, 2)).toBe(true);
+    expect(canPlace([], unl, 'moss_turtle', 1, 1)).toBe(true);
+  });
+
+  it('仓库是格子：放不下时进仓库，并能拖回阵上', () => {
+    const g = Game.newRun('keeper', 3);
+    g.s.board = []; g.s.bench = [];
+    g.acquire('toad'); g.acquire('fire_fox'); g.acquire('mantis'); // 3 格占满
+    g.acquire('moss_turtle'); // 大型·横 → 仓库
+    expect(g.s.bench.length).toBe(1);
+    expect(g.s.bench[0].r).toBeDefined();
+    expect(g.benchUsed()).toBe(3);
+    const turtle = g.s.bench[0].uid;
+    const toad = g.s.board.find((u) => u.defId === 'toad')!.uid;
+    expect(g.toBench(toad)).toBe(true);
+    expect(g.toBench(g.s.board[0].uid)).toBe(true);
+    expect(g.toBench(g.s.board[0].uid)).toBe(true);
+    expect(g.moveUnit(turtle, 1, 1, 'board')).toBe(true);
+    expect(g.s.board.map((u) => u.defId)).toEqual(['moss_turtle']);
+  });
+
+  it('阵上与仓库之间交换', () => {
+    const g = Game.newRun('keeper', 3);
+    g.s.board = [{ uid: 50, defId: 'toad', star: 1, r: 1, c: 1 }];
+    g.s.bench = [{ uid: 51, defId: 'fire_fox', star: 1, r: 0, c: 0 }];
+    expect(g.moveUnit(51, 1, 1, 'board')).toBe(true);
+    expect(g.s.board.map((u) => u.uid)).toEqual([51]);
+    expect(g.s.bench.map((u) => [u.uid, u.r, u.c])).toEqual([[50, 0, 0]]);
+  });
+
+  it('旧存档的仓库会自动排到格子里', () => {
+    const g0 = Game.newRun('keeper', 3);
+    const st = g0.toJSON();
+    st.bench = [{ uid: 77, defId: 'toad', star: 1 } as never];
+    const g = new Game(st);
+    expect(g.s.bench[0].r).toBe(0);
+  });
+
   it('交换位置', () => {
     const g = Game.newRun('keeper', 3);
     g.s.board = [

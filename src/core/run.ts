@@ -31,7 +31,9 @@ const ENCHANT_KINDS = Object.keys(ENCHANTS) as EnchantKind[];
 
 export const TROPHIES_TO_WIN = 7;
 export const MAX_CONF = 5;
-export const BENCH_SIZE = 8;
+export const BENCH_SIZE = 15; // 仓库是 3×5 全开放的格子
+export const BENCH_CELLS = unlockedSet(15);
+export type Where = 'board' | 'bench';
 export const BASE_RELIC_SLOTS = 6;
 export const MAX_LEVEL = 13;
 export const STEPS_PER_SEGMENT = 3;
@@ -79,7 +81,7 @@ export interface RunState {
   segment: number;
   step: number;
   board: Placed[];
-  bench: Unit[];
+  bench: Placed[]; // 仓库也是 3×5 格子
   relics: string[];
   nextUid: number;
   options: NodeType[];
@@ -104,6 +106,15 @@ export class Game {
   constructor(state: RunState) {
     this.s = state;
     this.rng = new Rng(state.rng);
+    // 兼容旧存档：仓库曾是无坐标的列表
+    const old = state.bench;
+    if (old.some((u) => u.r === undefined)) {
+      this.s.bench = [];
+      for (const u of old) {
+        const spot = this.benchSpot(u.defId);
+        if (spot) this.s.bench.push({ ...u, r: spot[0], c: spot[1] });
+      }
+    }
   }
 
   static newRun(heroId: string, seed = newSeed()): Game {
@@ -408,11 +419,11 @@ export class Game {
   }
 
   // ───────── 伙伴管理 ─────────
-  allUnits(): Unit[] {
+  allUnits(): Placed[] {
     return [...this.s.board, ...this.s.bench];
   }
 
-  findUnit(uid: number): { unit: Unit; where: 'board' | 'bench' } | null {
+  findUnit(uid: number): { unit: Placed; where: Where } | null {
     const b = this.s.board.find((u) => u.uid === uid);
     if (b) return { unit: b, where: 'board' };
     const c = this.s.bench.find((u) => u.uid === uid);
@@ -420,7 +431,26 @@ export class Game {
     return null;
   }
 
-  /** 获得一个 ★1 伙伴：自动合成，优先上阵，否则进仓库。仓库满返回 false */
+  gridOf(where: Where): Placed[] {
+    return where === 'board' ? this.s.board : this.s.bench;
+  }
+
+  unlockedOf(where: Where): Set<number> {
+    return where === 'board' ? this.unlocked : BENCH_CELLS;
+  }
+
+  /** 仓库从左上角开始按行找空位 */
+  benchSpot(defId: string): [number, number] | null {
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++) if (canPlace(this.s.bench, BENCH_CELLS, defId, r, c)) return [r, c];
+    return null;
+  }
+
+  /** 仓库已占用格数 */
+  benchUsed(): number {
+    return this.s.bench.reduce((n, u) => n + cellsAt(partnerDef(u.defId), 0, 0).length, 0);
+  }
+
+  /** 获得一个 ★1 伙伴：自动合成，优先上阵，否则进仓库。都放不下返回 false */
   acquire(defId: string, star: Star = 1): boolean {
     const u: Unit = { uid: this.s.nextUid++, defId, star };
     const same = this.allUnits().filter((x) => x.defId === defId && x.star === star);
@@ -433,8 +463,9 @@ export class Game {
       this.s.board.push({ ...u, r: spot[0], c: spot[1] });
       return true;
     }
-    if (this.s.bench.length < BENCH_SIZE) {
-      this.s.bench.push(u);
+    const bs = this.benchSpot(defId);
+    if (bs) {
+      this.s.bench.push({ ...u, r: bs[0], c: bs[1] });
       return true;
     }
     this.s.nextUid--;
@@ -442,7 +473,7 @@ export class Game {
   }
 
   /** 新单位 + 两个同名同星 → 升一星（保留在阵上的那个位置） */
-  private mergeInto(newUnit: Unit, same: Unit[]) {
+  private mergeInto(newUnit: Unit, same: Placed[]) {
     const onBoard = same.filter((x) => this.s.board.some((b) => b.uid === x.uid));
     const keep = onBoard[0] ?? same[0];
     const others = same.filter((x) => x.uid !== keep.uid);
@@ -479,63 +510,67 @@ export class Game {
     return price;
   }
 
+  /** 收进仓库（自动找空位） */
   toBench(uid: number): boolean {
-    const i = this.s.board.findIndex((u) => u.uid === uid);
-    if (i < 0) return false;
-    if (this.s.bench.length >= BENCH_SIZE) return false;
-    const { r: _r, c: _c, ...rest } = this.s.board[i];
-    this.s.board.splice(i, 1);
-    this.s.bench.push(rest);
-    return true;
+    const f = this.findUnit(uid);
+    if (!f || f.where !== 'board') return false;
+    const spot = this.benchSpot(f.unit.defId);
+    if (!spot) return false;
+    return this.moveUnit(uid, spot[0], spot[1], 'bench');
   }
 
-  /** 把单位移动到 (r,c)。目标被单个伙伴占用时尝试交换。 */
-  moveUnit(uid: number, r: number, c: number): boolean {
+  /** 自动上阵（找阵上空位） */
+  autoPlace(uid: number): boolean {
+    const f = this.findUnit(uid);
+    if (!f || f.where !== 'bench') return false;
+    const spot = findSpot(this.s.board, this.unlocked, f.unit.defId);
+    if (!spot) return false;
+    return this.moveUnit(uid, spot[0], spot[1], 'board');
+  }
+
+  /**
+   * 把单位移动到 dst 网格的 (r,c)（阵上或仓库）。
+   * 目标被单个伙伴占用时，尝试与它交换位置（对方去到本单位原来的位置）。
+   */
+  moveUnit(uid: number, r: number, c: number, dst: Where = 'board'): boolean {
     const f = this.findUnit(uid);
     if (!f) return false;
-    const unl = this.unlocked;
-    const def = partnerDef(f.unit.defId);
-    if (canPlace(this.s.board, unl, f.unit.defId, r, c, [uid])) {
-      this.placeUnit(f.unit, f.where, r, c);
+    const me = f.unit;
+    const src = f.where;
+    const dstGrid = this.gridOf(dst);
+    const dstUnl = this.unlockedOf(dst);
+    if (canPlace(dstGrid, dstUnl, me.defId, r, c, [uid])) {
+      this.relocate(me, src, dst, r, c);
       return true;
     }
-    // 计算目标区域内被占用的单位
-    const occ = occupancy(this.s.board, [uid]);
+    const occ = occupancy(dstGrid, [uid]);
     const hit = new Set<number>();
-    for (const [rr, cc] of cellsAt(def, r, c)) {
+    for (const [rr, cc] of cellsAt(partnerDef(me.defId), r, c)) {
       const o = occ.get(cellKey(rr, cc));
       if (o !== undefined) hit.add(o);
     }
     if (hit.size !== 1) return false;
-    const otherUid = [...hit][0];
-    const other = this.s.board.find((u) => u.uid === otherUid)!;
-    const boardWithout = this.s.board.filter((u) => u.uid !== otherUid && u.uid !== uid);
-    if (!canPlace(boardWithout, unl, f.unit.defId, r, c)) return false;
-    if (f.where === 'board') {
-      const me = f.unit as Placed;
-      const tmp = [...boardWithout, { ...me, r, c }];
-      if (!canPlace(tmp, unl, other.defId, me.r, me.c)) return false;
-      const or = me.r, oc = me.c;
-      me.r = r; me.c = c;
-      other.r = or; other.c = oc;
-      return true;
-    }
-    // 来自仓库：对方回仓库
-    this.s.board = this.s.board.filter((u) => u.uid !== otherUid);
-    const { r: _r, c: _c, ...rest } = other;
-    this.s.bench.push(rest);
-    this.placeUnit(f.unit, 'bench', r, c);
+    const other = dstGrid.find((u) => u.uid === [...hit][0])!;
+    if (!canPlace(dstGrid, dstUnl, me.defId, r, c, [uid, other.uid])) return false;
+    // 对方去本单位原来的位置
+    const srcGrid = this.gridOf(src);
+    const srcAfter = src === dst ? [...srcGrid.filter((u) => u.uid !== uid && u.uid !== other.uid), { ...me, r, c }] : srcGrid.filter((u) => u.uid !== uid);
+    if (!canPlace(srcAfter, this.unlockedOf(src), other.defId, me.r, me.c)) return false;
+    const or = me.r, oc = me.c;
+    this.relocate(other, dst, src, or, oc);
+    this.relocate(me, src, dst, r, c);
     return true;
   }
 
-  private placeUnit(u: Unit, where: 'board' | 'bench', r: number, c: number) {
-    if (where === 'board') {
-      const p = u as Placed;
-      p.r = r; p.c = c;
-    } else {
-      this.s.bench = this.s.bench.filter((x) => x.uid !== u.uid);
-      this.s.board.push({ ...u, r, c });
+  private relocate(u: Placed, from: Where, to: Where, r: number, c: number) {
+    if (from !== to) {
+      if (from === 'board') this.s.board = this.s.board.filter((x) => x.uid !== u.uid);
+      else this.s.bench = this.s.bench.filter((x) => x.uid !== u.uid);
+      if (to === 'board') this.s.board.push(u);
+      else this.s.bench.push(u);
     }
+    u.r = r;
+    u.c = c;
   }
 
   applyEnchant(uid: number): boolean {

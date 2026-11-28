@@ -1,11 +1,11 @@
-import { Game, NODE_INFO, ENCHANTS, BENCH_SIZE, MAX_CONF, TROPHIES_TO_WIN, STEPS_PER_SEGMENT, expToNext, sellPrice, MAX_LEVEL, type NodeType } from '../core/run';
+import { Game, NODE_INFO, ENCHANTS, BENCH_SIZE, BENCH_CELLS, MAX_CONF, TROPHIES_TO_WIN, STEPS_PER_SEGMENT, expToNext, sellPrice, MAX_LEVEL, type NodeType } from '../core/run';
 import type { Placed, Star } from '../core/types';
 import { canPlace, cellsAt, ROWS, COLS, cellKey, defSpan } from '../core/grid';
 import { partnerDef } from '../data/partners';
 import { HEROES, HERO_MAP, RELIC_MAP } from '../data/relics';
 import { EVENT_MAP } from '../data/events';
 import { addGhost, loadGhosts, loadMeta, loadRun, saveMeta, saveRun } from './storage';
-import { avatarHTML, bgStyle, detailHTML, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
+import { avatarHTML, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
 import { mountBattle } from './battleView';
 import { RULES_HTML, CREDITS_HTML } from './rules';
 import { svgIcon, UI_ICON } from './icons';
@@ -15,6 +15,7 @@ import { IMAGES } from '../data/images';
 interface UiState {
   mode: 'normal' | 'train';
   toast: string;
+  benchOpen: boolean;
 }
 
 interface DragState {
@@ -32,7 +33,7 @@ interface DragState {
 
 export class App {
   game: Game | null = null;
-  ui: UiState = { mode: 'normal', toast: '' };
+  ui: UiState = { mode: 'normal', toast: '', benchOpen: false };
   meta = loadMeta();
   private toastTimer = 0;
   private stopBattle: (() => void) | null = null;
@@ -137,22 +138,30 @@ export class App {
         <button class="tb-menu" data-act="menu" aria-label="菜单">☰</button>
         <div class="sell-zone">${svgIcon(UI_ICON.coin, 'ui-ic gold')} 拖到这里出售</div>
       </header>
-      <main class="stage"${bgStyle(s.phase.kind === 'shop' ? 'shop' : s.phase.kind === 'event' || s.phase.kind === 'training' ? 'event' : 'map')}>${this.stageHTML()}</main>
+      <main class="stage"${bgStyle(s.phase.kind === 'shop' ? 'shop' : s.phase.kind === 'event' || s.phase.kind === 'training' ? 'event' : 'map')}>${this.ui.benchOpen ? this.benchHTML() : this.stageHTML()}</main>
       <section class="board-panel">
         ${s.pendingEnchant ? `<div class="pending">✨ 点一个伙伴施加「${ENCHANTS[s.pendingEnchant].name}」 <button class="btn sm ghost" data-act="drop-enchant">放弃</button></div>` : ''}
         ${this.ui.mode === 'train' ? `<div class="pending">🏋️ 点一个 ★1 伙伴升到 ★2 <button class="btn sm ghost" data-act="train-cancel">取消</button></div>` : ''}
+        ${gridHTML(s.board, unl, { id: 'myboard' })}
         <div class="hero-row">
           <button class="hr-hero" data-act="hero-info">${avatarHTML(g.hero.art, g.hero.icon, 'small', 'hero_' + g.hero.id)}<span>${g.hero.name}<small>❤ ${g.maxHp}</small></span></button>
           <span class="hr-relics">${relicSlotsHTML(s.relics, g.relicSlots)}</span>
+          <button class="bench-btn${this.ui.benchOpen ? ' on' : ''}" data-act="toggle-bench">${svgIcon(UI_ICON.treasure, 'ui-ic gold')}仓库<small>${g.benchUsed()}/${BENCH_SIZE}</small></button>
         </div>
-        ${gridHTML(s.board, unl, { id: 'myboard' })}
-        <div class="bench"><span class="bench-label">仓库<br>${s.bench.length}/${BENCH_SIZE}</span><div class="bench-list">${s.bench.map((u) => tileHTML(u)).join('') || '<span class="muted small">空。拖动阵上的伙伴到这里收起</span>'}</div></div>
-        <div class="hint-line">拖动伙伴摆位 · 点伙伴看详情 · 拖到顶部出售</div>
       </section>
       <div class="toast${this.ui.toast ? ' show' : ''}">${esc(this.ui.toast)}</div>
       <div class="modal" hidden></div>
     </div>`;
     if (s.pendingRelic) this.showRelicReplace();
+  }
+
+  private benchHTML(): string {
+    const g = this.game!;
+    return `<div class="bench-view">
+      <div class="st-head"><b>${svgIcon(UI_ICON.treasure, 'ui-ic gold')} 仓库（${g.benchUsed()}/${BENCH_SIZE} 格）</b><button class="btn sm pri" data-act="toggle-bench">收起</button></div>
+      ${gridHTML(g.s.bench, BENCH_CELLS, { id: 'benchgrid' })}
+      <p class="muted small center">把伙伴在仓库和下方阵型之间拖动；拖到顶部栏出售</p>
+    </div>`;
   }
 
   private stageHTML(): string {
@@ -165,18 +174,18 @@ export class App {
         return `<div class="map">
           <div class="map-head"><span>第 ${s.segment + 1} 段旅程</span><span class="path">${dots}</span></div>
           <p class="muted">${s.step >= STEPS_PER_SEGMENT ? '前方是奖杯擂台，赢下它！' : `还有 ${STEPS_PER_SEGMENT - s.step} 步到达奖杯擂台。选择下一站：`}</p>
-          <div class="nodes">${s.options.map((t) => `<button class="node n-${t}" data-act="node" data-node="${t}"><span class="n-icon">${svgIcon(UI_ICON[t], 'node-ic')}</span><b>${NODE_INFO[t].name}</b><small>${NODE_INFO[t].desc}</small></button>`).join('')}</div>
+          <div class="nodes n${s.options.length}">${s.options.map((t) => `<button class="node n-${t}" data-act="node" data-node="${t}"><span class="n-icon">${svgIcon(UI_ICON[t], 'node-ic')}</span><b>${NODE_INFO[t].name}</b><small>${NODE_INFO[t].desc}</small></button>`).join('')}</div>
         </div>`;
       }
       case 'shop':
         return `<div class="shop">
           <div class="st-head"><b>${svgIcon(UI_ICON.shop, 'ui-ic gold')} 旅行商人</b><span><button class="btn sm" data-act="refresh">刷新 ${g.refreshCost() ? g.refreshCost() + '金' : '（免费）'}</button> <button class="btn sm pri" data-act="leave">离开</button></span></div>
-          <div class="shop-items">${ph.items.map((it, i) => {
-            const buy = it.sold ? '<div class="sold">已售出</div>' : `<button class="btn sm pri buy" data-act="buy" data-i="${i}" ${s.gold < it.price ? 'disabled' : ''}>购买 ${it.price} 金</button>`;
-            if (it.type === 'partner') return partnerCardHTML(it.id, 1, buy);
-            if (it.type === 'relic') return relicCardHTML(it.id, buy);
-            if (it.type === 'enchant') { const e = ENCHANTS[it.id as keyof typeof ENCHANTS]; return `<div class="rcard"><span class="relic-art t2">${svgIcon(UI_ICON.enchant)}</span><div><b>${e.icon} ${e.name}</b><div class="rc-desc">${e.desc}</div></div>${buy}</div>`; }
-            return `<div class="rcard"><span class="relic-art t1">${svgIcon(UI_ICON.book)}</span><div><b>修行手册</b><div class="rc-desc">获得 4 点经验</div></div>${buy}</div>`;
+          <div class="mcards">${ph.items.map((it, i) => {
+            const buy = it.sold ? '<div class="sold">已售出</div>' : `<button class="btn sm pri buy" data-act="buy" data-i="${i}" ${s.gold < it.price ? 'disabled' : ''}>${it.price} 金</button>`;
+            if (it.type === 'partner') return miniCardHTML(it.id, 1, buy);
+            if (it.type === 'relic') return miniRelicHTML(it.id, buy);
+            if (it.type === 'enchant') { const e = ENCHANTS[it.id as keyof typeof ENCHANTS]; return miniItemHTML(UI_ICON.enchant, e.name, e.desc, buy); }
+            return miniItemHTML(UI_ICON.book, '修行手册', '获得 4 点经验', buy);
           }).join('')}</div></div>`;
       case 'reward': {
         const lines = [
@@ -188,9 +197,9 @@ export class App {
         ].join('');
         return `<div class="reward">
           <h2 class="${ph.won ? 'good' : 'bad'}">${ph.won ? '胜利' : '失败'} · ${NODE_INFO[ph.node].name}</h2>
-          <ul class="rw-lines">${lines}</ul>
-          ${ph.capture.length ? `<h3>俘获一个伙伴（三选一）</h3><div class="cards">${ph.capture.map((id) => partnerCardHTML(id, 1, `<button class="btn sm pri" data-act="capture" data-id="${id}">带走</button>`)).join('')}</div>` : ''}
-          ${ph.relics.length ? `<h3>选择一个秘宝</h3><div class="cards">${ph.relics.map((id) => relicCardHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">拿取</button>`)).join('')}</div>` : ''}
+          <ul class="rw-lines inline">${lines}</ul>
+          ${ph.capture.length ? `<h3>俘获一个伙伴（三选一，点图看详情）</h3><div class="mcards">${ph.capture.map((id) => miniCardHTML(id, 1, `<button class="btn sm pri" data-act="capture" data-id="${id}">带走</button>`)).join('')}</div>` : ''}
+          ${ph.relics.length ? `<h3>选择一个秘宝</h3><div class="mcards">${ph.relics.map((id) => miniRelicHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">拿取</button>`)).join('')}</div>` : ''}
           <button class="btn pri wide" data-act="leave">${ph.capture.length || ph.relics.length ? '放弃剩余奖励，继续' : '继续'}</button>
         </div>`;
       }
@@ -207,7 +216,7 @@ export class App {
           <button class="btn ev-opt" data-act="train-exp"><b>体能训练</b><small>获得 5 点经验</small></button></div>`}</div>`;
       case 'treasure':
         return `<div class="reward"><h2>${svgIcon(UI_ICON.treasure, 'ui-ic gold')} 宝箱</h2>
-          ${ph.relics.length ? `<div class="cards">${ph.relics.map((id) => relicCardHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">拿取</button>`)).join('')}</div>` : '<p>已拿取。</p>'}
+          ${ph.relics.length ? `<div class="mcards">${ph.relics.map((id) => miniRelicHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">拿取</button>`)).join('')}</div>` : '<p>已拿取。</p>'}
           <button class="btn pri wide" data-act="leave">继续</button></div>`;
       default:
         return '';
@@ -303,7 +312,7 @@ export class App {
     if (!f) return;
     const def = partnerDef(f.unit.defId);
     const { w, h } = defSpan(def);
-    const cell = this.root.querySelector('#myboard .cell') as HTMLElement;
+    const cell = (tile.closest('#benchgrid, #myboard')?.querySelector('.cell') ?? this.root.querySelector('#myboard .cell')) as HTMLElement;
     const cr = cell.getBoundingClientRect();
     this.drag = { uid, startX: e.clientX, startY: e.clientY, started: false, w, h, cellW: cr.width, cellH: cr.height, pointerId: e.pointerId };
   }
@@ -332,19 +341,20 @@ export class App {
     this.highlightDrop(e.clientX, e.clientY);
   }
 
-  private dropTarget(x: number, y: number): { kind: 'cell'; r: number; c: number } | { kind: 'bench' } | { kind: 'sell' } | null {
+  private dropTarget(x: number, y: number): { kind: 'cell'; r: number; c: number; where: 'board' | 'bench' } | { kind: 'bench' } | { kind: 'sell' } | null {
     const el = document.elementFromPoint(x, y) as HTMLElement | null;
     if (!el) return null;
     if (el.closest('.sell-zone')) return { kind: 'sell' };
-    if (el.closest('.bench')) return { kind: 'bench' };
-    const grid = el.closest('#myboard') as HTMLElement | null;
+    if (el.closest('.bench-btn')) return { kind: 'bench' };
+    const grid = el.closest('#myboard, #benchgrid') as HTMLElement | null;
     if (grid) {
+      const where = grid.id === 'benchgrid' ? 'bench' : 'board';
       // 用坐标计算格子（指针可能落在其他棋子上）
       const first = grid.querySelector('.cell[data-r="0"][data-c="0"]') as HTMLElement;
       const fr = first.getBoundingClientRect();
       const c = Math.floor((x - fr.left) / (fr.width + 4));
       const r = Math.floor((y - fr.top) / (fr.height + 4));
-      if (r >= 0 && r < ROWS && c >= 0 && c < COLS) return { kind: 'cell', r, c };
+      if (r >= 0 && r < ROWS && c >= 0 && c < COLS) return { kind: 'cell', r, c, where };
     }
     return null;
   }
@@ -355,12 +365,13 @@ export class App {
     const t = this.dropTarget(x, y);
     if (!t) return;
     if (t.kind === 'sell') this.root.querySelector('.sell-zone')?.classList.add('drop-hot');
-    else if (t.kind === 'bench') this.root.querySelector('.bench')?.classList.add('drop-hot');
+    else if (t.kind === 'bench') this.root.querySelector('.bench-btn')?.classList.add('drop-hot');
     else {
       const f = g.findUnit(this.drag!.uid)!;
-      const ok = canPlace(g.s.board, g.unlocked, f.unit.defId, t.r, t.c, [f.unit.uid]);
+      const ok = canPlace(g.gridOf(t.where), g.unlockedOf(t.where), f.unit.defId, t.r, t.c, [f.unit.uid]);
+      const gid = t.where === 'bench' ? '#benchgrid' : '#myboard';
       for (const [r, c] of cellsAt(partnerDef(f.unit.defId), t.r, t.c)) {
-        this.root.querySelector(`#myboard .cell[data-r="${r}"][data-c="${c}"]`)?.classList.add(ok ? 'drop-ok' : 'drop-bad');
+        this.root.querySelector(`${gid} .cell[data-r="${r}"][data-c="${c}"]`)?.classList.add(ok ? 'drop-ok' : 'drop-bad');
       }
     }
   }
@@ -383,12 +394,14 @@ export class App {
     } else if (t.kind === 'bench') {
       const f = g.findUnit(d.uid);
       if (f?.where === 'board') {
-        if (g.toBench(d.uid)) this.sfx('place');
-        else this.toast('仓库已满', true);
+        if (g.toBench(d.uid)) {
+          this.sfx('place');
+          this.toast('已收进仓库');
+        } else this.toast('仓库放不下了', true);
       }
     } else {
-      if (!g.unlocked.has(cellKey(t.r, t.c))) this.toast('这个格子还没解锁，升级后开放', true);
-      else if (g.moveUnit(d.uid, t.r, t.c)) this.sfx('place');
+      if (!g.unlockedOf(t.where).has(cellKey(t.r, t.c))) this.toast('这个格子还没解锁，升级后开放', true);
+      else if (g.moveUnit(d.uid, t.r, t.c, t.where)) this.sfx('place');
       else this.toast('放不下：需要足够的已解锁空格', true);
     }
     this.save();
@@ -446,7 +459,7 @@ export class App {
         this.game = Game.newRun(el.dataset.hero!);
         this.meta.runs++;
         saveMeta(this.meta);
-        this.ui = { mode: 'normal', toast: '' };
+        this.ui = { mode: 'normal', toast: '', benchOpen: false };
         this.save();
         this.render();
         if (this.meta.runs === 1) this.modal(RULES_HTML);
@@ -510,6 +523,7 @@ export class App {
     if (!g) return;
     switch (act) {
       case 'node': {
+        this.ui.benchOpen = false;
         g.chooseNode(el.dataset.node as NodeType, loadGhosts());
         break;
       }
@@ -536,7 +550,7 @@ export class App {
       case 'capture': {
         let ok = false;
         this.track(() => (ok = g.takeCapture(el.dataset.id!)));
-        if (!ok) this.toast('仓库已满，先出售一些伙伴', true);
+        if (!ok) this.toast('阵上和仓库都放不下了，先出售一些伙伴', true);
         else this.sfx('buy');
         break;
       }
@@ -577,15 +591,13 @@ export class App {
         if (!g.toBench(Number(el.dataset.uid))) this.toast('仓库已满', true);
         else this.sfx('place');
         break;
-      case 'auto-place': {
-        const f = g.findUnit(Number(el.dataset.uid));
-        if (!f) break;
-        let ok = false;
-        for (let r = 0; r < ROWS && !ok; r++) for (let c = 0; c < COLS && !ok; c++) if (canPlace(g.s.board, g.unlocked, f.unit.defId, r, c)) ok = g.moveUnit(f.unit.uid, r, c);
-        if (!ok) this.toast('阵上没有足够的空位', true);
+      case 'auto-place':
+        if (!g.autoPlace(Number(el.dataset.uid))) this.toast('阵上没有足够的空位', true);
         else this.sfx('place');
         break;
-      }
+      case 'toggle-bench':
+        this.ui.benchOpen = !this.ui.benchOpen;
+        break;
     }
     this.save();
     this.render();
