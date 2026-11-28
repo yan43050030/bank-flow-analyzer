@@ -257,8 +257,8 @@ export class App {
             const buy = it.sold ? '<div class="sold">已售出</div>' : capped ? '<div class="sold">已达限购</div>' : `<button class="btn sm pri buy" data-act="buy" data-i="${i}" ${s.gold < p ? 'disabled' : ''}>${p !== it.price ? `<s>${it.price}</s> ` : ''}${p} 金</button>`;
             if (it.type === 'partner') return miniCardHTML(it.id, it.star ?? 1, buy, (it.star ?? 1) === 1 ? this.owned1(it.id) : 0);
             if (it.type === 'relic') return miniRelicHTML(it.id, buy);
-            if (it.type === 'enchant') { const k = it.id as keyof typeof ENCHANTS; return miniItemHTML(UI_ICON.enchant, enchantName(k, it.lv), enchantDesc(k, it.lv), buy, 'enchant_' + it.id, `ench-card elv-${it.lv ?? 3}`, ENCHANT_BASE[k].color); }
-            if (it.type === 'mystery') return miniItemHTML(UI_ICON.mystery, '神秘附魔', '随机效果、随机档次（小 45% / 中 35% / 大 20%）', buy, 'item_mystery', 'ench-card mystery', '#d6a6ff');
+            if (it.type === 'enchant') { const k = it.id as keyof typeof ENCHANTS; return miniItemHTML(UI_ICON.enchant, enchantName(k, it.lv), `${enchantDesc(k, it.lv)}。买下后点一个伙伴施加；每个伙伴的附魔槽数 = 星级（★1 一个、★2 两个、★3 三个），同种附魔只保留高档，合成升星时附魔都会保留。`, buy, 'enchant_' + it.id, `ench-card elv-${it.lv ?? 3}`, ENCHANT_BASE[k].color); }
+            if (it.type === 'mystery') return miniItemHTML(UI_ICON.mystery, '神秘附魔', '随机效果、随机档次（小 45% / 中 35% / 大 20%）。买下后才揭晓，点一个伙伴施加。', buy, 'item_mystery', 'ench-card mystery', '#d6a6ff');
             if (it.type === 'potion') return miniItemHTML(UI_ICON.potion, '生命药剂', `最大生命永久 +${CONFIG.potionHp}（已喝 ${s.potions ?? 0} 瓶，每瓶涨价 ${CONFIG.potionStep} 金）`, buy, 'item_potion');
             return miniItemHTML(UI_ICON.book, '修行手册', '获得 4 点经验', buy, 'item_exp');
           }).join('')}</div></div>`;
@@ -519,15 +519,24 @@ export class App {
     const ph = g.s.phase;
     if (ph.kind !== 'over') return;
     audio.music('town');
-    this.root.innerHTML = `<div class="over ${ph.won ? 'win' : 'lose'}">
-      ${avatarHTML(g.hero.art, g.hero.icon, 'hero-big', 'hero_' + g.hero.id)}
-      <h1>${ph.won ? '冒险成功' : '旅途终结'}</h1>
-      <p>${ph.won ? (g.isStory ? '荒原的灯，全部重新亮起。' : '你集齐了 7 座奖杯！') : '信心耗尽，这次就到这里。'}</p>
-      <ul class="rw-lines"><li>主角：${g.hero.name} Lv${g.s.level} · ${CONFIG.difficulty[g.s.difficulty].name}</li><li>${g.isStory ? `进度：${g.chapter.name}，击败首领 ${g.s.bosses ?? 0} / ${CHAPTERS.length}` : `奖杯：${g.s.trophies} / ${TROPHIES_TO_WIN}`}</li><li>战斗：${g.s.stats.battles} 场（胜 ${g.s.stats.wins} / 负 ${g.s.stats.losses}）</li><li>合成升星：${g.s.stats.merges} 次</li></ul>
+    const full = IMAGES['hero_' + g.hero.id + '_full'];
+    const chip = (v: string | number, k: string) => `<div class="ov-chip"><b>${v}</b><small>${k}</small></div>`;
+    this.root.innerHTML = `<div class="over ${ph.won ? 'win' : 'lose'}"${bgStyle(g.isStory ? this.mapBg() : 'title')}>
+      ${full ? `<img class="ov-hero" src="${full}" alt="" draggable="false">` : `<div class="ov-ava">${avatarHTML(g.hero.art, g.hero.icon, 'hero-big', 'hero_' + g.hero.id)}</div>`}
+      <div class="ov-body">
+      <h1 class="ov-title">${ph.won ? '冒险成功' : '旅途终结'}</h1>
+      <p class="ov-sub">${ph.won ? (g.isStory ? '荒原的灯，全部重新亮起。' : '你集齐了 7 座奖杯！') : '信心耗尽，这次就到这里。'}</p>
+      <div class="ov-chips">
+        ${chip(g.hero.name, `Lv${g.s.level} · ${CONFIG.difficulty[g.s.difficulty].name}`)}
+        ${g.isStory ? chip(`${g.s.bosses ?? 0}/${CHAPTERS.length}`, '击败首领') : chip(`${g.s.trophies}/${TROPHIES_TO_WIN}`, '奖杯')}
+        ${chip(`${g.s.stats.wins}/${g.s.stats.battles}`, '战斗胜场')}
+        ${chip(g.s.stats.merges, '合成升星')}
+      </div>
       ${this.ui.newAch?.length ? `<div class="ach-new"><b>解锁成就</b>${this.ui.newAch.map((a) => `<span>★ ${esc(a.name)}</span>`).join('')}</div>` : ''}
       <div class="over-board">${gridHTML(g.s.board, g.unlocked)}</div>
       ${ph.won && this.ui.lastChampion ? `<p class="muted small">这套阵容已存为冠军阵容，之后的冒险会在最后一座擂台遇到它。</p><button class="btn" data-act="champ-share">分享 / 上传这套阵容</button>` : ''}
       <button class="btn pri big" data-act="to-title">再来一局</button>
+      </div>
     </div>`;
   }
 
@@ -891,6 +900,10 @@ export class App {
         const star = Number(el.dataset.star ?? 1) as Star;
         return this.modal(detailHTML(el.dataset.def!, star));
       }
+      case 'item-info': {
+        const d = el.dataset;
+        return this.modal(`<div class="detail"><div class="dt-hero relic"><span class="relic-art t2 big">${artOrIcon(d.img ?? '', d.icon ?? '')}</span><div class="dt-name"><h2>${esc(d.name ?? '')}</h2><div class="muted">道具</div></div></div><p class="flavor">${esc(d.desc ?? '')}</p></div>`);
+      }
       case 'relic-info': {
         const r = RELIC_MAP[el.dataset.id!];
         return this.modal(`<div class="detail"><div class="dt-hero relic">${relicArt(r.id, 'big')}<div class="dt-name"><h2>${esc(r.name)}</h2><div class="muted">${['', '普通', '稀有', '史诗'][r.tier]}秘宝</div></div></div><p class="flavor">${esc(r.desc)}</p></div>`);
@@ -991,10 +1004,19 @@ export class App {
       case 'skill-info': {
         const sk = g.skill;
         const block = g.skillBlock();
-        return this.modal(`<h3>${esc(g.hero.name)} · 主动技能「${esc(sk.name)}」</h3>
-          <p>${esc(sk.desc)}</p><p class="${g.s.level >= 5 ? 'good' : 'muted'}">${esc(sk.lv5)}${g.s.level >= 5 ? '（已生效）' : ''}</p>
-          <p class="muted small">冷却 ${sk.cd} 步（每走一步减 1）。${sk.where === 'shop' ? '只能在商店里使用。' : ''}</p>
-          ${block ? `<p class="bad">${esc(block)}</p>` : '<button class="btn pri wide" data-act="use-skill">使用</button>'}`);
+        const h = g.hero;
+        const cdPct = g.s.skillCd > 0 ? Math.round((1 - g.s.skillCd / sk.cd) * 100) : 100;
+        return this.modal(`<div class="skill-page">
+          <div class="sk-head">
+            <div class="sk-ring" style="--p:${cdPct}">${avatarHTML(h.art, h.icon, 'sk-ava', 'hero_' + h.id)}</div>
+            <div><div class="sk-hero">${esc(h.name)} · 主动技能</div><h2 class="sk-name">${esc(sk.name)}</h2>
+              <div class="sk-tags"><span>冷却 ${sk.cd} 步</span><span>${sk.where === 'shop' ? '商店里使用' : sk.where === 'map' ? '路线上使用' : '随时可用'}</span>${g.s.nextFx ? '<span class="on">已生效 · 下场战斗</span>' : g.s.skillCd > 0 ? `<span class="cd">还需 ${g.s.skillCd} 步</span>` : '<span class="on">可以使用</span>'}</div></div>
+          </div>
+          <div class="sk-box"><b>效果</b><p>${esc(sk.desc)}</p></div>
+          <div class="sk-box ${g.s.level >= 5 ? 'lv5on' : 'lv5off'}"><b>${g.s.level >= 5 ? '★ Lv5 强化（已生效）' : `Lv5 强化（当前 Lv${g.s.level}）`}</b><p>${esc(sk.lv5.replace(/^Lv5：/, ''))}</p></div>
+          <p class="muted small">每在路线上前进一步，冷却减 1。</p>
+          ${block ? `<p class="sk-block">${esc(block)}</p>` : '<button class="btn pri wide big" data-act="use-skill">使用技能</button>'}
+        </div>`);
       }
       case 'use-skill': {
         const msg = g.useSkill();

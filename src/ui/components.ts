@@ -155,7 +155,7 @@ export function miniCardHTML(defId: string, star: Star = 1, footer = '', owned =
   const def = partnerDef(defId);
   const d = describe(def, star);
   const merge = owned > 0 ? `<span class="mc-merge">已有 ${owned}/3${owned >= 2 ? ' · 再买升★2' : ''}</span>` : '';
-  return `<div class="mcard t${def.tier} r-${def.race}${owned >= 2 ? ' will-merge' : ''}">
+  return `<div class="mcard t${def.tier} r-${def.race}${owned >= 2 ? ' will-merge' : ''}" data-act="detail" data-def="${defId}" data-star="${star}">
     <button class="mc-art" data-act="detail" data-def="${defId}" data-star="${star}" aria-label="查看${esc(def.name)}详情">${artOrIcon(def.id, def.art, '', def.icon)}${sizeBadgeHTML(def)}${merge}</button>
     <b class="mc-name">${esc(def.name)}${star > 1 ? ` <span class="pc-star">${stars(star)}</span>` : ''}</b>
     <span class="mc-tags">${RACE_INFO[def.race].name} · ${sizeLabel(def)}${d.cd !== undefined ? ` · ${d.cd}s` : ''}</span>
@@ -166,7 +166,7 @@ export function miniCardHTML(defId: string, star: Star = 1, footer = '', owned =
 
 export function miniRelicHTML(id: string, footer = '') {
   const r = RELIC_MAP[id];
-  return `<div class="mcard relic t${r.tier}">
+  return `<div class="mcard relic t${r.tier}" data-act="relic-info" data-id="${id}">
     <button class="mc-art" data-act="relic-info" data-id="${id}">${relicArt(id)}</button>
     <b class="mc-name">${esc(r.name)}</b>
     <span class="mc-tags">秘宝</span>
@@ -176,7 +176,7 @@ export function miniRelicHTML(id: string, footer = '') {
 }
 
 export function miniItemHTML(icon: string, name: string, desc: string, footer = '', imageId = '', cls = '', color = '') {
-  return `<div class="mcard relic t2 ${cls}"${color ? ` style="--ench:${color}"` : ''}><span class="mc-art"><span class="relic-art t2">${artOrIcon(imageId, icon)}</span></span><b class="mc-name">${esc(name)}</b><span class="mc-tags">道具</span><span class="mc-text">${esc(desc)}</span>${footer}</div>`;
+  return `<div class="mcard relic t2 ${cls}"${color ? ` style="--ench:${color}"` : ''} data-act="item-info" data-name="${esc(name)}" data-desc="${esc(desc)}" data-img="${esc(imageId)}" data-icon="${esc(icon)}"><span class="mc-art"><span class="relic-art t2">${artOrIcon(imageId, icon)}</span></span><b class="mc-name">${esc(name)}</b><span class="mc-tags">道具</span><span class="mc-text">${esc(desc)}</span>${footer}</div>`;
 }
 
 /** 伙伴身上附魔的说明（详情页 / 战斗查看用） */

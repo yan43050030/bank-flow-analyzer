@@ -7,6 +7,7 @@ import { ENCHANT_BASE, enchantDesc, enchantName } from '../core/enchant';
 import { KIND_NAME } from './describe';
 import { audio } from './audio';
 import { IMAGES } from '../data/images';
+import { artOrIcon } from './icons';
 
 export interface BattleViewOpts {
   /** 首领 / 冠军战用首领音乐 */
@@ -447,17 +448,22 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     const res = el.querySelector('.bresult') as HTMLElement;
     const top = [...b.units[0]].sort((x, y) => y.dealt - x.dealt).slice(0, 5);
     const maxDealt = Math.max(1, ...top.map((u) => u.dealt));
-    const row = (u: UnitState) => {
+    const row = (u: UnitState, i: number) => {
       const d = partnerDef(u.def.id);
-      return `<div class="st-row"><span>${d.icon} ${esc(d.name)}</span><span class="st-bar"><i style="width:${(u.dealt / maxDealt) * 100}%"></i></span><span>${u.dealt}</span><span class="st-act">×${u.activations}</span></div>`;
+      const k = d.actions[0]?.kind ?? 'passive';
+      return `<div class="st-row sk-${k}" style="animation-delay:${0.35 + i * 0.08}s"><span class="st-ava">${artOrIcon(d.id, d.art, '', d.icon)}</span><span class="st-name">${esc(d.name)}${u.star > 1 ? ` <small>${'★'.repeat(u.star)}</small>` : ''}</span><span class="st-bar"><i style="width:${(u.dealt / maxDealt) * 100}%"></i></span><span class="st-num">${u.dealt}</span><span class="st-act">×${u.activations}</span></div>`;
     };
+    const side = (l: Loadout, h: { hp: number; maxHp: number }, cls: string) =>
+      `<div class="br-side ${cls}${h.hp <= 0 ? ' dead' : ''}">${avatarHTML(l.art, l.icon, 'br-ava', l.img)}<b>${esc(l.name)}</b><span class="br-hp"><i style="width:${Math.max(0, h.hp / h.maxHp) * 100}%"></i></span><small>${Math.max(0, h.hp)} / ${h.maxHp}</small></div>`;
     setTimeout(() => {
       audio.play(won ? 'win' : 'lose');
       res.hidden = false;
-      res.innerHTML = `<div class="br-card ${won ? 'win' : 'lose'}">
-        <h2>${won ? '胜利' : '失败'}</h2>
-        <p>用时 ${b.t.toFixed(1)} 秒 · 我方剩余生命 ${Math.max(0, b.heroes[0].hp)}</p>
-        <div class="stats"><div class="st-head">本场贡献（伤害 / 治疗 / 护甲 · 激活次数）</div>${top.map(row).join('') || '<p>没有伙伴上阵</p>'}</div>
+      res.innerHTML = `<div class="br-card ${won ? 'win' : 'lose'}"${bgStyle('battle')}>
+        <div class="br-rays"></div>
+        <h2 class="br-title">${won ? '胜 利' : '失 败'}</h2>
+        <p class="br-sub">用时 ${b.t.toFixed(1)} 秒</p>
+        <div class="br-vs">${side(o.player, b.heroes[0], 'me')}<span class="br-x">VS</span>${side(o.enemy, b.heroes[1], 'foe')}</div>
+        <div class="stats"><div class="st-head">本场贡献 <small>伤害 / 治疗 / 护甲 · 激活次数</small></div>${top.map(row).join('') || '<p>没有伙伴上阵</p>'}</div>
         <div class="br-btns">${o.onReplay ? '<button class="btn" id="b-replay">回放</button>' : ''}<button class="btn pri" id="b-continue">${o.replay ? '返回' : '继续'}</button></div>
       </div>`;
       res.querySelector('#b-continue')!.addEventListener('click', () => o.onDone(won));
