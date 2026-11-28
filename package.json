@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
-    "build": "tsc --noEmit && vite build",
+    "build": "node scripts/scan-images.mjs && tsc --noEmit && vite build",
     "preview": "vite preview --host",
-    "test": "vitest run"
+    "test": "vitest run",
+    "art": "node scripts/extract-art.mjs && node scripts/scan-images.mjs"
   },
   "devDependencies": {
     "@iconify-json/game-icons": "^1.2.4",

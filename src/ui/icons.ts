@@ -1,4 +1,5 @@
 import { ART } from '../data/art';
+import { IMAGES } from '../data/images';
 
 /** 界面用到的 game-icons 图标名（被 scripts/extract-art.mjs 扫描） */
 const gi = (n: string) => n;
@@ -27,4 +28,11 @@ export function svgIcon(name: string | undefined, cls = '', fallback = '') {
   const body = name ? ART[name] : undefined;
   if (!body) return `<span class="emoji ${cls}">${fallback}</span>`;
   return `<svg class="gi ${cls}" viewBox="0 0 512 512" aria-hidden="true">${body}</svg>`;
+}
+
+/** 有 AI 美术图时优先用图片，否则用图标 */
+export function artOrIcon(imageId: string, icon: string | undefined, cls = '', fallback = '') {
+  const src = IMAGES[imageId];
+  if (src) return `<img class="pimg ${cls}" src="${src}" alt="" draggable="false" loading="lazy">`;
+  return svgIcon(icon, cls, fallback);
 }

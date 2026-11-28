@@ -5,7 +5,8 @@ import { COLS, ROWS, cellKey, defSpan } from '../core/grid';
 import { mainKind } from '../core/stats';
 import { ENCHANTS } from '../core/run';
 import { KIND_CLASS, describe, sizeLabel, typeLabel } from './describe';
-import { svgIcon, UI_ICON } from './icons';
+import { artOrIcon, svgIcon, UI_ICON } from './icons';
+import { IMAGES } from '../data/images';
 
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -14,7 +15,7 @@ export const stars = (n: number) => '★'.repeat(n);
 /** 伙伴头像（种族底色 + 图标） */
 export function artHTML(defId: string, cls = '') {
   const def = partnerDef(defId);
-  return `<span class="art r-${def.race} t${def.tier} ${cls}">${svgIcon(def.art, '', def.icon)}</span>`;
+  return `<span class="art r-${def.race} t${def.tier} ${cls}">${artOrIcon(def.id, def.art, '', def.icon)}</span>`;
 }
 
 /** 棋子方块（编队 / 战斗共用） */
@@ -27,7 +28,7 @@ export function tileHTML(u: Unit, opts: { selected?: boolean; battle?: boolean; 
   const pos = p.r !== undefined ? `grid-row:${p.r + 1}/span ${h};grid-column:${p.c + 1}/span ${w};` : '';
   const cdText = d.cd !== undefined ? d.cd + 's' : def.expire ? '孵化' : def.triggers?.some((t) => t.actions?.length) ? '触发' : '被动';
   return `<div class="tile r-${def.race} sz-${def.size} or-${def.orient} t${def.tier}${opts.selected ? ' sel' : ''}" data-uid="${u.uid}" data-side="${opts.side ?? 0}" style="${pos}">
-    ${svgIcon(def.art, 't-art', def.icon)}
+    ${artOrIcon(def.id, def.art, 't-art', def.icon)}
     <span class="t-name">${esc(def.name)}</span>
     ${u.star > 1 ? `<span class="t-star">${stars(u.star)}</span>` : ''}
     ${u.enchant ? `<span class="t-ench" title="${ENCHANTS[u.enchant].name}">${ENCHANTS[u.enchant].icon}</span>` : ''}
@@ -81,10 +82,9 @@ export function detailHTML(defId: string, star: Star, opts: { enchant?: string; 
     return `<div class="dt-star${s === star ? ' cur' : ''}"><div class="dt-sh"><span class="pc-star">${stars(s)}</span>${d.cd !== undefined ? `<span>冷却 ${d.cd}s</span>` : ''}${s === star && opts.owned ? '<span class="dt-now">当前</span>' : ''}</div><ul>${d.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>`;
   });
   return `<div class="detail">
-    <div class="dt-hero r-${def.race}">
-      ${artHTML(defId, 'big')}
-      <div class="dt-name"><h2>${esc(def.name)}</h2><div class="pc-star big">${stars(star)}</div></div>
-    </div>
+    ${IMAGES[defId + '_full']
+      ? `<div class="dt-full r-${def.race} t${def.tier}"><img src="${IMAGES[defId + '_full']}" alt="${esc(def.name)}全身立绘" draggable="false"><div class="dt-full-name"><h2>${esc(def.name)}</h2><div class="pc-star big">${stars(star)}</div></div></div>`
+      : `<div class="dt-hero r-${def.race}">${artHTML(defId, 'big')}<div class="dt-name"><h2>${esc(def.name)}</h2><div class="pc-star big">${stars(star)}</div></div></div>`}
     <div class="pc-tags">${tagsHTML(defId, star)}<span class="tag tier t${def.tier}">${['', '普通', '稀有', '史诗'][def.tier]}</span></div>
     ${def.flavor ? `<p class="flavor">“${esc(def.flavor)}”</p>` : ''}
     <p class="race-note">${RACE_INFO[def.race].name}：${RACE_INFO[def.race].desc}</p>
@@ -98,7 +98,7 @@ export function detailHTML(defId: string, star: Star, opts: { enchant?: string; 
 
 export function relicArt(id: string, cls = '') {
   const r = RELIC_MAP[id];
-  return `<span class="relic-art t${r.tier} ${cls}">${svgIcon(r.art, '', r.icon)}</span>`;
+  return `<span class="relic-art t${r.tier} ${cls}">${artOrIcon('relic_' + r.id, r.art, '', r.icon)}</span>`;
 }
 
 export function relicCardHTML(id: string, extra = '') {
@@ -116,6 +116,12 @@ export function relicSlotsHTML(relics: string[], slots: number, cls = '') {
 }
 
 /** 主角 / 敌人头像 */
-export function avatarHTML(art: string | undefined, fallback: string, cls = '') {
-  return `<span class="avatar ${cls}">${svgIcon(art, '', fallback)}</span>`;
+export function avatarHTML(art: string | undefined, fallback: string, cls = '', imageId = '') {
+  return `<span class="avatar ${cls}">${artOrIcon(imageId, art, '', fallback)}</span>`;
+}
+
+/** 背景图（public/art/bg_*.png 存在时生效） */
+export function bgStyle(name: string) {
+  const src = IMAGES['bg_' + name];
+  return src ? ` style="--bg-img:url('${src}')" data-bg="1"` : '';
 }

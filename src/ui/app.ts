@@ -1,37 +1,62 @@
 import { Game, NODE_INFO, ENCHANTS, BENCH_SIZE, MAX_CONF, TROPHIES_TO_WIN, STEPS_PER_SEGMENT, expToNext, sellPrice, MAX_LEVEL, type NodeType } from '../core/run';
-import type { Placed } from '../core/types';
-import { canPlace, ROWS, COLS, cellKey } from '../core/grid';
+import type { Placed, Star } from '../core/types';
+import { canPlace, cellsAt, ROWS, COLS, cellKey, defSpan } from '../core/grid';
 import { partnerDef } from '../data/partners';
-import { HEROES, RELIC_MAP } from '../data/relics';
+import { HEROES, HERO_MAP, RELIC_MAP } from '../data/relics';
 import { EVENT_MAP } from '../data/events';
 import { addGhost, loadGhosts, loadMeta, loadRun, saveMeta, saveRun } from './storage';
-import { esc, gridHTML, partnerCardHTML, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
+import { avatarHTML, bgStyle, detailHTML, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
 import { mountBattle } from './battleView';
-import { RULES_HTML } from './rules';
+import { RULES_HTML, CREDITS_HTML } from './rules';
+import { svgIcon, UI_ICON } from './icons';
+import { audio, type Sfx } from './audio';
+import { IMAGES } from '../data/images';
 
 interface UiState {
-  sel: number | null; // 选中的伙伴 uid
   mode: 'normal' | 'train';
   toast: string;
 }
 
+interface DragState {
+  uid: number;
+  startX: number;
+  startY: number;
+  started: boolean;
+  ghost?: HTMLElement;
+  w: number;
+  h: number;
+  cellW: number;
+  cellH: number;
+  pointerId: number;
+}
+
 export class App {
   game: Game | null = null;
-  ui: UiState = { sel: null, mode: 'normal', toast: '' };
+  ui: UiState = { mode: 'normal', toast: '' };
   meta = loadMeta();
   private toastTimer = 0;
   private stopBattle: (() => void) | null = null;
+  private drag: DragState | null = null;
 
   constructor(private root: HTMLElement) {
     const saved = loadRun();
     if (saved && saved.v === 1) {
       try {
         this.game = new Game(saved);
+        this.game.playerLoadout(); // 校验存档（旧版伙伴不存在时会抛错）
       } catch {
         this.game = null;
+        saveRun(null);
       }
     }
+    audio.setMusic(this.meta.music);
+    audio.setSfx(this.meta.sfx);
     root.addEventListener('click', (e) => this.onClick(e));
+    root.addEventListener('pointerdown', (e) => this.onPointerDown(e));
+    window.addEventListener('pointermove', (e) => this.onPointerMove(e), { passive: false });
+    window.addEventListener('pointerup', (e) => this.onPointerUp(e));
+    window.addEventListener('pointercancel', () => this.endDrag());
+    document.addEventListener('pointerdown', () => audio.unlock(), { once: true });
     this.title();
   }
 
@@ -39,8 +64,13 @@ export class App {
     if (this.game) saveRun(this.game.toJSON());
   }
 
-  toast(msg: string) {
+  sfx(s: Sfx) {
+    audio.play(s);
+  }
+
+  toast(msg: string, bad = false) {
     this.ui.toast = msg;
+    if (bad) this.sfx('error');
     const t = this.root.querySelector('.toast') as HTMLElement | null;
     if (t) {
       t.textContent = msg;
@@ -53,20 +83,36 @@ export class App {
     }, 2200);
   }
 
+  /** 执行一个会改变游戏状态的动作，并根据前后变化播放音效 */
+  private track(fn: () => void) {
+    const g = this.game!;
+    const before = { merges: g.s.stats.merges, level: g.s.level, trophies: g.s.trophies, gold: g.s.gold };
+    fn();
+    if (g.s.stats.merges > before.merges) {
+      this.sfx('merge');
+      this.toast('合成升星！');
+    } else if (g.s.level > before.level) {
+      this.sfx('levelup');
+      this.toast(`升到 Lv${g.s.level}，解锁新格子！`);
+    } else if (g.s.trophies > before.trophies) this.sfx('trophy');
+    else if (g.s.gold > before.gold) this.sfx('coin');
+  }
+
   // ───────── 标题 / 选主角 ─────────
   title() {
     this.stopBattle?.();
+    audio.music('town');
     const g = this.game;
     const canContinue = g && g.s.phase.kind !== 'over';
-    this.root.innerHTML = `<div class="title-screen">
+    this.root.innerHTML = `<div class="title-screen"${bgStyle('title')}>
       <div class="logo"><span>荒灯</span><span>棋匣</span></div>
       <p class="sub">格子编队 · 自动对决 · 集齐 7 座奖杯</p>
       ${canContinue ? `<button class="btn pri big" data-act="continue">继续冒险 <small>（${g!.hero.name} · 🏆${g!.s.trophies}）</small></button>` : ''}
       <h3>选择主角，开始新的冒险</h3>
       <div class="heroes">${HEROES.map((h) => `<button class="hero-card" data-act="new" data-hero="${h.id}">
-        <span class="hc-icon">${h.icon}</span><b>${h.name}</b><span class="hc-hp">❤ ${h.hp}</span>
+        ${avatarHTML(h.art, h.icon, 'hero-big', 'hero_' + h.id)}<b>${h.name}</b><span class="hc-hp">❤ ${h.hp}</span>
         <span class="hc-desc">${esc(h.desc)}</span><span class="hc-lv5">${esc(h.lv5)}</span></button>`).join('')}</div>
-      <div class="title-foot"><button class="btn ghost" data-act="rules">玩法说明</button>
+      <div class="title-foot"><span><button class="btn ghost" data-act="rules">玩法说明</button> <button class="btn ghost" data-act="settings">设置</button></span>
       <span>已冒险 ${this.meta.runs} 次 · 通关 ${this.meta.wins} 次 · 最佳 ${this.meta.bestTrophies} 杯</span></div>
       <div class="modal" hidden></div>
     </div>`;
@@ -79,53 +125,34 @@ export class App {
     const s = g.s;
     if (s.phase.kind === 'battle') return this.renderBattle();
     if (s.phase.kind === 'over') return this.renderOver();
+    audio.music('town');
     const unl = g.unlocked;
-    let hints: Set<number> | undefined;
-    const selUnit = this.ui.sel !== null ? g.findUnit(this.ui.sel) : null;
-    if (selUnit) {
-      hints = new Set();
-      for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (canPlace(s.board, unl, selUnit.unit.defId, r, c, [selUnit.unit.uid])) hints.add(cellKey(r, c));
-    }
     const expPct = s.level >= MAX_LEVEL ? 100 : (s.exp / expToNext(s.level)) * 100;
     this.root.innerHTML = `<div class="game">
       <header class="topbar">
-        <span class="tb-hero">${g.hero.icon}<b>Lv${s.level}</b><span class="expbar"><i style="width:${expPct}%"></i></span></span>
-        <span class="tb-gold">🪙 ${s.gold}</span>
+        <span class="tb-hero">${avatarHTML(g.hero.art, g.hero.icon, 'tiny', 'hero_' + g.hero.id)}<b>Lv${s.level}</b><span class="expbar"><i style="width:${expPct}%"></i></span></span>
+        <span class="tb-gold">${svgIcon(UI_ICON.coin, 'ui-ic gold')}${s.gold}</span>
         <span class="tb-conf" title="信心">${'♥'.repeat(Math.max(0, s.confidence))}<s>${'♥'.repeat(Math.max(0, MAX_CONF - s.confidence))}</s></span>
-        <span class="tb-cup">🏆 ${s.trophies}/${TROPHIES_TO_WIN}</span>
-        <button class="tb-menu" data-act="menu">☰</button>
+        <span class="tb-cup">${svgIcon(UI_ICON.arena, 'ui-ic gold')}${s.trophies}/${TROPHIES_TO_WIN}</span>
+        <button class="tb-menu" data-act="menu" aria-label="菜单">☰</button>
+        <div class="sell-zone">${svgIcon(UI_ICON.coin, 'ui-ic gold')} 拖到这里出售</div>
       </header>
-      <main class="stage">${this.stageHTML()}</main>
+      <main class="stage"${bgStyle(s.phase.kind === 'shop' ? 'shop' : s.phase.kind === 'event' || s.phase.kind === 'training' ? 'event' : 'map')}>${this.stageHTML()}</main>
       <section class="board-panel">
-        ${s.pendingEnchant ? `<div class="pending">✨ 点选一个伙伴施加「${ENCHANTS[s.pendingEnchant].name}」 <button class="btn sm ghost" data-act="drop-enchant">放弃</button></div>` : ''}
-        ${this.ui.mode === 'train' ? `<div class="pending">🏋️ 点选一个 ★1 伙伴升到 ★2 <button class="btn sm ghost" data-act="train-cancel">取消</button></div>` : ''}
+        ${s.pendingEnchant ? `<div class="pending">✨ 点一个伙伴施加「${ENCHANTS[s.pendingEnchant].name}」 <button class="btn sm ghost" data-act="drop-enchant">放弃</button></div>` : ''}
+        ${this.ui.mode === 'train' ? `<div class="pending">🏋️ 点一个 ★1 伙伴升到 ★2 <button class="btn sm ghost" data-act="train-cancel">取消</button></div>` : ''}
         <div class="hero-row">
-          <span class="hr-hero">${g.hero.icon} ${g.hero.name} <small>❤ ${g.maxHp}</small></span>
+          <button class="hr-hero" data-act="hero-info">${avatarHTML(g.hero.art, g.hero.icon, 'small', 'hero_' + g.hero.id)}<span>${g.hero.name}<small>❤ ${g.maxHp}</small></span></button>
           <span class="hr-relics">${relicSlotsHTML(s.relics, g.relicSlots)}</span>
         </div>
-        ${gridHTML(s.board, unl, { selected: this.ui.sel ?? undefined, hints, id: 'myboard' })}
-        <div class="bench"><span class="bench-label">仓库<br>${s.bench.length}/${BENCH_SIZE}</span><div class="bench-list">${s.bench.map((u) => tileHTML(u, { selected: this.ui.sel === u.uid })).join('') || '<span class="muted">空</span>'}</div></div>
-        ${this.infoHTML()}
+        ${gridHTML(s.board, unl, { id: 'myboard' })}
+        <div class="bench"><span class="bench-label">仓库<br>${s.bench.length}/${BENCH_SIZE}</span><div class="bench-list">${s.bench.map((u) => tileHTML(u)).join('') || '<span class="muted small">空。拖动阵上的伙伴到这里收起</span>'}</div></div>
+        <div class="hint-line">拖动伙伴摆位 · 点伙伴看详情 · 拖到顶部出售</div>
       </section>
       <div class="toast${this.ui.toast ? ' show' : ''}">${esc(this.ui.toast)}</div>
       <div class="modal" hidden></div>
     </div>`;
     if (s.pendingRelic) this.showRelicReplace();
-  }
-
-  private infoHTML() {
-    const g = this.game!;
-    if (this.ui.sel === null) return `<div class="info muted">点选伙伴查看详情；选中后点格子移动，可与其他伙伴交换位置</div>`;
-    const f = g.findUnit(this.ui.sel);
-    if (!f) return '';
-    const u = f.unit;
-    const ench = u.enchant ? `<div class="ench-line">${ENCHANTS[u.enchant].icon} ${ENCHANTS[u.enchant].name}：${ENCHANTS[u.enchant].desc}</div>` : '';
-    return `<div class="info sheet">${partnerCardHTML(u.defId, u.star, ench)}
-      <div class="info-btns">
-        ${f.where === 'board' ? '<button class="btn" data-act="to-bench">放回仓库</button>' : '<button class="btn" data-act="auto-place">上阵</button>'}
-        <button class="btn warn" data-act="sell">出售 +${sellPrice(u)}🪙</button>
-        <button class="btn ghost" data-act="deselect">关闭</button>
-      </div></div>`;
   }
 
   private stageHTML(): string {
@@ -138,18 +165,18 @@ export class App {
         return `<div class="map">
           <div class="map-head"><span>第 ${s.segment + 1} 段旅程</span><span class="path">${dots}</span></div>
           <p class="muted">${s.step >= STEPS_PER_SEGMENT ? '前方是奖杯擂台，赢下它！' : `还有 ${STEPS_PER_SEGMENT - s.step} 步到达奖杯擂台。选择下一站：`}</p>
-          <div class="nodes">${s.options.map((t) => `<button class="node n-${t}" data-act="node" data-node="${t}"><span class="n-icon">${NODE_INFO[t].icon}</span><b>${NODE_INFO[t].name}</b><small>${NODE_INFO[t].desc}</small></button>`).join('')}</div>
+          <div class="nodes">${s.options.map((t) => `<button class="node n-${t}" data-act="node" data-node="${t}"><span class="n-icon">${svgIcon(UI_ICON[t], 'node-ic')}</span><b>${NODE_INFO[t].name}</b><small>${NODE_INFO[t].desc}</small></button>`).join('')}</div>
         </div>`;
       }
       case 'shop':
         return `<div class="shop">
-          <div class="st-head"><b>🛒 旅行商人</b><span><button class="btn sm" data-act="refresh">刷新 ${g.refreshCost() ? g.refreshCost() + '🪙' : '（免费）'}</button> <button class="btn sm pri" data-act="leave">离开</button></span></div>
+          <div class="st-head"><b>${svgIcon(UI_ICON.shop, 'ui-ic gold')} 旅行商人</b><span><button class="btn sm" data-act="refresh">刷新 ${g.refreshCost() ? g.refreshCost() + '金' : '（免费）'}</button> <button class="btn sm pri" data-act="leave">离开</button></span></div>
           <div class="shop-items">${ph.items.map((it, i) => {
-            const buy = it.sold ? '<div class="sold">已售出</div>' : `<button class="btn sm pri buy" data-act="buy" data-i="${i}" ${s.gold < it.price ? 'disabled' : ''}>购买 ${it.price}🪙</button>`;
+            const buy = it.sold ? '<div class="sold">已售出</div>' : `<button class="btn sm pri buy" data-act="buy" data-i="${i}" ${s.gold < it.price ? 'disabled' : ''}>购买 ${it.price} 金</button>`;
             if (it.type === 'partner') return partnerCardHTML(it.id, 1, buy);
             if (it.type === 'relic') return relicCardHTML(it.id, buy);
-            if (it.type === 'enchant') { const e = ENCHANTS[it.id as keyof typeof ENCHANTS]; return `<div class="rcard"><span class="rc-icon">${e.icon}</span><div><b>${e.name}</b><div class="rc-desc">${e.desc}</div></div>${buy}</div>`; }
-            return `<div class="rcard"><span class="rc-icon">📘</span><div><b>修行手册</b><div class="rc-desc">获得 4 点经验</div></div>${buy}</div>`;
+            if (it.type === 'enchant') { const e = ENCHANTS[it.id as keyof typeof ENCHANTS]; return `<div class="rcard"><span class="relic-art t2">${svgIcon(UI_ICON.enchant)}</span><div><b>${e.icon} ${e.name}</b><div class="rc-desc">${e.desc}</div></div>${buy}</div>`; }
+            return `<div class="rcard"><span class="relic-art t1">${svgIcon(UI_ICON.book)}</span><div><b>修行手册</b><div class="rc-desc">获得 4 点经验</div></div>${buy}</div>`;
           }).join('')}</div></div>`;
       case 'reward': {
         const lines = [
@@ -174,12 +201,12 @@ export class App {
         </div>`;
       }
       case 'training':
-        return `<div class="event"><h2>🏋️ 训练场</h2><p>教官愿意帮你训练一次。</p>
+        return `<div class="event"><h2>${svgIcon(UI_ICON.training, 'ui-ic gold')} 训练场</h2><p>教官愿意帮你训练一次。</p>
           ${ph.done ? '<p class="ev-result">训练完成。</p><button class="btn pri wide" data-act="leave">继续</button>' : `<div class="ev-opts">
           <button class="btn ev-opt" data-act="train-star"><b>专项训练</b><small>选择一个 ★1 伙伴，直接升到 ★2</small></button>
           <button class="btn ev-opt" data-act="train-exp"><b>体能训练</b><small>获得 5 点经验</small></button></div>`}</div>`;
       case 'treasure':
-        return `<div class="reward"><h2>🎁 宝箱</h2>
+        return `<div class="reward"><h2>${svgIcon(UI_ICON.treasure, 'ui-ic gold')} 宝箱</h2>
           ${ph.relics.length ? `<div class="cards">${ph.relics.map((id) => relicCardHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">拿取</button>`)).join('')}</div>` : '<p>已拿取。</p>'}
           <button class="btn pri wide" data-act="leave">继续</button></div>`;
       default:
@@ -187,21 +214,39 @@ export class App {
     }
   }
 
+  // ───────── 弹窗 ─────────
+  private modal(html: string, closeLabel = '关闭') {
+    const m = this.root.querySelector('.modal') as HTMLElement;
+    m.hidden = false;
+    m.innerHTML = `<div class="modal-card">${html}${closeLabel ? `<button class="btn ghost wide" data-act="close-modal">${closeLabel}</button>` : ''}</div>`;
+    m.scrollTop = 0;
+  }
+
+  private closeModal() {
+    const m = this.root.querySelector('.modal') as HTMLElement | null;
+    if (m) m.hidden = true;
+  }
+
   private showRelicReplace() {
     const g = this.game!;
     const id = g.s.pendingRelic!;
-    const m = this.root.querySelector('.modal') as HTMLElement;
-    m.hidden = false;
-    m.innerHTML = `<div class="modal-card"><h3>秘宝栏已满</h3><p>新秘宝：</p>${relicCardHTML(id)}
-      <p>点选一个要替换掉的秘宝：</p>
+    this.modal(`<h3>秘宝栏已满</h3><p>新秘宝：</p>${relicCardHTML(id)}
+      <p>选一个要替换掉的秘宝：</p>
       <div class="cards">${g.s.relics.map((r, i) => relicCardHTML(r, `<button class="btn sm warn" data-act="replace-relic" data-i="${i}">替换</button>`)).join('')}</div>
-      <button class="btn ghost wide" data-act="cancel-relic">不要新秘宝</button></div>`;
+      <button class="btn ghost wide" data-act="cancel-relic">不要新秘宝</button>`, '');
   }
 
-  private showModal(html: string) {
-    const m = this.root.querySelector('.modal') as HTMLElement;
-    m.hidden = false;
-    m.innerHTML = `<div class="modal-card">${html}<button class="btn pri wide" data-act="close-modal">关闭</button></div>`;
+  /** 已拥有伙伴的详情页 */
+  private showUnitDetail(uid: number) {
+    const g = this.game!;
+    const f = g.findUnit(uid);
+    if (!f) return;
+    const u = f.unit;
+    const ench = u.enchant ? `<div class="ench-line">${ENCHANTS[u.enchant].icon} ${ENCHANTS[u.enchant].name}：${ENCHANTS[u.enchant].desc}</div>` : '';
+    const actions = `<div class="info-btns">
+      ${f.where === 'board' ? `<button class="btn" data-act="to-bench" data-uid="${uid}">放回仓库</button>` : `<button class="btn" data-act="auto-place" data-uid="${uid}">上阵</button>`}
+      <button class="btn warn" data-act="sell" data-uid="${uid}">出售 +${sellPrice(u)} 金</button></div>`;
+    this.modal(detailHTML(u.defId, u.star, { enchant: ench, actions, owned: true }));
   }
 
   // ───────── 战斗 ─────────
@@ -226,7 +271,7 @@ export class App {
       },
       onDone: (won) => {
         this.stopBattle = null;
-        g.finishBattle(won);
+        this.track(() => g.finishBattle(won));
         this.save();
         this.render();
       },
@@ -237,96 +282,203 @@ export class App {
     const g = this.game!;
     const ph = g.s.phase;
     if (ph.kind !== 'over') return;
+    audio.music('town');
     this.root.innerHTML = `<div class="over ${ph.won ? 'win' : 'lose'}">
-      <h1>${ph.won ? '🏆 冒险成功' : '旅途终结'}</h1>
+      ${avatarHTML(g.hero.art, g.hero.icon, 'hero-big', 'hero_' + g.hero.id)}
+      <h1>${ph.won ? '冒险成功' : '旅途终结'}</h1>
       <p>${ph.won ? '你集齐了 7 座奖杯！' : '信心耗尽，这次就到这里。'}</p>
-      <ul class="rw-lines"><li>主角：${g.hero.icon} ${g.hero.name} Lv${g.s.level}</li><li>奖杯：${g.s.trophies} / ${TROPHIES_TO_WIN}</li><li>战斗：${g.s.stats.battles} 场（胜 ${g.s.stats.wins} / 负 ${g.s.stats.losses}）</li><li>合成升星：${g.s.stats.merges} 次</li></ul>
+      <ul class="rw-lines"><li>主角：${g.hero.name} Lv${g.s.level}</li><li>奖杯：${g.s.trophies} / ${TROPHIES_TO_WIN}</li><li>战斗：${g.s.stats.battles} 场（胜 ${g.s.stats.wins} / 负 ${g.s.stats.losses}）</li><li>合成升星：${g.s.stats.merges} 次</li></ul>
       <div class="over-board">${gridHTML(g.s.board, g.unlocked)}</div>
       <button class="btn pri big" data-act="to-title">再来一局</button>
     </div>`;
   }
 
-  // ───────── 交互 ─────────
+  // ───────── 拖动 ─────────
+  private onPointerDown(e: PointerEvent) {
+    if (!this.game || this.game.s.phase.kind === 'battle' || this.game.s.phase.kind === 'over') return;
+    const tile = (e.target as HTMLElement).closest('.game .tile') as HTMLElement | null;
+    if (!tile || e.button > 0) return;
+    const uid = Number(tile.dataset.uid);
+    const f = this.game.findUnit(uid);
+    if (!f) return;
+    const def = partnerDef(f.unit.defId);
+    const { w, h } = defSpan(def);
+    const cell = this.root.querySelector('#myboard .cell') as HTMLElement;
+    const cr = cell.getBoundingClientRect();
+    this.drag = { uid, startX: e.clientX, startY: e.clientY, started: false, w, h, cellW: cr.width, cellH: cr.height, pointerId: e.pointerId };
+  }
+
+  private onPointerMove(e: PointerEvent) {
+    const d = this.drag;
+    if (!d || e.pointerId !== d.pointerId) return;
+    if (!d.started) {
+      if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 8) return;
+      if (this.game!.s.pendingEnchant || this.ui.mode === 'train') return;
+      d.started = true;
+      const src = this.root.querySelector(`.game .tile[data-uid="${d.uid}"]`) as HTMLElement;
+      const ghost = src.cloneNode(true) as HTMLElement;
+      ghost.classList.add('drag-ghost');
+      ghost.style.width = d.w * d.cellW + (d.w - 1) * 4 + 'px';
+      ghost.style.height = d.h * d.cellH + (d.h - 1) * 4 + 'px';
+      ghost.style.gridArea = 'auto';
+      document.body.appendChild(ghost);
+      d.ghost = ghost;
+      src.classList.add('drag-src');
+      this.root.querySelector('.game')?.classList.add('dragging');
+      this.sfx('pickup');
+    }
+    e.preventDefault();
+    d.ghost!.style.transform = `translate(${e.clientX - d.cellW / 2}px, ${e.clientY - d.cellH / 2}px)`;
+    this.highlightDrop(e.clientX, e.clientY);
+  }
+
+  private dropTarget(x: number, y: number): { kind: 'cell'; r: number; c: number } | { kind: 'bench' } | { kind: 'sell' } | null {
+    const el = document.elementFromPoint(x, y) as HTMLElement | null;
+    if (!el) return null;
+    if (el.closest('.sell-zone')) return { kind: 'sell' };
+    if (el.closest('.bench')) return { kind: 'bench' };
+    const grid = el.closest('#myboard') as HTMLElement | null;
+    if (grid) {
+      // 用坐标计算格子（指针可能落在其他棋子上）
+      const first = grid.querySelector('.cell[data-r="0"][data-c="0"]') as HTMLElement;
+      const fr = first.getBoundingClientRect();
+      const c = Math.floor((x - fr.left) / (fr.width + 4));
+      const r = Math.floor((y - fr.top) / (fr.height + 4));
+      if (r >= 0 && r < ROWS && c >= 0 && c < COLS) return { kind: 'cell', r, c };
+    }
+    return null;
+  }
+
+  private highlightDrop(x: number, y: number) {
+    const g = this.game!;
+    this.root.querySelectorAll('.drop-ok,.drop-bad,.drop-hot').forEach((n) => n.classList.remove('drop-ok', 'drop-bad', 'drop-hot'));
+    const t = this.dropTarget(x, y);
+    if (!t) return;
+    if (t.kind === 'sell') this.root.querySelector('.sell-zone')?.classList.add('drop-hot');
+    else if (t.kind === 'bench') this.root.querySelector('.bench')?.classList.add('drop-hot');
+    else {
+      const f = g.findUnit(this.drag!.uid)!;
+      const ok = canPlace(g.s.board, g.unlocked, f.unit.defId, t.r, t.c, [f.unit.uid]);
+      for (const [r, c] of cellsAt(partnerDef(f.unit.defId), t.r, t.c)) {
+        this.root.querySelector(`#myboard .cell[data-r="${r}"][data-c="${c}"]`)?.classList.add(ok ? 'drop-ok' : 'drop-bad');
+      }
+    }
+  }
+
+  private onPointerUp(e: PointerEvent) {
+    const d = this.drag;
+    if (!d || e.pointerId !== d.pointerId) return;
+    if (!d.started) {
+      this.drag = null;
+      this.tapUnit(d.uid);
+      return;
+    }
+    const g = this.game!;
+    const t = this.dropTarget(e.clientX, e.clientY);
+    this.endDrag();
+    if (!t) return this.render();
+    if (t.kind === 'sell') {
+      this.track(() => g.sell(d.uid));
+      this.toast('已出售');
+    } else if (t.kind === 'bench') {
+      const f = g.findUnit(d.uid);
+      if (f?.where === 'board') {
+        if (g.toBench(d.uid)) this.sfx('place');
+        else this.toast('仓库已满', true);
+      }
+    } else {
+      if (!g.unlocked.has(cellKey(t.r, t.c))) this.toast('这个格子还没解锁，升级后开放', true);
+      else if (g.moveUnit(d.uid, t.r, t.c)) this.sfx('place');
+      else this.toast('放不下：需要足够的已解锁空格', true);
+    }
+    this.save();
+    this.render();
+  }
+
+  private endDrag() {
+    this.drag?.ghost?.remove();
+    this.drag = null;
+    this.root.querySelector('.game')?.classList.remove('dragging');
+    this.root.querySelectorAll('.drag-src').forEach((n) => n.classList.remove('drag-src'));
+  }
+
+  // ───────── 点击 ─────────
   private onClick(e: Event) {
     const target = e.target as HTMLElement;
     const actEl = target.closest('[data-act]') as HTMLElement | null;
     if (actEl) {
+      this.sfx('click');
       this.act(actEl.dataset.act!, actEl);
       return;
     }
-    if (!this.game || this.game.s.phase.kind === 'battle') return;
-    const tile = target.closest('.game .tile') as HTMLElement | null;
-    if (tile) return this.tapUnit(Number(tile.dataset.uid));
-    const cell = target.closest('#myboard .cell') as HTMLElement | null;
-    if (cell && this.ui.sel !== null) {
-      const r = Number(cell.dataset.r), c = Number(cell.dataset.c);
-      if (!cell.classList.contains('open')) return this.toast('这个格子还没解锁，升级后开放');
-      if (this.game.moveUnit(this.ui.sel, r, c)) {
-        this.ui.sel = null;
-        this.save();
-      } else this.toast('放不下：需要足够的已解锁空格');
-      this.render();
-    }
+    if (target.classList.contains('modal')) this.closeModal();
   }
 
   private tapUnit(uid: number) {
     const g = this.game!;
     if (g.s.pendingEnchant) {
       if (g.applyEnchant(uid)) {
+        this.sfx('buy');
         this.toast('附魔成功！');
         this.save();
-      } else this.toast('被动型伙伴不能附魔');
+      } else this.toast('被动型伙伴不能附魔', true);
       return this.render();
     }
     if (this.ui.mode === 'train') {
-      if (g.trainUpgrade(uid)) {
+      let ok = false;
+      this.track(() => (ok = g.trainUpgrade(uid)));
+      if (ok) {
         this.ui.mode = 'normal';
+        this.sfx('merge');
         this.toast('训练完成，升到 ★2！');
         this.save();
-      } else this.toast('只能选择 ★1 伙伴');
+      } else this.toast('只能选择 ★1 伙伴', true);
       return this.render();
     }
-    // 已选中阵上伙伴时点另一个阵上伙伴 → 尝试交换
-    if (this.ui.sel !== null && this.ui.sel !== uid) {
-      const a = g.findUnit(this.ui.sel);
-      const b = g.findUnit(uid);
-      if (a && b && b.where === 'board') {
-        const bp = b.unit as Placed;
-        if (g.moveUnit(a.unit.uid, bp.r, bp.c)) {
-          this.ui.sel = null;
-          this.save();
-          return this.render();
-        }
-      }
-    }
-    this.ui.sel = this.ui.sel === uid ? null : uid;
-    this.render();
+    this.sfx('click');
+    this.showUnitDetail(uid);
   }
 
-  private act(act: string, el: HTMLElement) {
+  private act(act: string, el: HTMLElement): void {
     const g = this.game;
     switch (act) {
       case 'new': {
         this.game = Game.newRun(el.dataset.hero!);
         this.meta.runs++;
         saveMeta(this.meta);
-        this.ui = { sel: null, mode: 'normal', toast: '' };
+        this.ui = { mode: 'normal', toast: '' };
         this.save();
         this.render();
-        if (this.meta.runs === 1) this.showModal(RULES_HTML);
+        if (this.meta.runs === 1) this.modal(RULES_HTML);
         return;
       }
       case 'continue':
         return this.render();
       case 'rules':
-        return this.showModal(RULES_HTML);
-      case 'close-modal': {
-        const m = this.root.querySelector('.modal') as HTMLElement;
-        m.hidden = true;
-        return;
-      }
+        return this.modal(RULES_HTML);
+      case 'close-modal':
+        return this.closeModal();
+      case 'settings':
       case 'menu':
-        return this.showModal(`<h3>菜单</h3><div class="ev-opts"><button class="btn ev-opt" data-act="rules"><b>玩法说明</b></button><button class="btn ev-opt" data-act="to-title"><b>返回标题</b><small>进度已自动保存</small></button><button class="btn ev-opt warn" data-act="abandon"><b>放弃本局</b><small>直接结束这次冒险</small></button></div>`);
+        return this.modal(`<h3>菜单</h3><div class="ev-opts">
+          <button class="btn ev-opt" data-act="toggle-music"><b>背景音乐：${this.meta.music ? '开' : '关'}</b></button>
+          <button class="btn ev-opt" data-act="toggle-sfx"><b>音效：${this.meta.sfx ? '开' : '关'}</b></button>
+          <button class="btn ev-opt" data-act="rules"><b>玩法说明</b></button>
+          <button class="btn ev-opt" data-act="credits"><b>素材致谢</b></button>
+          ${g && act === 'menu' ? `<button class="btn ev-opt" data-act="to-title"><b>返回标题</b><small>进度已自动保存</small></button>
+          <button class="btn ev-opt warn" data-act="abandon"><b>放弃本局</b><small>直接结束这次冒险</small></button>` : ''}</div>`);
+      case 'toggle-music':
+        this.meta.music = !this.meta.music;
+        audio.setMusic(this.meta.music);
+        saveMeta(this.meta);
+        return this.act(g && this.root.querySelector('.game') ? 'menu' : 'settings', el);
+      case 'toggle-sfx':
+        this.meta.sfx = !this.meta.sfx;
+        audio.setSfx(this.meta.sfx);
+        saveMeta(this.meta);
+        return this.act(g && this.root.querySelector('.game') ? 'menu' : 'settings', el);
+      case 'credits':
+        return this.modal(CREDITS_HTML);
       case 'to-title':
         return this.title();
       case 'abandon':
@@ -335,81 +487,103 @@ export class App {
           this.endRun();
         }
         return;
+      case 'detail': {
+        const star = Number(el.dataset.star ?? 1) as Star;
+        return this.modal(detailHTML(el.dataset.def!, star));
+      }
+      case 'relic-info': {
+        const r = RELIC_MAP[el.dataset.id!];
+        return this.modal(`<div class="detail"><div class="dt-hero relic">${relicArt(r.id, 'big')}<div class="dt-name"><h2>${esc(r.name)}</h2><div class="muted">${['', '普通', '稀有', '史诗'][r.tier]}秘宝</div></div></div><p class="flavor">${esc(r.desc)}</p></div>`);
+      }
+      case 'hero-info': {
+        if (!g) return;
+        const h = HERO_MAP[g.s.heroId];
+        const full = IMAGES['hero_' + h.id + '_full'];
+        const head = full
+          ? `<div class="dt-full t3"><img src="${full}" alt="${h.name}全身立绘" draggable="false"><div class="dt-full-name"><h2>${h.name}</h2><div class="muted">Lv${g.s.level} · 生命 ${g.maxHp}</div></div></div>`
+          : `<div class="dt-hero hero">${avatarHTML(h.art, h.icon, 'hero-big', 'hero_' + h.id)}<div class="dt-name"><h2>${h.name}</h2><div class="muted">Lv${g.s.level} · 生命 ${g.maxHp}</div></div></div>`;
+        return this.modal(`<div class="detail">${head}
+          <p class="flavor">${esc(h.desc)}</p><p class="${g.s.level >= 5 ? 'good' : 'muted'}">${esc(h.lv5)}${g.s.level >= 5 ? '（已生效）' : ''}</p>
+          <p class="muted small">格子 ${g.cellCount}/15 · 秘宝栏 ${g.relicSlots} 格 · 经验 ${g.s.exp}/${expToNext(g.s.level)}</p></div>`);
+      }
     }
     if (!g) return;
     switch (act) {
       case 'node': {
-        this.ui.sel = null;
         g.chooseNode(el.dataset.node as NodeType, loadGhosts());
         break;
       }
       case 'leave':
-        if (g.s.pendingEnchant) return this.toast('先给一个伙伴附魔，或点“放弃”');
+        if (g.s.pendingEnchant) return this.toast('先给一个伙伴附魔，或点“放弃”', true);
         this.ui.mode = 'normal';
         g.advance();
         if (g.s.phase.kind === 'over') return this.endRun();
         break;
       case 'buy': {
-        const r = g.buy(Number(el.dataset.i));
-        if (r === 'gold') this.toast('金币不足');
-        else if (r === 'full') this.toast('仓库已满，先出售一些伙伴');
-        else if (r === 'ok' && g.s.pendingEnchant) this.toast('点选一个伙伴附魔');
+        let r = '';
+        this.track(() => (r = g.buy(Number(el.dataset.i))));
+        if (r === 'gold') this.toast('金币不足', true);
+        else if (r === 'full') this.toast('仓库已满，先出售一些伙伴', true);
+        else if (r === 'ok') {
+          this.sfx('buy');
+          if (g.s.pendingEnchant) this.toast('点一个伙伴附魔');
+        }
         break;
       }
       case 'refresh':
-        if (!g.refreshShop()) this.toast('金币不足');
+        if (!g.refreshShop()) this.toast('金币不足', true);
         break;
-      case 'capture':
-        if (!g.takeCapture(el.dataset.id!)) this.toast('仓库已满，先出售一些伙伴');
+      case 'capture': {
+        let ok = false;
+        this.track(() => (ok = g.takeCapture(el.dataset.id!)));
+        if (!ok) this.toast('仓库已满，先出售一些伙伴', true);
+        else this.sfx('buy');
         break;
+      }
       case 'relic':
-        g.takeRelic(el.dataset.id!);
+        if (g.takeRelic(el.dataset.id!) === 'ok') this.sfx('buy');
         break;
       case 'replace-relic':
         g.replaceRelic(Number(el.dataset.i));
+        this.sfx('buy');
         break;
       case 'cancel-relic':
         g.cancelRelic();
         break;
       case 'event':
-        g.resolveEvent(el.dataset.id!);
+        this.track(() => g.resolveEvent(el.dataset.id!));
         break;
       case 'train-star':
-        if (!g.allUnits().some((u) => u.star === 1)) return this.toast('没有 ★1 伙伴');
+        if (!g.allUnits().some((u) => u.star === 1)) return this.toast('没有 ★1 伙伴', true);
         this.ui.mode = 'train';
-        this.ui.sel = null;
         break;
       case 'train-cancel':
         this.ui.mode = 'normal';
         break;
       case 'train-exp':
-        g.trainExp();
+        this.track(() => g.trainExp());
         break;
       case 'drop-enchant':
         g.s.pendingEnchant = undefined;
         break;
-      case 'deselect':
-        this.ui.sel = null;
+      case 'sell': {
+        const uid = Number(el.dataset.uid);
+        let n = 0;
+        this.track(() => (n = g.sell(uid)));
+        this.toast(`出售获得 ${n} 金币`);
         break;
-      case 'sell':
-        if (this.ui.sel !== null) {
-          const n = g.sell(this.ui.sel);
-          this.toast(`出售获得 ${n} 金币`);
-          this.ui.sel = null;
-        }
-        break;
+      }
       case 'to-bench':
-        if (this.ui.sel !== null && !g.toBench(this.ui.sel)) this.toast('仓库已满');
-        this.ui.sel = null;
+        if (!g.toBench(Number(el.dataset.uid))) this.toast('仓库已满', true);
+        else this.sfx('place');
         break;
       case 'auto-place': {
-        if (this.ui.sel === null) break;
-        const f = g.findUnit(this.ui.sel);
+        const f = g.findUnit(Number(el.dataset.uid));
         if (!f) break;
         let ok = false;
         for (let r = 0; r < ROWS && !ok; r++) for (let c = 0; c < COLS && !ok; c++) if (canPlace(g.s.board, g.unlocked, f.unit.defId, r, c)) ok = g.moveUnit(f.unit.uid, r, c);
-        if (!ok) this.toast('阵上没有足够的空位');
-        else this.ui.sel = null;
+        if (!ok) this.toast('阵上没有足够的空位', true);
+        else this.sfx('place');
         break;
       }
     }
@@ -423,16 +597,10 @@ export class App {
     if (won) this.meta.wins++;
     this.meta.bestTrophies = Math.max(this.meta.bestTrophies, g.s.trophies);
     saveMeta(this.meta);
+    this.sfx(won ? 'trophy' : 'lose');
     this.save();
     this.render();
   }
-
-  /** 关键动作后检查是否结束（战斗结算后在 render 中处理） */
-  static relicName(id: string) {
-    return RELIC_MAP[id]?.name ?? id;
-  }
-
-  static partnerName(id: string) {
-    return partnerDef(id).name;
-  }
 }
+
+export type { Placed };

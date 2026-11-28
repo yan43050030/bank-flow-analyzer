@@ -2,7 +2,7 @@ import { Battle, FATIGUE_START, TICK, type UnitState } from '../core/battle';
 import type { BattleEvent, Loadout, Side } from '../core/types';
 import { unlockedSet } from '../core/grid';
 import { partnerDef } from '../data/partners';
-import { avatarHTML, esc, gridHTML, relicSlotsHTML, tileHTML } from './components';
+import { avatarHTML, bgStyle, esc, gridHTML, relicSlotsHTML, tileHTML } from './components';
 import { audio } from './audio';
 
 export interface BattleViewOpts {
@@ -35,7 +35,7 @@ function heroBarHTML(l: Loadout, side: Side, level: number) {
 export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   const b = new Battle(o.player, o.enemy, o.seed);
   const enemyUnlocked = unlockedSet(2 + o.enemyLevel);
-  root.innerHTML = `<div class="battle">
+  root.innerHTML = `<div class="battle"${bgStyle('battle')}>
     ${heroBarHTML(o.enemy, 1, o.enemyLevel)}
     ${gridHTML(o.enemy.board, enemyUnlocked, { battle: true, side: 1, id: 'g1' })}
     <div class="bmid">

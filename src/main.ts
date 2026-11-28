@@ -1,6 +1,23 @@
 import './style.css';
 import { App } from './ui/app';
 
+// 图标填充用的渐变（按种族 / 品质着色）
+const GRADS: Record<string, [string, string]> = {
+  'g-beast': ['#fff4dc', '#e8b06a'],
+  'g-dragon': ['#fff1c4', '#ff8a3c'],
+  'g-mech': ['#f1f7ff', '#8fb4d8'],
+  'g-plant': ['#f4ffe0', '#7fd36a'],
+  'g-spirit': ['#f6ecff', '#a98cf0'],
+  'g-gold': ['#fff6c8', '#e7a93a'],
+  'g-silver': ['#ffffff', '#b9c6d6'],
+  'g-hero': ['#fff6dc', '#f0b54d'],
+  'g-enemy': ['#ffe2dc', '#e0675a'],
+};
+const defs = Object.entries(GRADS)
+  .map(([id, [a, b]]) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`)
+  .join('');
+document.body.insertAdjacentHTML('afterbegin', `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${defs}</defs></svg>`);
+
 const root = document.getElementById('app')!;
 new App(root);
 

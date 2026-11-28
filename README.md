@@ -20,3 +20,13 @@ npx vite-node scripts/sim.ts 300   # 平衡性模拟
 - `src/core/`：战斗引擎、编队格子、一局流程、敌人生成（与界面无关，可单测）
 - `src/data/`：伙伴、秘宝、主角、奇遇事件数据（加内容主要改这里）
 - `src/ui/`：界面与战斗特效
+
+## 美术图片
+
+把图片放进 `public/art/`，文件名对应角色 id，构建时会自动接入：
+
+- `<伙伴id>.png`：头像（格子、卡片），`<伙伴id>_full.png`：全身立绘（详情页）
+- `hero_<主角id>.png` / `hero_<主角id>_full.png`，`relic_<秘宝id>.png`
+- 背景：`bg_title`、`bg_map`、`bg_shop`、`bg_event`、`bg_battle`
+
+没有图片的角色继续显示图标。全部提示词见 `docs/art-prompts.md`（`npx vite-node scripts/gen-prompts.ts > docs/art-prompts.md` 重新生成）。
