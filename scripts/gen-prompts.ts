@@ -1,4 +1,7 @@
 // 生成 AI 画图提示词：npx vite-node scripts/gen-prompts.ts > docs/art-prompts.md
+// 只列还缺的图：npx vite-node scripts/gen-prompts.ts --missing > docs/art-prompts-missing.md
+import fs from 'node:fs';
+import { CHAPTERS } from '../src/data/story';
 import { PARTNERS, RACE_INFO } from '../src/data/partners';
 import { HEROES, RELICS } from '../src/data/relics';
 import { ARENA_FOES, WILD_FOES } from '../src/core/enemy';
@@ -29,6 +32,8 @@ const HERO_DESC: Record<string, string> = {
   tamer: '野性的驯兽人少女，肩披狼皮，手握骨制回旋镖，身边跟着一只小狼',
   alchemist: '神秘的炼毒师，戴着鸟嘴面具，腰间挂满药瓶，手持冒绿色毒气的烧瓶',
   machinist: '戴护目镜的机关师，一只机械义肢手臂握着大扳手，身边飘着小齿轮',
+  dragonborn: '龙裔战士，头戴带弯曲龙角的金属头盔，脸颊有赤红龙鳞纹路，身披熔岩色鳞甲，手中托着一团跳动的龙焰',
+  chronomancer: '时序法师，银白长发，身穿缀满星点的深蓝长袍，胸前悬着一枚巨大的黄铜怀表，身边漂浮着发光的沙漏与时钟齿轮',
 };
 const o: string[] = [];
 o.push('# 荒灯棋匣 · AI 画图提示词\n');
@@ -88,12 +93,26 @@ const NODE_LOOK: Record<string, string> = {
   wild: '交叉的两把剑插在草丛里，旁边有怪物爪印', elite: '燃烧着紫火的恶魔骷髅头', shop: '挂着彩色灯笼的旅行商人小篷车',
   event: '漂浮的发光问号与古老卷轴', training: '木头训练假人和插着的练习剑', treasure: '打开的宝箱，金币和宝石溢出发光',
   arena: '金色奖杯立在圆形石台上，周围火把燃烧',
+  enchanter: '冒着彩色魔法烟雾的大坩埚，旁边堆着符文石', boss: '戴王冠的骷髅头悬在燃烧的黑色火焰上',
 };
 o.push('\n## 地图节点图标（选路线的拱门卡片里显示，正方形 1:1）\n');
 for (const [k, n] of Object.entries(NODE_INFO)) o.push(`- **${n.name}**（\`node_${k}\`）：${STYLE}，${NODE_LOOK[k]}，小场景图标，透明感纯色深紫背景，正方形 1:1`);
 
 o.push('\n## 奇遇插画（奇遇页面顶部横幅，横版 16:9）\n');
 for (const e of EVENTS) o.push(`- **${e.title}**（\`event_${e.id}\`）：${STYLE}，奇幻场景插画：${e.text.replace(/[“”]/g, '')}，无文字，横版 16:9`);
+
+o.push('\n## 故事模式\n');
+o.push('### 章节首领（头像 1:1 + 全身 3:4）\n');
+for (const ch of CHAPTERS) {
+  const b = ch.boss;
+  o.push(`- **${b.name}**（\`boss_${b.id}\`）：${STYLE}，第 ${CHAPTERS.indexOf(ch) + 1} 章首领「${b.name}」：${b.desc}，${PORTRAIT(ch.scene)}`);
+  o.push(`- **${b.name} 全身**（\`boss_${b.id}_full\`）：${STYLE}，第 ${CHAPTERS.indexOf(ch) + 1} 章首领「${b.name}」：${b.desc}，气势压迫，${FULL(ch.scene)}`);
+}
+o.push('\n### 章节背景（地图和剧情页用，竖版 9:16）\n');
+for (const ch of CHAPTERS) o.push(`- **第 ${CHAPTERS.indexOf(ch) + 1} 章 ${ch.name}**（\`${ch.bg}\`）：${STYLE}，奇幻场景背景画，${ch.scene}，月夜氛围，画面下半部分较暗留给棋盘，无人物，竖版 9:16`);
+o.push('\n### 新道具\n');
+o.push(`- **生命药剂**（\`item_potion\`）：${STYLE}，一瓶心形玻璃瓶装的鲜红药水，瓶口冒着金色光点，${ICON}`);
+o.push(`- **神秘附魔**（\`item_mystery\`）：${STYLE}，一个被紫色迷雾和问号符文环绕的水晶骰子，${ICON}`);
 
 o.push('\n## 界面素材\n');
 o.push(`- **游戏标题 Logo**（\`ui_logo\`）：游戏标题艺术字“荒灯棋匣”，暗黑童话风格，金色与琥珀色金属质感文字，字体粗犷带手绘感，文字上方挂着一盏发光的小提灯，透明背景，横版 3:2（这张需要文字，可多生成几次挑字写对的）`);
@@ -103,4 +122,27 @@ o.push(`- **安卓应用图标**（\`app_icon\`，以后打包 APK 时用）：$
 o.push('\n## 不需要画的\n');
 o.push('- **战斗特效**（毒液、火球、冰晶、暴击等）和**音效**：游戏里实时生成，不需要图片。');
 o.push('- **按钮、边框、星级、血条**：用代码绘制，换图收益不大，先不画。');
-console.log(o.join('\n'));
+let lines = o;
+if (process.argv.includes('--missing')) {
+  const have = new Set(['public/art', 'art-inbox'].filter((d) => fs.existsSync(d)).flatMap((d) => fs.readdirSync(d)).map((f) => f.replace(/\.[^.]+$/, '')));
+  // 去掉已有图的条目，再去掉空掉的小节
+  lines = o.filter((l) => {
+    const ids = [...l.matchAll(/（`([a-z0-9_]+)`/g)].map((m) => m[1]);
+    return !ids.length || ids.some((id) => !have.has(id) && id !== 'app_icon');
+  });
+  // 去掉下面没有任何条目的标题（直到同级或更高级标题为止）
+  const level = (l: string) => (/^\s*(#{1,3}) /.exec(l)?.[1].length ?? 0);
+  const out = lines.filter((l, idx) => {
+    const L = level(l);
+    if (L < 2 || /不需要画|统一风格|建议做法/.test(l)) return true;
+    for (let k = idx + 1; k < lines.length; k++) {
+      const lk = level(lines[k]);
+      if (lk && lk <= L) return false;
+      if (/（`/.test(lines[k])) return true;
+    }
+    return false;
+  });
+  lines = out;
+  lines[0] = '# 荒灯棋匣 · 还缺的图（v0.6）';
+}
+console.log(lines.join('\n'));

@@ -1,6 +1,9 @@
 import './style.css';
 import { App } from './ui/app';
 import { IMAGES } from './data/images';
+import { applyImageAliases } from './data/imageAliases';
+
+applyImageAliases();
 
 // 图标填充用的渐变（按种族 / 品质着色）
 const GRADS: Record<string, [string, string]> = {
