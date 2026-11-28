@@ -70,3 +70,32 @@ describe('versus', () => {
     expect(vsDamage(40, 20)).toBe(15);
   });
 });
+
+describe('deepseek opponent (offline)', () => {
+  it('builds a prompt, parses a plan and applies it; falls back when no reply', async () => {
+    const { buildState, parsePlan, SYSTEM_PROMPT } = await import('../src/ui/deepseek');
+    const g = Game.newRun('keeper', 99, { versus: { kind: 'arena', aiLevel: 2, llm: true } });
+    expect(g.s.vs!.aiPending).toBe(true);
+    const state = buildState(g);
+    expect(state).toContain('商店');
+    expect(SYSTEM_PROMPT).toContain('"do":"buy"');
+    const plan = parsePlan('```json\n{"actions":[{"do":"buy","item":0},{"do":"buy","item":1},{"do":"sell","unit":999}],"say":"看我的！"}\n```')!;
+    expect(plan.actions.length).toBe(3);
+    const goldBefore = g.s.vs!.ai.gold;
+    const log = g.vsApplyAi(plan.actions, plan.say);
+    expect(g.s.vs!.aiPending).toBe(false);
+    expect(g.s.vs!.say).toBe('看我的！');
+    expect(log.length).toBeGreaterThan(0);
+    expect(g.s.vs!.ai.gold).toBeLessThan(goldBefore);
+    // 下一回合不回复：开战时自动代打
+    g.advance();
+    const ph = g.s.phase as Extract<typeof g.s.phase, { kind: 'battle' }>;
+    g.finishBattle(new Battle(g.playerLoadout(), ph.enemy, ph.seed).runToEnd() === 0);
+    g.advance();
+    expect(g.s.vs!.aiPending).toBe(true);
+    g.advance(); // 玩家直接开战，DeepSeek 没回
+    expect(g.s.vs!.aiPending).toBe(false);
+    expect(g.s.phase.kind).toBe('battle');
+    expect(parsePlan('不是 JSON')).toBeNull();
+  });
+});

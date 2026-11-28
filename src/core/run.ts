@@ -70,7 +70,21 @@ export interface VsState {
   lastFoe?: Loadout;
   /** 竞速：本段双方是否拿到奖杯 */
   note?: string;
+  /** 对手由 DeepSeek 大模型操作（灯火对决） */
+  llm?: boolean;
+  /** 本回合对手还没备战完（等大模型回复） */
+  aiPending?: boolean;
+  /** 对手说的话 */
+  say?: string;
 }
+
+/** 大模型给出的备战操作 */
+export type AiAction =
+  | { do: 'buy'; item: number }
+  | { do: 'sell'; unit: number }
+  | { do: 'enchant'; unit: number }
+  | { do: 'skill' }
+  | { do: 'relic'; pick: number };
 
 export const ALL_RACES: Race[] = ['beast', 'dragon', 'mech', 'plant', 'spirit'];
 const STAR_COPIES: Record<Star, number> = { 1: 1, 2: 3, 3: 9 };
@@ -85,7 +99,7 @@ export interface RunOptions {
   daily?: string;
   difficulty?: Difficulty;
   races?: Race[];
-  versus?: { kind: VsKind; aiLevel: BotSkill; aiHero?: string };
+  versus?: { kind: VsKind; aiLevel: BotSkill; aiHero?: string; llm?: boolean };
 }
 
 export interface ShopItem {
@@ -189,6 +203,16 @@ export const sellPrice = (u: Unit) => Math.max(1, Math.round(basePrice(partnerDe
 export const starPrice = (def: PartnerDef, star: Star) =>
   star === 1 ? basePrice(def) : Math.round(basePrice(def) * STAR_COPIES[star] * (star === 2 ? CONFIG.shop.starDiscount : CONFIG.shop.star3Discount));
 
+/** 商品名（日志 / 提示词用） */
+export function shopItemName(it?: ShopItem): string {
+  if (!it) return '?';
+  if (it.type === 'partner') return partnerDef(it.id).name + (it.star && it.star > 1 ? `★${it.star}` : '');
+  if (it.type === 'relic') return RELIC_MAP[it.id]?.name ?? it.id;
+  if (it.type === 'enchant') return enchantName(it.id as EnchantKind, it.lv);
+  if (it.type === 'item') return ITEM_MAP[it.id as ItemId]?.name ?? it.id;
+  return it.type === 'potion' ? '生命药剂' : it.type === 'mystery' ? '神秘附魔' : '修行手册';
+}
+
 export class Game {
   s: RunState;
   rng: Rng;
@@ -246,7 +270,7 @@ export class Game {
       const aiHero = v.aiHero && HERO_MAP[v.aiHero] ? v.aiHero : g.rng.pick(others);
       const ai = Game.newRun(aiHero, g.rng.int(2 ** 31), { mode: v.kind === 'arena' ? 'versus' : 'classic', difficulty: s.difficulty, races, championFight: false });
       s.championFight = false;
-      s.vs = { kind: v.kind, aiLevel: v.aiLevel, ai: ai.toJSON(), lamp: [VS_LAMP, VS_LAMP], round: 0, history: [] };
+      s.vs = { kind: v.kind, aiLevel: v.aiLevel, ai: ai.toJSON(), lamp: [VS_LAMP, VS_LAMP], round: 0, history: [], llm: v.kind === 'arena' && v.llm ? true : undefined };
       if (v.kind === 'arena') g.vsStartRound();
     }
     return g;
@@ -551,7 +575,12 @@ export class Game {
   /** 对手出场的阵容 */
   vsFoeLoadout(ai = this.aiGame()): Loadout {
     const lo = ai.playerLoadout();
-    return { ...lo, name: `${VS_LEVEL_NAME[this.s.vs!.aiLevel]}·${ai.hero.name}` };
+    return { ...lo, name: `${this.vsFoeTitle}·${ai.hero.name}` };
+  }
+
+  get vsFoeTitle() {
+    const vs = this.s.vs!;
+    return vs.llm ? 'DeepSeek' : '电脑' + VS_LEVEL_NAME[vs.aiLevel];
   }
 
   /** 灯火对决：开始新回合（双方发金币、加经验、开商店；第 3、6、9…回合先三选一秘宝） */
@@ -570,7 +599,13 @@ export class Game {
       g.s.freeRefresh = undefined;
       g.s.phase = vs.round % 3 === 0 ? { kind: 'treasure', relics: g.relicChoices(3) } : { kind: 'shop', items: g.genShop(), refreshes: 0 };
     }
-    // 电脑这一回合直接备战完
+    // 大模型对手：先停在商店（秘宝也让它选），等界面去问；其余情况电脑这一回合直接备战完
+    if (vs.llm) {
+      vs.aiPending = true;
+      if (ai.s.phase.kind === 'shop') ai.s.phase = { ...ai.s.phase };
+      this.aiSave(ai);
+      return;
+    }
     if (ai.s.phase.kind === 'treasure') {
       const r = ai.s.phase.relics[0];
       if (r) ai.takeRelic(r);
@@ -597,7 +632,79 @@ export class Game {
     }
   }
 
+  /** 执行大模型给出的备战操作（不合法的步骤跳过），然后自动布阵。返回实际执行的说明 */
+  vsApplyAi(actions: AiAction[], say?: string): string[] {
+    const vs = this.s.vs!;
+    if (!vs.aiPending) return [];
+    const ai = this.aiGame();
+    const log: string[] = [];
+    // 先处理秘宝三选一
+    if (ai.s.phase.kind === 'treasure') {
+      const ph = ai.s.phase;
+      const pick = actions.find((a) => a.do === 'relic') as Extract<AiAction, { do: 'relic' }> | undefined;
+      const r = ph.relics[pick && pick.pick >= 0 && pick.pick < ph.relics.length ? pick.pick : 0];
+      if (r) { ai.takeRelic(r); log.push('秘宝 ' + (RELIC_MAP[r]?.name ?? r)); }
+      ai.cancelRelic();
+      if (actions.some((x) => x.do === 'skill') && !ai.skillBlock()) { ai.useSkill(); log.push('技能 ' + ai.skill.name); }
+      // 选完秘宝进商店，还在等大模型决定怎么买
+      ai.s.phase = { kind: 'shop', items: ai.genShop(), refreshes: 0 };
+      vs.say = say ? String(say).slice(0, 40) : vs.say;
+      this.aiSave(ai);
+      return log;
+    }
+    const shopItems = ai.s.phase.kind === 'shop' ? ai.s.phase.items.map((x) => ({ ...x })) : [];
+    for (const a of actions.slice(0, 20)) {
+      if (ai.s.phase.kind !== 'shop') break;
+      if (a.do === 'buy' && Number.isInteger(a.item)) {
+        const it = shopItems[a.item];
+        if (ai.buy(a.item) === 'ok') log.push('买 ' + shopItemName(it));
+        ai.cancelRelic();
+      } else if (a.do === 'sell' && ai.findUnit(a.unit)) {
+        const name = partnerDef(ai.findUnit(a.unit)!.unit.defId).name;
+        ai.sell(a.unit);
+        log.push('卖 ' + name);
+      } else if (a.do === 'enchant' && ai.s.pendingEnchant && ai.findUnit(a.unit)?.where === 'board') {
+        if (ai.applyEnchant(a.unit) === 'ok') log.push('附魔 ' + partnerDef(ai.findUnit(a.unit)!.unit.defId).name);
+      } else if (a.do === 'skill' && !ai.skillBlock()) {
+        ai.useSkill();
+        log.push('技能 ' + ai.skill.name);
+      }
+    }
+    // 收尾：没指定目标的附魔给最强伙伴，仓库里的尽量上阵
+    if (ai.s.pendingEnchant) {
+      for (const u of [...ai.s.board].sort((x, y) => y.star - x.star)) if (ai.applyEnchant(u.uid) === 'ok') break;
+      ai.s.pendingEnchant = undefined;
+      ai.s.pendingEnchantLv = undefined;
+    }
+    botArrange(ai, 2);
+    ai.s.phase = { kind: 'map' };
+    vs.aiPending = false;
+    vs.say = say ? String(say).slice(0, 40) : undefined;
+    this.aiSave(ai);
+    return log;
+  }
+
+  /** 大模型没来得及回复：本回合由电脑大师代打 */
+  private vsAiFallback() {
+    const vs = this.s.vs!;
+    if (!vs.aiPending) return;
+    const ai = this.aiGame();
+    if (ai.s.phase.kind === 'treasure') {
+      const r = ai.s.phase.relics[0];
+      if (r) ai.takeRelic(r);
+      ai.cancelRelic();
+      ai.s.phase = { kind: 'shop', items: ai.genShop(), refreshes: 0 };
+    }
+    botShop(ai, 2);
+    botArrange(ai, 2);
+    ai.s.phase = { kind: 'map' };
+    vs.aiPending = false;
+    vs.say = undefined;
+    this.aiSave(ai);
+  }
+
   private startDuel() {
+    this.vsAiFallback();
     const ai = this.aiGame();
     const enemy = this.vsFoeLoadout(ai);
     this.s.vs!.lastFoe = enemy;

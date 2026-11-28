@@ -119,7 +119,7 @@ export function mountModEditor(root: HTMLElement, onBack: () => void) {
         ${f('name', '名字', p.name, 'text', 'maxlength="12"')}
         ${f('icon', '备用图标（emoji）', p.icon, 'text', 'maxlength="4"')}
         <label class="tn-f"><span>种族</span><select data-f="race">${Object.entries(RACE_INFO).map(([k, v]) => opt(k, v.name, p.race)).join('')}</select></label>
-        <label class="tn-f"><span>体型</span><select data-f="size">${opt('s', '小（1 格）', p.size)}${opt('m', '中（2 格）', p.size)}${opt('l', '大（4 格）', p.size)}</select></label>
+        <label class="tn-f"><span>体型</span><select data-f="size">${opt('s', '小（1 格）', p.size)}${opt('m', '中（2 格）', p.size)}${opt('l', '大（3 格）', p.size)}</select></label>
         <label class="tn-f"><span>中型朝向</span><select data-f="orient">${opt('h', '横', p.orient)}${opt('v', '竖', p.orient)}</select></label>
         <label class="tn-f"><span>品质</span><select data-f="tier">${opt('1', '普通 T1', p.tier)}${opt('2', '稀有 T2', p.tier)}${opt('3', '史诗 T3', p.tier)}</select></label>
         ${f('price', '价格（空 = 自动）', p.price, 'number', 'min="1" max="30"')}

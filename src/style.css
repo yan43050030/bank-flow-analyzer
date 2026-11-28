@@ -1833,3 +1833,12 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 @container app (max-height: 720px) { .stage .reward .mc-art { aspect-ratio: 16 / 10 !important; } }
 .stage > div.vs-bar { flex: none; display: grid; grid-template-columns: 1fr auto 1fr; justify-content: stretch; min-height: 0; }
 .stage > div.vs-result { flex: none; margin: auto; }
+
+/* v0.14.1 秘宝栏：格子按可用宽度自动缩小，所有秘宝格都能看到 */
+.hud2 .hud-relics { display: grid !important; grid-auto-flow: column; grid-auto-columns: minmax(14px, 28px); gap: 3px; overflow: hidden; align-items: center; }
+.hud2 .hud-relics .rslot { width: 100% !important; height: auto !important; aspect-ratio: 1; padding: 2px !important; min-width: 0; box-sizing: border-box; }
+.hud2 .hud-relics .rslot .gi, .hud2 .hud-relics .rslot .pimg, .hud2 .hud-relics .rslot .emoji { width: 100%; height: 100%; }
+.hud2 .hud-relics .rs-lv { font-size: 8px; }
+.vs-say { flex: none; margin: -2px 0 6px auto; max-width: 80%; padding: 4px 10px; border-radius: 12px 4px 12px 12px; background: rgba(200, 60, 50, .35); border: 1px solid rgba(255, 140, 120, .45); color: #ffe6dc; font-size: 12px; text-align: right; }
+.ds-key { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 8px; border: 1px solid #4a3d66; background: #0f0b16; color: #fff; font-size: 14px; margin: 6px 0; user-select: text; -webkit-user-select: text; }
+.stage > div.vs-say { flex: none; display: block; }

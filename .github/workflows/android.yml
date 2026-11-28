@@ -58,6 +58,26 @@ jobs:
           sed -i "s/versionCode [0-9]*/versionCode $CODE/; s/versionName \"[^\"]*\"/versionName \"$VER\"/" android/app/build.gradle
           echo "VER=$VER" >> $GITHUB_ENV
 
+      # 游戏开着时屏幕常亮
+      - name: 屏幕常亮
+        run: |
+          F=$(find android/app/src/main/java -name MainActivity.java)
+          cat > "$F" <<'JAVA'
+          package com.hdqx.game;
+
+          import android.os.Bundle;
+          import android.view.WindowManager;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+              }
+          }
+          JAVA
+
       # 每次都用仓库里固定的签名，新安装包才能直接覆盖安装旧的（不用卸载、存档不丢）
       - name: 固定签名
         run: |
