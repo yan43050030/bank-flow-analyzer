@@ -6,6 +6,7 @@ import { avatarHTML, bgStyle, detailHTML, esc, gridHTML, relicSlotsHTML, tileHTM
 import { ENCHANT_BASE, enchantDesc, enchantName } from '../core/enchant';
 import { KIND_NAME } from './describe';
 import { audio } from './audio';
+import { IMAGES } from '../data/images';
 
 export interface BattleViewOpts {
   player: Loadout;
@@ -50,6 +51,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     ${gridHTML(o.player.board, o.playerUnlocked, { battle: true, side: 0, id: 'g0' })}
     ${heroBarHTML(o.player, 0, o.playerLevel)}
     <div class="fx-layer"></div>
+    <div class="sweep-layer"></div>
     <div class="banner">战斗开始</div>
     <div class="bresult" hidden></div>
     <div class="modal binspect" hidden></div>
@@ -143,7 +145,8 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       return;
     }
     const a = rel(from), z = rel(to);
-    const n = cls === 'pj-poison' ? 3 : 1;
+    const n = cls === 'pj-poison' ? 3 : cls === 'pj-burn' ? 2 : 1;
+    if (cls === 'pj-attack' || cls === 'pj-crit') trail(a, z, cls);
     for (let i = 0; i < n; i++) {
       const d = document.createElement('div');
       d.className = 'pj ' + cls;
@@ -181,6 +184,91 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     d.animate([{ transform: 'translate(-50%,-50%) scale(.3)', opacity: 1 }, { transform: 'translate(-50%,-50%) scale(1.6)', opacity: 0 }], { duration: 380, easing: 'ease-out' }).onfinish = () => d.remove();
   }
 
+  const sweepLayer = el.querySelector('.sweep-layer') as HTMLElement;
+  let lastSweep = -10;
+  const shown = new Set<string>();
+  let lastShake = 0;
+
+  /** 屏幕震动（大伤害 / 大型伙伴冲锋），有冷却避免一直抖 */
+  function shake() {
+    if (reduced || speed >= 4) return;
+    const now = performance.now();
+    if (now - lastShake < 400) return;
+    lastShake = now;
+    el.animate([{ transform: 'translate(0,0)' }, { transform: 'translate(-4px,2px)' }, { transform: 'translate(4px,-2px)' }, { transform: 'translate(-2px,1px)' }, { transform: 'translate(0,0)' }], { duration: 260 });
+  }
+
+  /** 高光时刻：伙伴全身像横扫过战场（T3 激活 / 暴击 / 引爆），每 3 秒最多一次 */
+  function sweep(defId: string, side: Side, label: string) {
+    if (reduced || speed >= 4 || b.t - lastSweep < 3) return;
+    const src = IMAGES[defId + '_full'] ?? IMAGES[defId];
+    if (!src) return;
+    lastSweep = b.t;
+    const d = document.createElement('div');
+    d.className = 'sweep side' + side;
+    d.innerHTML = `<img src="${src}" alt="" draggable="false"><b>${label}</b>`;
+    sweepLayer.appendChild(d);
+    const dir = side === 0 ? -1 : 1;
+    d.animate(
+      [
+        { transform: `translateX(${dir * 110}%) skewX(-8deg)`, opacity: 0 },
+        { transform: 'translateX(0) skewX(-8deg)', opacity: 1, offset: 0.25 },
+        { transform: `translateX(${-dir * 6}%) skewX(-8deg)`, opacity: 1, offset: 0.7 },
+        { transform: `translateX(${-dir * 110}%) skewX(-8deg)`, opacity: 0 },
+      ],
+      { duration: 900 / Math.min(speed, 2), easing: 'cubic-bezier(.2,.8,.3,1)' },
+    ).onfinish = () => d.remove();
+  }
+
+  /** 攻击弹道的拖尾残影 */
+  function trail(a: { x: number; y: number }, z: { x: number; y: number }, cls: string) {
+    for (let i = 1; i <= 2; i++) {
+      const d = document.createElement('div');
+      d.className = 'pj ' + cls + ' pj-ghost';
+      d.style.left = a.x + 'px';
+      d.style.top = a.y + 'px';
+      fx.appendChild(d);
+      d.animate(
+        [
+          { transform: 'translate(-50%,-50%) scale(.5)', opacity: 0.5 / i },
+          { transform: `translate(calc(-50% + ${z.x - a.x}px), calc(-50% + ${z.y - a.y}px)) scale(.4)`, opacity: 0 },
+        ],
+        { duration: 320 / speed, delay: (i * 45) / speed, easing: 'ease-in' },
+      ).onfinish = () => d.remove();
+    }
+  }
+
+  /** "活卡牌"：伙伴激活时按职能做动作（近战冲刺 / 远程后坐 / 施法发光 / 大型冲锋） */
+  function act(side: Side, uid: number) {
+    const t = tiles[side].get(uid);
+    const u = b.unitByUid(side, uid);
+    if (!t || !u) return;
+    if (reduced || speed >= 4) return pulse(t);
+    const fwd = side === 0 ? -1 : 1; // 我方在下，向上冲
+    const kind = u.def.actions[0]?.kind ?? u.def.triggers?.find((x) => x.actions?.length)?.actions?.[0]?.kind;
+    const dur = Math.max(140, 320 / speed);
+    let frames: Keyframe[];
+    if (u.def.size === 'l' && (kind === 'attack' || kind === 'detonate')) {
+      frames = [{ transform: 'none' }, { transform: `translateY(${-fwd * 6}px) scale(.96)`, offset: 0.25 }, { transform: `translateY(${fwd * 20}px) scale(1.08)`, filter: 'brightness(1.5)', offset: 0.55 }, { transform: 'none' }];
+      setTimeout(shake, dur * 0.55);
+    } else if (kind === 'attack' && (u.def.race === 'beast' || u.def.race === 'neutral' || u.def.size === 'm')) {
+      frames = [{ transform: 'none' }, { transform: `translateY(${fwd * 14}px) rotate(${fwd * 3}deg) scale(1.08)`, filter: 'brightness(1.4)', offset: 0.4 }, { transform: 'none' }];
+    } else if (kind === 'attack') {
+      frames = [{ transform: 'none' }, { transform: `translateY(${-fwd * 5}px) scale(1.05)`, filter: 'brightness(1.5)', offset: 0.3 }, { transform: 'none' }];
+    } else if (kind === 'poison' || kind === 'burn' || kind === 'slow' || kind === 'freeze' || kind === 'detonate') {
+      const c = { poison: '#5fd35f', burn: '#ff8a3d', slow: '#b07dff', freeze: '#9be7ff', detonate: '#ff5030' }[kind];
+      frames = [{ transform: 'none', filter: 'none' }, { transform: 'scale(1.1)', filter: `drop-shadow(0 0 10px ${c}) brightness(1.3)`, offset: 0.4 }, { transform: 'none', filter: 'none' }];
+    } else {
+      frames = [{ transform: 'none' }, { transform: 'translateY(-5px) scale(1.07)', filter: 'brightness(1.5) drop-shadow(0 0 8px #fff6c0)', offset: 0.45 }, { transform: 'none' }];
+    }
+    t.animate(frames, { duration: dur, easing: 'ease-out' });
+    // T3 伙伴第一次出手时亮相
+    if (u.def.tier === 3 && !shown.has(side + ':' + uid)) {
+      shown.add(side + ':' + uid);
+      sweep(u.def.id, side, u.def.name);
+    }
+  }
+
   function pulse(e: HTMLElement | undefined, cls = 'pop') {
     if (!e) return;
     e.classList.remove(cls);
@@ -191,7 +279,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   function handle(ev: BattleEvent) {
     switch (ev.type) {
       case 'activate':
-        pulse(tiles[ev.side].get(ev.uid));
+        act(ev.side, ev.uid);
         break;
       case 'enchant':
         pulse(tiles[ev.side].get(ev.uid), 'ench-fire');
@@ -222,11 +310,17 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         const txt = (ev.crit ? '暴击 ' : '') + '-' + ev.amount + (ev.blocked ? ` (挡${ev.blocked})` : '');
         const cls = ev.kind === 'attack' ? (ev.crit ? 'f-crit' : 'f-dmg') : ev.kind === 'poison' ? 'f-poison' : ev.kind === 'burn' ? 'f-burn' : 'f-fatigue';
         const src = ev.from !== undefined ? tiles[(1 - ev.side) as Side].get(ev.from) : undefined;
+        const big = ev.amount >= b.heroes[ev.side].maxHp * 0.08;
+        if (ev.from !== undefined && (ev.crit || ev.kind === 'detonate')) {
+          const u = b.unitByUid((1 - ev.side) as Side, ev.from);
+          if (u) sweep(u.def.id, (1 - ev.side) as Side, ev.crit ? '暴击！' : '引爆！');
+        }
         if (src && ev.kind === 'attack') {
           projectile(src, target, ev.crit ? 'pj-crit' : 'pj-attack', () => {
             audio.play(ev.crit ? 'crit' : 'hit');
             floatText(target, txt, cls);
             pulse(bars[ev.side] as HTMLElement, 'hit');
+            if (big) shake();
           });
         } else if (ev.amount > 0 || ev.blocked > 0) {
           floatText(target, txt, cls);
@@ -311,6 +405,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         t.classList.toggle('frozen', u.frozen > 0);
         t.classList.toggle('slowed', u.slowedFx > 0);
         t.classList.toggle('hasted', u.hastedFx > 0);
+        t.classList.toggle('ready', u.baseCd !== undefined && !u.dead && u.frozen <= 0 && u.prog / cd >= 0.85);
       }
     }
   }

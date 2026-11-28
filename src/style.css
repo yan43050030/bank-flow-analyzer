@@ -725,3 +725,20 @@ body { background: transparent; }
 .ach-new { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; margin: 6px 0; }
 .ach-new b { color: var(--gold); }
 .ach-new span { background: rgba(240,181,77,.15); border: 1px solid var(--gold); border-radius: 999px; padding: 2px 8px; font-size: 12px; }
+/* ── 活卡牌战斗动画 ── */
+.sweep-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 30; display: flex; align-items: center; }
+.sweep { position: absolute; left: 0; right: 0; height: 26%; display: flex; align-items: center; justify-content: center; gap: 12px;
+  background: linear-gradient(90deg, transparent, rgba(20, 12, 30, .85) 20%, rgba(20, 12, 30, .85) 80%, transparent);
+  border-top: 2px solid var(--gold); border-bottom: 2px solid var(--gold); }
+.sweep.side1 { border-color: #e05a4a; }
+.sweep img { height: 120%; max-width: 50%; object-fit: cover; object-position: top; filter: drop-shadow(0 0 14px rgba(255, 220, 140, .6)); }
+.sweep b { font-size: 26px; color: #fff3c8; text-shadow: 0 0 10px #f0b54d, 0 2px 0 #000; letter-spacing: 3px; transform: skewX(8deg); }
+.sweep.side1 b { color: #ffd0c8; text-shadow: 0 0 10px #e05a4a, 0 2px 0 #000; }
+.pj-ghost { filter: blur(1px); }
+.in-battle .tile .t-art { animation: bob 2.8s ease-in-out infinite; }
+.in-battle .tile:nth-child(3n) .t-art { animation-delay: -.9s; }
+.in-battle .tile:nth-child(3n+1) .t-art { animation-delay: -1.8s; }
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+.in-battle .tile.ready { box-shadow: 0 0 10px rgba(255, 236, 160, .75); }
+.in-battle .tile.ready .cdbar { background: #fff2a8; box-shadow: 0 0 6px #ffe680; }
+@media (prefers-reduced-motion: reduce) { .in-battle .tile .t-art { animation: none; } }
