@@ -1,4 +1,4 @@
-import type { EnchantKind, Loadout, PartnerDef, Placed, Race, Star, Stat, TriggerOn, Unit } from './types';
+import type { EnchantKind, Loadout, PartnerDef, Placed, Race, RelicEffect, Star, Stat, TriggerOn, Unit } from './types';
 import { SHOP_PARTNERS as PARTNERS, partnerDef } from '../data/partners';
 import { HERO_MAP, RELICS, RELIC_MAP } from '../data/relics';
 import { EVENTS } from '../data/events';
@@ -98,6 +98,11 @@ export interface RunState {
   races: Race[]; // 本局可出现的种族
   cells: number[]; // 已解锁的格子
   pendingUnlocks: number; // 升级后待玩家选择解锁的格子数
+  skillCd: number; // 主角技能剩余冷却（步）
+  nextFx?: RelicEffect; // 主角技能：下一场战斗生效的加成
+  shopDiscount?: number; // 主角技能：本次商店折扣 %
+  sellFull?: boolean; // 主角技能：本次商店出售全额返还
+  freeRefresh?: number; // 主角技能：免费刷新次数
   stats: { wins: number; losses: number; battles: number; merges: number };
 }
 
@@ -125,6 +130,7 @@ export class Game {
     state.difficulty ??= 'normal';
     state.races ??= [...ALL_RACES];
     state.pendingUnlocks ??= 0;
+    state.skillCd ??= 0;
     if (!state.cells) {
       const lv = state.level;
       const h = HERO_MAP[state.heroId];
@@ -145,7 +151,7 @@ export class Game {
     const s: RunState = {
       v: 1, rng: seed, heroId, level: 1, exp: 0, gold: CONFIG.startGold, confidence: MAX_CONF, trophies: 0, arenas: 0,
       segment: 0, step: 0, board: [], bench: [], relics: [], nextUid: 1, options: [], phase: { kind: 'map' },
-      difficulty: opts.difficulty ?? 'normal', races, cells: [...unlockedSet(3)], pendingUnlocks: 0,
+      difficulty: opts.difficulty ?? 'normal', races, cells: [...unlockedSet(3)], pendingUnlocks: 0, skillCd: 0,
       stats: { wins: 0, losses: 0, battles: 0, merges: 0 },
     };
     const g = new Game(s);
@@ -224,7 +230,7 @@ export class Game {
       img: 'hero_' + h.id,
       maxHp: this.maxHp,
       board: this.s.board.map((p) => ({ ...p })),
-      effects: [h.effect, ...(this.s.level >= 5 ? [h.lv5Effect] : []), ...this.s.relics.map((id) => RELIC_MAP[id].effect)],
+      effects: [h.effect, ...(this.s.level >= 5 ? [h.lv5Effect] : []), ...this.s.relics.map((id) => RELIC_MAP[id].effect), ...(this.s.nextFx ? [this.s.nextFx] : [])],
       relicIds: [...this.s.relics],
       cells: [...this.s.cells],
     };
@@ -278,6 +284,10 @@ export class Game {
 
   /** 结束当前节点，前进一步 */
   advance() {
+    if (this.s.skillCd > 0) this.s.skillCd--;
+    this.s.shopDiscount = undefined;
+    this.s.sellFull = undefined;
+    this.s.freeRefresh = undefined;
     if (this.checkOver()) return;
     if (this.s.step >= STEPS_PER_SEGMENT) {
       this.s.segment++;
@@ -356,6 +366,7 @@ export class Game {
       else { confLost = true; this.s.confidence--; exp = 1; }
     }
     gold = Math.round(gold * this.diff.gold);
+    this.s.nextFx = undefined; // 技能加成只对这一场有效
     this.s.gold += gold;
     const levelUps = this.gainExp(exp);
     this.s.phase = { kind: 'reward', node, won, gold, exp, capture, relics, trophy, confLost, levelUps };
@@ -408,7 +419,7 @@ export class Game {
     if (ph.kind === 'reward' || ph.kind === 'treasure') ph.relics.length = 0;
     if (ph.kind === 'shop') {
       const it = ph.items.find((x) => x.type === 'relic' && x.id === id && !x.sold);
-      if (it) { it.sold = true; this.s.gold -= it.price; }
+      if (it) { it.sold = true; this.s.gold -= this.priceOf(it); }
     }
   }
 
@@ -445,7 +456,60 @@ export class Game {
 
   refreshCost(): number {
     const ph = this.s.phase;
-    return ph.kind === 'shop' ? ph.refreshes * CONFIG.refreshStep : 0;
+    if (ph.kind !== 'shop' || (this.s.freeRefresh ?? 0) > 0) return 0;
+    return ph.refreshes * CONFIG.refreshStep;
+  }
+
+  /** 商品实际价格（含主角技能折扣） */
+  priceOf(it: ShopItem): number {
+    return this.s.shopDiscount ? Math.max(1, Math.round((it.price * (100 - this.s.shopDiscount)) / 100)) : it.price;
+  }
+
+  // ───────── 主角技能 ─────────
+  get skill() {
+    return this.hero.skill;
+  }
+
+  /** 现在能不能用技能；不能时返回原因 */
+  skillBlock(): string | null {
+    const sk = this.skill;
+    const ph = this.s.phase.kind;
+    if (this.s.skillCd > 0) return `冷却中，还要 ${this.s.skillCd} 步`;
+    if (sk.where === 'shop' && ph !== 'shop') return '只能在商店里使用';
+    if (ph !== 'map' && ph !== 'shop' && ph !== 'event' && ph !== 'training' && ph !== 'treasure' && ph !== 'reward') return '现在不能使用';
+    if (sk.reroll && ph !== 'map' && ph !== 'shop') return '只能在路线上或商店里使用';
+    if (sk.nextBattle && this.s.nextFx) return '下一场战斗的加成已经准备好了';
+    return null;
+  }
+
+  /** 使用主角技能，返回提示文字 */
+  useSkill(): string {
+    const block = this.skillBlock();
+    if (block) return block;
+    const sk = this.skill;
+    const lv5 = this.s.level >= 5;
+    let msg = '';
+    if (sk.nextBattle) {
+      this.s.nextFx = { ...(lv5 && sk.nextBattleLv5 ? sk.nextBattleLv5 : sk.nextBattle) };
+      msg = `${sk.name}：下一场战斗生效`;
+    }
+    if (sk.shopDiscount) {
+      this.s.shopDiscount = lv5 && sk.shopDiscountLv5 ? sk.shopDiscountLv5 : sk.shopDiscount;
+      if (sk.sellFull) this.s.sellFull = true;
+      msg = `${sk.name}：本次商店 ${(100 - this.s.shopDiscount) / 10} 折`;
+    }
+    if (sk.reroll) {
+      if (this.s.phase.kind === 'map') {
+        if (this.s.step >= STEPS_PER_SEGMENT) return '擂台无法跳过';
+        this.genOptions();
+        msg = `${sk.name}：路线选项已重新随机`;
+      } else {
+        this.s.freeRefresh = lv5 && sk.freeRefreshLv5 ? sk.freeRefreshLv5 : sk.freeRefresh ?? 3;
+        msg = `${sk.name}：获得 ${this.s.freeRefresh} 次免费刷新`;
+      }
+    }
+    this.s.skillCd = sk.cd;
+    return msg;
   }
 
   refreshShop(): boolean {
@@ -453,6 +517,7 @@ export class Game {
     if (ph.kind !== 'shop') return false;
     const cost = this.refreshCost();
     if (this.s.gold < cost) return false;
+    if ((this.s.freeRefresh ?? 0) > 0) this.s.freeRefresh!--;
     this.s.gold -= cost;
     ph.refreshes++;
     ph.items = this.genShop();
@@ -464,7 +529,8 @@ export class Game {
     if (ph.kind !== 'shop') return 'bad';
     const it = ph.items[index];
     if (!it || it.sold) return 'bad';
-    if (this.s.gold < it.price) return 'gold';
+    const price = this.priceOf(it);
+    if (this.s.gold < price) return 'gold';
     switch (it.type) {
       case 'partner':
         if (!this.acquire(it.id, it.star ?? 1)) return 'full';
@@ -483,7 +549,7 @@ export class Game {
         this.gainExp(CONFIG.expItemAmount);
         break;
     }
-    this.s.gold -= it.price;
+    this.s.gold -= price;
     it.sold = true;
     return 'ok';
   }
@@ -620,7 +686,7 @@ export class Game {
     const f = this.findUnit(uid);
     if (!f) return 0;
     this.runTriggers(f.unit, 'sell');
-    const price = sellPrice(f.unit);
+    const price = this.s.sellFull ? Math.round(basePrice(partnerDef(f.unit.defId)) * STAR_COPIES[f.unit.star]) : sellPrice(f.unit);
     this.removeUnit(uid);
     this.s.gold += price;
     return price;

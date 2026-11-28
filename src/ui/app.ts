@@ -123,7 +123,7 @@ export class App {
       <h3>选择主角，开始新的冒险</h3>
       <div class="heroes">${HEROES.map((h) => `<button class="hero-card" data-act="new" data-hero="${h.id}">
         ${avatarHTML(h.art, h.icon, 'hero-big', 'hero_' + h.id)}<b>${h.name}</b><span class="hc-hp">❤ ${h.hp}</span>
-        <span class="hc-desc">${esc(h.desc)}</span><span class="hc-lv5">${esc(h.lv5)}</span></button>`).join('')}</div>
+        <span class="hc-desc">${esc(h.desc)}</span><span class="hc-lv5">${esc(h.lv5)}</span>${h.skill ? `<span class="hc-skill">技能「${esc(h.skill.name)}」：${esc(h.skill.desc)}（冷却 ${h.skill.cd}）</span>` : ''}</button>`).join('')}</div>
       <div class="title-foot"><span><button class="btn ghost" data-act="rules">玩法说明</button> <button class="btn ghost" data-act="settings">设置</button></span>
       <span>已冒险 ${this.meta.runs} 次 · 通关 ${this.meta.wins} 次 · 最佳 ${this.meta.bestTrophies} 杯 · v${APP_VERSION}</span></div>
       <div class="modal" hidden></div>
@@ -162,6 +162,7 @@ export class App {
             <div class="hud-relics">${relicSlotsHTML(s.relics, g.relicSlots)}</div>
           </div>
           <div class="hud-btns">
+            <button class="skill-btn${g.s.skillCd > 0 ? ' cd' : g.skillBlock() ? ' off' : ' ready'}${s.nextFx ? ' armed' : ''}" data-act="skill-info" aria-label="主角技能">${svgIcon(UI_ICON.enchant, 'ui-ic gold')}<span>${esc(g.skill.name)}</span><small>${s.nextFx ? '下场生效' : g.s.skillCd > 0 ? `冷却 ${g.s.skillCd}` : '可用'}</small></button>
             <button class="bench-btn${this.ui.benchOpen ? ' on' : ''}" data-act="toggle-bench">${svgIcon(UI_ICON.treasure, 'ui-ic gold')}仓库<small>${g.benchUsed()}/${BENCH_SIZE}</small></button>
             <button class="hud-menu" data-act="menu" aria-label="菜单">☰</button>
           </div>
@@ -202,9 +203,10 @@ export class App {
       }
       case 'shop':
         return `<div class="shop">
-          <div class="st-head"><b>${svgIcon(UI_ICON.shop, 'ui-ic gold')} 旅行商人</b><span><button class="btn sm" data-act="refresh">刷新 ${g.refreshCost() ? g.refreshCost() + '金' : '（免费）'}</button> <button class="btn sm pri" data-act="leave">离开</button></span></div>
+          <div class="st-head"><b>${svgIcon(UI_ICON.shop, 'ui-ic gold')} 旅行商人</b><span><button class="btn sm" data-act="refresh">刷新 ${(s.freeRefresh ?? 0) > 0 ? `（免费 ×${s.freeRefresh}）` : g.refreshCost() ? g.refreshCost() + '金' : '（免费）'}</button> <button class="btn sm pri" data-act="leave">离开</button></span></div>
           <div class="mcards">${ph.items.map((it, i) => {
-            const buy = it.sold ? '<div class="sold">已售出</div>' : `<button class="btn sm pri buy" data-act="buy" data-i="${i}" ${s.gold < it.price ? 'disabled' : ''}>${it.price} 金</button>`;
+            const p = g.priceOf(it);
+            const buy = it.sold ? '<div class="sold">已售出</div>' : `<button class="btn sm pri buy" data-act="buy" data-i="${i}" ${s.gold < p ? 'disabled' : ''}>${p !== it.price ? `<s>${it.price}</s> ` : ''}${p} 金</button>`;
             if (it.type === 'partner') return miniCardHTML(it.id, it.star ?? 1, buy, (it.star ?? 1) === 1 ? this.owned1(it.id) : 0);
             if (it.type === 'relic') return miniRelicHTML(it.id, buy);
             if (it.type === 'enchant') { const e = ENCHANTS[it.id as keyof typeof ENCHANTS]; return miniItemHTML(UI_ICON.enchant, e.name, e.desc, buy, 'enchant_' + it.id); }
@@ -610,7 +612,7 @@ export class App {
           ? `<div class="dt-full t3"><img src="${full}" alt="${h.name}全身立绘" draggable="false"><div class="dt-full-name"><h2>${h.name}</h2><div class="muted">Lv${g.s.level} · 生命 ${g.maxHp}</div></div></div>`
           : `<div class="dt-hero hero">${avatarHTML(h.art, h.icon, 'hero-big', 'hero_' + h.id)}<div class="dt-name"><h2>${h.name}</h2><div class="muted">Lv${g.s.level} · 生命 ${g.maxHp}</div></div></div>`;
         return this.modal(`<div class="detail">${head}
-          <p class="flavor">${esc(h.desc)}</p><p class="${g.s.level >= 5 ? 'good' : 'muted'}">${esc(h.lv5)}${g.s.level >= 5 ? '（已生效）' : ''}</p>
+          <p class="flavor">${esc(h.desc)}</p><p class="${g.s.level >= 5 ? 'good' : 'muted'}">${esc(h.lv5)}${g.s.level >= 5 ? '（已生效）' : ''}</p>${h.skill ? `<p><b>主动技能「${esc(h.skill.name)}」</b>：${esc(h.skill.desc)}，冷却 ${h.skill.cd} 步。${esc(h.skill.lv5)}</p>` : ''}
           <p class="muted small">格子 ${g.cellCount}/15 · 秘宝栏 ${g.relicSlots} 格 · 经验 ${g.s.exp}/${expToNext(g.s.level)}</p></div>`);
       }
     }
@@ -685,6 +687,21 @@ export class App {
         if (!g.toBench(Number(el.dataset.uid))) this.toast('仓库已满', true);
         else this.sfx('place');
         break;
+      case 'skill-info': {
+        const sk = g.skill;
+        const block = g.skillBlock();
+        return this.modal(`<h3>${esc(g.hero.name)} · 主动技能「${esc(sk.name)}」</h3>
+          <p>${esc(sk.desc)}</p><p class="${g.s.level >= 5 ? 'good' : 'muted'}">${esc(sk.lv5)}${g.s.level >= 5 ? '（已生效）' : ''}</p>
+          <p class="muted small">冷却 ${sk.cd} 步（每走一步减 1）。${sk.where === 'shop' ? '只能在商店里使用。' : ''}</p>
+          ${block ? `<p class="bad">${esc(block)}</p>` : '<button class="btn pri wide" data-act="use-skill">使用</button>'}`);
+      }
+      case 'use-skill': {
+        const msg = g.useSkill();
+        this.closeModal();
+        this.sfx('levelup');
+        this.toast(msg);
+        break;
+      }
       case 'auto-place':
         if (!g.autoPlace(Number(el.dataset.uid))) this.toast('阵上没有足够的空位', true);
         else this.sfx('place');

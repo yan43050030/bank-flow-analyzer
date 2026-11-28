@@ -165,6 +165,24 @@ export interface RelicEffect {
   hastePct?: number; // 加速效果 +N%
   startFreezeAll?: number; // 开战冻结敌方全部伙伴 N 秒
   burnPct?: number; // 燃烧伤害 +N%
+  startEnemyBurn?: number; // 开战给敌方施加 N 层燃烧
+}
+
+/** 主角主动技能：在地图 / 商店使用，冷却按"步"计算 */
+export interface HeroSkill {
+  name: string;
+  cd: number; // 冷却步数
+  where: 'map' | 'shop' | 'any'; // 可以在哪里使用
+  desc: string;
+  lv5: string;
+  nextBattle?: RelicEffect; // 下一场战斗生效
+  nextBattleLv5?: RelicEffect;
+  shopDiscount?: number; // 本次商店折扣 %
+  shopDiscountLv5?: number;
+  sellFull?: boolean; // 本次商店出售按原价全额返还
+  reroll?: boolean; // 地图：重新随机路线选项；商店：免费刷新
+  freeRefresh?: number;
+  freeRefreshLv5?: number;
 }
 
 export interface RelicDef {
@@ -188,6 +206,7 @@ export interface HeroDef {
   effect: RelicEffect; // 被动按秘宝效果实现
   lv5Effect: RelicEffect;
   extraCellAt5?: boolean;
+  skill: HeroSkill;
 }
 
 /** 一方进入战斗所需的全部信息 */

@@ -651,3 +651,14 @@ body { background: transparent; }
 .br-btns { display: flex; gap: 8px; }
 .br-btns .btn { flex: 1; }
 @media (prefers-reduced-motion: reduce) { .cell.lock.unlockable { animation: none; } }
+/* 主角技能按钮 */
+.skill-btn { display: flex; flex-direction: column; align-items: center; line-height: 1.1; font-size: 11px; font-weight: 700; background: linear-gradient(#3a2d5a, #1f1830);
+  border: 1px solid #6a5a9a; border-radius: 10px; padding: 3px 6px; cursor: pointer; max-width: 64px; }
+.skill-btn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 56px; }
+.skill-btn small { font-weight: 400; color: var(--muted); }
+.skill-btn.ready { border-color: var(--gold); box-shadow: 0 0 10px rgba(240,181,77,.5); }
+.skill-btn.ready small { color: var(--good); }
+.skill-btn.armed small { color: var(--gold); }
+.skill-btn.cd { opacity: .6; }
+.buy s { opacity: .6; font-weight: 400; }
+.hc-skill { display:block; font-size: 11px; color: #c9b8ff; margin-top: 2px; }

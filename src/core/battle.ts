@@ -208,6 +208,7 @@ export class Battle {
       if (h.fx.startShield) this.addShield(side, Math.round(h.fx.startShield * (1 + (h.fx.shieldPct ?? 0) / 100)), -1);
       if (h.fx.startRegen) this.heroes[side].regen += h.fx.startRegen;
       if (h.fx.startEnemyPoison) this.heroes[(1 - side) as Side].poison += h.fx.startEnemyPoison;
+      if (h.fx.startEnemyBurn) this.heroes[(1 - side) as Side].burn += h.fx.startEnemyBurn;
       for (const u of this.units[side]) {
         for (const tr of u.triggers) if (tr.on === 'battleStart' && tr.buffs) this.applyBuffs(u, tr.buffs);
       }
