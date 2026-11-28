@@ -1724,3 +1724,16 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .mod-editor h4 { margin: 10px 0 4px; color: var(--gold); font-size: 14px; }
 .mod-editor .me-preview { background: rgba(0,0,0,.25); border-radius: 10px; padding: 8px; }
 .mod-editor .btn.danger { color: #ff9a8a; }
+
+/* v0.12.2 角标放大：更醒目、按效果着色的底板 */
+.t-gem { min-width: 24px; height: 24px; border-radius: 12px; font-size: 13px; top: 1px; right: 1px; }
+.t-stats { flex-direction: column; align-items: flex-start; gap: 2px; left: 2px; bottom: 16px; }
+.chip-st { height: 19px; padding: 0 6px 0 3px; border-radius: 10px; font-size: 12.5px; gap: 2px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--cs, #e0a060) 45%, #120c18) 0%, rgba(18,12,24,.88) 100%);
+  border: 1px solid color-mix(in srgb, var(--cs, #e0a060) 70%, transparent); text-shadow: 0 1px 2px #000; }
+.chip-st .cs-ic { width: 15px; height: 15px; fill: #fff; filter: drop-shadow(0 0 2px var(--cs, #e0a060)); }
+.tile.sz-s .chip-st { font-size: 11px; height: 17px; padding: 0 4px 0 2px; }
+.tile.sz-s .chip-st .cs-ic { width: 13px; height: 13px; }
+.mc-art .chip-st { height: 21px; font-size: 13.5px; }
+.mc-art .chip-st .cs-ic { width: 16px; height: 16px; }
+.mc-art .t-gem { min-width: 26px; height: 26px; font-size: 14px; }
