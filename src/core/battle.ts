@@ -17,6 +17,8 @@ export interface UnitState {
   def: PartnerDef;
   star: Star;
   enchants: Ench[];
+  /** 局内永久成长（孵化 / 生成的伙伴会继承） */
+  perm?: Placed['perm'];
   baseCd?: number;
   prog: number;
   frozen: number;
@@ -104,6 +106,7 @@ export class Battle {
         def,
         star: p.star,
         enchants: enchantsOf(p),
+        perm: p.perm,
         baseCd: scaledCd(def, p.star),
         prog: 0,
         frozen: 0,
@@ -138,8 +141,8 @@ export class Battle {
   }
 
   /** 在一侧找最近的空格（召唤物用） */
-  private freeSpot(side: Side, near: { r: number; c: number }): [number, number] | null {
-    const occ = new Set<number>();
+  private freeSpot(side: Side, near: { r: number; c: number }, taken: [number, number][] = []): [number, number] | null {
+    const occ = new Set<number>(taken.map(([r, c]) => cellKey(r, c)));
     for (const u of this.units[side]) if (!u.dead) for (const [r, c] of cellsOf({ uid: u.uid, defId: u.def.id, star: u.star, r: u.r, c: u.c })) occ.add(cellKey(r, c));
     let best: [number, number] | null = null;
     let bestD = Infinity;
@@ -175,15 +178,22 @@ export class Battle {
     if (u.def.deathSpawn) {
       const star = Math.min(3, u.star + (fx.tokenStar ?? 0)) as Star;
       const n = u.def.spawnCount ?? 1;
-      for (let i = 0; i < n; i++) {
-        // 第一个放在原位置，之后找最近的空格
-        const spot: [number, number] | null = i === 0 ? [u.r, u.c] : this.freeSpot(u.side, u);
-        if (!spot) break;
-        const p: Placed = { uid: this.nextUid++, defId: u.def.deathSpawn, star, r: spot[0], c: spot[1] };
+      // 第一个放在原位置，之后找最近的空格；格子不够时，放不下的并进第一个（每并一个 +1 星，最多 ★3）
+      const spots: [number, number][] = [[u.r, u.c]];
+      for (let i = 1; i < n; i++) {
+        const sp = this.freeSpot(u.side, u, spots);
+        if (sp) spots.push(sp);
+      }
+      const missing = n - spots.length;
+      for (let i = 0; i < spots.length; i++) {
+        const spot = spots[i];
+        const st = (i === 0 ? Math.min(3, star + missing) : star) as Star;
+        // 孵化 / 生成的伙伴继承原伙伴的永久成长（例如龙蛋赢擂台攒下的伤害）
+        const p: Placed = { uid: this.nextUid++, defId: u.def.deathSpawn, star: st, r: spot[0], c: spot[1], ...(u.perm ? { perm: { ...u.perm } } : {}) };
         const nu = this.makeUnit(p, u.side, emptyAdj());
         nu.spawned = true;
         this.units[u.side].push(nu);
-        this.emit({ t: this.t, type: 'spawn', side: u.side, uid: nu.uid, defId: p.defId, star, r: p.r, c: p.c });
+        this.emit({ t: this.t, type: 'spawn', side: u.side, uid: nu.uid, defId: p.defId, star: st, r: p.r, c: p.c });
       }
     }
     this.rebuildAdjacency(u.side);

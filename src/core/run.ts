@@ -136,7 +136,7 @@ export interface RunState {
 export const expToNext = (level: number) => level + 2;
 
 /** ★1 买价：梯队价 + 体型加价 */
-export const basePrice = (def: PartnerDef) => CONFIG.partnerPrice[def.tier] + CONFIG.sizePrice[def.size];
+export const basePrice = (def: PartnerDef) => def.price ?? CONFIG.partnerPrice[def.tier] + CONFIG.sizePrice[def.size];
 
 /** 卖价：按 ★1 份数折算后的 60%，最少 1 金 */
 export const sellPrice = (u: Unit) => Math.max(1, Math.round(basePrice(partnerDef(u.defId)) * STAR_COPIES[u.star] * CONFIG.sellRate));
@@ -223,7 +223,7 @@ export class Game {
 
   /** 某段旅程（可带小数）的基准敌人强度：经典每段 +1.12，故事每段 +0.78 */
   segPower(seg: number) {
-    return 1 + seg * (this.isStory ? 0.78 : 1.12);
+    return 1 + seg * (this.isStory ? 0.72 : 1.0);
   }
 
   /** 故事模式剧情推进 */

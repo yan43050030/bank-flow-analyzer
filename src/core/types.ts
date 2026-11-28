@@ -97,6 +97,8 @@ export interface PartnerDef {
   actions: Action[];
   triggers?: Trigger[];
   crit?: number; // 基础暴击率 %
+  /** 单独定价（不填则按 梯队价 + 体型加价） */
+  price?: number;
   critDmg?: number; // 额外暴击伤害 %
   durability?: number; // 耐久：激活 N 次后自毁（机械）
   expire?: number; // 开战 N 秒后消失（如龙蛋孵化）

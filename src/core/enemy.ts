@@ -113,7 +113,9 @@ export function genEnemy(
     const left = cells - used;
     const fit = pool.filter((d) => sizeOf(d) <= left);
     if (!fit.length) break;
-    const def = board.length === 0 ? rng.weighted(damagePool, w) : rng.weighted(fit, w);
+    // 第一个是伤害伙伴；第二个优先防守（护甲 / 治疗 / 恢复），让敌人不只会进攻
+    const support = fit.filter((d) => d.actions.some((a) => a.kind === 'shield' || a.kind === 'heal' || a.kind === 'regen'));
+    const def = board.length === 0 ? rng.weighted(damagePool, w) : board.length === 1 && cells >= 4 && support.length ? rng.weighted(support, w) : rng.weighted(fit, w);
     const spot = findSpot(board, unlocked, def.id);
     if (!spot) continue;
     let star: Star = 1;
@@ -137,7 +139,8 @@ export function genEnemy(
       icon: foe.icon,
       art: foe.art,
       img: foe.img,
-      maxHp: Math.round((baseHp + 20 * (level - 1)) * diff.hp * (opts.hpMul ?? 1)),
+      // 血量随等级加速增长：后期伙伴伤害很高，敌人要扛得住几轮，才有来回拉锯
+      maxHp: Math.round((baseHp + 25 * (level - 1) + 3 * (level - 1) ** 2) * diff.hp * (opts.hpMul ?? 1)),
       board,
       cells: [...unlocked],
       effects: relics.map((r) => r.effect),

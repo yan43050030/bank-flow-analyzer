@@ -57,14 +57,15 @@ function buffText(b: Buff): string {
   const filt = (b.kindFilter && b.target !== 'kindAllies' ? `${KIND_NAME[b.kindFilter]}` : '') + (b.raceFilter && b.target !== 'raceAllies' ? RACE_INFO[b.raceFilter].name : '');
   const whoF = filt ? who.replace('伙伴', filt + '伙伴') : who;
   const per = b.perRace ? `每有 1 个其他${RACE_INFO[b.perRace].name}，` : b.perLine ? `同一${b.perLine === 'row' ? '行' : '列'}每有 1 个其他伙伴，` : '';
-  const perm = b.permanent ? '永久' : '';
-  const W = perm + whoF;
+  // "此伙伴伤害永久 +3"：永久放在数值前面读起来才通顺
+  const perm = b.permanent ? '永久 ' : '';
+  const W = whoF;
   switch (b.stat) {
-    case 'crit': return `${per}${W}暴击率 +${b.amount}%`;
-    case 'critDmg': return `${per}${W}暴击伤害 +${b.amount}%`;
-    case 'cdPct': return `${per}${W}冷却 -${b.amount}%`;
-    case 'attack': return `${per}${W}伤害 +${b.amount}`;
-    default: return `${per}${W}${KIND_NAME[b.stat]} +${b.amount}`;
+    case 'crit': return `${per}${W}暴击率${perm ? '永久' : ''} +${b.amount}%`;
+    case 'critDmg': return `${per}${W}暴击伤害${perm ? '永久' : ''} +${b.amount}%`;
+    case 'cdPct': return `${per}${W}冷却${perm ? '永久' : ''} -${b.amount}%`;
+    case 'attack': return `${per}${W}伤害${perm ? '永久' : ''} +${b.amount}`;
+    default: return `${per}${W}${KIND_NAME[b.stat]}${perm ? '永久' : ''} +${b.amount}`;
   }
 }
 
@@ -84,7 +85,8 @@ function triggerHead(t: Trigger): string {
     case 'allyActivate': {
       const dir = DIR_TEXT[t.from ?? 'other'];
       const grp = t.fromKind ? KIND_NAME[t.fromKind] : t.fromGroup === 'damage' ? '伤害' : t.fromGroup === 'support' ? '辅助' : '';
-      return `${dir}的${grp}伙伴激活时`;
+      // "相邻的伙伴" / "其他伤害伙伴"：「其他」后面不加「的」
+      return dir === '其他' ? `其他${grp}伙伴激活时` : `${dir}的${grp}伙伴激活时`;
     }
   }
 }
@@ -105,7 +107,10 @@ export function describe(def: PartnerDef, star: Star): UnitDesc {
   const acts = def.actions.map((a) => scaleAction(a, star));
   if (acts.length) lines.push('激活时：' + acts.map(actionText).join('，'));
   for (const t of def.triggers ?? []) lines.push(triggerText(scaleTrigger(t, star)));
-  if (def.expire !== undefined) lines.push(`开战 ${def.expire} 秒后消失` + (def.deathSpawn ? `，变成${def.spawnCount && def.spawnCount > 1 ? ` ${def.spawnCount} 个` : ''}同星级的「${partnerDef(def.deathSpawn).name}」` : ''));
+  if (def.expire !== undefined && def.deathSpawn) {
+    const n = def.spawnCount ?? 1;
+    lines.push(`开战 ${def.expire} 秒后消失，变成${n > 1 ? ` ${n} 个` : ''}同星级的「${partnerDef(def.deathSpawn).name}」（永久成长会继承给它${n > 1 ? '；格子不够时，放不下的会并进第一个，每并一个 +1 星' : ''}）`);
+  } else if (def.expire !== undefined) lines.push(`开战 ${def.expire} 秒后消失`);
   if (def.durability !== undefined) {
     const da = (def.deathActions ?? []).map((a) => scaleAction(a, star));
     lines.push(`耐久 ${def.durability}：激活 ${def.durability} 次后自毁` + (da.length ? `，${da.map(actionText).join('，')}` : ''));

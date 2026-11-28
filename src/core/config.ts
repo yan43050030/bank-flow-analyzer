@@ -26,7 +26,7 @@ export const DEFAULT_CONFIG = {
   startGold: 5,
   /** 伙伴买价 = 梯队价 + 体型加价 */
   partnerPrice: { 1: 3, 2: 5, 3: 8 } as Record<Tier, number>,
-  sizePrice: { s: 0, m: 1, l: 2 } as Record<Size, number>,
+  sizePrice: { s: 0, m: 2, l: 4 } as Record<Size, number>,
   relicPrice: { 1: 7, 2: 9, 3: 12 } as Record<Tier, number>,
   /** 生命药剂：永久提高最大生命，每买一瓶涨价 */
   potionPrice: 4,
@@ -39,10 +39,10 @@ export const DEFAULT_CONFIG = {
   /** 卖价 = 买价（按 ★1 份数折算）× sellRate */
   sellRate: 0.6,
   reward: {
-    wildGold: 4,
-    eliteGold: 6,
-    arenaWinGold: 6,
-    arenaLoseGold: 4,
+    wildGold: 5,
+    eliteGold: 7,
+    arenaWinGold: 7,
+    arenaLoseGold: 5,
     /** 每段旅程额外金币（取整） */
     goldPerSegment: 0.5,
     wildExp: 2,

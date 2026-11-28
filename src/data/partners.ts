@@ -95,7 +95,7 @@ export const PARTNERS: PartnerDef[] = [
     flavor: '临走前总会把货款和一点好处留给身边的伙伴。',
   },
   {
-    id: 'toad', name: '毒囊蟾蜍', icon: '🐸', art: 'frog', race: 'beast', size: 's', orient: 'h', tier: 1, cd: 8, styles: ['poison'],
+    id: 'toad', name: '毒囊蟾蜍', icon: '🐸', art: 'frog', race: 'beast', size: 's', orient: 'h', tier: 1, price: 4, cd: 8, styles: ['poison'],
     actions: [{ kind: 'poison', value: 1, hits: 2 }],
     flavor: '鼓起毒囊，连吐两口绿色毒液。',
   },
@@ -256,7 +256,7 @@ export const PARTNERS: PartnerDef[] = [
 
   // ═════════ 植物 ═════════
   {
-    id: 'mushroom', name: '腐叶蘑菇', icon: '🍄', art: 'spotted-mushroom', race: 'plant', size: 'm', orient: 'h', tier: 1, cd: 5, styles: ['poison'],
+    id: 'mushroom', name: '腐叶蘑菇', icon: '🍄', art: 'spotted-mushroom', race: 'plant', size: 'm', orient: 'h', tier: 1, price: 6, cd: 5, styles: ['poison'],
     actions: [{ kind: 'poison', value: 2 }],
     triggers: [{ on: 'allyActivate', from: 'adjacent', fromKind: 'poison', actions: [{ kind: 'poison', value: 1 }] }],
     flavor: '邻居一放毒，它也跟着抖落一阵孢子。',
