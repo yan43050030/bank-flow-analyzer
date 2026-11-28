@@ -22,7 +22,7 @@ const SPEEDS = [1, 2, 4];
 
 function heroBarHTML(l: Loadout, side: Side, level: number) {
   return `<div class="hbar side${side}" data-side="${side}">
-    <span class="h-ava">${avatarHTML(l.art, l.icon)}</span>
+    <span class="h-ava">${avatarHTML(l.art, l.icon, '', l.img)}</span>
     <div class="h-main">
       <div class="h-name">${esc(l.name)} <small>Lv${level}</small></div>
       <div class="hp"><i class="hp-fill"></i><span class="hp-txt"></span></div>

@@ -150,6 +150,6 @@ export function miniRelicHTML(id: string, footer = '') {
   </div>`;
 }
 
-export function miniItemHTML(icon: string, name: string, desc: string, footer = '') {
-  return `<div class="mcard relic t2"><span class="mc-art"><span class="relic-art t2">${svgIcon(icon)}</span></span><b class="mc-name">${esc(name)}</b><span class="mc-tags">道具</span><span class="mc-text">${esc(desc)}</span>${footer}</div>`;
+export function miniItemHTML(icon: string, name: string, desc: string, footer = '', imageId = '') {
+  return `<div class="mcard relic t2"><span class="mc-art"><span class="relic-art t2">${artOrIcon(imageId, icon)}</span></span><b class="mc-name">${esc(name)}</b><span class="mc-tags">道具</span><span class="mc-text">${esc(desc)}</span>${footer}</div>`;
 }

@@ -1,5 +1,6 @@
 import './style.css';
 import { App } from './ui/app';
+import { IMAGES } from './data/images';
 
 // 图标填充用的渐变（按种族 / 品质着色）
 const GRADS: Record<string, [string, string]> = {
@@ -17,6 +18,9 @@ const defs = Object.entries(GRADS)
   .map(([id, [a, b]]) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`)
   .join('');
 document.body.insertAdjacentHTML('afterbegin', `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${defs}</defs></svg>`);
+
+// 界面底板贴图（有图片时生效）
+for (const k of ['ui_board', 'ui_bench']) if (IMAGES[k]) document.documentElement.style.setProperty('--' + k.replace('_', '-'), `url('${IMAGES[k]}')`);
 
 const root = document.getElementById('app')!;
 new App(root);

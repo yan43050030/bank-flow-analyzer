@@ -8,7 +8,7 @@ import { addGhost, loadGhosts, loadMeta, loadRun, saveMeta, saveRun } from './st
 import { avatarHTML, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
 import { mountBattle } from './battleView';
 import { RULES_HTML, CREDITS_HTML } from './rules';
-import { svgIcon, UI_ICON } from './icons';
+import { artOrIcon, svgIcon, UI_ICON } from './icons';
 import { audio, type Sfx } from './audio';
 import { IMAGES } from '../data/images';
 
@@ -106,7 +106,7 @@ export class App {
     const g = this.game;
     const canContinue = g && g.s.phase.kind !== 'over';
     this.root.innerHTML = `<div class="title-screen"${bgStyle('title')}>
-      <div class="logo"><span>荒灯</span><span>棋匣</span></div>
+      ${IMAGES.ui_logo ? `<img class="logo-img" src="${IMAGES.ui_logo}" alt="荒灯棋匣">` : '<div class="logo"><span>荒灯</span><span>棋匣</span></div>'}
       <p class="sub">格子编队 · 自动对决 · 集齐 7 座奖杯</p>
       ${canContinue ? `<button class="btn pri big" data-act="continue">继续冒险 <small>（${g!.hero.name} · 🏆${g!.s.trophies}）</small></button>` : ''}
       <h3>选择主角，开始新的冒险</h3>
@@ -174,7 +174,7 @@ export class App {
         return `<div class="map">
           <div class="map-head"><span>第 ${s.segment + 1} 段旅程</span><span class="path">${dots}</span></div>
           <p class="muted">${s.step >= STEPS_PER_SEGMENT ? '前方是奖杯擂台，赢下它！' : `还有 ${STEPS_PER_SEGMENT - s.step} 步到达奖杯擂台。选择下一站：`}</p>
-          <div class="nodes n${s.options.length}">${s.options.map((t) => `<button class="node n-${t}" data-act="node" data-node="${t}"><span class="n-icon">${svgIcon(UI_ICON[t], 'node-ic')}</span><b>${NODE_INFO[t].name}</b><small>${NODE_INFO[t].desc}</small></button>`).join('')}</div>
+          <div class="nodes n${s.options.length}">${s.options.map((t) => `<button class="node n-${t}" data-act="node" data-node="${t}"><span class="n-icon">${artOrIcon('node_' + t, UI_ICON[t], 'node-ic')}</span><b>${NODE_INFO[t].name}</b><small>${NODE_INFO[t].desc}</small></button>`).join('')}</div>
         </div>`;
       }
       case 'shop':
@@ -184,8 +184,8 @@ export class App {
             const buy = it.sold ? '<div class="sold">已售出</div>' : `<button class="btn sm pri buy" data-act="buy" data-i="${i}" ${s.gold < it.price ? 'disabled' : ''}>${it.price} 金</button>`;
             if (it.type === 'partner') return miniCardHTML(it.id, 1, buy);
             if (it.type === 'relic') return miniRelicHTML(it.id, buy);
-            if (it.type === 'enchant') { const e = ENCHANTS[it.id as keyof typeof ENCHANTS]; return miniItemHTML(UI_ICON.enchant, e.name, e.desc, buy); }
-            return miniItemHTML(UI_ICON.book, '修行手册', '获得 4 点经验', buy);
+            if (it.type === 'enchant') { const e = ENCHANTS[it.id as keyof typeof ENCHANTS]; return miniItemHTML(UI_ICON.enchant, e.name, e.desc, buy, 'enchant_' + it.id); }
+            return miniItemHTML(UI_ICON.book, '修行手册', '获得 4 点经验', buy, 'item_exp');
           }).join('')}</div></div>`;
       case 'reward': {
         const lines = [
@@ -205,7 +205,7 @@ export class App {
       }
       case 'event': {
         const ev = EVENT_MAP[ph.eventId];
-        return `<div class="event"><h2>${ev.icon} ${ev.title}</h2><p>${esc(ev.text)}</p>
+        return `<div class="event">${IMAGES['event_' + ev.id] ? `<img class="ev-pic" src="${IMAGES['event_' + ev.id]}" alt="" draggable="false">` : ''}<h2>${ev.icon} ${ev.title}</h2><p>${esc(ev.text)}</p>
           ${ph.result ? `<p class="ev-result">${esc(ph.result)}</p><button class="btn pri wide" data-act="leave">继续</button>` : `<div class="ev-opts">${ev.options.map((o) => `<button class="btn ev-opt" data-act="event" data-id="${o.id}"><b>${o.label}</b><small>${o.hint}</small></button>`).join('')}</div>`}
         </div>`;
       }

@@ -1,6 +1,9 @@
 // 生成 AI 画图提示词：npx vite-node scripts/gen-prompts.ts > docs/art-prompts.md
 import { PARTNERS, RACE_INFO } from '../src/data/partners';
 import { HEROES, RELICS } from '../src/data/relics';
+import { ARENA_FOES, WILD_FOES } from '../src/core/enemy';
+import { EVENTS } from '../src/data/events';
+import { ENCHANTS, NODE_INFO } from '../src/core/run';
 
 const STYLE = '暗黑童话风格手绘卡通插画，粗犷的深色描边，色彩鲜艳饱和，夸张可爱又带点诡异的造型，厚涂上色，戏剧性的暖色与冷色对比光影，细节丰富，游戏美术高品质，无文字无水印';
 const PORTRAIT = '头像特写构图，角色头部和上半身占满画面，正面略侧，纯色深紫背景，正方形 1:1';
@@ -55,4 +58,39 @@ for (const race of Object.keys(RACE_INFO)) {
 }
 o.push('\n## 秘宝（物品图，正方形 1:1）\n');
 for (const r of RELICS) o.push(`- **${r.name}**（\`relic_${r.id}\`）：${STYLE}，一件魔法道具「${r.name}」（${r.desc}），物品特写，悬浮并散发微光，纯色深紫背景，正方形 1:1`);
+
+const ICON = '游戏道具图标，物品特写居中，悬浮并散发微光，纯色深紫背景，正方形 1:1';
+o.push('\n## 敌人头像（战斗时顶部显示，正方形 1:1）\n');
+o.push('### 擂台对手\n');
+for (const f of ARENA_FOES) o.push(`- **${f.name}**（\`enemy_${f.id}\`）：${STYLE}，${f.desc}，${PORTRAIT}`);
+o.push('\n### 野外魔物\n');
+for (const f of WILD_FOES) o.push(`- **${f.name}**（\`enemy_${f.id}\`）：${STYLE}，${f.desc}，${PORTRAIT}`);
+
+const ENCH_LOOK: Record<string, string> = {
+  poison: '一瓶冒着绿色毒泡的符文药剂', burn: '燃烧着橙红火焰的符文宝石', heal: '散发翠绿光芒的生命之叶符文',
+  shield: '蓝色发光的盾形符文石', haste: '缠绕着金色疾风的羽毛符文', slow: '紫色黏稠漩涡的符文石', freeze: '冰晶包裹的寒霜符文',
+};
+o.push('\n## 附魔与道具（商店里出售，正方形 1:1）\n');
+for (const [k, e] of Object.entries(ENCHANTS)) o.push(`- **${e.name}**（\`enchant_${k}\`）：${STYLE}，${ENCH_LOOK[k]}，${ICON}`);
+o.push(`- **修行手册**（\`item_exp\`）：${STYLE}，一本翻开的发光魔法书，书页飘出金色光点，${ICON}`);
+
+const NODE_LOOK: Record<string, string> = {
+  wild: '交叉的两把剑插在草丛里，旁边有怪物爪印', elite: '燃烧着紫火的恶魔骷髅头', shop: '挂着彩色灯笼的旅行商人小篷车',
+  event: '漂浮的发光问号与古老卷轴', training: '木头训练假人和插着的练习剑', treasure: '打开的宝箱，金币和宝石溢出发光',
+  arena: '金色奖杯立在圆形石台上，周围火把燃烧',
+};
+o.push('\n## 地图节点图标（选路线的拱门卡片里显示，正方形 1:1）\n');
+for (const [k, n] of Object.entries(NODE_INFO)) o.push(`- **${n.name}**（\`node_${k}\`）：${STYLE}，${NODE_LOOK[k]}，小场景图标，透明感纯色深紫背景，正方形 1:1`);
+
+o.push('\n## 奇遇插画（奇遇页面顶部横幅，横版 16:9）\n');
+for (const e of EVENTS) o.push(`- **${e.title}**（\`event_${e.id}\`）：${STYLE}，奇幻场景插画：${e.text.replace(/[“”]/g, '')}，无文字，横版 16:9`);
+
+o.push('\n## 界面素材\n');
+o.push(`- **游戏标题 Logo**（\`ui_logo\`）：游戏标题艺术字“荒灯棋匣”，暗黑童话风格，金色与琥珀色金属质感文字，字体粗犷带手绘感，文字上方挂着一盏发光的小提灯，透明背景，横版 3:2（这张需要文字，可多生成几次挑字写对的）`);
+o.push(`- **阵型底板**（\`ui_board\`）：${STYLE}，俯视的深红棕色木质棋盘底板纹理，带磨损和铁钉装饰，均匀平铺无主体，横版 5:3`);
+o.push(`- **仓库背包底板**（\`ui_bench\`）：${STYLE}，打开的皮革背包内衬纹理，棕色皮革与缝线，均匀平铺无主体，横版 5:3`);
+o.push(`- **安卓应用图标**（\`app_icon\`，以后打包 APK 时用）：${STYLE}，一盏燃着金色火焰的古旧提灯放在打开的木质棋匣上，圆角方形图标构图，主体饱满居中，正方形 1:1`);
+o.push('\n## 不需要画的\n');
+o.push('- **战斗特效**（毒液、火球、冰晶、暴击等）和**音效**：游戏里实时生成，不需要图片。');
+o.push('- **按钮、边框、星级、血条**：用代码绘制，换图收益不大，先不画。');
 console.log(o.join('\n'));

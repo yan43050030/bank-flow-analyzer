@@ -161,6 +161,7 @@ export interface Loadout {
   name: string;
   icon: string;
   art?: string;
+  img?: string; // AI 美术图片 id
   maxHp: number;
   board: Placed[];
   effects: RelicEffect[]; // 主角被动 + 秘宝

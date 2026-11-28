@@ -493,3 +493,10 @@ h1, h2, h3 { margin: 0; font-weight: 700; }
 .stage > div { justify-content: safe center; }
 .mc-art { aspect-ratio: 5 / 4; }
 .mcard.relic .mc-art .relic-art { width: auto; height: 80%; aspect-ratio: 1; }
+/* 可替换的界面贴图 */
+#myboard { background-image: var(--ui-board, none); background-size: cover; background-position: center; }
+#benchgrid { background-image: var(--ui-bench, none), linear-gradient(#5a3f26, #3a2818); background-size: cover; }
+.node .pimg.node-ic { width: 72px; height: 72px; object-fit: contain; border-radius: 12px; }
+.ev-pic { width: 100%; max-height: 38vh; object-fit: cover; border-radius: 12px; border: 2px solid #8a6a3a; }
+.logo-img { width: min(80%, 320px); filter: drop-shadow(0 4px 12px rgba(0,0,0,.6)); }
+.mc-art .relic-art .pimg { border-radius: 50%; }
