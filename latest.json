@@ -1,9 +1,11 @@
 {
- "version": "0.6.4",
+ "version": "0.7.0",
  "notes": [
-  "修复：切到后台 / 锁屏后背景音乐继续播放",
-  "更新下载自动测速选线路，失败时显示原因、可换线路重试",
-  "上传的冠军阵容会被收录进游戏"
+  "附魔槽：★1 一个、★2 两个、★3 三个，合成升星保留所有附魔，槽满可选择替换",
+  "附魔和药剂按难度限购",
+  "奖励页可直接卖掉俘获的伙伴；开局可选随机 3 / 4 个种族；冠军阵容按难度区分",
+  "战斗特效全面升级：刀光、毒泡、火焰、冰晶、护盾等，触发原因有标签提示",
+  "界面美化：宝石按钮、金色标题、关键词上色、新结算页 / 技能页 / 结局页，所有卡片可点开看完整说明"
  ],
  "minNative": 1,
  "apkUrl": "https://github.com/yan43050030/bank-flow-analyzer/releases",
@@ -13,1105 +15,1105 @@
    "file_name": "art/ancient_tree.webp",
    "file_hash": "d4288273465847386709fbbeaf8a18313198203d14849c48f62f8c25db409dac",
    "size": 37410,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/ancient_tree.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/ancient_tree.webp"
   },
   {
    "file_name": "art/ancient_tree_full.webp",
    "file_hash": "995f55a15e1f5a3dc82466484561b21fe9e89509398a1e317f04451b12db7ec2",
    "size": 133666,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/ancient_tree_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/ancient_tree_full.webp"
   },
   {
    "file_name": "art/assembler.webp",
    "file_hash": "72a9060b2214a64374f4b99d7be54d2bdc1794b434840fa10f8b7bcf00e1db62",
    "size": 38650,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/assembler.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/assembler.webp"
   },
   {
    "file_name": "art/assembler_full.webp",
    "file_hash": "f76985a5515d7ed148d9ae8ae78ab6e3ce827462123862e664fa6ab76ce044b0",
    "size": 107832,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/assembler_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/assembler_full.webp"
   },
   {
    "file_name": "art/battle_mech.webp",
    "file_hash": "57a26c1b68ceebd3bd7db5733c6d53c1d1c04d51b7f0abb78b08d8a3cd60b9f4",
    "size": 37584,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/battle_mech.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/battle_mech.webp"
   },
   {
    "file_name": "art/battle_mech_full.webp",
    "file_hash": "b4ae6ae24b1b72ae3781013f10a43a6a56f607cacd90557232c088af97a3a5ab",
    "size": 118206,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/battle_mech_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/battle_mech_full.webp"
   },
   {
    "file_name": "art/bg_battle.webp",
    "file_hash": "42f40086051383b51f290dded580d766dc5c3d95583b6bfa1a3fca67b9bad792",
    "size": 94470,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/bg_battle.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/bg_battle.webp"
   },
   {
    "file_name": "art/bg_event.webp",
    "file_hash": "27bd365d2b2ab0a39311649a7d4ba5baf9891e2f2b220779a6a6f97ac8729720",
    "size": 84212,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/bg_event.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/bg_event.webp"
   },
   {
    "file_name": "art/bg_map.webp",
    "file_hash": "75f561b9d1db016bacef2e7073f73f2458e65207f59002b08500184478b29ae3",
    "size": 160764,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/bg_map.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/bg_map.webp"
   },
   {
    "file_name": "art/bg_shop.webp",
    "file_hash": "84fea47cc2624e260f60c923b321608fb4c2234e9bfc7572be500049fbabb6ea",
    "size": 103486,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/bg_shop.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/bg_shop.webp"
   },
   {
    "file_name": "art/bg_title.webp",
    "file_hash": "56a3c99800e5a28266cb2068783323ade708c9898244f2b065dec96b026de9ef",
    "size": 116240,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/bg_title.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/bg_title.webp"
   },
   {
    "file_name": "art/bomb_spider.webp",
    "file_hash": "2d8b7ccc3312ddcbd83bf646557d3434e95b60dfcebe8ca7b1e4330e977d62ac",
    "size": 37090,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/bomb_spider.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/bomb_spider.webp"
   },
   {
    "file_name": "art/bomb_spider_full.webp",
    "file_hash": "ac0d019cdb673976df88aed99fe8b1d56f4259b29e1f47e62448e2068be512fc",
    "size": 87304,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/bomb_spider_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/bomb_spider_full.webp"
   },
   {
    "file_name": "art/cactus.webp",
    "file_hash": "f63e5e52f2402f25ace122092d815c86458d0ac6d3eb3a531bde95f8d159f138",
    "size": 28394,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/cactus.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/cactus.webp"
   },
   {
    "file_name": "art/cactus_full.webp",
    "file_hash": "2b0038fbb1455d0f3365bc0df06bb80c8fca2b8e4efe66d1e02a51fcfe7128eb",
    "size": 88836,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/cactus_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/cactus_full.webp"
   },
   {
    "file_name": "art/clock_owl.webp",
    "file_hash": "10c1f052c5b3fb028bbda05f8755e78dc13e7e98ff9e90fa8a0972c3844273eb",
    "size": 39058,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/clock_owl.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/clock_owl.webp"
   },
   {
    "file_name": "art/clock_owl_full.webp",
    "file_hash": "7270a3e334a5189ea37619a0d57a97caa818c88dca13d5d8bb43fa575c2a73db",
    "size": 113568,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/clock_owl_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/clock_owl_full.webp"
   },
   {
    "file_name": "art/dew_fairy.webp",
    "file_hash": "3d7d6b7bc4921f127d0a9cab64a45212585e7d8e1101f647c401697a2a567904",
    "size": 33510,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/dew_fairy.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/dew_fairy.webp"
   },
   {
    "file_name": "art/dew_fairy_full.webp",
    "file_hash": "fa89bc7e97c5725f875a66b6d9e1a1d0a372ac4a75c18ba16efe605df64ff535",
    "size": 92462,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/dew_fairy_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/dew_fairy_full.webp"
   },
   {
    "file_name": "art/dragon_egg.webp",
    "file_hash": "fa01c0d779805d707a4182f2b1806277cb82f9976a26e1bca204ca2a022811f4",
    "size": 35864,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/dragon_egg.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/dragon_egg.webp"
   },
   {
    "file_name": "art/dragon_egg_full.webp",
    "file_hash": "1648fee41c05f53440863a98d43bb1ee6240a269439714c1b130a3103505156b",
    "size": 113054,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/dragon_egg_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/dragon_egg_full.webp"
   },
   {
    "file_name": "art/drummer.webp",
    "file_hash": "19e8ef51deac6a8a75ca3b8ecc1ad90b9c212324a9cba35a2d4e6fdcedfdfc9a",
    "size": 34718,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/drummer.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/drummer.webp"
   },
   {
    "file_name": "art/drummer_full.webp",
    "file_hash": "c20aaaf06f357576a360eb4c2360afe9d2db56b9d5c54f0d2fb367baf98331ee",
    "size": 109596,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/drummer_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/drummer_full.webp"
   },
   {
    "file_name": "art/echo_bat.webp",
    "file_hash": "05f7cd9b684eea47d3ada528643f2f56c5c307cfa7e9b05fb5c38f3755094f72",
    "size": 40984,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/echo_bat.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/echo_bat.webp"
   },
   {
    "file_name": "art/echo_bat_full.webp",
    "file_hash": "f23b043522644ae8cef995c82fe619c51024cccc239fb3d0cff3789a5aa6f21a",
    "size": 114350,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/echo_bat_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/echo_bat_full.webp"
   },
   {
    "file_name": "art/elder_dragon.webp",
    "file_hash": "164a10ebc8e6acfa4ae3db5e11a960aadb5e5dab1b5943b0dbf388e7387e39cf",
    "size": 41210,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/elder_dragon.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/elder_dragon.webp"
   },
   {
    "file_name": "art/elder_dragon_full.webp",
    "file_hash": "9c4468a69104e69d8921ddd7a3e2a05b5691786bb579f25ed5f38ed8cc3e8d63",
    "size": 158894,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/elder_dragon_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/elder_dragon_full.webp"
   },
   {
    "file_name": "art/enchant_burn.webp",
    "file_hash": "3cea15741a67cdb6d6e968a6fd82bacda1e8dbd9583aae87e74d9ca02e89b736",
    "size": 15572,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enchant_burn.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enchant_burn.webp"
   },
   {
    "file_name": "art/enchant_freeze.webp",
    "file_hash": "f0bd1d67ac5b599266ba11c719c02df8c28e9051192bc216b72856939de8c118",
    "size": 18430,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enchant_freeze.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enchant_freeze.webp"
   },
   {
    "file_name": "art/enchant_haste.webp",
    "file_hash": "9c24b2c4a06eec221cf1c7a6ee3a6b9f40eb33a96b9cf673f18ef74381a60b0e",
    "size": 12840,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enchant_haste.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enchant_haste.webp"
   },
   {
    "file_name": "art/enchant_heal.webp",
    "file_hash": "b1b437d4ad3171e3af2c3bf664f10e3f1361342e93d01eaa010fdb1c6eeb1990",
    "size": 10200,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enchant_heal.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enchant_heal.webp"
   },
   {
    "file_name": "art/enchant_poison.webp",
    "file_hash": "348b1dad9a77370c387301472a7415e121fb18e7f0c142d7eac3e47638ad455a",
    "size": 14666,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enchant_poison.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enchant_poison.webp"
   },
   {
    "file_name": "art/enchant_shield.webp",
    "file_hash": "a59577cffbc5b9ce0f744172ca9a01d17ab9ae297d26b2abaff7af9b898a5c4f",
    "size": 16356,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enchant_shield.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enchant_shield.webp"
   },
   {
    "file_name": "art/enchant_slow.webp",
    "file_hash": "8564e6c0147297039e436cf074b01c6894571e282aed872658c65777255030f3",
    "size": 14020,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enchant_slow.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enchant_slow.webp"
   },
   {
    "file_name": "art/enemy_bog_witch.webp",
    "file_hash": "af34152eedb84926c672f6994957b930cdf8b4bb3120dd01a324cb3fdcf3ad54",
    "size": 31996,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enemy_bog_witch.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enemy_bog_witch.webp"
   },
   {
    "file_name": "art/enemy_butler.webp",
    "file_hash": "f16c82d1a401175f183abceab15da7789bf2c89dad07f7becd38d7f7b37714b2",
    "size": 20362,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enemy_butler.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enemy_butler.webp"
   },
   {
    "file_name": "art/enemy_caravan.webp",
    "file_hash": "e3605dd42efe6fae202698b28c662d720f620d06871f4793a1195ec1634170b0",
    "size": 29372,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enemy_caravan.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enemy_caravan.webp"
   },
   {
    "file_name": "art/enemy_cyclops.webp",
    "file_hash": "8a47bb86dc65438a5168df7dd78098dcd4389275e54ef4ca725abe60d9731faa",
    "size": 25402,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enemy_cyclops.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enemy_cyclops.webp"
   },
   {
    "file_name": "art/enemy_dwarf.webp",
    "file_hash": "a206566b2bc530c1b9cd9d03693eb76d6772ffee232ba9e6eb4edaa9a5a11f5e",
    "size": 26540,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enemy_dwarf.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enemy_dwarf.webp"
   },
   {
    "file_name": "art/enemy_fisher.webp",
    "file_hash": "39394be0bfe1841e23312b3015f85e9d51bc8644e40dab025d42647ccec90bc8",
    "size": 26942,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enemy_fisher.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enemy_fisher.webp"
   },
   {
    "file_name": "art/enemy_gargoyle.webp",
    "file_hash": "26f15b13ee15f776c11c33f102df3d193ac9e72f20a2025f7761a520e67403c9",
    "size": 27454,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enemy_gargoyle.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enemy_gargoyle.webp"
   },
   {
    "file_name": "art/enemy_goblin.webp",
    "file_hash": "b777eb7a611c1144052f3afe061593ed704e534513bf2419118562a90f9be42b",
    "size": 25448,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enemy_goblin.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enemy_goblin.webp"
   },
   {
    "file_name": "art/enemy_hunter.webp",
    "file_hash": "b742fdb65037dcff86cc91907c4d56838aee888ad260030cd0ff4163e2bcc736",
    "size": 29514,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enemy_hunter.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enemy_hunter.webp"
   },
   {
    "file_name": "art/enemy_imp.webp",
    "file_hash": "9cd8beceba5b18291660b8e6e73968e8a66aa3573c9fe5b626fac3a07238e652",
    "size": 23934,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enemy_imp.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enemy_imp.webp"
   },
   {
    "file_name": "art/enemy_minotaur.webp",
    "file_hash": "c800eab42add4992d75afc8977a4e60d7286c42964bec0f58df00ce75dae71c7",
    "size": 26226,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enemy_minotaur.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enemy_minotaur.webp"
   },
   {
    "file_name": "art/enemy_ogre.webp",
    "file_hash": "0ad642ceeddb668661e8c198e3e42c2fa98beb5416ac00d31b52faeeec38ead2",
    "size": 23008,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enemy_ogre.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enemy_ogre.webp"
   },
   {
    "file_name": "art/enemy_ranger.webp",
    "file_hash": "b0afd691acb1a3e464e036a230124ce351e7e048143535c4153b87200c75e7e1",
    "size": 30638,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enemy_ranger.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enemy_ranger.webp"
   },
   {
    "file_name": "art/enemy_shepherd.webp",
    "file_hash": "faea68241d45bb2ca709c97151a8845ab384dc3102d8371d586b49a42cfc06f0",
    "size": 19650,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enemy_shepherd.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enemy_shepherd.webp"
   },
   {
    "file_name": "art/enemy_spectre.webp",
    "file_hash": "e09d44108b308302e58b166bad2360bc4ca1780f38916767fa483491d7ae2d88",
    "size": 25230,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enemy_spectre.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enemy_spectre.webp"
   },
   {
    "file_name": "art/enemy_swordsman.webp",
    "file_hash": "f48b71e06f5595d75df09178ac9132eb19497849886f36fb41530a75426ad9bd",
    "size": 21730,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enemy_swordsman.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enemy_swordsman.webp"
   },
   {
    "file_name": "art/enemy_thieves.webp",
    "file_hash": "c6a07306fd92f8b859a64f95b9d6beec79ed30387a64975d9d1b9e4d11041917",
    "size": 20432,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enemy_thieves.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enemy_thieves.webp"
   },
   {
    "file_name": "art/enemy_troll.webp",
    "file_hash": "adf49c938c87127b16c747d0ad8a958b22674532ca56fa7218dad56c822a1c40",
    "size": 31740,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/enemy_troll.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/enemy_troll.webp"
   },
   {
    "file_name": "art/event_altar.webp",
    "file_hash": "42c542fc475b0f8f71291db5fb044d2c78830c9a0c25690313c0f717d849ec51",
    "size": 60620,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/event_altar.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/event_altar.webp"
   },
   {
    "file_name": "art/event_camp.webp",
    "file_hash": "f4ebe8806b0eb02c8b88a9d16ffc2435660cdae9b0ded9528b75305452397f29",
    "size": 67508,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/event_camp.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/event_camp.webp"
   },
   {
    "file_name": "art/event_cub.webp",
    "file_hash": "8b7cad8e5285d98912ed1b23781993a58318ef44431a52f383459df19061f281",
    "size": 83648,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/event_cub.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/event_cub.webp"
   },
   {
    "file_name": "art/event_fountain.webp",
    "file_hash": "09533eb0c98b8d8eeb23eb1b67d6de4ca7cd101ffb9a98879efd129bec939fa9",
    "size": 67492,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/event_fountain.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/event_fountain.webp"
   },
   {
    "file_name": "art/event_gambler.webp",
    "file_hash": "48d1ae8ea1fbb039e7a4263baa10492506031bef3e3a110f1b487f239021e359",
    "size": 51914,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/event_gambler.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/event_gambler.webp"
   },
   {
    "file_name": "art/event_spring.webp",
    "file_hash": "42e9bef3fdef406ac56b57e6e2b8a7b95119772a623e60f49fa9a94c2f99b9e7",
    "size": 75410,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/event_spring.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/event_spring.webp"
   },
   {
    "file_name": "art/event_traveler.webp",
    "file_hash": "c1d54639dd7beb985cc2738f21ce9bcaab8cdb0e71b1b312fd6d30e71a9c2e3f",
    "size": 60652,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/event_traveler.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/event_traveler.webp"
   },
   {
    "file_name": "art/fire_fox.webp",
    "file_hash": "a9ff46b34e552cf21cfd3f6cde4e0a48cc6f27b4dbd74864ccca861e778c9af9",
    "size": 35476,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/fire_fox.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/fire_fox.webp"
   },
   {
    "file_name": "art/fire_fox_full.webp",
    "file_hash": "a2c0cfcfd9e472aa6269112beedf4ec01d63f5098d0862e6db2f25bf9c6fc851",
    "size": 100698,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/fire_fox_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/fire_fox_full.webp"
   },
   {
    "file_name": "art/forest_deer.webp",
    "file_hash": "b6114f7716c2dd6a0fc13c960e6dfe7a7d099a73090aede5c134994282752872",
    "size": 37192,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/forest_deer.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/forest_deer.webp"
   },
   {
    "file_name": "art/forest_deer_full.webp",
    "file_hash": "a2fb39e86499ff0ab6200eb92ed01d70a1da0e81d63e30f88e81e97c1cd9cb96",
    "size": 110066,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/forest_deer_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/forest_deer_full.webp"
   },
   {
    "file_name": "art/frost_bear.webp",
    "file_hash": "d4e54723d880bfacb89eb65b44c1b991f5a5988b15f5ee575cdca412426e8984",
    "size": 36266,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/frost_bear.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/frost_bear.webp"
   },
   {
    "file_name": "art/frost_bear_full.webp",
    "file_hash": "4f9819656c64d100ad09066fa1ac30c90461888fc1a8426355d8d3eeaa47cf69",
    "size": 120518,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/frost_bear_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/frost_bear_full.webp"
   },
   {
    "file_name": "art/frost_dragon.webp",
    "file_hash": "976e74bef92af59f8ff1950557cfd7a9f7545d338bf76f5d226944f695e6d287",
    "size": 42146,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/frost_dragon.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/frost_dragon.webp"
   },
   {
    "file_name": "art/frost_dragon_full.webp",
    "file_hash": "c6afde5e6d28202cefad11195a9a7f6b505674da84ae65c374c1f2dfe597fe73",
    "size": 124594,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/frost_dragon_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/frost_dragon_full.webp"
   },
   {
    "file_name": "art/gear_bug.webp",
    "file_hash": "e402c1f9ed884b69f05720cd767c193f7028696cb270235af509de5d8a128390",
    "size": 35588,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/gear_bug.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/gear_bug.webp"
   },
   {
    "file_name": "art/gear_bug_full.webp",
    "file_hash": "3324bbdb665998aaacfbee260ffee6f2b8c48c4f164e872b1e25e23cc3106d3f",
    "size": 81396,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/gear_bug_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/gear_bug_full.webp"
   },
   {
    "file_name": "art/hawk.webp",
    "file_hash": "2ebef3abeb2bbce835e0ccfd7e8061ce42b27548d7fcc93ccd1f13b15e995e72",
    "size": 32132,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/hawk.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/hawk.webp"
   },
   {
    "file_name": "art/hawk_full.webp",
    "file_hash": "2fcfacdfcbebebb97d0f62e2aaf6882cc1a786612fd00c1f2ff511ce97ff2813",
    "size": 101750,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/hawk_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/hawk_full.webp"
   },
   {
    "file_name": "art/hero_alchemist.webp",
    "file_hash": "d2c0f370f94e0127317d6ddb2129e449e8f7a2b9448162aba67d57993435611b",
    "size": 25300,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/hero_alchemist.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/hero_alchemist.webp"
   },
   {
    "file_name": "art/hero_alchemist_full.webp",
    "file_hash": "e1a3304b4b54d26b7dbc554a954ae5cd0fd39877817b0e5f2f984518f0f6888d",
    "size": 70738,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/hero_alchemist_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/hero_alchemist_full.webp"
   },
   {
    "file_name": "art/hero_keeper.webp",
    "file_hash": "78301f1717280b6a20d2a25cb0d718f198ad92318714e8dbf8177f717e4deee2",
    "size": 21054,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/hero_keeper.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/hero_keeper.webp"
   },
   {
    "file_name": "art/hero_keeper_full.webp",
    "file_hash": "5e9cca8b173c23fd037cf2f34f2c8cd32318d9696dd71e5812bbfd4efff7914d",
    "size": 47258,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/hero_keeper_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/hero_keeper_full.webp"
   },
   {
    "file_name": "art/hero_machinist.webp",
    "file_hash": "e5c0ffb22cd1fb77a1339a786277f6caec61da07a54ff203dc5423b9c421fb28",
    "size": 29140,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/hero_machinist.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/hero_machinist.webp"
   },
   {
    "file_name": "art/hero_machinist_full.webp",
    "file_hash": "5fa2f77013cb3203e2f5b52a240e434d4012293a0cbf1ace882e3058da7f3c70",
    "size": 59320,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/hero_machinist_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/hero_machinist_full.webp"
   },
   {
    "file_name": "art/hero_tamer.webp",
    "file_hash": "9b9c5b93980f6201d6dc95262fbfa07c5c323618ab635b01bdd7302438cbbdee",
    "size": 38026,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/hero_tamer.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/hero_tamer.webp"
   },
   {
    "file_name": "art/hero_tamer_full.webp",
    "file_hash": "d3c597b1f5f9e96fa59a050740ea41f6bc0985028a14ab56b4dc5756ba48c25c",
    "size": 80262,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/hero_tamer_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/hero_tamer_full.webp"
   },
   {
    "file_name": "art/iron_wolf.webp",
    "file_hash": "f13ff84f6a7156cc4b7a6ea1c8a8bed7f1c308fcc1d1a2102e10ccb583e41db9",
    "size": 37014,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/iron_wolf.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/iron_wolf.webp"
   },
   {
    "file_name": "art/iron_wolf_full.webp",
    "file_hash": "877a2227e771806436c52f9f954deb4d398f73e6146e2f908b2620f42c920a1c",
    "size": 110076,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/iron_wolf_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/iron_wolf_full.webp"
   },
   {
    "file_name": "art/item_exp.webp",
    "file_hash": "f3e30047560e3a0bf0e5d42851d33455767cd384aace358dd344aeabaab2c823",
    "size": 17190,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/item_exp.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/item_exp.webp"
   },
   {
    "file_name": "art/jade_dragon.webp",
    "file_hash": "b3e87c76d0d1454eb212b71bc5d7c95161bd65443c2137e6a30d5c40ea739d9f",
    "size": 40912,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/jade_dragon.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/jade_dragon.webp"
   },
   {
    "file_name": "art/jade_dragon_full.webp",
    "file_hash": "d73ac6503202c402620cb2a5325ba3432aaa28985174aabc36d224fa36ed80d3",
    "size": 103318,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/jade_dragon_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/jade_dragon_full.webp"
   },
   {
    "file_name": "art/jellyfish.webp",
    "file_hash": "1c7e49c278be6ee3252b24cba94468d38faeb0e902347d20fe62c4ac512d0771",
    "size": 37828,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/jellyfish.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/jellyfish.webp"
   },
   {
    "file_name": "art/jellyfish_full.webp",
    "file_hash": "0d5e2c3687ee76401db356f693ea963e1705652f4b5364f5a32b522ccfa40312",
    "size": 97694,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/jellyfish_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/jellyfish_full.webp"
   },
   {
    "file_name": "art/lava_drake.webp",
    "file_hash": "2bdd9090b3902534f3e8e7e1fc1b775e864b966d6ca1bcb076aae09664c23b86",
    "size": 42334,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/lava_drake.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/lava_drake.webp"
   },
   {
    "file_name": "art/lava_drake_full.webp",
    "file_hash": "b270ebe92f2089fc8f81c3d00331a5eeebcf3e1837626aa96a0927486f431368",
    "size": 124830,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/lava_drake_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/lava_drake_full.webp"
   },
   {
    "file_name": "art/maneater.webp",
    "file_hash": "f5712c318001ba547641441cb42a80f57106117818824b8b7f715b1e676f56e5",
    "size": 30630,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/maneater.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/maneater.webp"
   },
   {
    "file_name": "art/maneater_full.webp",
    "file_hash": "2daf1f6f3ec16a6f7b8b3c9adf57a9045b4651a39ab07e6264b2d4f066ae42e7",
    "size": 93572,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/maneater_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/maneater_full.webp"
   },
   {
    "file_name": "art/mantis.webp",
    "file_hash": "63375fa48217556afdadc531f29b1cdf714cfd43948f1f96a15efbfc7765596b",
    "size": 31260,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/mantis.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/mantis.webp"
   },
   {
    "file_name": "art/mantis_full.webp",
    "file_hash": "a6c2edbfae6b90feb8155f1ef5eb0370986728197c56646caca99b1f0e15e4c1",
    "size": 100808,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/mantis_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/mantis_full.webp"
   },
   {
    "file_name": "art/medusa.webp",
    "file_hash": "6f4910f8e3465e92d63e7db06c126b02aaae55052ac8e5f2e807c1c979a8b288",
    "size": 35250,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/medusa.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/medusa.webp"
   },
   {
    "file_name": "art/medusa_full.webp",
    "file_hash": "64d896d96ddf7fba0d05c6a7c43b5ef81cf71c06a3f24952614c448ca6aa4a7d",
    "size": 107562,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/medusa_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/medusa_full.webp"
   },
   {
    "file_name": "art/moss_turtle.webp",
    "file_hash": "6396c744d12ed1806eb6cf6095232ecd7d3b9c34e5415ca76ed37c412ebf97d4",
    "size": 39060,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/moss_turtle.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/moss_turtle.webp"
   },
   {
    "file_name": "art/moss_turtle_full.webp",
    "file_hash": "d214f46b3477c2c21fd408a01d219a3a70bc1dc0dbbccabe2e28b28811f45798",
    "size": 135148,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/moss_turtle_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/moss_turtle_full.webp"
   },
   {
    "file_name": "art/mushroom.webp",
    "file_hash": "4acc5aee6c3c7a3b27b3be5d9c97d5017a58227b5c17edf6df6306e3a239a606",
    "size": 28594,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/mushroom.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/mushroom.webp"
   },
   {
    "file_name": "art/mushroom_full.webp",
    "file_hash": "e5dc091b563550f7b2de705d132fc8a55643b144dd0fb20e32d1ecc85fd96a40",
    "size": 94394,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/mushroom_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/mushroom_full.webp"
   },
   {
    "file_name": "art/node_arena.webp",
    "file_hash": "70a20120badde192bdc6a7a5026c6faad05e0e830cea5956d89b0b4db83c8a42",
    "size": 17044,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/node_arena.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/node_arena.webp"
   },
   {
    "file_name": "art/node_elite.webp",
    "file_hash": "df0ccf1ab2f7ca43cd6198c354dd8a79403a5b26e8ce2044d980973162cdff05",
    "size": 12742,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/node_elite.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/node_elite.webp"
   },
   {
    "file_name": "art/node_event.webp",
    "file_hash": "04c99927c55af5c22b8c908d7b124f02e748c71986e69dd76da8a4a968c7262e",
    "size": 15544,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/node_event.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/node_event.webp"
   },
   {
    "file_name": "art/node_shop.webp",
    "file_hash": "bfe83782e3e50d2ece0894299b50f1cefc0b2ce96994ce1ac42c06f6356fba5c",
    "size": 18724,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/node_shop.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/node_shop.webp"
   },
   {
    "file_name": "art/node_training.webp",
    "file_hash": "a5ff36d2296078eb428888e9554353a7174bc5786c69c9438224faf01d04b0fc",
    "size": 15892,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/node_training.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/node_training.webp"
   },
   {
    "file_name": "art/node_treasure.webp",
    "file_hash": "b5ff73b4f9a93cdef4b21d2f82d719f3b65196503f4a3ee1c31744db971dad88",
    "size": 21402,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/node_treasure.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/node_treasure.webp"
   },
   {
    "file_name": "art/node_wild.webp",
    "file_hash": "074b0c39dc0ccfc8a954a28d1d1806f771965b6ad559644bfb9fec1c10439c34",
    "size": 17410,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/node_wild.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/node_wild.webp"
   },
   {
    "file_name": "art/pangolin.webp",
    "file_hash": "96cb40c68aa526f81c8c80e5c409b41f0083b8a22014175276dfa9b547b0df34",
    "size": 37666,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/pangolin.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/pangolin.webp"
   },
   {
    "file_name": "art/pangolin_full.webp",
    "file_hash": "028b507f070ceda27f9639d8ac7c1f50b1464a64cf63768834a2f3bbe9cda2b1",
    "size": 120132,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/pangolin_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/pangolin_full.webp"
   },
   {
    "file_name": "art/plague_beetle.webp",
    "file_hash": "509b13c811feab0e3a235aa24d200a8273159c1267d59de0600d06061c731afa",
    "size": 35986,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/plague_beetle.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/plague_beetle.webp"
   },
   {
    "file_name": "art/plague_beetle_full.webp",
    "file_hash": "f02ac909bbb99d293cf1fa4508f4a374751e58652ce00b344f48bfea608f9df6",
    "size": 95428,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/plague_beetle_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/plague_beetle_full.webp"
   },
   {
    "file_name": "art/rage_boar.webp",
    "file_hash": "a6115ddaa06f8c483a9b45749c09bddabec89f60c08c2417a6a588a0507b444b",
    "size": 37042,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/rage_boar.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/rage_boar.webp"
   },
   {
    "file_name": "art/rage_boar_full.webp",
    "file_hash": "42680726de5787ead4f238cf326850038fd7027685ba7e9c478d4a41cec55555",
    "size": 108082,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/rage_boar_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/rage_boar_full.webp"
   },
   {
    "file_name": "art/red_whelp.webp",
    "file_hash": "9087008ad67a1f4f3617a22a1af814c971c1bb900351f50a213c8d903e36d9fe",
    "size": 37606,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/red_whelp.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/red_whelp.webp"
   },
   {
    "file_name": "art/red_whelp_full.webp",
    "file_hash": "02358a1b61af6672b7f648ef7f780f19ea142231fc46dc2b7656f99fe3e8d17f",
    "size": 126342,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/red_whelp_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/red_whelp_full.webp"
   },
   {
    "file_name": "art/relic_beast_fang.webp",
    "file_hash": "81ab56786e3aaa63e865bed6e31da4d6ffbbcc91417a0fe35935b6221b18bbb5",
    "size": 16190,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/relic_beast_fang.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/relic_beast_fang.webp"
   },
   {
    "file_name": "art/relic_chain.webp",
    "file_hash": "2306aaf21288d1780291ae3625cfdd1e5f9f4b3b8554ddba17fc178951b0e6ba",
    "size": 17418,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/relic_chain.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/relic_chain.webp"
   },
   {
    "file_name": "art/relic_dragon_scale.webp",
    "file_hash": "ecff7fde86b24a633b675ad4b0c49cd299ffe783def7f30b2fa3526ad0a5fd05",
    "size": 20698,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/relic_dragon_scale.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/relic_dragon_scale.webp"
   },
   {
    "file_name": "art/relic_emblem.webp",
    "file_hash": "fa57f429b0444fe5e311fd815745b0930b69ebc06868158ab5a713c56dbc8d39",
    "size": 26114,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/relic_emblem.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/relic_emblem.webp"
   },
   {
    "file_name": "art/relic_eye.webp",
    "file_hash": "fb08cc894bc63fe43b2de006145e1431ca7eabe422696468a46ecd9013b56691",
    "size": 19938,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/relic_eye.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/relic_eye.webp"
   },
   {
    "file_name": "art/relic_fang.webp",
    "file_hash": "24fa9c3767e71656e30b3b85fddf498938e866325de5bc992ca9c1b22d9f47ed",
    "size": 10604,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/relic_fang.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/relic_fang.webp"
   },
   {
    "file_name": "art/relic_feather.webp",
    "file_hash": "5edc0e252bf3bd3eeb1356569ce22e3e7446fed1c677d012b325070877a142f1",
    "size": 15354,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/relic_feather.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/relic_feather.webp"
   },
   {
    "file_name": "art/relic_fertile_soil.webp",
    "file_hash": "97c318f01c5773a52e57560415207081c057669f2b7c399f4aec2aed72f21edc",
    "size": 26050,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/relic_fertile_soil.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/relic_fertile_soil.webp"
   },
   {
    "file_name": "art/relic_gearbox.webp",
    "file_hash": "05a80f5044270a986c5fd8197e98105a701cee20eda4abdf481ee8992c09003b",
    "size": 25092,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/relic_gearbox.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/relic_gearbox.webp"
   },
   {
    "file_name": "art/relic_harp.webp",
    "file_hash": "2351cbba99b6d76935f845d58ce8b31bc245cebd8b16a5e62f94cd8be8e441af",
    "size": 17502,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/relic_harp.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/relic_harp.webp"
   },
   {
    "file_name": "art/relic_heart.webp",
    "file_hash": "29ac7bbde0dde293066ec6de0f864bbd12449f5d7e9dd97659883b7cc6bbf1ca",
    "size": 15696,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/relic_heart.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/relic_heart.webp"
   },
   {
    "file_name": "art/relic_herb.webp",
    "file_hash": "70fd86dce248dde1e8beb437b6030eb7b8d855754a9ea0e5a2940e32b9ce7f05",
    "size": 16954,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/relic_herb.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/relic_herb.webp"
   },
   {
    "file_name": "art/relic_hourglass.webp",
    "file_hash": "f295ab933fd69af9a0a61d6ef54354d2c936e0ea1eda5aaf8f2530e0d8b33687",
    "size": 20456,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/relic_hourglass.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/relic_hourglass.webp"
   },
   {
    "file_name": "art/relic_ice_crystal.webp",
    "file_hash": "479b5c11a2748e761175fe66562c61df13574439d5795e3234868ce0623ca6bd",
    "size": 16140,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/relic_ice_crystal.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/relic_ice_crystal.webp"
   },
   {
    "file_name": "art/relic_miasma.webp",
    "file_hash": "7132904905c9b8901947c275f356a0b585cd0bb0b971b3e33de55355df43bcf1",
    "size": 16026,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/relic_miasma.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/relic_miasma.webp"
   },
   {
    "file_name": "art/relic_mud_bell.webp",
    "file_hash": "df0b8a6acb23d14e249089f9fee5cc7a9f3f433c986f6581c068fa3ceffef9b8",
    "size": 14454,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/relic_mud_bell.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/relic_mud_bell.webp"
   },
   {
    "file_name": "art/relic_oil.webp",
    "file_hash": "df62ea6f941302a303a90df9990cae7421f4b36b0a985927ace07ce7baee7460",
    "size": 14118,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/relic_oil.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/relic_oil.webp"
   },
   {
    "file_name": "art/relic_seed.webp",
    "file_hash": "a54145835cac258acd5c173ac30f8116a8abae18474d1092bd42fd5b45c615b7",
    "size": 14812,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/relic_seed.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/relic_seed.webp"
   },
   {
    "file_name": "art/relic_spirit_stone.webp",
    "file_hash": "bee8fb5fe8a1e5ba17b3c7e0b72213e235a80eab3dde22ad0fae44def71a369c",
    "size": 17976,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/relic_spirit_stone.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/relic_spirit_stone.webp"
   },
   {
    "file_name": "art/relic_titan_belt.webp",
    "file_hash": "d336f6b5076f3b2b58cad65701738b41172d8dddd959de7e3da6282c36ebd16e",
    "size": 14106,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/relic_titan_belt.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/relic_titan_belt.webp"
   },
   {
    "file_name": "art/relic_tower_shield.webp",
    "file_hash": "4f557e925006a381543ad1632566847f83649c878a5930009d2cb8af2e66bef5",
    "size": 14138,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/relic_tower_shield.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/relic_tower_shield.webp"
   },
   {
    "file_name": "art/relic_venom_vial.webp",
    "file_hash": "863a40fa2e9de50cdd47aa33bdc047e24d02fe8c8c2382605f70ca1387d5d4db",
    "size": 17612,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/relic_venom_vial.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/relic_venom_vial.webp"
   },
   {
    "file_name": "art/relic_whetstone.webp",
    "file_hash": "affc45d5587a606a235929f1c9c3c5ac2a7f628e81acee5c5a298f7f65ce84b3",
    "size": 18784,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/relic_whetstone.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/relic_whetstone.webp"
   },
   {
    "file_name": "art/rocket_pod.webp",
    "file_hash": "0ca50bb529ffcc5ea9cbc21ca413c1bc34acd197bcf8df7a7c7ecf8affa6db08",
    "size": 32210,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/rocket_pod.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/rocket_pod.webp"
   },
   {
    "file_name": "art/rocket_pod_full.webp",
    "file_hash": "9e1ddcd08580c1f036e37cea3199b6cf630ec6727f92fd1bf6a5350c153de47f",
    "size": 81390,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/rocket_pod_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/rocket_pod_full.webp"
   },
   {
    "file_name": "art/shaman.webp",
    "file_hash": "f76a2b3f66606523e1933d115e878a25cf571d02256ff91e4e28c285348cfbd3",
    "size": 36934,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/shaman.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/shaman.webp"
   },
   {
    "file_name": "art/shaman_full.webp",
    "file_hash": "22b5144579ef1aa6486468118197853e9be4b2e4b9dce99239b316c667e8f41b",
    "size": 109366,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/shaman_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/shaman_full.webp"
   },
   {
    "file_name": "art/slime.webp",
    "file_hash": "171c4b801f815868ab542f073ed178be6a5b9dfa34bd8eb761f820ca2937ccba",
    "size": 27466,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/slime.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/slime.webp"
   },
   {
    "file_name": "art/slime_full.webp",
    "file_hash": "079f1fe7877e6a0364dcdc310f9b553ba11957c031dfdc409ded14e029e3d968",
    "size": 101648,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/slime_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/slime_full.webp"
   },
   {
    "file_name": "art/spark_beetle.webp",
    "file_hash": "f0273aa6c67094f90fa1acf65a57ef2de52d950c25259f46f488316a8e118a09",
    "size": 32526,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/spark_beetle.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/spark_beetle.webp"
   },
   {
    "file_name": "art/spark_beetle_full.webp",
    "file_hash": "2128fdbc0f43c9a885d1f0574dfa296be893d37cfbb5615e44405cead68572c5",
    "size": 60856,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/spark_beetle_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/spark_beetle_full.webp"
   },
   {
    "file_name": "art/star_apprentice.webp",
    "file_hash": "7105cc0cd47112ea8bc8dadf807bfe1a3a1888414ad378ef608f15a4625f50e6",
    "size": 32570,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/star_apprentice.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/star_apprentice.webp"
   },
   {
    "file_name": "art/star_apprentice_full.webp",
    "file_hash": "63af0600c839d38dfb4d61bb5b9dce0df2edc77dfd40b563481b30648bc1df74",
    "size": 98290,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/star_apprentice_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/star_apprentice_full.webp"
   },
   {
    "file_name": "art/steam_tank.webp",
    "file_hash": "90b14740471f290b6c20e9bc204fd20f5461fdaf0c0ade6088f55ec007bbda14",
    "size": 37842,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/steam_tank.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/steam_tank.webp"
   },
   {
    "file_name": "art/steam_tank_full.webp",
    "file_hash": "a40f6737a5942e45da37cca505fd5fdc9b16cbe986777ef1250faafe19b37086",
    "size": 137332,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/steam_tank_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/steam_tank_full.webp"
   },
   {
    "file_name": "art/stone_giant.webp",
    "file_hash": "7b6b2c194355629d51be4541dc80fd99196160faebfbf975a5262c974c3a9079",
    "size": 27940,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/stone_giant.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/stone_giant.webp"
   },
   {
    "file_name": "art/stone_giant_full.webp",
    "file_hash": "b0f996f37ac3c90708657eb6428cf104baabe7b33bb4ac8b85d6a479d7ac73fd",
    "size": 111550,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/stone_giant_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/stone_giant_full.webp"
   },
   {
    "file_name": "art/sunflower.webp",
    "file_hash": "1ff179b6156cd8db621b521aa99ef6d2ce5b90368f31cc628845239a1bea083d",
    "size": 36614,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/sunflower.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/sunflower.webp"
   },
   {
    "file_name": "art/sunflower_full.webp",
    "file_hash": "5098f14d76744ed6f1f784d66699f1d5d97b794ec6af24b88a9fe9fcfd1e6e91",
    "size": 92852,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/sunflower_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/sunflower_full.webp"
   },
   {
    "file_name": "art/thorn_vine.webp",
    "file_hash": "93360fbdc0051799dcbdb9bda267c9d64c65be3d377715949433df2ab469936b",
    "size": 35804,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/thorn_vine.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/thorn_vine.webp"
   },
   {
    "file_name": "art/thorn_vine_full.webp",
    "file_hash": "7f9f162612722c345d74eec461d34630e5409e2c8d19b15c53c8fe05f8872e6e",
    "size": 110792,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/thorn_vine_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/thorn_vine_full.webp"
   },
   {
    "file_name": "art/thunder_ram.webp",
    "file_hash": "bb143c0e04d9a162340d46d753df5adad6ad9180999e6983fac5cfff333d461a",
    "size": 40120,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/thunder_ram.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/thunder_ram.webp"
   },
   {
    "file_name": "art/thunder_ram_full.webp",
    "file_hash": "3eb30c6f86cd1115897c7a95edc218363c1d8ca792a3649adc83fb824dcb82de",
    "size": 115650,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/thunder_ram_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/thunder_ram_full.webp"
   },
   {
    "file_name": "art/toad.webp",
    "file_hash": "d459640cdab6239ae0fb266db9725e29bfca2a434df130444e22eb429c87ca8c",
    "size": 35170,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/toad.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/toad.webp"
   },
   {
    "file_name": "art/toad_full.webp",
    "file_hash": "b2bb30c0d716e524e1290580c7a0c68b0c4ada916cf54e51daf499a8a10d531b",
    "size": 95402,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/toad_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/toad_full.webp"
   },
   {
    "file_name": "art/ui_bench.webp",
    "file_hash": "11504c4f7de57bd07079c9622c942650ea5f4bbd51c9fdbe09d6a857741ba48f",
    "size": 44364,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/ui_bench.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/ui_bench.webp"
   },
   {
    "file_name": "art/ui_board.webp",
    "file_hash": "9e5b61ed9282480f8d0cfd71b3785802243efcf855ee4a43f73341394f4d8aaa",
    "size": 47206,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/ui_board.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/ui_board.webp"
   },
   {
    "file_name": "art/ui_logo.webp",
    "file_hash": "5e86bce989ed92120f0e2b922e5888f3aed4c4e3fb39032499b4785b80c299c8",
    "size": 25988,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/ui_logo.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/ui_logo.webp"
   },
   {
    "file_name": "art/volcano_turtle.webp",
    "file_hash": "ee9e81913e71bcaa04814a89fb9020c8ae8a71dd944eb0feec3434c8d81478ef",
    "size": 34394,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/volcano_turtle.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/volcano_turtle.webp"
   },
   {
    "file_name": "art/volcano_turtle_full.webp",
    "file_hash": "5f4cbd88b7297216a6bb136e8e228e46622ca43d195ef6737e3b06524eb31799",
    "size": 118520,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/volcano_turtle_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/volcano_turtle_full.webp"
   },
   {
    "file_name": "art/wind_chime.webp",
    "file_hash": "a33bb91290a05d94364109cb8c5d0620fc89811a20d104400b1c0556a77d6a64",
    "size": 35600,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/wind_chime.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/wind_chime.webp"
   },
   {
    "file_name": "art/wind_chime_full.webp",
    "file_hash": "7d1d613374f3376d836fda17e697461b9267752765273fe4f0eadc184137a6cb",
    "size": 106840,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/art/wind_chime_full.webp"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/art/wind_chime_full.webp"
   },
   {
-   "file_name": "assets/esm-Dk1eiaXw.js",
-   "file_hash": "25323f9088994b7b8e3675973b5be8e67cb8f8d1a102043cac6652474d6fc90c",
+   "file_name": "assets/esm-BfH3dYUa.js",
+   "file_hash": "1fb248d8d1a45a05c2bb1a99ab0a9f6696ee057d4d047ed25b96c5e1ea90c82b",
    "size": 328,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/assets/esm-Dk1eiaXw.js"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/assets/esm-BfH3dYUa.js"
   },
   {
-   "file_name": "assets/index-9HJUJFuR.js",
-   "file_hash": "c8c91b29c3b2f655e913bdd07a3dd78f941b414700cd0de7f790fba0a260c3aa",
-   "size": 452948,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/assets/index-9HJUJFuR.js"
+   "file_name": "assets/index-CcqzM1cT.css",
+   "file_hash": "e60162c19fa07962f35015d329ebc1338933adaf10109403aaf95b2aa4d1908b",
+   "size": 67298,
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/assets/index-CcqzM1cT.css"
   },
   {
-   "file_name": "assets/index-CHZSZzgA.css",
-   "file_hash": "14f6064cb64619d2886879c707f3bf2b5df26bc4fe7ee58932d46260ffe58ae9",
-   "size": 50202,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/assets/index-CHZSZzgA.css"
+   "file_name": "assets/index-DWbbjUuC.js",
+   "file_hash": "9b4cbb101f93ba221fbe09a9b163a32261e01654319c9563b14d2774d0e548f3",
+   "size": 465558,
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/assets/index-DWbbjUuC.js"
   },
   {
-   "file_name": "assets/web-CYT0XZl6.js",
-   "file_hash": "3b2d294c9392f284cffab1c3f84159b3f6d4f8b8645988022ae7022ba0855d96",
+   "file_name": "assets/web-B4ypoVk9.js",
+   "file_hash": "49d60516e99976614f8b7cd8895ad80c1f50c627ce4cdc26c6e33d39bbc9db9a",
    "size": 758,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/assets/web-CYT0XZl6.js"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/assets/web-B4ypoVk9.js"
   },
   {
-   "file_name": "assets/web-QwLYgown.js",
-   "file_hash": "e5102cc20ac89c419e2fc68a1538242cbd227496981474351e05ec40b24c1f6e",
+   "file_name": "assets/web-h2TLhDoT.js",
+   "file_hash": "ad8846ce34ab626eeeb17d695b849bae7ad41d81ab741ce07c7b5a4dddc8cd94",
    "size": 5345,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/assets/web-QwLYgown.js"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/assets/web-h2TLhDoT.js"
   },
   {
    "file_name": "audio/battle.mp3",
    "file_hash": "317ec8da9ac451a307b775fc0216ccffd41c29dd96541796fc48ec650bf53f6e",
    "size": 1151286,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/audio/battle.mp3"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/audio/battle.mp3"
   },
   {
    "file_name": "audio/battle_b.mp3",
    "file_hash": "e31df2d7b46f268b2abe9fec78c15f3e9e16293dae1a0cc028cb74528f3be1d9",
    "size": 660943,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/audio/battle_b.mp3"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/audio/battle_b.mp3"
   },
   {
    "file_name": "audio/boss.mp3",
    "file_hash": "ee37bcf0e13430cf053c40c10a0da39ecf5dd62f657ca75040a6be9848aae9fc",
    "size": 447000,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/audio/boss.mp3"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/audio/boss.mp3"
   },
   {
    "file_name": "audio/crystal_cave.mp3",
    "file_hash": "6d34cb29249b1b64a9eeeda907fb1f850046ae1d1441e7698ac48258758b5bec",
    "size": 496372,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/audio/crystal_cave.mp3"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/audio/crystal_cave.mp3"
   },
   {
    "file_name": "audio/dark_forest.mp3",
    "file_hash": "b5c4d81f76011ea655e79b28befb42fba61b9a84a339b6f462bed1b5f209741a",
    "size": 931421,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/audio/dark_forest.mp3"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/audio/dark_forest.mp3"
   },
   {
    "file_name": "audio/magic_town.mp3",
    "file_hash": "6386366ab3532a30cdabe3bba560be0ffa2036a6aa8c79bf91672b6ffaada64b",
    "size": 557649,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/audio/magic_town.mp3"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/audio/magic_town.mp3"
   },
   {
    "file_name": "audio/mysterious.mp3",
    "file_hash": "4623b09ba23d2c19d2a310ecd8136ff63e0e9685ecce1cf4bc0362859c4b35b8",
    "size": 429759,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/audio/mysterious.mp3"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/audio/mysterious.mp3"
   },
   {
    "file_name": "audio/new_town.mp3",
    "file_hash": "b34626a0928e2035b376334324fdc1e990af9d6e3d290d9efa81f6319a02c0da",
    "size": 623464,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/audio/new_town.mp3"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/audio/new_town.mp3"
   },
   {
    "file_name": "audio/rising_moon.mp3",
    "file_hash": "f4d509267fe2180dd280eeea4067223e3e5be5d6219848bd7bf9dec540731ca4",
    "size": 2248009,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/audio/rising_moon.mp3"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/audio/rising_moon.mp3"
   },
   {
    "file_name": "audio/swords.mp3",
    "file_hash": "4149c9e69272a12caf144096dc762b3a36cb42516f148ac5a7754aaa5f60d170",
    "size": 884029,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/audio/swords.mp3"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/audio/swords.mp3"
   },
   {
    "file_name": "audio/tower_inn.mp3",
    "file_hash": "ea87a5ce2e5529f51f6ba583d2e1e84f762c017eb321d76f15807fae1b60f9e1",
    "size": 1055515,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/audio/tower_inn.mp3"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/audio/tower_inn.mp3"
   },
   {
    "file_name": "audio/town.mp3",
    "file_hash": "2657861d5107d4a3c01ef81cb6a4d61ddd5e7a054b6da57e658373d79d0c3466",
    "size": 1316581,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/audio/town.mp3"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/audio/town.mp3"
   },
   {
    "file_name": "index.html",
-   "file_hash": "f03321f70f9be65953dc313b378e9fff8c440316655649d1cfde3dbb21f042b1",
+   "file_hash": "9d5c13ef4b34b9092df7371c4426f8c4e3738045ea79fc887d1324241f353ef2",
    "size": 504,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/index.html"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/index.html"
   },
   {
    "file_name": "ota-manifest.json",
-   "file_hash": "7d6eb1adf6c682ba507cc37d0d90c06f94b48c424c0b8109cda6be911b136259",
+   "file_hash": "926ba85e22bd954782947695a69c7dca4db7dd01065b0caefa4bc9971d0766eb",
    "size": 23808,
-   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@b624bcfc24be77bdfd76525c1487447ab0259a81/www/ota-manifest.json"
+   "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@8a4c6585c33ed17b9887bfe5488c89105eb53b9a/www/ota-manifest.json"
   }
  ]
 }
