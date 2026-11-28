@@ -27,7 +27,7 @@ export function tileHTML(u: Unit, opts: { selected?: boolean; battle?: boolean; 
   const { w, h } = defSpan(def);
   const pos = p.r !== undefined ? `grid-row:${p.r + 1}/span ${h};grid-column:${p.c + 1}/span ${w};` : '';
   const cdText = d.cd !== undefined ? d.cd + 's' : def.expire ? '孵化' : def.triggers?.some((t) => t.actions?.length) ? '触发' : '被动';
-  return `<div class="tile r-${def.race} sz-${def.size} or-${def.orient} t${def.tier}${opts.selected ? ' sel' : ''}" data-uid="${u.uid}" data-side="${opts.side ?? 0}" style="${pos}">
+  return `<div class="tile r-${def.race} sz-${def.size} or-${def.orient} t${def.tier}${opts.selected ? ' sel' : ''}" data-uid="${u.uid}" data-def="${def.id}" data-side="${opts.side ?? 0}" style="${pos}">
     ${artOrIcon(def.id, def.art, 't-art', def.icon)}
     <span class="t-name">${esc(def.name)}</span>
     ${u.star > 1 ? `<span class="t-star">${stars(u.star)}</span>` : ''}
