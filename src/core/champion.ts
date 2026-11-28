@@ -2,7 +2,7 @@
 import type { Loadout, Placed } from './types';
 import { HERO_MAP, RELIC_MAP } from '../data/relics';
 import { PARTNER_MAP } from '../data/partners';
-import type { DiffSpec } from './config';
+import { CONFIG, type DiffSpec } from './config';
 
 export interface Champion {
   id: string;
@@ -60,7 +60,7 @@ export function championLoadout(c: Champion, diff?: DiffSpec): Loadout {
     icon: h.icon,
     art: h.art,
     img: 'hero_' + h.id,
-    maxHp: Math.round((h.hp + 20 * (c.level - 1) + (c.bonusHp ?? 0)) * (diff?.hp ?? 1)),
+    maxHp: Math.round(((h.hp + 20 * (c.level - 1)) * CONFIG.hpScale + (c.bonusHp ?? 0)) * (diff?.hp ?? 1)),
     board: c.board.map((u, i) => ({ ...u, uid: 3000 + i })),
     effects: [h.effect, ...(c.level >= 5 ? [h.lv5Effect] : []), ...c.relics.map((id) => RELIC_MAP[id].effect)],
     relicIds: [...c.relics],

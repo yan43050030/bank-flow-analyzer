@@ -23,7 +23,13 @@ export interface DiffSpec {
 }
 
 export const DEFAULT_CONFIG = {
-  startGold: 5,
+  startGold: 12,
+  /** 双方主角生命倍率（越高战斗越久） */
+  hpScale: 1.5,
+  /** 商店每次出几个伙伴 */
+  shopPartners: 5,
+  /** 商店里每个伙伴格子有多大几率出你已有的伙伴（方便凑三连） */
+  shopOwnedChance: 0.25,
   /** 伙伴买价 = 梯队价 + 体型加价 */
   partnerPrice: { 1: 3, 2: 5, 3: 8 } as Record<Tier, number>,
   sizePrice: { s: 0, m: 2, l: 4 } as Record<Size, number>,
@@ -31,7 +37,7 @@ export const DEFAULT_CONFIG = {
   /** 生命药剂：永久提高最大生命，每买一瓶涨价 */
   potionPrice: 4,
   potionStep: 1,
-  potionHp: 25,
+  potionHp: 40,
   expPrice: 5,
   expItemAmount: 4,
   /** 商店刷新：第一次免费，之后每次 +refreshStep */
@@ -39,12 +45,12 @@ export const DEFAULT_CONFIG = {
   /** 卖价 = 买价（按 ★1 份数折算）× sellRate */
   sellRate: 0.6,
   reward: {
-    wildGold: 5,
-    eliteGold: 7,
-    arenaWinGold: 7,
-    arenaLoseGold: 5,
+    wildGold: 9,
+    eliteGold: 13,
+    arenaWinGold: 13,
+    arenaLoseGold: 9,
     /** 每段旅程额外金币（取整） */
-    goldPerSegment: 0.5,
+    goldPerSegment: 1,
     wildExp: 2,
     eliteExp: 4,
     arenaWinExp: 3,
@@ -63,7 +69,7 @@ export const DEFAULT_CONFIG = {
   difficulty: {
     easy: { name: '简单', desc: '敌人较弱，适合熟悉玩法', power: 0.9, hp: 0.9, extraUnits: -1, star: -0.1, relics: -1, gold: 1.1, enchantBuys: 4, potions: 12, lives: 5, relicChoices: 3, nodes: { wild: 0.9, elite: 0.7, shop: 1.2, enchanter: 1.1, event: 1, training: 1.1, treasure: 1.2 } },
     normal: { name: '普通', desc: '标准体验', power: 1, hp: 1, extraUnits: 0, star: 0, relics: 0, gold: 1, enchantBuys: 3, potions: 8, lives: 5, relicChoices: 3, nodes: { wild: 1, elite: 1, shop: 1, enchanter: 1, event: 1, training: 1, treasure: 1 } },
-    hard: { name: '困难', desc: '敌人更多、更强、血更厚', power: 1, hp: 1.12, extraUnits: 2, star: 0.06, relics: 1, gold: 0.95, enchantBuys: 2, potions: 6, lives: 4, relicChoices: 2, nodes: { wild: 1.2, elite: 1.4, shop: 0.8, enchanter: 0.7, event: 0.9, training: 0.8, treasure: 0.6 } },
+    hard: { name: '困难', desc: '敌人更多、更强、血更厚', power: 1, hp: 1.12, extraUnits: 1, star: 0.06, relics: 1, gold: 0.95, enchantBuys: 2, potions: 6, lives: 4, relicChoices: 2, nodes: { wild: 1.2, elite: 1.4, shop: 0.8, enchanter: 0.7, event: 0.9, training: 0.8, treasure: 0.6 } },
     nightmare: { name: '噩梦', desc: '敌人满编高星，金币更少', power: 1.05, hp: 1.25, extraUnits: 3, star: 0.12, relics: 2, gold: 0.9, enchantBuys: 1, potions: 4, lives: 1, relicChoices: 2, nodes: { wild: 1.3, elite: 1.7, shop: 0.65, enchanter: 0.5, event: 0.8, training: 0.6, treasure: 0.4 } },
   } as Record<Difficulty, DiffSpec>,
 };

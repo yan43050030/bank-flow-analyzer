@@ -70,6 +70,47 @@ export const EVENTS: EventDef[] = [
       { id: 'coins', label: '收集泉边的金砂', hint: '获得 4 金' },
     ],
   },
+  // ── 不利事件：怎么选都要付出代价，只能选损失小的 ──
+  {
+    id: 'bandits', title: '山贼拦路', icon: '🗡️',
+    text: '几个蒙面山贼跳出来：“此路是我开！留下买路钱！”',
+    options: [
+      { id: 'pay', label: '交钱', hint: '失去 5 金（不够就全交出去）' },
+      { id: 'fight', label: '硬闯', hint: '一半几率甩开他们并抢到 6 金；一半几率被打伤，信心 -1' },
+    ],
+  },
+  {
+    id: 'storm', title: '暴风雨', icon: '⛈️',
+    text: '天色骤变，狂风夹着冰雹砸下来，队伍被冲得七零八落。',
+    options: [
+      { id: 'shelter', label: '找地方躲雨', hint: '耽误行程，失去 3 金' },
+      { id: 'push', label: '冒雨赶路', hint: '最弱的一个伙伴走散了（失去它），但获得 3 经验' },
+    ],
+  },
+  {
+    id: 'thief', title: '扒手', icon: '🦝',
+    text: '一只浣熊叼着你的钱袋窜进了树丛！',
+    options: [
+      { id: 'chase', label: '追上去', hint: '一半几率追回并多捡 3 金；一半几率追丢，失去 5 金' },
+      { id: 'let', label: '算了', hint: '失去 3 金' },
+    ],
+  },
+  {
+    id: 'miasma', title: '瘴气沼泽', icon: '☠️',
+    text: '前方是一片冒着紫色气泡的沼泽，绕过去要多走很远。',
+    options: [
+      { id: 'cross', label: '直接穿过', hint: '主角最大生命永久 -20' },
+      { id: 'detour', label: '绕路', hint: '失去 4 金' },
+    ],
+  },
+  {
+    id: 'cursed', title: '诅咒石像', icon: '🗿',
+    text: '路边的石像突然睁开眼睛：“献上祭品，否则留下你的勇气。”',
+    options: [
+      { id: 'offer', label: '献上一个伙伴', hint: '失去阵上最弱的一个伙伴，石像给你 1 个随机秘宝' },
+      { id: 'refuse', label: '拒绝', hint: '信心 -1' },
+    ],
+  },
 ];
 
 export const EVENT_MAP: Record<string, EventDef> = Object.fromEntries(EVENTS.map((e) => [e.id, e]));

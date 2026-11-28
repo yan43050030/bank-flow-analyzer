@@ -158,7 +158,7 @@ export const CHAPTERS: Chapter[] = [
       id: 'extinguisher', name: '熄灯者', title: '最后的点灯人', icon: '🕯️', art: 'candle-skull',
       desc: '身披星空斗篷的老点灯人，手持熄灭的长杆灯，脸隐在兜帽阴影中，身边环绕着漂浮的碎星',
       fixed: [['shaman', 2], ['star_apprentice', 2], ['stone_giant', 1], ['medusa', 1]], alts: [[['shaman', 2], ['jellyfish', 2], ['ice_fire_fox', 2], ['stone_giant', 1]], [['medusa', 2], ['star_apprentice', 2], ['frost_wisp', 2], ['drummer', 1]]],
-      hpMul: 1.2, relics: ['spirit_stone', 'eye', 'heart'],
+      hpMul: 1.45, relics: ['spirit_stone', 'eye', 'heart', 'whetstone', 'hourglass'],
     },
   },
 ];

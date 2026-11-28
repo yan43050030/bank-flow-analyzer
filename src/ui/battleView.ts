@@ -655,12 +655,17 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     cancelAnimationFrame(raf);
     const won = b.winner === 0;
     const res = el.querySelector('.bresult') as HTMLElement;
-    const top = [...b.units[0]].sort((x, y) => y.dealt - x.dealt).slice(0, 5);
-    const maxDealt = Math.max(1, ...top.map((u) => u.dealt));
+    const topOf = (sd: Side) => [...b.units[sd]].sort((x, y) => y.dealt - x.dealt).slice(0, 6);
+    const tops = [topOf(0), topOf(1)];
+    let maxDealt = 1;
     const row = (u: UnitState, i: number) => {
       const d = partnerDef(u.def.id);
       const k = d.actions[0]?.kind ?? 'passive';
       return `<div class="st-row sk-${k}" style="animation-delay:${0.35 + i * 0.08}s"><span class="st-ava">${artOrIcon(d.id, d.art, '', d.icon)}</span><span class="st-name">${esc(d.name)}${u.star > 1 ? ` <small>${'★'.repeat(u.star)}</small>` : ''}</span><span class="st-bar"><i style="width:${(u.dealt / maxDealt) * 100}%"></i></span><span class="st-num">${u.dealt}</span><span class="st-act">×${u.activations}</span></div>`;
+    };
+    const rowsOf = (sd: Side) => {
+      maxDealt = Math.max(1, ...tops[sd].map((u) => u.dealt));
+      return tops[sd].map(row).join('') || '<p>没有伙伴上阵</p>';
     };
     const side = (l: Loadout, h: { hp: number; maxHp: number }, cls: string) =>
       `<div class="br-side ${cls}${h.hp <= 0 ? ' dead' : ''}">${avatarHTML(l.art, l.icon, 'br-ava', l.img)}<b>${esc(l.name)}</b><span class="br-hp"><i style="width:${Math.max(0, h.hp / h.maxHp) * 100}%"></i></span><small>${Math.max(0, h.hp)} / ${h.maxHp}</small></div>`;
@@ -673,10 +678,15 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         <h2 class="br-title">${won ? '胜 利' : '失 败'}</h2>
         <p class="br-sub">用时 ${b.t.toFixed(1)} 秒</p>
         <div class="br-vs">${side(o.player, b.heroes[0], 'me')}<span class="br-x">VS</span>${side(o.enemy, b.heroes[1], 'foe')}</div>
-        <div class="stats"><div class="st-head">本场贡献 <small>伤害 / 治疗 / 护甲 · 激活次数</small></div>${top.map(row).join('') || '<p>没有伙伴上阵</p>'}</div>
+        <div class="stats"><div class="st-head"><span class="st-tabs"><button class="st-tab on" data-sd="0">我方</button><button class="st-tab" data-sd="1">敌方</button></span><small>伤害 / 治疗 / 护甲 · 激活次数</small></div><div class="st-rows">${rowsOf(0)}</div></div>
         <div class="br-btns">${o.onReplay ? '<button class="btn" id="b-replay">回放</button>' : ''}<button class="btn pri" id="b-continue">${o.replay ? '返回' : '继续'}</button></div>
       </div>`;
       res.querySelector('#b-continue')!.addEventListener('click', () => o.onDone(won));
+      // 我方 / 敌方 贡献切换
+      res.querySelectorAll<HTMLButtonElement>('.st-tab').forEach((tb) => tb.addEventListener('click', () => {
+        res.querySelectorAll('.st-tab').forEach((x) => x.classList.toggle('on', x === tb));
+        (res.querySelector('.st-rows') as HTMLElement).innerHTML = rowsOf(Number(tb.dataset.sd) as Side);
+      }));
       res.querySelector('#b-replay')?.addEventListener('click', () => o.onReplay!());
     }, 500);
   }

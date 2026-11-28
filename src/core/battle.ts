@@ -6,7 +6,7 @@ import { Rng } from './rng';
 import { isDamageDef, isTimeKind, round1, scaleAction, scaledCd, scaleTrigger } from './stats';
 
 export const TICK = 0.05;
-export const FATIGUE_START = 30;
+export const FATIGUE_START = 40;
 export const MAX_TIME = 120;
 const MIN_CD = 1.5;
 const MAX_CHAIN = 4;

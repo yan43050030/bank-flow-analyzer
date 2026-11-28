@@ -247,7 +247,7 @@ describe('一局流程', () => {
 
   it('升级后自选解锁格子', () => {
     const g = Game.newRun('keeper', 3);
-    expect(g.cellCount).toBe(3);
+    expect(g.cellCount).toBe(4);
     g.gainExp(3); // Lv2
     expect(g.s.pendingUnlocks).toBe(1);
     expect(g.unlockCell(0, 0)).toBe(true); // 角落也能选
@@ -597,7 +597,7 @@ describe('数值调整', () => {
     expect(CONFIG.startGold).toBe(42);
     applyTuning({});
     expect(partnerDef('mantis').actions[0].value).toBe(before);
-    expect(CONFIG.startGold).toBe(5);
+    expect(CONFIG.startGold).toBe(12);
     expect(ENCHANT_CFG.price[1]).toBe(4);
   });
 });

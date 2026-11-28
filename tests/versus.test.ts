@@ -32,14 +32,14 @@ describe('versus', () => {
   it('arena: treasure every 3rd round, gold resets each round', () => {
     const g = Game.newRun('tamer', 11, { versus: { kind: 'arena', aiLevel: 0 } });
     expect(g.s.phase.kind).toBe('shop');
-    expect(g.s.gold).toBe(4);
+    expect(g.s.gold).toBe(8);
     g.advance(); // 开战
     expect(g.s.phase.kind).toBe('battle');
     const ph = g.s.phase as Extract<typeof g.s.phase, { kind: 'battle' }>;
     g.finishBattle(new Battle(g.playerLoadout(), ph.enemy, ph.seed).runToEnd() === 0);
     g.advance(); // 第 2 回合
     expect(g.s.vs!.round).toBe(2);
-    expect(g.s.gold).toBe(5);
+    expect(g.s.gold).toBe(10);
     g.advance();
     const ph2 = g.s.phase as Extract<typeof g.s.phase, { kind: 'battle' }>;
     g.finishBattle(new Battle(g.playerLoadout(), ph2.enemy, ph2.seed).runToEnd() === 0);
@@ -65,9 +65,9 @@ describe('versus', () => {
   });
 
   it('damage formula', () => {
-    expect(vsDamage(1, 0)).toBe(2);
-    expect(vsDamage(6, 5)).toBe(7);
-    expect(vsDamage(40, 20)).toBe(15);
+    expect(vsDamage(1, 0)).toBe(1);
+    expect(vsDamage(6, 5)).toBe(5);
+    expect(vsDamage(40, 20)).toBe(12);
   });
 });
 

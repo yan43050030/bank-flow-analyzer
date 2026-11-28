@@ -1867,3 +1867,9 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 @keyframes saySlide { 0% { opacity: 0; transform: translateY(-6px); } 8% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 .vs-status { font-size: 9.5px; color: #ffd36a; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .stage > div.vs-say { animation: none; } }
+.st-tabs { display: inline-flex; gap: 4px; margin-right: 6px; }
+.st-tab { padding: 2px 10px; border-radius: 10px; border: 1px solid rgba(240, 181, 77, .4); background: rgba(0, 0, 0, .3); color: #e8dcc6; font: inherit; font-size: 12px; cursor: pointer; }
+.st-tab.on { background: linear-gradient(#ffe08a, #e0a83a); color: #3a1e04; font-weight: 700; }
+.glossary { margin: 4px 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 10px; font-size: 13px; line-height: 1.45; }
+.glossary dt { font-weight: 700; color: var(--gold); white-space: nowrap; }
+.glossary dd { margin: 0; }

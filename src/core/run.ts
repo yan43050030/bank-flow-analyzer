@@ -55,8 +55,8 @@ export const VS_PREP_SECONDS = 60;
 export const VS_MAX_ROUNDS = 25;
 export const VS_LEVEL_NAME = ['新手', '老手', '大师'];
 export const VS_AI_GOLD = [-3, 0, 2];
-/** 输一场扣的灯火：1 + 回合数的一半 + 胜方存活伙伴数的一半（都向上取整），最多 15 */
-export const vsDamage = (round: number, alive: number) => Math.min(15, 1 + Math.ceil(round / 2) + Math.ceil(alive / 2));
+/** 输一场扣的灯火：1 + 回合数的三分之一（向下取整）+ 胜方存活伙伴数的三分之一（向上取整），最多 12 */
+export const vsDamage = (round: number, alive: number) => Math.min(12, 1 + Math.floor(round / 3) + Math.ceil(alive / 3));
 
 export interface VsState {
   kind: VsKind;
@@ -193,6 +193,8 @@ export interface RunState {
   bosses?: number; // 已击败首领数
   /** 对战模式 */
   vs?: VsState;
+  /** 招募令：接下来几次商店只出某个种族 */
+  recruit?: { race: Race; left: number };
 }
 
 export const expToNext = (level: number) => level + 2;
@@ -253,7 +255,7 @@ export class Game {
     const s: RunState = {
       v: 1, rng: seed, heroId, level: 1, exp: 0, gold: CONFIG.startGold, confidence: CONFIG.difficulty[opts.difficulty ?? 'normal'].lives ?? MAX_CONF, trophies: 0, arenas: 0,
       segment: 0, step: 0, board: [], bench: [], relics: [], nextUid: 1, options: [], phase: { kind: 'map' },
-      difficulty: opts.difficulty ?? 'normal', races, cells: [...unlockedSet(3)], pendingUnlocks: 0, skillCd: 0,
+      difficulty: opts.difficulty ?? 'normal', races, cells: [...unlockedSet(4)], pendingUnlocks: 0, skillCd: 0,
       stats: { wins: 0, losses: 0, battles: 0, merges: 0 }, mode: opts.mode ?? 'classic', bosses: 0, championFight: opts.championFight ?? true, daily: opts.daily,
     };
     const g = new Game(s);
@@ -305,7 +307,7 @@ export class Game {
 
   /** 某段旅程（可带小数）的基准敌人强度：经典每段 +1.12，故事每段 +0.78 */
   segPower(seg: number) {
-    return 1 + seg * (this.isStory ? 0.72 : 1.0);
+    return 1 + seg * (this.isStory ? 0.88 : 1.12);
   }
 
   /** 故事模式剧情推进 */
@@ -391,7 +393,7 @@ export class Game {
   }
 
   get maxHp() {
-    return this.hero.hp + 20 * (this.s.level - 1) + (this.s.bonusHp ?? 0);
+    return Math.round((this.hero.hp + 20 * (this.s.level - 1)) * CONFIG.hpScale) + (this.s.bonusHp ?? 0);
   }
 
   /** 进度值：用于敌人强度 */
@@ -428,7 +430,7 @@ export class Game {
       return;
     }
     // 基础权重 × 难度倍率（高难度：商店、宝箱、附魔工坊更少）
-    const base: Record<string, number> = { wild: 3, elite: 1, shop: 2, enchanter: 1, event: 2, training: 1, treasure: 1 };
+    const base: Record<string, number> = { wild: 3, elite: 1, shop: 2, enchanter: 0.5, event: 2, training: 1, treasure: 1 };
     const pool = Object.keys(base) as NodeType[];
     const weight = (t: NodeType) => base[t] * (this.diff.nodes?.[t as keyof typeof this.diff.nodes] ?? 1);
     const n = 3;
@@ -595,8 +597,8 @@ export class Game {
     for (const [side, g] of [[0, this], [1, ai]] as [number, Game][]) {
       g.s.segment = Math.floor((vs.round - 1) / 2);
       const bonus = side === 1 ? VS_AI_GOLD[vs.aiLevel] : 0; // 新手少拿金币，大师多拿
-      g.s.gold = Math.max(2, Math.min(10, 3 + vs.round) + bonus);
-      if (vs.round > 1) g.gainExp(3);
+      g.s.gold = Math.max(4, Math.min(20, 6 + 2 * vs.round) + bonus);
+      if (vs.round > 1) g.gainExp(5);
       if (g.s.skillCd > 0 && vs.round > 1) g.s.skillCd--;
       g.s.shopDiscount = undefined;
       g.s.sellFull = undefined;
@@ -811,7 +813,7 @@ export class Game {
     let power = here - 0.7;
     if (node === 'elite') power = here - 0.15;
     if (node === 'arena') power = end + 0.25;
-    if (node === 'boss') power = end + 0.55 - 0.3 * Math.min(3, this.s.bossLosses ?? 0);
+    if (node === 'boss') power = end + 0.8 - 0.3 * Math.min(3, this.s.bossLosses ?? 0);
     // 连败保护：连输时下一个对手变弱（最多两档）
     power -= 0.35 * Math.min(2, this.s.loseStreak ?? 0);
     const bias = this.isStory ? this.chapter.race : undefined;
@@ -839,7 +841,7 @@ export class Game {
         icon: h.icon,
         art: h.art,
         img: 'hero_' + h.id,
-        maxHp: h.hp + 20 * (g.level - 1),
+        maxHp: Math.round((h.hp + 20 * (g.level - 1)) * CONFIG.hpScale),
         board: g.board.map((b, i) => ({ ...b, uid: 2000 + i })),
         effects: [h.effect, ...(g.level >= 5 ? [h.lv5Effect] : []), ...g.relics.filter((id) => RELIC_MAP[id]).map((id) => RELIC_MAP[id].effect)],
         relicIds: g.relics,
@@ -979,22 +981,29 @@ export class Game {
     const w = (t: number) => (t === 1 ? 5 : t === 2 ? Math.min(4, lvl * 0.6) : Math.max(0, (lvl - 4) * 0.4));
     const items: ShopItem[] = [];
     const S = CONFIG.shop;
-    for (let i = 0; i < 3; i++) {
-      const d = this.rng.weighted(this.pool, (p) => w(p.tier));
+    // 招募令：接下来几次商店只出某个种族
+    const rc = this.s.recruit;
+    const pool = rc && rc.left > 0 ? this.pool.filter((p) => p.race === rc.race) : this.pool;
+    if (rc && rc.left > 0) rc.left--;
+    // 已有的 ★1 伙伴（还差 1~2 个凑三连）
+    const owned = [...new Set(this.allUnits().filter((u) => u.star === 1).map((u) => u.defId))].filter((id) => pool.some((p) => p.id === id));
+    for (let i = 0; i < CONFIG.shopPartners; i++) {
+      const d = owned.length && this.rng.chance(CONFIG.shopOwnedChance) ? partnerDef(this.rng.pick(owned)) : this.rng.weighted(pool.length ? pool : this.pool, (p) => w(p.tier));
       // 推进到后期，商店有几率直接出售 ★2 / ★3
       let star: Star = 1;
       if (this.s.segment >= S.star3FromSegment && this.rng.chance(S.star3Chance)) star = 3;
       else if (this.s.segment >= S.star2FromSegment && this.rng.chance(S.star2Chance)) star = 2;
       items.push({ type: 'partner', id: d.id, star, price: starPrice(d, star) });
     }
-    const relic = this.relicChoices(1)[0];
-    if (relic) items.push({ type: 'relic', id: relic, price: CONFIG.relicPrice[RELIC_MAP[relic].tier] });
+    // 最后一格轮换：秘宝 / 附魔 / 道具 / 修行手册 / 生命药剂（附魔不要太常见）
     const roll = this.rng.next();
-    if (roll < 0.4) items.push(this.enchantItem(this.rollEnchantLv({ 1: 50, 2: 35, 3: 15 })));
-    else if (roll < 0.55) items.push({ type: 'mystery', id: 'mystery', price: ENCHANT_CFG.mysteryPrice });
-    else if (roll < 0.8) items.push(this.itemItem());
-    else items.push({ type: 'exp', id: 'exp', price: CONFIG.expPrice });
-    items.push(this.potionItem());
+    const relic = this.relicChoices(1)[0];
+    if (roll < 0.3 && relic) items.push({ type: 'relic', id: relic, price: CONFIG.relicPrice[RELIC_MAP[relic].tier] });
+    else if (roll < 0.42) items.push(this.enchantItem(this.rollEnchantLv({ 1: 50, 2: 35, 3: 15 })));
+    else if (roll < 0.46) items.push({ type: 'mystery', id: 'mystery', price: ENCHANT_CFG.mysteryPrice });
+    else if (roll < 0.68) items.push(this.itemItem());
+    else if (roll < 0.82) items.push({ type: 'exp', id: 'exp', price: CONFIG.expPrice });
+    else items.push(this.potionItem());
     return items;
   }
 
@@ -1074,7 +1083,8 @@ export class Game {
         const pool = this.pool.filter((p) => p.race === race);
         if (!pool.length) return null;
         ph.items = ph.items.map((it) => (it.type === 'partner' && !it.sold ? (() => { const d = this.rng.pick(pool); return { type: 'partner' as const, id: d.id, star: 1 as Star, price: starPrice(d, 1) }; })() : it));
-        msg = `商人拿出了一批${race === 'beast' ? '野兽' : race === 'dragon' ? '龙族' : race === 'mech' ? '机械' : race === 'plant' ? '植物' : race === 'spirit' ? '灵族' : ''}伙伴`;
+        this.s.recruit = { race, left: 3 }; // 之后 3 次商店也只出这个种族
+        msg = `接下来 4 次商店都是这个种族。商人拿出了一批${race === 'beast' ? '野兽' : race === 'dragon' ? '龙族' : race === 'mech' ? '机械' : race === 'plant' ? '植物' : race === 'spirit' ? '灵族' : ''}伙伴`;
         break;
       }
       case 'refine': {
@@ -1549,10 +1559,45 @@ export class Game {
       case 'cub:feed': this.gainExp(2); msg = '获得 2 经验。'; break;
       case 'spring:drink': this.s.confidence = Math.min(this.maxConf, this.s.confidence + 1); msg = '信心 +1。'; break;
       case 'spring:coins': this.s.gold += 4; msg = '获得 4 金。'; break;
+      // ── 不利事件 ──
+      case 'bandits:pay': { const n = Math.min(5, this.s.gold); this.s.gold -= n; msg = `交出 ${n} 金，山贼扬长而去。`; break; }
+      case 'bandits:fight':
+        if (this.rng.chance(0.5)) { this.s.gold += 6; msg = '你冲了过去，还顺手抢到 6 金！'; }
+        else { this.s.confidence--; msg = '寡不敌众，被打得狼狈逃走。信心 -1。'; }
+        break;
+      case 'storm:shelter': { const n = Math.min(3, this.s.gold); this.s.gold -= n; msg = `躲了一夜，失去 ${n} 金。`; break; }
+      case 'storm:push': { const lost = this.loseWeakest(); this.gainExp(3); msg = lost ? `${lost} 在风雨中走散了……获得 3 经验。` : '队伍勉强挺了过来，获得 3 经验。'; break; }
+      case 'thief:chase':
+        if (this.rng.chance(0.5)) { this.s.gold += 3; msg = '追回了钱袋，还在树洞里多捡到 3 金。'; }
+        else { const n = Math.min(5, this.s.gold); this.s.gold -= n; msg = `追丢了，失去 ${n} 金。`; }
+        break;
+      case 'thief:let': { const n = Math.min(3, this.s.gold); this.s.gold -= n; msg = `失去 ${n} 金。`; break; }
+      case 'miasma:cross': this.s.bonusHp = (this.s.bonusHp ?? 0) - 20; msg = '瘴气侵入肺腑，最大生命永久 -20。'; break;
+      case 'miasma:detour': { const n = Math.min(4, this.s.gold); this.s.gold -= n; msg = `绕了一大圈，失去 ${n} 金。`; break; }
+      case 'cursed:offer': {
+        const lost = this.loseWeakest();
+        const r = this.relicChoices(1)[0];
+        if (r) { const res = this.addRelic(r); msg = `${lost ?? '没有伙伴可献'}化作了石头……获得秘宝「${RELIC_MAP[r].name}」${res === 'full' ? '（秘宝栏满了，没拿到）' : ''}。`; }
+        else msg = `${lost ?? '没有伙伴'}化作了石头……`;
+        break;
+      }
+      case 'cursed:refuse': this.s.confidence--; msg = '石像的目光让你心底发寒。信心 -1。'; break;
       default: msg = '你离开了。';
     }
+    if (this.s.confidence <= 0) this.s.confidence = 1; // 奇遇不会直接结束冒险
     ph.result = msg;
     return msg;
+  }
+
+  /** 失去最弱的一个伙伴（至少留一个在阵上），返回名字 */
+  private loseWeakest(): string | null {
+    const all = this.allUnits();
+    if (all.length <= 1) return null;
+    const w = (u: Placed) => partnerDef(u.defId).tier * 2 + u.star * 3;
+    const u = [...all].sort((a, b) => w(a) - w(b))[0];
+    const name = partnerDef(u.defId).name;
+    this.removeUnit(u.uid);
+    return name;
   }
 
   /** 通关阵容快照 */

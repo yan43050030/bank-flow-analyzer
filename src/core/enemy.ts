@@ -140,7 +140,7 @@ export function genEnemy(
       art: foe.art,
       img: foe.img,
       // 血量随等级加速增长：后期伙伴伤害很高，敌人要扛得住几轮，才有来回拉锯
-      maxHp: Math.round((baseHp + 25 * (level - 1) + 3 * (level - 1) ** 2) * diff.hp * (opts.hpMul ?? 1)),
+      maxHp: Math.round((baseHp + 25 * (level - 1) + 3 * (level - 1) ** 2) * diff.hp * (opts.hpMul ?? 1) * CONFIG.hpScale),
       board,
       cells: [...unlocked],
       effects: relics.map((r) => r.effect),

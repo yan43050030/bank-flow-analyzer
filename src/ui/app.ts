@@ -248,7 +248,7 @@ export class App {
       <div class="hs-thumbs">${HEROES.map((x) => `<button class="hs-thumb${x.id === h.id ? ' on' : ''}" data-act="pick-hero" data-hero="${x.id}" aria-label="${esc(x.name)}">${avatarHTML(x.art, x.icon, '', 'hero_' + x.id)}</button>`).join('')}</div>
       <div class="hs-opts">
         ${st.mode === 'versus' ? `<div class="hs-row"><span>玩法</span>${chip('vskind', 'arena', (st.vsKind ?? 'arena') === 'arena', '灯火对决')}${chip('vskind', 'race', st.vsKind === 'race', '竞速对决')}</div>
-        <div class="hs-row"><span></span><small class="muted">${(st.vsKind ?? 'arena') === 'arena' ? `每回合 ${VS_PREP_SECONDS} 秒备战（买伙伴、布阵），然后和对手对战；输的一方扣灯火，先扣完 ${VS_LAMP} 点灯火的输。` : `双方各自走经典模式的路线，每到一次奖杯擂台后和对手对决一场，输的扣灯火；先拿到奖杯的一方多 3 金。灯火扣完、或信心耗尽就输。`}</small></div>
+        <div class="hs-row"><span></span><small class="muted">${(st.vsKind ?? 'arena') === 'arena' ? `每回合 ${VS_PREP_SECONDS} 秒备战（买伙伴、布阵，金币每回合重发），然后和对手对战；输的一方扣灯火，先扣完 ${VS_LAMP} 点灯火的输。` : `双方各自走经典模式的路线，每到一次奖杯擂台后和对手对决一场，输的扣灯火；先拿到奖杯的一方多 3 金。灯火扣完、或信心耗尽就输。`}</small></div>
         <div class="hs-row"><span>对手</span>${VS_LEVEL_NAME.map((n, i) => chip('vsai', String(i), (st.vsAi ?? 1) === i, '电脑·' + n)).join('')}${chip('vsai', '3', st.vsAi === 3, 'DeepSeek')}</div>
         ${st.vsAi === 3 ? `<div class="hs-row"><span></span><small class="muted">大模型对手：${(st.vsKind ?? 'arena') === 'arena' ? '每回合把局面发给 DeepSeek，由它决定买卖和站位。' : '每段旅程 DeepSeek 在后台定发展方向（主力种族、想要的伙伴），电脑照着走，不用等它。'}${this.meta.deepseekKey ? '已设置 API Key。' : '<b class="bad">还没有设置 API Key</b>，'}<button class="btn sm" data-act="deepseek">${this.meta.deepseekKey ? '修改 Key' : '去设置'}</button></small></div>` : ''}` : ''}
         ${st.mode === 'versus' && (st.vsKind ?? 'arena') === 'arena' ? '' : `<div class="hs-row"><span>难度</span>${(['easy', 'normal', 'hard', 'nightmare'] as Difficulty[]).map((dd) => chip('diff', dd, st.difficulty === dd, CONFIG.difficulty[dd].name)).join('')}</div>`}
@@ -464,7 +464,7 @@ export class App {
       <h2 class="vr-title">${ph.won ? '对决胜利' : '对决失败'}</h2>
       <p class="vr-dmg">${ph.won ? `对手的灯火 <b class="bad">-${ph.dmg}</b>` : `你的灯火 <b class="bad">-${ph.dmg}</b>`}</p>
       <div class="vr-lamps"><span>你 ${svgIcon(UI_ICON.flame, 'ui-ic')}<b>${vs.lamp[0]}</b></span><span>对手 ${svgIcon(UI_ICON.flame, 'ui-ic')}<b>${vs.lamp[1]}</b></span></div>
-      <p class="muted small">扣除的灯火 = 1 + 回合数的一半 + 胜方存活伙伴数的一半（最多 15）</p>
+      <p class="muted small">扣除的灯火 = 1 + 回合数的三分之一 + 胜方存活伙伴数的三分之一（最多 12）</p>
       ${ph.gold ? `<p class="good">对决奖励 +${ph.gold} 金</p>` : ''}
       ${ph.note ? `<p class="muted">${esc(ph.note)}</p>` : ''}
       <button class="btn pri big wide" data-act="leave">${ended ? '查看结果' : vs.kind === 'arena' ? '下一回合' : '继续冒险'}</button>
