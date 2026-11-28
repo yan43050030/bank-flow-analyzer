@@ -59,7 +59,21 @@ jobs:
 
       # 每次都用仓库里固定的签名，新安装包才能直接覆盖安装旧的（不用卸载、存档不丢）
       - name: 固定签名
-        run: mkdir -p ~/.android && cp signing/debug.keystore ~/.android/debug.keystore
+        run: |
+          cat >> android/app/build.gradle <<'GRADLE'
+
+          // 固定签名：用仓库里的 signing/debug.keystore
+          android {
+              signingConfigs {
+                  debug {
+                      storeFile file('../../signing/debug.keystore')
+                      storePassword 'android'
+                      keyAlias 'androiddebugkey'
+                      keyPassword 'android'
+                  }
+              }
+          }
+          GRADLE
 
       - name: 编译 APK
         working-directory: android
