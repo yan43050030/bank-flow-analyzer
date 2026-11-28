@@ -1499,3 +1499,105 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .has-ui-node-frame .mn-ic { overflow: visible; }
 .has-ui-node-frame .mn-ic .pimg.node-ic { border-radius: 50%; }
 .map.scroll-map.has-art { padding: 9% 9% 9%; }
+
+/* ════════ v0.10.1 底部信息栏：大头像 + 技能宝珠（参考卡牌游戏的英雄技能） ════════ */
+.hud.hud2 { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: none; column-gap: 12px; align-items: center;
+  padding: 8px 12px max(8px, env(safe-area-inset-bottom)); }
+.hud2 .hud-left { position: relative; width: 80px; height: 80px; flex: none; }
+.hud2 .hud-hero { position: absolute; inset: 0; }
+.hud2 .avatar.hud-ava { width: 74px; height: 74px; border: 3px solid #c98a2e; box-shadow: 0 0 0 2px #2a1a0a, 0 0 14px rgba(240, 181, 77, .45); }
+.hud2 .hud-lv { left: -4px; bottom: -2px; font-size: 13px; padding: 0 6px; line-height: 20px; border-radius: 8px; }
+/* 技能宝珠：压在头像右下角，外圈是冷却进度 */
+.skill-orb { position: absolute; right: -10px; bottom: -6px; width: 42px; height: 42px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; display: grid; place-items: center; z-index: 2;
+  background: radial-gradient(circle at 40% 35%, #8a6ad0, #3a2470 60%, #1a0e34); box-shadow: 0 0 0 2px #1a0e10, 0 0 0 4px #c98a2e, 0 4px 8px rgba(0,0,0,.6); }
+.skill-orb::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(rgba(255, 220, 120, .9) calc(var(--p) * 1%), transparent 0); -webkit-mask: radial-gradient(circle, transparent 64%, #000 66%); mask: radial-gradient(circle, transparent 64%, #000 66%); }
+.skill-orb .orb-ic { width: 24px; height: 24px; fill: url(#g-gold); filter: drop-shadow(0 0 4px rgba(255, 220, 120, .8)); }
+.skill-orb b { position: absolute; font-size: 18px; font-weight: 900; color: #fff; text-shadow: 0 0 4px #000, 0 0 2px #000; }
+.skill-orb.ready { animation: orbReady 1.6s ease-in-out infinite; }
+@keyframes orbReady { 0%, 100% { box-shadow: 0 0 0 2px #1a0e10, 0 0 0 4px #c98a2e, 0 0 8px rgba(160, 120, 255, .5); } 50% { box-shadow: 0 0 0 2px #1a0e10, 0 0 0 4px #ffd34d, 0 0 20px rgba(180, 140, 255, .95); } }
+.skill-orb.cd { filter: grayscale(.7) brightness(.8); }
+.skill-orb.cd b { color: #ffe6a8; }
+.skill-orb.armed b { color: #8fd17a; }
+.hud2 .hud-mid { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.hud-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; }
+.hud-name > b { font-family: var(--title-font); font-weight: 400; font-size: 19px; color: #fff0c8; text-shadow: 0 2px 3px #000; }
+.hud-name .hs-hp { font-weight: 800; color: #ff9a86; font-size: 14px; }
+.hud-skillname { font-size: 11px; color: #c9b8ff; overflow: hidden; text-overflow: ellipsis; }
+.hud2 .hud-stats { gap: 12px; font-size: 15px; }
+.hud2 .hud-stats .ui-ic { width: 18px; height: 18px; }
+.hud2 .hs-conf { font-size: 15px; color: #ff6a5a; letter-spacing: 1px; }
+.hud2 .hs-conf s { color: rgba(255, 255, 255, .18); text-decoration: none; }
+.hud2 .hud-exp { height: 14px; border-radius: 7px; }
+.hud2 .hud-exp span { line-height: 14px; font-size: 10px; }
+.hud-bottom { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.hud2 .hud-relics { flex: 1; min-width: 0; display: flex; gap: 4px; overflow: hidden; }
+.hud2 .hud-relics .rslot { width: 28px; height: 28px; padding: 3px; flex: none; }
+.hud2 .bench-btn.icon, .hud2 .hud-menu.icon { position: relative; width: 38px; height: 34px; padding: 0; display: grid; place-items: center; flex: none; border-radius: 9px;
+  background: linear-gradient(#4b3b5e, #261d30); border: 1px solid #8a7048; box-shadow: inset 0 1px 0 rgba(255,255,255,.15), 0 2px 0 #120c18; }
+.hud2 .bench-btn.icon .ui-ic, .hud2 .hud-menu.icon .ui-ic { width: 22px; height: 22px; margin: 0; }
+.hud2 .bench-btn.icon i { position: absolute; right: -4px; top: -5px; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 8px; font-style: normal; font-size: 10px; font-weight: 800; line-height: 16px;
+  color: #3a1e04; background: linear-gradient(#fff0b8, #f0b54d); box-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.hud2 .bench-btn.icon.on, .hud2 .bench-btn.icon.drop-hot { border-color: var(--gold); box-shadow: 0 0 10px rgba(240,181,77,.6); }
+@media (max-width: 380px) { .hud-skillname { display: none; } .hud2 .hud-left { width: 70px; height: 70px; } .hud2 .avatar.hud-ava { width: 64px; height: 64px; } }
+@media (prefers-reduced-motion: reduce) { .skill-orb.ready { animation: none; } }
+
+/* ════════ v0.10.1 商店 / 奖励卡：统一比例、图片铺满、价格做成小药丸 ════════ */
+.stage .mcards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 8px; }
+.stage .mcard { padding: 0; gap: 0; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+.stage .mcard::before { display: none; }
+.stage .mc-art { height: auto !important; aspect-ratio: 16 / 10; border-radius: 0; border-bottom: 1px solid rgba(240, 181, 77, .35); }
+.stage .mc-art .pimg { object-position: center 30%; }
+/* 秘宝 / 道具图：同样铺满，不再是小圆圈 */
+.stage .mcard.relic .mc-art { background: radial-gradient(circle at 50% 40%, #4a3a5a, #1c1524 80%); }
+.stage .mcard.relic .mc-art .relic-art { width: 100% !important; height: 100% !important; aspect-ratio: auto; border-radius: 0; border: 0; box-shadow: none; background: none; }
+.stage .mcard.relic .mc-art .relic-art .pimg { width: 100%; height: 100%; object-fit: cover; border-radius: 0; }
+.stage .mcard.relic .mc-art .relic-art svg { width: 58%; height: 58%; margin: auto; display: block; }
+.stage .mc-name { padding: 5px 7px 0; font-size: 14px; text-align: left; }
+.stage .mc-text { padding: 1px 7px 0; font-size: 10.5px; line-height: 1.35; color: #cdbfa6; -webkit-line-clamp: 2; min-height: 2.7em; }
+/* 价格 / 按钮：小药丸，贴在卡片底部 */
+.stage .mcard > .btn, .stage .mcard > .mc-btns, .stage .mcard > .sold { margin: auto 7px 7px; }
+.stage .mcard > .btn { padding: 3px 0; min-height: 0; height: 26px; border-radius: 13px; font-size: 13px; width: auto; }
+.stage .mc-btns { gap: 4px; }
+.stage .mc-btns .btn { height: 26px; padding: 0 2px; border-radius: 13px; font-size: 12px; }
+.stage .mcard > .sold { text-align: center; font-size: 12px; line-height: 26px; }
+.stage .mc-size { top: 4px; left: 4px; transform: scale(.9); transform-origin: top left; }
+.stage .mc-merge { font-size: 10px; }
+@media (max-height: 800px) {
+  .stage .mc-art { aspect-ratio: 2 / 1; }
+  .stage .mc-text { -webkit-line-clamp: 1; min-height: 1.35em; }
+  .stage .mc-name { padding-top: 3px; font-size: 13px; }
+  .stage .mcard > .btn, .stage .mc-btns .btn { height: 24px; font-size: 12px; }
+  .stage .mcard > .btn, .stage .mcard > .mc-btns, .stage .mcard > .sold { margin: auto 6px 5px; }
+  .stage .mcards { gap: 6px; }
+  .shop-limits { font-size: 10px; }
+}
+@media (max-height: 700px) {
+  .stage .mc-art { aspect-ratio: 5 / 2; }
+  .stage .mc-text { display: none; }
+  .hud2 .hud-name { display: none; }
+}
+
+/* ════════ v0.10.1 卷轴地图：做旧地形画 ════════ */
+.sm-field { border-radius: 10px; overflow: hidden; }
+/* 本段的场景图做成泛黄的"地图插画"，压在羊皮纸下面 */
+.sm-scene { position: absolute; inset: 0; background: var(--bg-img, none) center/cover; opacity: .55; filter: sepia(.85) saturate(.9) contrast(1.05) brightness(1.05);
+  mix-blend-mode: multiply; -webkit-mask-image: radial-gradient(ellipse at 50% 50%, #000 45%, transparent 85%); mask-image: radial-gradient(ellipse at 50% 50%, #000 45%, transparent 85%); }
+.sm-deco { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.sm-deco .d-mtn { fill: rgba(110, 70, 30, .22); stroke: rgba(90, 55, 20, .45); stroke-width: .35; vector-effect: non-scaling-stroke; }
+.sm-deco .d-river { fill: none; stroke: rgba(70, 110, 140, .45); stroke-width: 6; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.sm-deco .d-tree path { fill: rgba(70, 90, 40, .55); }
+.sm-compass { position: absolute; right: 6%; top: 4%; font-size: 30px; color: rgba(120, 60, 20, .55); transform: rotate(12deg); }
+.scroll-map .sm-head > span { font-size: 22px; }
+.scroll-map .map-node b { background: rgba(240, 220, 175, .75); padding: 0 6px; border-radius: 6px; }
+.scroll-map .map-node small { background: rgba(240, 220, 175, .7); border-radius: 4px; padding: 0 4px; }
+
+/* ════════ v0.10.1 首页底部：图标按钮 ════════ */
+.home-foot { width: 100%; max-width: 440px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+.foot-btn { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0 6px; cursor: pointer; border-radius: 14px; color: #f6e8c8;
+  background: radial-gradient(circle at 50% 0%, rgba(120, 80, 160, .55), rgba(30, 18, 40, .85) 70%); border: 1px solid rgba(240, 181, 77, .5);
+  box-shadow: inset 0 1px 0 rgba(255, 220, 150, .2), 0 4px 10px rgba(0,0,0,.5); }
+.foot-btn:active { transform: scale(.96); }
+.foot-ic { width: 30px; height: 30px; fill: url(#g-gold); filter: drop-shadow(0 0 6px rgba(240, 181, 77, .5)); }
+.foot-btn span { font-family: var(--title-font); font-size: 17px; letter-spacing: 1px; text-shadow: 0 2px 3px #000; }
+.home-stat { margin: 6px 0 0; font-size: 11px; color: #cdbfa6; text-shadow: 0 1px 3px #000; }

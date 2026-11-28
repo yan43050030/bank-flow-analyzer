@@ -181,8 +181,12 @@ export class App {
           ${item('achievements', UI_ICON.relic, '成就', `${(this.meta.ach ?? []).length} / ${ACHIEVEMENTS.length}`)}
         </div>
       </nav>
-      <div class="title-foot"><span><button class="btn ghost sm" data-act="rules">玩法说明</button> <button class="btn ghost sm" data-act="settings">设置</button></span>
-      <span>冒险 ${this.meta.runs} 次 · 通关 ${this.meta.wins} 次 · v${APP_VERSION}</span></div>
+      <div class="home-foot">
+        <button class="foot-btn" data-act="rules">${svgIcon(UI_ICON.rules, 'foot-ic')}<span>玩法说明</span></button>
+        <button class="foot-btn" data-act="replays">${svgIcon(UI_ICON.replay, 'foot-ic')}<span>战斗回放</span></button>
+        <button class="foot-btn" data-act="settings">${svgIcon(UI_ICON.tuner, 'foot-ic')}<span>设置</span></button>
+      </div>
+      <p class="home-stat">冒险 ${this.meta.runs} 次 · 通关 ${this.meta.wins} 次 · v${APP_VERSION}</p>
       <div class="modal" hidden></div>
     </div>`;
     this.ui.lampIntro = false;
@@ -254,22 +258,25 @@ export class App {
         ${s.pendingEnchant ? `<div class="pending">✨ 点一个伙伴施加「${enchantName(s.pendingEnchant, s.pendingEnchantLv)}」（${enchantDesc(s.pendingEnchant, s.pendingEnchantLv)}） <button class="btn sm ghost" data-act="drop-enchant">放弃</button></div>` : ''}
         ${this.ui.mode === 'train' ? `<div class="pending">🏋️ 点一个 ★1 伙伴升到 ★2 <button class="btn sm ghost" data-act="train-cancel">取消</button></div>` : ''}
         ${gridHTML(s.board, unl, { id: 'myboard', unlockable: s.pendingUnlocks > 0 })}
-        <div class="hud">
-          <button class="hud-hero" data-act="hero-info" aria-label="主角信息">${avatarHTML(g.hero.art, g.hero.icon, 'hud-ava', 'hero_' + g.hero.id)}<span class="hud-lv">${s.level}</span></button>
+        <div class="hud hud2">
+          <div class="hud-left">
+            <button class="hud-hero" data-act="hero-info" aria-label="主角信息">${avatarHTML(g.hero.art, g.hero.icon, 'hud-ava', 'hero_' + g.hero.id)}<span class="hud-lv">${s.level}</span></button>
+            <button class="skill-orb${g.s.skillCd > 0 ? ' cd' : g.skillBlock() ? ' off' : ' ready'}${s.nextFx ? ' armed' : ''}" data-act="skill-info" aria-label="主角技能：${esc(g.skill.name)}" style="--p:${g.s.skillCd > 0 ? Math.round((1 - g.s.skillCd / g.skill.cd) * 100) : 100}">
+              ${svgIcon(UI_ICON.enchant, 'orb-ic')}<b>${s.nextFx ? '✓' : g.s.skillCd > 0 ? g.s.skillCd : ''}</b></button>
+          </div>
           <div class="hud-mid">
+            <div class="hud-name"><b>${esc(g.hero.name)}</b><span class="hs-hp" title="主角生命">❤ ${hp}</span><span class="hud-skillname">技能·${esc(g.skill.name)}${s.nextFx ? '（下场生效）' : g.s.skillCd > 0 ? `（冷却 ${g.s.skillCd}）` : '（可用）'}</span></div>
             <div class="hud-stats">
               <span class="hs-gold" title="金币">${svgIcon(UI_ICON.coin, 'ui-ic gold')}${s.gold}</span>
               <span class="hs-conf" title="信心（输一场扣 1）">${'♥'.repeat(Math.max(0, s.confidence))}<s>${'♥'.repeat(Math.max(0, MAX_CONF - s.confidence))}</s></span>
               ${g.isStory ? `<span class="hs-cup" title="章节">${svgIcon(UI_ICON.boss, 'ui-ic gold')}${CHAPTERS.indexOf(g.chapter) + 1}/${CHAPTERS.length}</span>` : `<span class="hs-cup" title="奖杯">${svgIcon(UI_ICON.arena, 'ui-ic gold')}${s.trophies}/${TROPHIES_TO_WIN}</span>`}
-              <span class="hs-hp" title="主角生命">❤${hp}</span>
             </div>
             <div class="hud-exp" title="经验"><i style="width:${expPct}%"></i><span>Lv${s.level} · ${s.level >= MAX_LEVEL ? '满级' : `${s.exp}/${expToNext(s.level)}`}</span></div>
-            <div class="hud-relics">${relicSlotsHTML(s.relics, g.relicSlots)}</div>
-          </div>
-          <div class="hud-btns">
-            <button class="skill-btn${g.s.skillCd > 0 ? ' cd' : g.skillBlock() ? ' off' : ' ready'}${s.nextFx ? ' armed' : ''}" data-act="skill-info" aria-label="主角技能">${svgIcon(UI_ICON.enchant, 'ui-ic gold')}<span>${esc(g.skill.name)}</span><small>${s.nextFx ? '下场生效' : g.s.skillCd > 0 ? `冷却 ${g.s.skillCd}` : '可用'}</small></button>
-            <button class="bench-btn${this.ui.benchOpen ? ' on' : ''}" data-act="toggle-bench">${svgIcon(UI_ICON.treasure, 'ui-ic gold')}仓库<small>${g.benchUsed()}/${BENCH_SIZE}</small></button>
-            <button class="hud-menu" data-act="menu" aria-label="菜单">☰</button>
+            <div class="hud-bottom">
+              <div class="hud-relics">${relicSlotsHTML(s.relics, g.relicSlots)}</div>
+              <button class="bench-btn icon${this.ui.benchOpen ? ' on' : ''}" data-act="toggle-bench" aria-label="仓库">${svgIcon(UI_ICON.treasure, 'ui-ic gold')}<i>${g.benchUsed()}</i></button>
+              <button class="hud-menu icon" data-act="menu" aria-label="菜单">${svgIcon(UI_ICON.tuner, 'ui-ic gold')}</button>
+            </div>
           </div>
         </div>
       </section>
@@ -332,6 +339,13 @@ export class App {
           <div class="sm-roll top"></div>
           <div class="sm-head"><span>${head}</span><small>${atGoal ? `前方就是${goalName}，赢下它！` : `还有 ${N - s.step} 步到达${goalName}`}</small></div>
           <div class="sm-field">
+            <div class="sm-scene"${bgStyle(this.mapBg())}></div>
+            <svg class="sm-deco" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <path class="d-mtn" d="M0 34 L8 24 L14 30 L22 18 L31 29 L38 22 L46 31 L54 20 L63 30 L71 23 L80 31 L88 19 L100 30 L100 38 L0 38 Z"/>
+              <path class="d-river" d="M-2 70 C 20 62, 30 78, 52 70 S 85 62, 102 72"/>
+              ${[[8, 80], [92, 82], [6, 50], [94, 48], [14, 92], [86, 93], [24, 44], [76, 42]].map(([x, y]) => `<g class="d-tree" transform="translate(${x} ${y})"><path d="M0 -5 L3 1 L1.2 1 L3.6 5 L-3.6 5 L-1.2 1 L-3 1 Z"/></g>`).join('')}
+            </svg>
+            <span class="sm-compass" aria-hidden="true">✦</span>
             <svg class="sm-paths" viewBox="0 0 100 100" preserveAspectRatio="none">${paths}</svg>
             ${goalHtml}${future}
             ${opts.map((t, i) => node(t, xs[i], OY)).join('')}
