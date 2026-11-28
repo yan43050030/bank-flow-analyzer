@@ -157,6 +157,11 @@ export class App {
     if (s.pendingRelic) this.showRelicReplace();
   }
 
+  /** 已拥有的同名 ★1 数量（用于提示合成进度） */
+  private owned1(defId: string) {
+    return this.game!.allUnits().filter((u) => u.defId === defId && u.star === 1).length;
+  }
+
   private benchHTML(): string {
     const g = this.game!;
     return `<div class="bench-view">
@@ -184,7 +189,7 @@ export class App {
           <div class="st-head"><b>${svgIcon(UI_ICON.shop, 'ui-ic gold')} 旅行商人</b><span><button class="btn sm" data-act="refresh">刷新 ${g.refreshCost() ? g.refreshCost() + '金' : '（免费）'}</button> <button class="btn sm pri" data-act="leave">离开</button></span></div>
           <div class="mcards">${ph.items.map((it, i) => {
             const buy = it.sold ? '<div class="sold">已售出</div>' : `<button class="btn sm pri buy" data-act="buy" data-i="${i}" ${s.gold < it.price ? 'disabled' : ''}>${it.price} 金</button>`;
-            if (it.type === 'partner') return miniCardHTML(it.id, 1, buy);
+            if (it.type === 'partner') return miniCardHTML(it.id, 1, buy, this.owned1(it.id));
             if (it.type === 'relic') return miniRelicHTML(it.id, buy);
             if (it.type === 'enchant') { const e = ENCHANTS[it.id as keyof typeof ENCHANTS]; return miniItemHTML(UI_ICON.enchant, e.name, e.desc, buy, 'enchant_' + it.id); }
             return miniItemHTML(UI_ICON.book, '修行手册', '获得 4 点经验', buy, 'item_exp');
@@ -200,7 +205,7 @@ export class App {
         return `<div class="reward">
           <h2 class="${ph.won ? 'good' : 'bad'}">${ph.won ? '胜利' : '失败'} · ${NODE_INFO[ph.node].name}</h2>
           <ul class="rw-lines inline">${lines}</ul>
-          ${ph.capture.length ? `<h3>俘获一个伙伴（三选一，点图看详情）</h3><div class="mcards">${ph.capture.map((id) => miniCardHTML(id, 1, `<button class="btn sm pri" data-act="capture" data-id="${id}">带走</button>`)).join('')}</div>` : ''}
+          ${ph.capture.length ? `<h3>俘获一个伙伴（三选一，点图看详情）</h3><div class="mcards">${ph.capture.map((id) => miniCardHTML(id, 1, `<button class="btn sm pri" data-act="capture" data-id="${id}">带走</button>`, this.owned1(id))).join('')}</div>` : ''}
           ${ph.relics.length ? `<h3>选择一个秘宝</h3><div class="mcards">${ph.relics.map((id) => miniRelicHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">拿取</button>`)).join('')}</div>` : ''}
           <button class="btn pri wide" data-act="leave">${ph.capture.length || ph.relics.length ? '放弃剩余奖励，继续' : '继续'}</button>
         </div>`;
