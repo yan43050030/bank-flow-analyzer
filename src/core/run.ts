@@ -410,8 +410,9 @@ export class Game {
       return;
     }
     if (node === 'arena' && this.championNext && champions.length) {
-      // 从可用的冠军阵容里随机挑一个
-      const c = this.rng.pick(champions);
+      // 优先挑同难度通关的冠军阵容，没有再从全部里挑
+      const same = champions.filter((x) => x.difficulty === this.s.difficulty);
+      const c = this.rng.pick(same.length ? same : champions);
       this.s.phase = { kind: 'battle', node, enemy: championLoadout(c, this.diff), enemyLevel: c.level, seed: this.rng.int(2 ** 31), champion: true };
       return;
     }
@@ -499,6 +500,21 @@ export class Game {
     if (!this.acquire(defId)) return false;
     ph.capture = [];
     return true;
+  }
+
+  /** 俘获伙伴的卖价（不带走，直接换金币） */
+  captureSellPrice(defId: string): number {
+    return sellPrice({ uid: 0, defId, star: 1 });
+  }
+
+  /** 不带走，直接把俘获的伙伴卖成金币（三选一，选了就结束俘获） */
+  sellCapture(defId: string): number {
+    const ph = this.s.phase;
+    if (ph.kind !== 'reward' || !ph.capture.includes(defId)) return 0;
+    const g = this.captureSellPrice(defId);
+    this.s.gold += g;
+    ph.capture = [];
+    return g;
   }
 
   takeRelic(id: string): 'ok' | 'full' | 'bad' {

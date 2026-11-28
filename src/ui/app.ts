@@ -273,7 +273,7 @@ export class App {
         return `<div class="reward">
           <h2 class="${ph.won ? 'good' : 'bad'}">${ph.won ? '胜利' : '失败'} · ${NODE_INFO[ph.node].name}</h2>
           <ul class="rw-lines inline">${lines}</ul>
-          ${ph.capture.length ? `<h3>俘获一个伙伴（三选一，点图看详情）</h3><div class="mcards">${ph.capture.map((id) => miniCardHTML(id, 1, `<button class="btn sm pri" data-act="capture" data-id="${id}">带走</button>`, this.owned1(id))).join('')}</div>` : ''}
+          ${ph.capture.length ? `<h3>俘获一个伙伴（三选一：带走或直接卖钱，点图看详情）</h3><div class="mcards">${ph.capture.map((id) => miniCardHTML(id, 1, `<div class="mc-btns"><button class="btn sm pri" data-act="capture" data-id="${id}">带走</button><button class="btn sm" data-act="capture-sell" data-id="${id}">卖 ${g.captureSellPrice(id)} 金</button></div>`, this.owned1(id))).join('')}</div>` : ''}
           ${ph.relics.length ? `<h3>选择一个秘宝</h3><div class="mcards">${ph.relics.map((id) => miniRelicHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">拿取</button>`)).join('')}</div>` : ''}
           <button class="btn pri wide" data-act="leave">${ph.capture.length || ph.relics.length ? '放弃剩余奖励，继续' : '继续'}</button>
         </div>`;
@@ -437,12 +437,14 @@ export class App {
 
   private showChampions() {
     const mine = loadChampions();
-    const row = (c: Champion) => `<li class="champ"><div><b>${esc(c.name)}</b><small>${HERO_MAP[c.heroId].name} Lv${c.level} · ${c.board.length} 个伙伴 · ${c.mode === 'story' ? '故事' : '经典'} · ${c.date}</small></div>
+    const dn = (d: string) => CONFIG.difficulty[d as Difficulty]?.name ?? d;
+    const row = (c: Champion) => `<li class="champ"><div><b><span class="diff-tag d-${c.difficulty}">${dn(c.difficulty)}</span>${esc(c.name)}</b><small>${HERO_MAP[c.heroId].name} Lv${c.level} · ${c.board.length} 个伙伴 · ${c.mode === 'story' ? '故事' : '经典'} · ${c.date}</small></div>
       <span><button class="btn sm" data-act="champ-share" data-id="${c.id}">分享</button>${c.builtin ? '' : ` <button class="btn sm warn" data-act="champ-del" data-id="${c.id}">删除</button>`}</span></li>`;
     this.modal(`<h3>冠军阵容</h3>
       <p class="muted small">通关的阵容会自动保存。开启"冠军擂台"时，经典模式的最后一座擂台会随机对阵其中一支。分享给朋友阵容码，或点"上传"发到云端，之后的版本会把它收录为内置冠军。</p>
       <h4>本机（${mine.length}）</h4><ul class="champ-list">${mine.map(row).join('') || '<li class="muted small">还没有，通关一次就有了</li>'}</ul>
-      <h4>内置（${BUILTIN_CHAMPIONS.length}）</h4><ul class="champ-list">${BUILTIN_CHAMPIONS.map(row).join('')}</ul>
+      <h4>内置（${BUILTIN_CHAMPIONS.length}）</h4>
+      ${(['easy', 'normal', 'hard', 'nightmare'] as Difficulty[]).map((d) => { const l = BUILTIN_CHAMPIONS.filter((c) => c.difficulty === d); return l.length ? `<p class="small muted">${dn(d)}（${l.length}）</p><ul class="champ-list">${l.map(row).join('')}</ul>` : ''; }).join('')}
       <h4>导入阵容码</h4><textarea id="champ-code" rows="2" placeholder="粘贴 HDQX1: 开头的阵容码"></textarea>
       <button class="btn wide" data-act="champ-import">导入</button>`);
   }
@@ -450,7 +452,8 @@ export class App {
   private showShare(c: Champion) {
     const code = encodeChampion(c);
     const body = `游戏版本 v${APP_VERSION}\n主角：${HERO_MAP[c.heroId].name} Lv${c.level}\n模式：${c.mode} / ${c.difficulty}\n\n阵容码：\n\n${code}\n`;
-    const url = `${UPLOAD_URL}?title=${encodeURIComponent('冠军阵容：' + c.name)}&labels=champion&body=${encodeURIComponent(body)}`;
+    const dname = CONFIG.difficulty[c.difficulty as Difficulty]?.name ?? c.difficulty;
+    const url = `${UPLOAD_URL}?title=${encodeURIComponent(`冠军阵容【${dname}】${c.name}`)}&labels=${encodeURIComponent('champion,' + c.difficulty)}&body=${encodeURIComponent(body)}`;
     this.modal(`<h3>分享「${esc(c.name)}」</h3>
       <p class="muted small">把阵容码发给别人，对方在"冠军阵容 → 导入"里粘贴即可。</p>
       <textarea id="share-code" rows="4" readonly>${esc(code)}</textarea>
@@ -467,6 +470,7 @@ export class App {
 
   private showSetup() {
     const st = this.meta.setup!;
+    const rm = st.raceMode ?? (st.races.length >= ALL_RACES.length ? 'all' : 'custom');
     const h = HEROES.find((x) => x.id === this.ui.newHero)!;
     const opt = (k: string, v: string, on: boolean, label: string, sub = '') => `<button class="btn setup-opt${on ? ' on' : ''}" data-act="setup" data-k="${k}" data-v="${v}"><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</button>`;
     this.modal(`<h3>新的冒险 · ${esc(h.name)}</h3>
@@ -477,10 +481,12 @@ export class App {
       <h4>难度</h4><div class="setup-row four">
         ${(['easy', 'normal', 'hard', 'nightmare'] as Difficulty[]).map((d) => opt('diff', d, st.difficulty === d, CONFIG.difficulty[d].name)).join('')}
       </div><p class="muted small">${esc(CONFIG.difficulty[st.difficulty].desc)}</p>
-      <h4>出现的种族 <small class="muted">（至少 2 个，越少越容易凑出羁绊）</small></h4><div class="setup-row races">
-        ${ALL_RACES.map((r) => opt('race', r, st.races.includes(r), RACE_INFO[r].name)).join('')}
+      <h4>出现的种族 <small class="muted">（越少越容易凑出羁绊）</small></h4>
+      <div class="setup-row four">
+        ${opt('rmode', 'all', rm === 'all', '全部 5 种')}${opt('rmode', 'rand4', rm === 'rand4', '随机 4 种')}${opt('rmode', 'rand3', rm === 'rand3', '随机 3 种')}${opt('rmode', 'custom', rm === 'custom', '自己选')}
       </div>
-      ${st.mode === 'classic' ? `<h4>冠军擂台</h4><div class="setup-row">${opt('champ', 'on', this.meta.championFight !== false, '开启', '最后一座擂台对阵冠军阵容')}${opt('champ', 'off', this.meta.championFight === false, '关闭', '最后一座擂台是普通对手')}</div>` : ''}
+      ${rm === 'custom' ? `<div class="setup-row races">${ALL_RACES.map((r) => opt('race', r, st.races.includes(r), RACE_INFO[r].name)).join('')}</div><p class="muted small">至少选 2 个</p>` : `<p class="muted small">${rm === 'all' ? '五个种族都会出现。' : '出发时随机抽取，开局会告诉你是哪几个。'}</p>`}
+      ${st.mode === 'classic' ? `<h4>冠军擂台 <small class="muted">（优先对阵同难度通关的阵容）</small></h4><div class="setup-row">${opt('champ', 'on', this.meta.championFight !== false, '开启', '最后一座擂台对阵冠军阵容')}${opt('champ', 'off', this.meta.championFight === false, '关闭', '最后一座擂台是普通对手')}</div>` : ''}
       <button class="btn pri wide big" data-act="start-run">出发</button>`, '返回');
   }
 
@@ -503,6 +509,7 @@ export class App {
       ${part === 'boss' ? `<div class="st-boss">${avatarHTML(ch.boss.art, ch.boss.icon, 'hero-big', 'boss_' + ch.boss.id)}</div>` : ''}
       <div class="st-lines">${lines.map((l, i) => `<div class="st-line${l.who === 'narrator' ? ' narr' : l.who === 'hero' ? ' me' : ''}" style="animation-delay:${i * 0.5}s">${face(l.who)}<div>${name(l.who) ? `<b>${esc(name(l.who))}</b>` : ''}<p>${esc(l.text)}</p></div></div>`).join('')}</div>
       <button class="btn pri big st-next" data-act="story-next" style="animation-delay:${lines.length * 0.5}s">${ph.idx < ph.scenes.length - 1 ? '继续' : ph.next === 'boss' ? '迎战！' : ph.next === 'win' ? '完成冒险' : '出发'}</button>
+      <div class="toast${this.ui.toast ? ' show' : ''}">${esc(this.ui.toast)}</div>
       <div class="modal" hidden></div>
     </div>`;
   }
@@ -704,6 +711,10 @@ export class App {
         if (k === 'mode') st.mode = v as 'classic' | 'story';
         else if (k === 'diff') st.difficulty = v as Difficulty;
         else if (k === 'champ') this.meta.championFight = v === 'on';
+        else if (k === 'rmode') {
+          st.raceMode = v as 'all' | 'rand3' | 'rand4' | 'custom';
+          if (v === 'custom' && st.races.length >= ALL_RACES.length) st.races = [...ALL_RACES];
+        }
         else if (k === 'race') {
           if (st.races.includes(v)) { if (st.races.length <= 2) return this.toast('至少保留 2 个种族', true); st.races = st.races.filter((r) => r !== v); }
           else st.races.push(v);
@@ -713,7 +724,12 @@ export class App {
       }
       case 'start-run': {
         const st = this.meta.setup!;
-        this.game = Game.newRun(this.ui.newHero!, undefined, { mode: st.mode, difficulty: st.difficulty, races: st.races as Race[], championFight: this.meta.championFight !== false });
+        const rm = st.raceMode ?? (st.races.length >= ALL_RACES.length ? 'all' : 'custom');
+        const races: Race[] = rm === 'all' ? [...ALL_RACES]
+          : rm === 'custom' ? (st.races as Race[])
+          : [...ALL_RACES].sort(() => Math.random() - 0.5).slice(0, rm === 'rand3' ? 3 : 4);
+        this.game = Game.newRun(this.ui.newHero!, undefined, { mode: st.mode, difficulty: st.difficulty, races, championFight: this.meta.championFight !== false });
+        if (rm === 'rand3' || rm === 'rand4') setTimeout(() => this.toast('本局种族：' + races.map((r) => RACE_INFO[r].name).join('、')), 300);
         this.meta.runs++;
         saveMeta(this.meta);
         this.ui = { mode: 'normal', toast: '', benchOpen: false };
@@ -925,6 +941,14 @@ export class App {
         this.track(() => (ok = g.takeCapture(el.dataset.id!)));
         if (!ok) this.toast('阵上和仓库都放不下了，先出售一些伙伴', true);
         else this.sfx('buy');
+        break;
+      }
+      case 'capture-sell': {
+        const got = g.sellCapture(el.dataset.id!);
+        if (got) {
+          this.sfx('coin');
+          this.toast(`卖掉了，获得 ${got} 金`);
+        }
         break;
       }
       case 'relic':

@@ -859,3 +859,9 @@ body { background: transparent; }
 .ench-lines { margin: 4px 0; }
 .ench-lines > b { font-size: 12px; color: var(--gold); }
 .ench-line { border-left: 3px solid var(--ench, var(--gold)); padding-left: 6px; margin: 3px 0; font-size: 12px; }
+.mc-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-top: auto; }
+.mc-btns .btn { margin: 0; padding: 5px 1px; font-size: 12px; }
+.diff-tag { display: inline-block; font-size: 10px; padding: 0 5px; border-radius: 4px; margin-right: 4px; vertical-align: 1px; background: #3a5a3a; color: #dff5d8; }
+.diff-tag.d-normal { background: #3a4a6a; color: #dbe6ff; }
+.diff-tag.d-hard { background: #6a4a2a; color: #ffe6c8; }
+.diff-tag.d-nightmare { background: #6a2a3a; color: #ffd6de; }

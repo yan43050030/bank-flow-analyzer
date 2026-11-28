@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import { decodeChampion, championPower, validChampion, type Champion } from '../src/core/champion';
 import { HERO_MAP } from '../src/data/relics';
+import { CONFIG, type Difficulty } from '../src/core/config';
 import { COMMUNITY_CHAMPIONS } from '../src/data/champions-community';
 
 const REPO = 'yan43050030/bank-flow-analyzer';
@@ -43,9 +44,10 @@ for (const is of await loadIssues()) {
     const sig = signature(c);
     if (seen.has(sig)) { dup++; continue; }
     seen.add(sig);
-    out.push({ ...c, id: `community-${is.number}-${out.length}`, name: `${is.user?.login ? is.user.login + '的' : ''}${HERO_MAP[c.heroId].name}冠军（#${is.number}）`, builtin: true });
+    out.push({ ...c, id: `community-${is.number}-${out.length}`, name: `【${CONFIG.difficulty[c.difficulty as Difficulty]?.name ?? c.difficulty}】${is.user?.login ? is.user.login + '的' : ''}${HERO_MAP[c.heroId].name}冠军（#${is.number}）`, builtin: true });
   }
 }
 out.sort((a, b) => championPower(b) - championPower(a));
 fs.writeFileSync(OUT, `// 玩家上传的冠军阵容（自动生成：scripts/sync-champions.ts，来源是仓库 Issues）\nimport type { Champion } from '../core/champion';\n\nexport const COMMUNITY_CHAMPIONS: Champion[] = ${JSON.stringify(out, null, 1)};\n`);
-console.log(`找到阵容码 ${found} 个：新收录 ${out.length - prev.length}，重复 ${dup}，无效 ${invalid}；共 ${out.length} 个玩家冠军`);
+const byDiff = out.reduce<Record<string, number>>((m, c) => ((m[c.difficulty] = (m[c.difficulty] ?? 0) + 1), m), {});
+console.log(`找到阵容码 ${found} 个：新收录 ${out.length - prev.length}，重复 ${dup}，无效 ${invalid}；共 ${out.length} 个玩家冠军，按难度：${JSON.stringify(byDiff)}`);

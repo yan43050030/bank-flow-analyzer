@@ -42,7 +42,7 @@ export interface Meta {
   sfx: boolean;
   lastCheck?: number;
   /** 上次开局选择 */
-  setup?: { mode: 'classic' | 'story'; difficulty: 'easy' | 'normal' | 'hard' | 'nightmare'; races: string[] };
+  setup?: { mode: 'classic' | 'story'; difficulty: 'easy' | 'normal' | 'hard' | 'nightmare'; races: string[]; raceMode?: 'all' | 'rand3' | 'rand4' | 'custom' };
   storyWins?: number;
   /** 已解锁成就 id */
   ach?: string[];
