@@ -742,3 +742,52 @@ body { background: transparent; }
 .in-battle .tile.ready { box-shadow: 0 0 10px rgba(255, 236, 160, .75); }
 .in-battle .tile.ready .cdbar { background: #fff2a8; box-shadow: 0 0 6px #ffe680; }
 @media (prefers-reduced-motion: reduce) { .in-battle .tile .t-art { animation: none; } }
+/* 占格徽章 */
+.mc-art .mc-size { position: absolute; left: 4px; top: 4px; display: flex; align-items: center; gap: 3px; background: rgba(0,0,0,.65); padding: 3px 4px; border-radius: 5px; }
+.mc-art .mc-size b, .dt-shape .mc-size b { font-size: 10px; color: #f1e4c9; line-height: 1; }
+.mc-size .shape i { background: #f1e4c9; }
+.mc-size.sz-l .shape i { background: #ffcf6a; }
+.mc-size.sz-m .shape i { background: #a8e0ff; }
+.mc-art .shape { position: static; background: none; padding: 0; }
+.dt-shape .mc-size { display: inline-flex; align-items: center; gap: 4px; background: rgba(0,0,0,.35); padding: 3px 6px; border-radius: 5px; }
+/* 紧凑详情页 */
+.detail.compact .dt-top { display: grid; grid-template-columns: 42% 1fr; gap: 10px; align-items: start; }
+.detail.compact .dt-pic { border-radius: 10px; overflow: hidden; border: 2px solid #6a5a3a; aspect-ratio: 3 / 4; background: #1d1626; display: flex; align-items: center; justify-content: center; }
+.detail.compact .dt-pic.t3 { border-color: var(--gold); box-shadow: 0 0 10px rgba(240,181,77,.4); }
+.detail.compact .dt-pic img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.detail.compact .dt-pic:not(.full) > * { width: 80%; height: auto; }
+.detail.compact .dt-info h2 { margin: 0; font-size: 20px; }
+.detail.compact .dt-info .pc-tags { margin: 4px 0; }
+.detail.compact .flavor { font-size: 12px; margin: 4px 0; }
+.detail.compact .race-note { font-size: 11px; margin: 2px 0; }
+.dt-tabs { margin-top: 8px; }
+.dt-tabs > input { display: none; }
+.dt-tabbar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.dt-tabbar label { text-align: center; padding: 5px 0; border-radius: 8px 8px 0 0; background: rgba(255,255,255,.05); cursor: pointer; color: var(--gold); font-size: 13px; }
+.dt-tabbar label small { display: block; font-size: 9px; color: var(--muted); }
+.dt-panels { background: rgba(255,255,255,.06); border-radius: 0 0 10px 10px; padding: 6px 10px; min-height: 64px; }
+.dt-panels > div { display: none; }
+.dt-panels ul { margin: 2px 0; padding-left: 18px; font-size: 13px; line-height: 1.5; }
+.dt-cd { font-size: 12px; color: var(--muted); }
+.dt-tabs > .r1:checked ~ .dt-panels .p1, .dt-tabs > .r2:checked ~ .dt-panels .p2, .dt-tabs > .r3:checked ~ .dt-panels .p3 { display: block; }
+.dt-tabs > .r1:checked ~ .dt-tabbar .t1, .dt-tabs > .r2:checked ~ .dt-tabbar .t2, .dt-tabs > .r3:checked ~ .dt-tabbar .t3 { background: rgba(240,181,77,.2); box-shadow: inset 0 -2px 0 var(--gold); }
+/* 数值调整工具 */
+.tuner { position: absolute; inset: 0; overflow-y: auto; padding: 12px 12px 40px; background: #15101f; }
+.tn-head { display: flex; justify-content: space-between; align-items: center; position: sticky; top: -12px; background: #15101f; padding: 8px 0; z-index: 2; }
+.tn-head b { font-size: 18px; color: var(--gold); }
+.tuner details { background: rgba(255,255,255,.04); border-radius: 10px; margin: 8px 0; padding: 6px 10px; }
+.tuner summary { font-weight: 700; padding: 4px 0; cursor: pointer; }
+.tn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 6px 0; }
+.tn-f { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--muted); }
+.tn-f input { background: #0f0b16; color: #fff; border: 1px solid #4a3d66; border-radius: 6px; padding: 5px; font-size: 14px; width: 100%; box-sizing: border-box; }
+.tn-f.changed input { border-color: var(--gold); background: #2a2010; }
+.tn-f small { color: var(--gold); min-height: 1em; }
+.tuner select { background: #0f0b16; color: #fff; border: 1px solid #4a3d66; border-radius: 6px; padding: 6px; font-size: 14px; max-width: 100%; }
+.tn-partner select { width: 100%; }
+.tn-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tn-out { margin-top: 8px; }
+.tn-out textarea { width: 100%; box-sizing: border-box; background: #0f0b16; color: #eee; border-radius: 6px; font-size: 11px; }
+.tn-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.tn-table th, .tn-table td { padding: 3px 4px; border-bottom: 1px solid rgba(255,255,255,.07); text-align: right; }
+.tn-table th:first-child, .tn-table td:first-child { text-align: left; }
+.tn-table small { color: var(--muted); }

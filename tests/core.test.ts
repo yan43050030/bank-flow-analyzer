@@ -544,3 +544,25 @@ describe('冠军阵容', () => {
     expect(checkAchievements({ g, won: true }, got).length).toBe(0);
   });
 });
+
+describe('数值调整', () => {
+  it('套用和重置：伙伴数值、经济、附魔', async () => {
+    const { applyTuning, setPath } = await import('../src/core/tuning');
+    const { ENCHANT_CFG } = await import('../src/core/enchant');
+    const before = partnerDef('mantis').actions[0].value;
+    const t = { partners: { mantis: { values: [before + 50], cd: 9 } } } as Parameters<typeof applyTuning>[0] & object;
+    setPath(t, 'config.startGold', 42);
+    setPath(t, 'enchant.price.1', 2);
+    applyTuning(t);
+    expect(partnerDef('mantis').actions[0].value).toBe(before + 50);
+    expect(partnerDef('mantis').cd).toBe(9);
+    expect(CONFIG.startGold).toBe(42);
+    expect(ENCHANT_CFG.price[1]).toBe(2);
+    applyTuning(JSON.parse(JSON.stringify(t)));
+    expect(CONFIG.startGold).toBe(42);
+    applyTuning({});
+    expect(partnerDef('mantis').actions[0].value).toBe(before);
+    expect(CONFIG.startGold).toBe(5);
+    expect(ENCHANT_CFG.price[1]).toBe(4);
+  });
+});

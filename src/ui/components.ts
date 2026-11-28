@@ -55,9 +55,15 @@ export function gridHTML(board: Placed[], unlocked: Set<number>, opts: { selecte
   return `<div class="grid${opts.battle ? ' in-battle' : ''}" ${opts.id ? `id="${opts.id}"` : ''}>${cells}${tiles}</div>`;
 }
 
-export function shapeHTML(def: ReturnType<typeof partnerDef>) {
+export function shapeHTML(def: ReturnType<typeof partnerDef>, px = 7) {
   const { w, h } = defSpan(def);
-  return `<span class="shape" style="grid-template-columns:repeat(${w},7px);grid-template-rows:repeat(${h},7px)">${'<i></i>'.repeat(w * h)}</span>`;
+  return `<span class="shape" style="grid-template-columns:repeat(${w},${px}px);grid-template-rows:repeat(${h},${px}px)">${'<i></i>'.repeat(w * h)}</span>`;
+}
+
+/** 占格徽章：大一点的形状 + "3格"，一眼看出占多少格、横竖 */
+export function sizeBadgeHTML(def: ReturnType<typeof partnerDef>) {
+  const { w, h } = defSpan(def);
+  return `<span class="mc-size sz-${def.size}">${shapeHTML(def, 10)}<b>${w * h}格${w * h > 1 ? (w > h ? '·横' : '·竖') : ''}</b></span>`;
 }
 
 function tagsHTML(defId: string, star: Star) {
@@ -79,22 +85,33 @@ export function partnerCardHTML(defId: string, star: Star = 1, extra = '') {
 }
 
 /** 伙伴详情页：大图、背景、各星级属性对比 */
+let detailSeq = 0;
+
+/** 伙伴详情（紧凑版：左图右文，星级用标签页切换，不需要滚动） */
 export function detailHTML(defId: string, star: Star, opts: { enchant?: string; actions?: string; owned?: boolean } = {}) {
   const def = partnerDef(defId);
-  const rows = ([1, 2, 3] as Star[]).map((s) => {
+  const n = ++detailSeq;
+  const full = IMAGES[defId + '_full'];
+  const radios = ([1, 2, 3] as Star[]).map((s) => `<input type="radio" class="r${s}" name="dts${n}" id="dts${n}-${s}"${s === star ? ' checked' : ''}>`).join('');
+  const tabs = ([1, 2, 3] as Star[]).map((s) => `<label for="dts${n}-${s}" class="t${s}">${stars(s)}${s === star && opts.owned ? '<small>当前</small>' : ''}</label>`).join('');
+  const panels = ([1, 2, 3] as Star[]).map((s) => {
     const d = describe(def, s);
-    return `<div class="dt-star${s === star ? ' cur' : ''}"><div class="dt-sh"><span class="pc-star">${stars(s)}</span>${d.cd !== undefined ? `<span>冷却 ${d.cd}s</span>` : ''}${s === star && opts.owned ? '<span class="dt-now">当前</span>' : ''}</div><ul>${d.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>`;
-  });
-  return `<div class="detail">
-    ${IMAGES[defId + '_full']
-      ? `<div class="dt-full r-${def.race} t${def.tier}"><img src="${IMAGES[defId + '_full']}" alt="${esc(def.name)}全身立绘" draggable="false"><div class="dt-full-name"><h2>${esc(def.name)}</h2><div class="pc-star big">${stars(star)}</div></div></div>`
-      : `<div class="dt-hero r-${def.race}">${artHTML(defId, 'big')}<div class="dt-name"><h2>${esc(def.name)}</h2><div class="pc-star big">${stars(star)}</div></div></div>`}
-    <div class="pc-tags">${tagsHTML(defId, star)}<span class="tag tier t${def.tier}">${['', '普通', '稀有', '史诗'][def.tier]}</span></div>
-    ${def.flavor ? `<p class="flavor">“${esc(def.flavor)}”</p>` : ''}
-    <p class="race-note">${RACE_INFO[def.race].name}：${RACE_INFO[def.race].desc}</p>
+    return `<div class="p${s}">${d.cd !== undefined ? `<div class="dt-cd">⏱ 冷却 ${d.cd} 秒</div>` : ''}<ul>${d.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>`;
+  }).join('');
+  return `<div class="detail compact">
+    <div class="dt-top">
+      <div class="dt-pic r-${def.race} t${def.tier}${full ? ' full' : ''}">${full ? `<img src="${full}" alt="${esc(def.name)}" draggable="false">` : artHTML(defId, 'big')}</div>
+      <div class="dt-info">
+        <h2>${esc(def.name)}</h2>
+        <div class="pc-star big">${stars(star)}</div>
+        <div class="pc-tags">${tagsHTML(defId, star)}<span class="tag tier t${def.tier}">${['', '普通', '稀有', '史诗'][def.tier]}</span></div>
+        <div class="dt-shape">${sizeBadgeHTML(def)}</div>
+        ${def.flavor ? `<p class="flavor">“${esc(def.flavor)}”</p>` : ''}
+        <p class="race-note">${RACE_INFO[def.race].name}：${RACE_INFO[def.race].desc}</p>
+      </div>
+    </div>
     ${opts.enchant ?? ''}
-    <h3>属性与升星</h3>
-    <div class="dt-stars">${rows.join('')}</div>
+    <div class="dt-tabs">${radios}<div class="dt-tabbar">${tabs}</div><div class="dt-panels">${panels}</div></div>
     <p class="muted small">集齐 3 个同名同星伙伴自动合成更高一星。</p>
     ${opts.actions ?? ''}
   </div>`;
@@ -137,7 +154,7 @@ export function miniCardHTML(defId: string, star: Star = 1, footer = '', owned =
   const d = describe(def, star);
   const merge = owned > 0 ? `<span class="mc-merge">已有 ${owned}/3${owned >= 2 ? ' · 再买升★2' : ''}</span>` : '';
   return `<div class="mcard t${def.tier} r-${def.race}${owned >= 2 ? ' will-merge' : ''}">${merge}
-    <button class="mc-art" data-act="detail" data-def="${defId}" data-star="${star}" aria-label="查看${esc(def.name)}详情">${artOrIcon(def.id, def.art, '', def.icon)}${shapeHTML(def)}</button>
+    <button class="mc-art" data-act="detail" data-def="${defId}" data-star="${star}" aria-label="查看${esc(def.name)}详情">${artOrIcon(def.id, def.art, '', def.icon)}${sizeBadgeHTML(def)}</button>
     <b class="mc-name">${esc(def.name)}${star > 1 ? ` <span class="pc-star">${stars(star)}</span>` : ''}</b>
     <span class="mc-tags">${RACE_INFO[def.race].name} · ${sizeLabel(def)}${d.cd !== undefined ? ` · ${d.cd}s` : ''}</span>
     <span class="mc-text">${esc(d.lines.join('；'))}</span>

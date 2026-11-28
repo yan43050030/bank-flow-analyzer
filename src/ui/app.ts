@@ -12,6 +12,8 @@ import { EVENT_MAP } from '../data/events';
 import { addGhost, deleteChampion, loadChampions, loadGhosts, loadMeta, loadReplays, loadRun, saveChampion, saveMeta, saveReplay, saveRun, type ReplayRecord } from './storage';
 import { decodeChampion, encodeChampion, type Champion } from '../core/champion';
 import { BUILTIN_CHAMPIONS } from '../data/champions';
+import { loadTune, mountTuner } from './tuner';
+import { applyTuning } from '../core/tuning';
 import { ACHIEVEMENTS, checkAchievements, type Achievement } from '../data/achievements';
 
 /** 阵容上传：在仓库里开一个预填好的 issue（不需要服务器和密钥） */
@@ -66,6 +68,7 @@ export class App {
   private drag: DragState | null = null;
 
   constructor(private root: HTMLElement) {
+    applyTuning(loadTune());
     const saved = loadRun();
     if (saved && saved.v === 1) {
       try {
@@ -697,6 +700,11 @@ export class App {
       }
       case 'champions':
         return this.showChampions();
+      case 'tuner': {
+        this.stopBattle?.();
+        const inRun = !!this.game && this.game.s.phase.kind !== 'over';
+        return mountTuner(this.root, () => (inRun ? this.render() : this.title()));
+      }
       case 'champ-share': {
         const c = this.allChampions().find((x) => x.id === el.dataset.id) ?? this.ui.lastChampion;
         if (c) this.showShare(c);
@@ -742,6 +750,7 @@ export class App {
           <button class="btn ev-opt" data-act="toggle-sfx"><b>音效：${this.meta.sfx ? '开' : '关'}</b></button>
           <button class="btn ev-opt" data-act="rules"><b>玩法说明</b></button>
           <button class="btn ev-opt" data-act="replays"><b>战斗回放</b><small>重看最近 10 场战斗</small></button>
+          <button class="btn ev-opt" data-act="tuner"><b>数值调整</b><small>自己改伙伴 / 经济 / 难度数值，跑模拟测试平衡</small></button>
           <button class="btn ev-opt" data-act="credits"><b>素材致谢</b></button>
           <button class="btn ev-opt" data-act="check-update"><b>检查更新</b><small>当前版本 v${APP_VERSION}</small></button>
           ${!isNative() && 'requestFullscreen' in document.documentElement ? `<button class="btn ev-opt" data-act="fullscreen"><b>${document.fullscreenElement ? '退出全屏' : '全屏模式'}</b><small>隐藏浏览器地址栏</small></button>` : ''}
