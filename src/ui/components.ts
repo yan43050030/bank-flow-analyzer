@@ -10,6 +10,27 @@ import { IMAGES } from '../data/images';
 
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
+/** 关键词上色（像卡牌游戏的描述文字）：先转义，再给关键词和数字加颜色 */
+const KW: [RegExp, string][] = [
+  [/(暴击率?|暴击伤害)/g, 'kw-crit'],
+  [/(剧毒|中毒)/g, 'kw-poison'],
+  [/(燃烧|引爆|烈焰)/g, 'kw-burn'],
+  [/(护甲|护盾)/g, 'kw-shield'],
+  [/(治疗|恢复|生命)/g, 'kw-heal'],
+  [/(加速|冷却)/g, 'kw-haste'],
+  [/(减速|迟缓)/g, 'kw-slow'],
+  [/(冰冻|冻结|寒霜)/g, 'kw-freeze'],
+  [/(伤害|攻击)/g, 'kw-dmg'],
+  [/(激活时|被激活时|触发|联动|连发|亡语|自毁|孵化|开战时?|永久)/g, 'kw-trig'],
+];
+export function richText(s: string): string {
+  let out = esc(s);
+  for (const [re, cls] of KW) out = out.replace(re, `<b class="kw ${cls}">$1</b>`);
+  // 数字（含 +、%、秒）高亮；跳过标签属性里的内容
+  out = out.replace(/(^|[^\w#"=-])([+-]?\d+(?:\.\d+)?%?)(?![^<]*>)/g, '$1<b class="kw-num">$2</b>');
+  return out;
+}
+
 export const stars = (n: number) => '★'.repeat(n);
 
 /** 伙伴头像（种族底色 + 图标） */
@@ -81,7 +102,7 @@ export function partnerCardHTML(defId: string, star: Star = 1, extra = '') {
   return `<div class="pcard t${def.tier}">
     <div class="pc-head"><button class="pc-art" data-act="detail" data-def="${defId}" data-star="${star}" aria-label="查看${esc(def.name)}详情">${artHTML(defId)}</button>
     <div class="pc-title"><b>${esc(def.name)}</b>${star > 1 ? ` <span class="pc-star">${stars(star)}</span>` : ''}<div class="pc-tags">${tagsHTML(defId, star)}</div></div></div>
-    <ul class="pc-lines">${d.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+    <ul class="pc-lines">${d.lines.map((l) => `<li>${richText(l)}</li>`).join('')}</ul>
     ${extra}
   </div>`;
 }
@@ -98,7 +119,7 @@ export function detailHTML(defId: string, star: Star, opts: { enchant?: string; 
   const tabs = ([1, 2, 3] as Star[]).map((s) => `<label for="dts${n}-${s}" class="t${s}">${stars(s)}${s === star && opts.owned ? '<small>当前</small>' : ''}</label>`).join('');
   const panels = ([1, 2, 3] as Star[]).map((s) => {
     const d = describe(def, s);
-    return `<div class="p${s}">${d.cd !== undefined ? `<div class="dt-cd">⏱ 冷却 ${d.cd} 秒</div>` : ''}<ul>${d.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>`;
+    return `<div class="p${s}">${d.cd !== undefined ? `<div class="dt-cd">⏱ 冷却 ${d.cd} 秒</div>` : ''}<ul>${d.lines.map((l) => `<li>${richText(l)}</li>`).join('')}</ul></div>`;
   }).join('');
   return `<div class="detail compact">
     <div class="dt-top">
@@ -126,7 +147,7 @@ export function relicArt(id: string, cls = '') {
 
 export function relicCardHTML(id: string, extra = '') {
   const r = RELIC_MAP[id];
-  return `<div class="rcard t${r.tier}">${relicArt(id)}<div><b>${esc(r.name)}</b><div class="rc-desc">${esc(r.desc)}</div></div>${extra}</div>`;
+  return `<div class="rcard t${r.tier}">${relicArt(id)}<div><b>${esc(r.name)}</b><div class="rc-desc">${richText(r.desc)}</div></div>${extra}</div>`;
 }
 
 export function relicSlotsHTML(relics: string[], slots: number, cls = '') {
@@ -159,7 +180,7 @@ export function miniCardHTML(defId: string, star: Star = 1, footer = '', owned =
     <button class="mc-art" data-act="detail" data-def="${defId}" data-star="${star}" aria-label="查看${esc(def.name)}详情">${artOrIcon(def.id, def.art, '', def.icon)}${sizeBadgeHTML(def)}${merge}</button>
     <b class="mc-name">${esc(def.name)}${star > 1 ? ` <span class="pc-star">${stars(star)}</span>` : ''}</b>
     <span class="mc-tags">${RACE_INFO[def.race].name} · ${sizeLabel(def)}${d.cd !== undefined ? ` · ${d.cd}s` : ''}</span>
-    <span class="mc-text">${esc(d.lines.join('；'))}</span>
+    <span class="mc-text">${richText(d.lines.join('；'))}</span>
     ${footer}
   </div>`;
 }
@@ -170,13 +191,13 @@ export function miniRelicHTML(id: string, footer = '') {
     <button class="mc-art" data-act="relic-info" data-id="${id}">${relicArt(id)}</button>
     <b class="mc-name">${esc(r.name)}</b>
     <span class="mc-tags">秘宝</span>
-    <span class="mc-text">${esc(r.desc)}</span>
+    <span class="mc-text">${richText(r.desc)}</span>
     ${footer}
   </div>`;
 }
 
 export function miniItemHTML(icon: string, name: string, desc: string, footer = '', imageId = '', cls = '', color = '') {
-  return `<div class="mcard relic t2 ${cls}"${color ? ` style="--ench:${color}"` : ''} data-act="item-info" data-name="${esc(name)}" data-desc="${esc(desc)}" data-img="${esc(imageId)}" data-icon="${esc(icon)}"><span class="mc-art"><span class="relic-art t2">${artOrIcon(imageId, icon)}</span></span><b class="mc-name">${esc(name)}</b><span class="mc-tags">道具</span><span class="mc-text">${esc(desc)}</span>${footer}</div>`;
+  return `<div class="mcard relic t2 ${cls}"${color ? ` style="--ench:${color}"` : ''} data-act="item-info" data-name="${esc(name)}" data-desc="${esc(desc)}" data-img="${esc(imageId)}" data-icon="${esc(icon)}"><span class="mc-art"><span class="relic-art t2">${artOrIcon(imageId, icon)}</span></span><b class="mc-name">${esc(name)}</b><span class="mc-tags">道具</span><span class="mc-text">${richText(desc)}</span>${footer}</div>`;
 }
 
 /** 伙伴身上附魔的说明（详情页 / 战斗查看用） */

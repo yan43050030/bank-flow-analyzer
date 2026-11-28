@@ -27,7 +27,7 @@ function dailyInfo() {
   for (const ch of 'hdqx-daily-' + date) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
   return { date, seed: h, heroId: HEROES[h % HEROES.length].id };
 }
-import { avatarHTML, enchantLinesHTML, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
+import { avatarHTML, enchantLinesHTML, richText, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
 import { mountBattle } from './battleView';
 import { RULES_HTML, CREDITS_HTML } from './rules';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
@@ -165,7 +165,7 @@ export class App {
       <h3>选择主角，开始新的冒险</h3>
       <div class="heroes">${HEROES.map((h) => `<button class="hero-card" data-act="new" data-hero="${h.id}">
         ${avatarHTML(h.art, h.icon, 'hero-big', 'hero_' + h.id)}<b>${h.name}</b><span class="hc-hp">❤ ${h.hp}</span>
-        <span class="hc-desc">${esc(h.desc)}</span><span class="hc-lv5">${esc(h.lv5)}</span>${h.skill ? `<span class="hc-skill">技能「${esc(h.skill.name)}」：${esc(h.skill.desc)}（冷却 ${h.skill.cd}）</span>` : ''}</button>`).join('')}</div>
+        <span class="hc-desc">${richText(h.desc)}</span><span class="hc-lv5">${richText(h.lv5)}</span>${h.skill ? `<span class="hc-skill">技能「${esc(h.skill.name)}」：${richText(h.skill.desc)}（冷却 ${h.skill.cd}）</span>` : ''}</button>`).join('')}</div>
       <div class="title-foot"><span><button class="btn ghost" data-act="rules">玩法说明</button> <button class="btn ghost" data-act="settings">设置</button></span>
       <span>已冒险 ${this.meta.runs} 次 · 通关 ${this.meta.wins} 次 · 最佳 ${this.meta.bestTrophies} 杯 · v${APP_VERSION}</span></div>
       <div class="modal" hidden></div>
@@ -902,11 +902,11 @@ export class App {
       }
       case 'item-info': {
         const d = el.dataset;
-        return this.modal(`<div class="detail"><div class="dt-hero relic"><span class="relic-art t2 big">${artOrIcon(d.img ?? '', d.icon ?? '')}</span><div class="dt-name"><h2>${esc(d.name ?? '')}</h2><div class="muted">道具</div></div></div><p class="flavor">${esc(d.desc ?? '')}</p></div>`);
+        return this.modal(`<div class="detail"><div class="dt-hero relic"><span class="relic-art t2 big">${artOrIcon(d.img ?? '', d.icon ?? '')}</span><div class="dt-name"><h2>${esc(d.name ?? '')}</h2><div class="muted">道具</div></div></div><p class="flavor rich">${richText(d.desc ?? '')}</p></div>`);
       }
       case 'relic-info': {
         const r = RELIC_MAP[el.dataset.id!];
-        return this.modal(`<div class="detail"><div class="dt-hero relic">${relicArt(r.id, 'big')}<div class="dt-name"><h2>${esc(r.name)}</h2><div class="muted">${['', '普通', '稀有', '史诗'][r.tier]}秘宝</div></div></div><p class="flavor">${esc(r.desc)}</p></div>`);
+        return this.modal(`<div class="detail"><div class="dt-hero relic">${relicArt(r.id, 'big')}<div class="dt-name"><h2>${esc(r.name)}</h2><div class="muted">${['', '普通', '稀有', '史诗'][r.tier]}秘宝</div></div></div><p class="flavor rich">${richText(r.desc)}</p></div>`);
       }
       case 'hero-info': {
         if (!g) return;
@@ -916,7 +916,7 @@ export class App {
           ? `<div class="dt-full t3"><img src="${full}" alt="${h.name}全身立绘" draggable="false"><div class="dt-full-name"><h2>${h.name}</h2><div class="muted">Lv${g.s.level} · 生命 ${g.maxHp}</div></div></div>`
           : `<div class="dt-hero hero">${avatarHTML(h.art, h.icon, 'hero-big', 'hero_' + h.id)}<div class="dt-name"><h2>${h.name}</h2><div class="muted">Lv${g.s.level} · 生命 ${g.maxHp}</div></div></div>`;
         return this.modal(`<div class="detail">${head}
-          <p class="flavor">${esc(h.desc)}</p><p class="${g.s.level >= 5 ? 'good' : 'muted'}">${esc(h.lv5)}${g.s.level >= 5 ? '（已生效）' : ''}</p>${h.skill ? `<p><b>主动技能「${esc(h.skill.name)}」</b>：${esc(h.skill.desc)}，冷却 ${h.skill.cd} 步。${esc(h.skill.lv5)}</p>` : ''}
+          <p class="flavor rich">${richText(h.desc)}</p><p class="${g.s.level >= 5 ? 'good' : 'muted'}">${richText(h.lv5)}${g.s.level >= 5 ? '（已生效）' : ''}</p>${h.skill ? `<p><b>主动技能「${esc(h.skill.name)}」</b>：${esc(h.skill.desc)}，冷却 ${h.skill.cd} 步。${esc(h.skill.lv5)}</p>` : ''}
           <p class="muted small">格子 ${g.cellCount}/15 · 秘宝栏 ${g.relicSlots} 格 · 经验 ${g.s.exp}/${expToNext(g.s.level)}</p></div>`);
       }
     }
@@ -1012,7 +1012,7 @@ export class App {
             <div><div class="sk-hero">${esc(h.name)} · 主动技能</div><h2 class="sk-name">${esc(sk.name)}</h2>
               <div class="sk-tags"><span>冷却 ${sk.cd} 步</span><span>${sk.where === 'shop' ? '商店里使用' : sk.where === 'map' ? '路线上使用' : '随时可用'}</span>${g.s.nextFx ? '<span class="on">已生效 · 下场战斗</span>' : g.s.skillCd > 0 ? `<span class="cd">还需 ${g.s.skillCd} 步</span>` : '<span class="on">可以使用</span>'}</div></div>
           </div>
-          <div class="sk-box"><b>效果</b><p>${esc(sk.desc)}</p></div>
+          <div class="sk-box"><b>效果</b><p>${richText(sk.desc)}</p></div>
           <div class="sk-box ${g.s.level >= 5 ? 'lv5on' : 'lv5off'}"><b>${g.s.level >= 5 ? '★ Lv5 强化（已生效）' : `Lv5 强化（当前 Lv${g.s.level}）`}</b><p>${esc(sk.lv5.replace(/^Lv5：/, ''))}</p></div>
           <p class="muted small">每在路线上前进一步，冷却减 1。</p>
           ${block ? `<p class="sk-block">${esc(block)}</p>` : '<button class="btn pri wide big" data-act="use-skill">使用技能</button>'}

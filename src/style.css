@@ -946,7 +946,7 @@ body { background: transparent; }
 .sk-tags span.on { background: rgba(143, 209, 122, .2); color: var(--good); }
 .sk-tags span.cd { background: rgba(226, 103, 93, .18); color: #ffb3aa; }
 .sk-box { border-radius: 12px; padding: 8px 12px; background: rgba(0,0,0,.3); border: 1px solid rgba(255,255,255,.07); }
-.sk-box b { color: var(--gold); font-size: 13px; }
+.sk-box > b { color: var(--gold); font-size: 13px; }
 .sk-box p { margin: 4px 0 0; line-height: 1.55; }
 .sk-box.lv5off { opacity: .7; }
 .sk-box.lv5on { border-color: rgba(240,181,77,.5); background: rgba(240,181,77,.1); }
@@ -1016,3 +1016,92 @@ body { background: transparent; }
 .tile.buffed { animation: buffed .8s ease-out; }
 @keyframes buffed { 0% { filter: brightness(1); } 30% { filter: brightness(1.6) drop-shadow(0 0 10px #8fd17a); } 100% { filter: none; } }
 .tile.pop { animation: pop .5s; }
+
+/* ════════ v0.7 美术风格：参考卡牌游戏的宝石按钮、金色标题、关键词上色 ════════ */
+:root {
+  --fg: #f1e4c8;
+  --muted: #b3a6c2;
+  --title-font: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif;
+}
+body { color: var(--fg); }
+
+/* 关键词颜色 */
+.kw { font-weight: 700; }
+.kw-dmg { color: #ff9a86; }
+.kw-crit { color: #ffd34d; }
+.kw-poison { color: #7fe86a; }
+.kw-burn { color: #ffab5c; }
+.kw-shield { color: #8ec2ff; }
+.kw-heal { color: #7dffb0; }
+.kw-haste { color: #ffe680; }
+.kw-slow { color: #c9a2ff; }
+.kw-freeze { color: #a6ecff; }
+.kw-trig { color: #f0c987; font-style: normal; }
+.kw-num { color: #fff; font-weight: 800; }
+
+/* 按钮：深色石质 3D 按钮 */
+.btn { position: relative; color: #f3e6cc; font-weight: 700; letter-spacing: .5px;
+  background: linear-gradient(#4b3b5e, #2e2339 60%, #261d30); border: 1px solid #8a7048; border-radius: 10px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), inset 0 -2px 0 rgba(0, 0, 0, .35), 0 3px 0 #120c18, 0 5px 10px rgba(0, 0, 0, .35);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .7); transition: transform .08s, box-shadow .08s, filter .15s; }
+.btn:active { transform: translateY(2px); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), inset 0 -1px 0 rgba(0,0,0,.35), 0 1px 0 #120c18, 0 2px 4px rgba(0,0,0,.3); }
+@media (hover: hover) { .btn:not(:disabled):hover { filter: brightness(1.12); } }
+/* 主按钮：金色宝石 */
+.btn.pri { color: #3a1e04; text-shadow: 0 1px 0 rgba(255, 245, 210, .6); border: 1px solid #ffe7a8;
+  background: linear-gradient(#fff0b8, #f5c25e 38%, #d98f25 75%, #b8701a);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.7), inset 0 -2px 0 rgba(120,60,0,.45), 0 3px 0 #6a3e0a, 0 0 14px rgba(240,181,77,.35), 0 6px 12px rgba(0,0,0,.4); }
+.btn.pri:active { box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 1px 0 #6a3e0a, 0 0 10px rgba(240,181,77,.3); }
+/* 警示 / 出售：红宝石 */
+.btn.warn { color: #fff2ee; border: 1px solid #ff9a8a;
+  background: linear-gradient(#f07a6a, #c0392b 50%, #8a1f17);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.4), inset 0 -2px 0 rgba(60,0,0,.45), 0 3px 0 #4a0e0a, 0 6px 12px rgba(0,0,0,.4); }
+/* 次要按钮：透明金边 */
+.btn.ghost { background: rgba(255, 255, 255, .04); border: 1px solid rgba(240, 181, 77, .45); box-shadow: none; color: #e8d6b0; }
+.btn.ghost:active { box-shadow: none; }
+.btn:disabled { filter: grayscale(.85) brightness(.75); box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 2px 0 #120c18; cursor: default; }
+.btn.sm { border-radius: 8px; }
+
+/* 标题：金色渐变字 + 刻字阴影 */
+.stage h2, .modal-card h2, .reward h2, .event h2, .dt-info h2, .dt-name h2, .dt-full-name h2 { font-family: var(--title-font); letter-spacing: 1px;
+  background: linear-gradient(#fff6d6, #f3cd7a 55%, #c98a2e); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 2px 0 rgba(40, 20, 4, .9)) drop-shadow(0 0 6px rgba(0,0,0,.6)); }
+.reward h2.bad { background: linear-gradient(#ffd8d0, #e2675d 60%, #8a2a22); -webkit-background-clip: text; background-clip: text; }
+.stage h3, .modal-card h4 { font-family: var(--title-font); color: #f3d79a; letter-spacing: .5px; }
+.br-title, .ov-title, .sk-name, .st-title, .logo { font-family: var(--title-font); }
+
+/* 商店 / 仓库顶栏：丝带横幅 */
+.st-head { padding: 6px 10px; margin: 0 -2px 4px; border-radius: 10px;
+  background: linear-gradient(90deg, rgba(20, 12, 28, .2), rgba(60, 36, 70, .85) 15%, rgba(60, 36, 70, .85) 85%, rgba(20, 12, 28, .2));
+  border-top: 1px solid rgba(240, 181, 77, .5); border-bottom: 1px solid rgba(240, 181, 77, .5); }
+.st-head > b { font-family: var(--title-font); font-size: 16px; color: #fff0c8; text-shadow: 0 2px 3px #000; }
+
+/* 地图顶部：段落标题像牌匾 */
+.map-head > span:first-child { font-family: var(--title-font); color: #fff0c8; font-size: 17px; padding: 3px 12px; border-radius: 8px;
+  background: linear-gradient(rgba(60, 36, 70, .85), rgba(30, 18, 36, .85)); border: 1px solid rgba(240, 181, 77, .55); box-shadow: 0 2px 6px rgba(0,0,0,.5); }
+
+/* 卡片：顶部金线 + 名字衬线体 */
+.mcard { border-radius: 12px; }
+.mcard::before { content: ''; position: absolute; left: 10px; right: 10px; top: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(255, 220, 150, .7), transparent); pointer-events: none; }
+.mc-name { font-family: var(--title-font); font-size: 14px; }
+.mc-text .kw-num { color: #fff; }
+
+/* 底部信息栏：金属铭牌 */
+.hud { background: linear-gradient(#2a1f36, #17111f); border-top: 2px solid #6a5030; box-shadow: inset 0 1px 0 rgba(255, 220, 150, .18), 0 -6px 14px rgba(0,0,0,.45); }
+.hud-exp { border: 1px solid rgba(240, 181, 77, .35); }
+.hs-gold { color: #ffd76a; font-weight: 800; }
+
+/* 详情页文字 */
+.flavor.rich { font-style: normal; }
+.dt-panels li, .pc-lines li { color: #efe2c8; }
+.race-note { color: var(--muted); }
+
+/* 奖励页小标题 */
+.reward h3 { font-family: var(--title-font); color: #f3d79a; }
+
+/* 标题页主角卡 */
+.hero-card { background: linear-gradient(rgba(44, 32, 58, .88), rgba(22, 16, 30, .92)); border: 1px solid rgba(240, 181, 77, .35);
+  box-shadow: inset 0 1px 0 rgba(255,220,150,.15), 0 6px 16px rgba(0,0,0,.45); }
+.hero-card > b { font-family: var(--title-font); font-size: 17px; color: #fff0c8; }
+.title-extra .btn { background: linear-gradient(rgba(75, 59, 94, .9), rgba(38, 29, 48, .92)); }
+/* 关键词跟随所在文字的字号 */
+b.kw, b.kw-num { font-size: inherit !important; font-family: inherit !important; display: inline !important; }
