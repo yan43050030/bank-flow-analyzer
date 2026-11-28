@@ -13,7 +13,7 @@ npx vite-node scripts/sim.ts 300   # 平衡性模拟
 
 ## 安卓安装包
 
-推送到任意分支后，GitHub Actions 会自动打包 APK，发布在 Releases 页面（标签 `build-<分支名>`）。
+在 GitHub 的 Actions 页面手动运行「打包安卓 APK」，打包好的 APK 会发布在 Releases 页面（标签 `build-<分支名>`）。推送代码不会自动打包。
 
 ## 目录
 

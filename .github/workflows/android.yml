@@ -1,8 +1,7 @@
 name: 打包安卓 APK
 
+# 只在手动点击 Run workflow 时打包，避免每次推送都消耗 Actions 配额
 on:
-  push:
-    branches: ['**']
   workflow_dispatch:
 
 permissions:
