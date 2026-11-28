@@ -95,7 +95,7 @@ export class Battle {
   private makeUnit(p: Placed, side: Side, adj: Record<Dir, number[]>): UnitState {
       const fx = this.heroes[side].fx;
       const def = partnerDef(p.defId);
-      const racePct: Partial<Record<Race, number>> = { dragon: fx.dragonPct, plant: fx.plantPct, spirit: fx.spiritPct };
+      const racePct: Partial<Record<Race, number>> = { dragon: fx.dragonPct, plant: fx.plantPct, spirit: fx.spiritPct, mech: fx.mechPct, beast: fx.beastPct };
       const extra = (def.cd === undefined ? fx.triggerPct ?? 0 : 0) + (def.size === 'l' ? fx.bigValuePct ?? 0 : 0) + (racePct[def.race] ?? 0);
       return {
         uid: p.uid,

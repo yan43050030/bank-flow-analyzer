@@ -32,23 +32,33 @@ export const RELIC_MAP: Record<string, RelicDef> = Object.fromEntries(RELICS.map
 export const HEROES: HeroDef[] = [
   {
     id: 'keeper', name: '守灯人', icon: '🏮', art: 'lantern-flame', hp: 260,
-    desc: '开战获得 30 护甲', lv5: 'Lv5：护甲效果 +40%',
-    effect: { startShield: 30 }, lv5Effect: { shieldPct: 40 },
+    desc: '恢复流：开战 35 护甲；溢出的治疗与恢复 60% 转为护甲', lv5: 'Lv5：每获得 20 点护甲，对敌方造成 6 点伤害',
+    effect: { startShield: 35, overhealShield: 60 }, lv5Effect: { shieldReflect: 6 },
   },
   {
-    id: 'tamer', name: '驯兽人', icon: '🪃', art: 'wolf-howl', hp: 230,
-    desc: '小型伙伴冷却 -15%', lv5: 'Lv5：额外解锁 1 个格子',
-    effect: { smallCdPct: 15 }, lv5Effect: {}, extraCellAt5: true,
+    id: 'tamer', name: '驯兽人', icon: '🪃', art: 'wolf-howl', hp: 235,
+    desc: '攻击流：野兽冷却 -12%，暴击率 +10%', lv5: 'Lv5：野兽每第 4 次激活连发一次',
+    effect: { beastCdPct: 12, beastCrit: 10 }, lv5Effect: { beastRecast: 4 },
   },
   {
     id: 'alchemist', name: '炼毒师', icon: '⚗️', art: 'bubbling-flask', hp: 240,
-    desc: '剧毒 +1 层、燃烧 +1 层', lv5: 'Lv5：开战给敌方施加 6 层剧毒',
-    effect: { poisonPlus: 1, burnPlus: 1 }, lv5Effect: { startEnemyPoison: 6 },
+    desc: '剧毒流：每次施加剧毒 +1 层；开战给敌方 4 层剧毒', lv5: 'Lv5：敌方剧毒 ≥20 层时，每秒额外受到最大生命 2% 的伤害',
+    effect: { poisonPlus: 1, startEnemyPoison: 4 }, lv5Effect: { poisonHpPct: 2 },
   },
   {
-    id: 'machinist', name: '机关师', icon: '🔧', art: 'gear-hammer', hp: 245,
-    desc: '机械耐久 +1，自毁效果 +30%', lv5: 'Lv5：亡语生成的伙伴 +1 星',
-    effect: { mechDurability: 1, deathPct: 30 }, lv5Effect: { tokenStar: 1 },
+    id: 'dragonborn', name: '龙裔', icon: '🐉', art: 'horned-helm', hp: 250,
+    desc: '燃烧流：每次施加燃烧 +2 层，龙族数值 +10%', lv5: 'Lv5：龙族每次激活，引爆敌方 30% 的燃烧（每层 2 点伤害）',
+    effect: { burnPlus: 2, dragonPct: 10 }, lv5Effect: { dragonDetonate: 30 },
+  },
+  {
+    id: 'chronomancer', name: '时序法师', icon: '⏳', art: 'stopwatch', hp: 230,
+    desc: '节奏流：加速效果 +50%，所有伙伴冷却 -6%', lv5: 'Lv5：开战时冻结敌方全部伙伴 1.5 秒',
+    effect: { hastePct: 50, cdPct: 6 }, lv5Effect: { startFreezeAll: 1.5 },
+  },
+  {
+    id: 'machinist', name: '机关师', icon: '🔧', art: 'gear-hammer', hp: 265,
+    desc: '机械：机械数值 +20%，耐久 +1，自毁效果 +30%', lv5: 'Lv5：亡语生成的伙伴 +1 星',
+    effect: { mechPct: 20, mechDurability: 1, deathPct: 30, cdPct: 4 }, lv5Effect: { tokenStar: 1 },
   },
 ];
 

@@ -149,6 +149,8 @@ export interface RelicEffect {
   dragonPct?: number; // 龙族数值 +N%
   plantPct?: number; // 植物数值 +N%
   spiritPct?: number; // 灵族数值 +N%
+  mechPct?: number; // 机械数值 +N%
+  beastPct?: number; // 野兽数值 +N%
   beastCdPct?: number; // 野兽冷却 -N%
   mechDurability?: number; // 机械耐久 +N
   deathPct?: number; // 自毁效果 +N%

@@ -135,7 +135,7 @@ export function simulateRun(seed: number, heroId: string, difficulty: Difficulty
 }
 
 export function simulate(runs: number, difficulty: Difficulty = 'normal', races?: Race[], seed0 = 1): SimResult {
-  const heroes = ['keeper', 'tamer', 'alchemist', 'machinist'];
+  const heroes = ['keeper', 'tamer', 'alchemist', 'dragonborn', 'chronomancer', 'machinist'];
   const r: SimResult = { runs, wins: 0, avgTrophies: 0, avgLevel: 0, avgGoldLeft: 0, avgGoldEarned: 0, trophyHist: Array(8).fill(0), lossBy: {} };
   for (let i = 0; i < runs; i++) {
     const x = simulateRun((seed0 + i) * 7919, heroes[i % heroes.length], difficulty, races);
