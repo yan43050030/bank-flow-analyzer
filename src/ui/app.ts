@@ -300,13 +300,45 @@ export class App {
     switch (ph.kind) {
       case 'map': {
         const N = g.steps;
-        const goal = g.goal === 'boss' ? `章节首领「${g.chapter.boss.name}」` : '奖杯擂台';
-        const dots = Array.from({ length: N + 1 }, (_, i) => `<i class="${i < s.step ? 'done' : i === s.step ? 'cur' : ''}${i === N ? (g.goal === 'boss' ? ' cup boss' : ' cup') : ''}"></i>`).join('');
+        const isBoss = g.goal === 'boss';
+        const goalName = isBoss ? `首领「${g.chapter.boss.name}」` : '奖杯擂台';
         const head = g.isStory ? `第 ${CHAPTERS.indexOf(g.chapter) + 1} 章 · ${g.chapter.name} <small>${(s.segment % SEGMENTS_PER_CHAPTER) + 1}/${SEGMENTS_PER_CHAPTER}</small>` : `第 ${s.segment + 1} 段旅程`;
-        return `<div class="map">
-          <div class="map-head"><span>${head}</span><span class="path">${dots}</span></div>
-          <p class="muted">${s.step >= N ? `前方是${goal}，赢下它！` : `还有 ${N - s.step} 步到达${goal}。选择下一站：`}</p>
-          <div class="nodes n${s.options.length}">${s.options.map((t) => `<button class="node n-${t}" data-act="node" data-node="${t}"><span class="n-icon">${artOrIcon('node_' + t, UI_ICON[t], 'node-ic')}</span><b>${NODE_INFO[t].name}</b><small>${NODE_INFO[t].desc}</small></button>`).join('')}</div>
+        const atGoal = s.step >= N;
+        const trail = (s.trail ?? []).slice(0, s.step);
+        // 坐标（百分比）：足迹在底部，从左往右；选项在中间；终点在顶部
+        const opts = atGoal ? [] : s.options;
+        const xs = opts.length === 1 ? [50] : opts.length === 2 ? [28, 72] : [16, 50, 84];
+        const OY = 56;
+        const tx = (i: number) => (trail.length <= 1 ? 50 : 18 + (64 * i) / (trail.length - 1));
+        const ty = (i: number) => 90 - Math.sin((i / Math.max(1, trail.length - 1)) * Math.PI) * 3;
+        const ox = trail.length ? tx(trail.length - 1) : 50, oy = trail.length ? ty(trail.length - 1) : 92;
+        const futureN = Math.max(0, N - s.step - 1);
+        const goalY = atGoal ? 40 : 15;
+        const paths = [
+          // 走过的足迹
+          trail.length > 1 ? `<path class="p-done" d="M ${trail.map((_, i) => `${tx(i)} ${ty(i)}`).join(' L ')}"/>` : '',
+          // 从脚下分岔到各个选项
+          ...opts.map((_, i) => `<path class="p-next" d="M ${ox} ${oy} C ${ox} ${oy - 14}, ${xs[i]} ${OY + 16}, ${xs[i]} ${OY + 7}"/>`),
+          // 选项之后通往终点
+          atGoal ? `<path class="p-next" d="M ${ox} ${oy} C ${ox} ${oy - 20}, 50 ${goalY + 24}, 50 ${goalY + 10}"/>` : `<path class="p-far" d="M 50 ${OY - 9} L 50 ${goalY + 8}"/>`,
+        ].join('');
+        const future = Array.from({ length: futureN }, (_, i) => `<i class="sm-dot" style="top:${OY - 12 - ((OY - 12 - goalY - 8) * (i + 1)) / (futureN + 1)}%"></i>`).join('');
+        const node = (t: NodeType, x: number, y: number, cls = '') =>
+          `<button class="map-node n-${t}${cls}" data-act="node" data-node="${t}" style="left:${x}%;top:${y}%"><span class="mn-ic">${artOrIcon('node_' + t, UI_ICON[t], 'node-ic')}</span><b>${NODE_INFO[t].name}</b><small>${NODE_INFO[t].desc}</small></button>`;
+        const goalHtml = atGoal
+          ? node(g.goal, 50, goalY, ' goal big')
+          : `<div class="map-node goal n-${g.goal}" style="left:50%;top:${goalY}%"><span class="mn-ic">${artOrIcon('node_' + g.goal, UI_ICON[g.goal], 'node-ic')}</span><b>${isBoss ? g.chapter.boss.name : '奖杯擂台'}</b></div>`;
+        return `<div class="map scroll-map${IMAGES.map_scroll ? ' has-art' : ''}"${IMAGES.map_scroll ? ` style="--scroll:url('${new URL(IMAGES.map_scroll, location.href).href}')"` : ''}>
+          <div class="sm-roll top"></div>
+          <div class="sm-head"><span>${head}</span><small>${atGoal ? `前方就是${goalName}，赢下它！` : `还有 ${N - s.step} 步到达${goalName}`}</small></div>
+          <div class="sm-field">
+            <svg class="sm-paths" viewBox="0 0 100 100" preserveAspectRatio="none">${paths}</svg>
+            ${goalHtml}${future}
+            ${opts.map((t, i) => node(t, xs[i], OY)).join('')}
+            ${trail.map((t, i) => `<span class="sm-step" style="left:${tx(i)}%;top:${ty(i)}%" title="${NODE_INFO[t].name}">${artOrIcon('node_' + t, UI_ICON[t], 'node-ic')}</span>`).join('')}
+            ${trail.length ? '' : `<span class="sm-start" style="left:50%;top:92%">出发</span>`}
+          </div>
+          <div class="sm-roll bottom"></div>
         </div>`;
       }
       case 'shop':

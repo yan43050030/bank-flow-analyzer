@@ -121,7 +121,9 @@ export interface RunState {
   championFight?: boolean;
   daily?: string;
   championBeaten?: boolean;
-  bossRetry?: boolean; // 首领战失败，下一步继续挑战
+  bossRetry?: boolean;
+  /** 本段旅程走过的地点 */
+  trail?: NodeType[]; // 首领战失败，下一步继续挑战
   bosses?: number; // 已击败首领数
 }
 
@@ -320,6 +322,10 @@ export class Game {
 
   chooseNode(t: NodeType, ghosts: Ghost[] = [], champions: Champion[] = []) {
     if (this.s.phase.kind !== 'map' || !this.s.options.includes(t)) return;
+    // 足迹：记下这一段走过的地点（地图上显示）
+    const trail = (this.s.trail ??= []);
+    trail[this.s.step] = t;
+    trail.length = this.s.step + 1;
     switch (t) {
       case 'wild':
       case 'elite':
@@ -366,6 +372,7 @@ export class Game {
       const ch = this.chapter;
       this.s.segment++;
       this.s.step = 0;
+      this.s.trail = [];
       if (wasBoss) {
         const last = CHAPTERS.indexOf(ch) === CHAPTERS.length - 1;
         this.s.confidence = Math.min(MAX_CONF, this.s.confidence + 1);

@@ -23,6 +23,13 @@ const defs = Object.entries(GRADS)
   .join('');
 document.body.insertAdjacentHTML('afterbegin', `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${defs}</defs></svg>`);
 
+// 第二批界面素材（边框 / 按钮 / 丝带等）：有图片时给页面加上 has-<名字> 和 CSS 变量，样式自动切换成贴图
+for (const k of ['ui_frame_panel', 'ui_frame_card1', 'ui_frame_card2', 'ui_frame_card3', 'ui_btn_gold', 'ui_btn_stone', 'ui_btn_red', 'ui_ribbon', 'ui_divider', 'ui_hud_plate', 'ui_node_frame']) {
+  if (!IMAGES[k]) continue;
+  document.documentElement.style.setProperty('--' + k.replace(/_/g, '-'), `url('${new URL(IMAGES[k], location.href).href}')`);
+  document.documentElement.classList.add('has-' + k.replace(/_/g, '-'));
+}
+
 // 界面底板贴图（有图片时生效）
 for (const k of ['ui_board', 'ui_bench']) if (IMAGES[k]) document.documentElement.style.setProperty('--' + k.replace('_', '-'), `url('${new URL(IMAGES[k], location.href).href}')`);
 

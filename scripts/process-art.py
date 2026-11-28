@@ -27,6 +27,23 @@ def square(im, size):
     return im.crop((left, 0, left + s, s)).resize((size, size), Image.LANCZOS)
 
 
+# 需要抠绿幕的界面素材
+KEYED = ('ui_frame', 'ui_btn', 'ui_ribbon', 'ui_divider', 'ui_node_frame', 'map_scroll')
+
+
+def chroma_key(im):
+    """纯绿（#00FF00 附近）变透明；半绿的边缘像素降低绿色、按程度半透明"""
+    import numpy as np
+    a = np.asarray(im).astype(np.float32)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    greenness = g - np.maximum(r, b)          # 绿得越多越像背景
+    alpha = np.clip(1 - (greenness - 40) / 80, 0, 1)
+    # 去绿边：绿色通道压到不超过红蓝的较大值
+    g2 = np.where(greenness > 0, np.maximum(r, b) + greenness * alpha * 0.3, g)
+    out = np.dstack([r, np.minimum(g, g2), b, alpha * 255]).astype(np.uint8)
+    return Image.fromarray(out, 'RGBA')
+
+
 done = 0
 for path in sorted(glob.glob(f'{SRC}/*')):
     name = os.path.splitext(os.path.basename(path))[0]
@@ -39,6 +56,18 @@ for path in sorted(glob.glob(f'{SRC}/*')):
         if name != 'ui_logo' + LOGO:
             continue
         out, img = 'ui_logo', fit_width(no_watermark(im), 720)
+    elif name.startswith(KEYED):
+        # 绿幕素材：抠掉纯绿背景（含边缘发绿），裁掉多余透明边，保留透明通道
+        rgba = chroma_key(no_watermark(Image.open(path).convert('RGB'), 0.06))
+        bbox = rgba.getchannel('A').getbbox()
+        if bbox:
+            rgba = rgba.crop(bbox)
+        w = 900 if name == 'map_scroll' else 600
+        if rgba.size[0] > w:
+            rgba = rgba.resize((w, round(rgba.size[1] * w / rgba.size[0])), Image.LANCZOS)
+        rgba.save(f'{DST}/{name}.webp', 'WEBP', quality=90, method=6)
+        done += 1
+        continue
     elif name.endswith('_full') or name.startswith(('bg_', 'ui_')):
         out, img = name, fit_width(no_watermark(im), 720)
     elif name.startswith('event_'):
