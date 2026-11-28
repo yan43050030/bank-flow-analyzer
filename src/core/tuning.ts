@@ -19,7 +19,12 @@ export interface Tuning {
 
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 const PRISTINE_ENCHANT = clone(ENCHANT_CFG);
-const PRISTINE_PARTNERS = new Map(PARTNERS.map((p) => [p.id, { cd: p.cd, values: p.actions.map((a) => a.value), durability: p.durability, crit: p.crit }]));
+const snapPartners = () => new Map(PARTNERS.map((p) => [p.id, { cd: p.cd, values: p.actions.map((a) => a.value), durability: p.durability, crit: p.crit }]));
+let PRISTINE_PARTNERS = snapPartners();
+/** 套用模组后调用：以模组后的数值作为"默认值" */
+export function refreshTuneBase() {
+  PRISTINE_PARTNERS = snapPartners();
+}
 
 export const DEFAULTS = { config: DEFAULT_CONFIG, enchant: PRISTINE_ENCHANT };
 
@@ -36,7 +41,8 @@ export function applyTuning(t: Tuning | null | undefined) {
   for (const k of Object.keys(ENCHANT_CFG)) (ENCHANT_CFG as Record<string, unknown>)[k] = clone((PRISTINE_ENCHANT as Record<string, unknown>)[k]);
   if (t?.enchant) deepAssign(ENCHANT_CFG as unknown as Record<string, unknown>, t.enchant);
   for (const p of PARTNERS) {
-    const base = PRISTINE_PARTNERS.get(p.id)!;
+    const base = PRISTINE_PARTNERS.get(p.id);
+    if (!base) continue;
     const o = t?.partners?.[p.id];
     p.cd = o?.cd ?? base.cd;
     p.actions.forEach((a, i) => (a.value = o?.values?.[i] ?? base.values[i]));

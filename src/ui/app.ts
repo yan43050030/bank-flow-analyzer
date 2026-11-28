@@ -18,6 +18,7 @@ import { BAG_SIZE, ITEM_MAP, type ItemId } from '../data/items';
 import { decodeChampion, encodeChampion, type Champion } from '../core/champion';
 import { BUILTIN_CHAMPIONS } from '../data/champions';
 import { loadTune, mountTuner } from './tuner';
+import { applyAllContent, mountModEditor } from './modEditor';
 import { applyTuning } from '../core/tuning';
 import { ACHIEVEMENTS, checkAchievements, type Achievement } from '../data/achievements';
 
@@ -80,7 +81,7 @@ export class App {
   private drag: DragState | null = null;
 
   constructor(private root: HTMLElement) {
-    applyTuning(loadTune());
+    applyAllContent(); // 模组 + 数值调整
     const saved = loadRun();
     if (saved && saved.v === 1) {
       try {
@@ -1012,6 +1013,11 @@ export class App {
         return this.modal(`<h3>伙伴图鉴 ${all.filter((p) => seen.has(p.id)).length} / ${all.length}</h3><p class="muted small">拥有过的伙伴会点亮，点开能看全身立绘和完整说明。</p>
           <div class="gallery">${all.map((p) => seen.has(p.id) ? `<button class="gal on r-${p.race}" data-act="detail" data-def="${p.id}" data-star="1">${artOrIcon(p.id, p.art, 'gal-art', p.icon)}<b>${esc(p.name)}</b></button>` : `<div class="gal off">${artOrIcon(p.id, p.art, 'gal-art', p.icon)}<b>？？？</b></div>`).join('')}</div>`);
       }
+      case 'mods': {
+        this.stopBattle?.();
+        const inRun = !!this.game && this.game.s.phase.kind !== 'over';
+        return mountModEditor(this.root, () => (inRun ? this.render() : this.title()));
+      }
       case 'tuner': {
         this.stopBattle?.();
         const inRun = !!this.game && this.game.s.phase.kind !== 'over';
@@ -1081,6 +1087,7 @@ export class App {
               ${row('rules', UI_ICON.rules, '玩法说明', '规则、种族、附魔、模式')}
               ${row('replays', UI_ICON.replay, '战斗回放', '重看最近 10 场战斗')}
               ${row('tuner', UI_ICON.tuner, '数值调整', '改伙伴 / 经济 / 难度，跑模拟测试平衡')}
+              ${row('mods', UI_ICON.book, '内容编辑器', '新增 / 修改伙伴和秘宝、换图片，导入导出模组')}
             </div>
             <div class="set-group"><div class="set-title">关于</div>
               ${row('check-update', UI_ICON.update, '检查更新', `当前版本 v${APP_VERSION}`)}
