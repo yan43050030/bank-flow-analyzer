@@ -29,4 +29,6 @@ npx vite-node scripts/sim.ts 300   # 平衡性模拟
 - `hero_<主角id>.png` / `hero_<主角id>_full.png`，`relic_<秘宝id>.png`
 - 背景：`bg_title`、`bg_map`、`bg_shop`、`bg_event`、`bg_battle`
 
+AI 生成的原图放进 `art-inbox/` 后运行 `python3 scripts/process-art.py`（自动去掉右下角水印、裁切、压缩成 WebP 放到 `public/art/`），`npx vite-node scripts/art-missing.ts` 查看还缺哪些图。
+
 没有图片的角色继续显示图标。全部提示词见 `docs/art-prompts.md`（`npx vite-node scripts/gen-prompts.ts > docs/art-prompts.md` 重新生成）。

@@ -498,7 +498,7 @@ h1, h2, h3 { margin: 0; font-weight: 700; }
 #benchgrid { background-image: var(--ui-bench, none), linear-gradient(#5a3f26, #3a2818); background-size: cover; }
 .node .pimg.node-ic { width: 72px; height: 72px; object-fit: contain; border-radius: 12px; }
 .ev-pic { width: 100%; max-height: 38vh; object-fit: cover; border-radius: 12px; border: 2px solid #8a6a3a; }
-.logo-img { width: min(80%, 320px); filter: drop-shadow(0 4px 12px rgba(0,0,0,.6)); }
+.logo-img { width: min(92%, 380px); mix-blend-mode: screen; border-radius: 12px; }
 .mc-art .relic-art .pimg { border-radius: 50%; }
 /* 禁止双击缩放但不吞掉快速连点 */
 html, body, button, .tile { touch-action: manipulation; }
@@ -584,3 +584,17 @@ html, body, button, .tile { touch-action: manipulation; }
 .mcard.will-merge { border-color: var(--gold); box-shadow: 0 0 12px rgba(240,181,77,.6); animation: mergeGlow 1.4s ease-in-out infinite alternate; }
 @keyframes mergeGlow { to { box-shadow: 0 0 20px rgba(240,181,77,.9); } }
 @media (prefers-reduced-motion: reduce) { .mcard.will-merge { animation: none; } }
+/* 背景图上的文字可读性 */
+.logo-img { mix-blend-mode: normal; border-radius: 0;
+  -webkit-mask-image: radial-gradient(ellipse 62% 60% at 50% 52%, #000 58%, transparent 100%);
+  mask-image: radial-gradient(ellipse 62% 60% at 50% 52%, #000 58%, transparent 100%); }
+.title-screen .sub, .title-screen h3, .title-foot span { text-shadow: 0 1px 3px #000, 0 0 8px rgba(0,0,0,.9); color: #f3ead8; }
+.stage p, .stage .muted, .map-head, .st-head b, .rw-lines li, .reward h3 { text-shadow: 0 1px 3px #000, 0 0 6px rgba(0,0,0,.9); }
+.stage .muted { color: #e6dccb; }
+.event p:not(.ev-result) { background: rgba(14,10,18,.62); border-radius: 10px; padding: 8px 10px; }
+.title-foot .btn, .title-foot { backdrop-filter: blur(2px); }
+/* 战斗时让竞技场背景透出来 */
+.grid.in-battle { background: rgba(12, 8, 16, .45); backdrop-filter: blur(1px); }
+.in-battle .cell.lock { background: rgba(20, 14, 26, .45); }
+.in-battle .cell.open { background: rgba(40, 32, 52, .45); }
+.battle .bmid { background: rgba(12, 8, 16, .55); border-radius: 8px; padding: 4px 6px; }

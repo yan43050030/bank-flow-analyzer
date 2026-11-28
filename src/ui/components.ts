@@ -123,7 +123,8 @@ export function avatarHTML(art: string | undefined, fallback: string, cls = '', 
 /** 背景图（public/art/bg_*.png 存在时生效） */
 export function bgStyle(name: string) {
   const src = IMAGES['bg_' + name];
-  return src ? ` style="--bg-img:url('${src}')" data-bg="1"` : '';
+  // 用完整地址：CSS 变量里的相对路径会按样式表目录解析，导致找不到图
+  return src ? ` style="--bg-img:url('${new URL(src, location.href).href}')" data-bg="1"` : '';
 }
 
 /** 紧凑伙伴卡（商店 / 奖励并排显示），点图看详情 */

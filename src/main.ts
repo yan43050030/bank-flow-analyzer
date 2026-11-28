@@ -20,7 +20,7 @@ const defs = Object.entries(GRADS)
 document.body.insertAdjacentHTML('afterbegin', `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${defs}</defs></svg>`);
 
 // 界面底板贴图（有图片时生效）
-for (const k of ['ui_board', 'ui_bench']) if (IMAGES[k]) document.documentElement.style.setProperty('--' + k.replace('_', '-'), `url('${IMAGES[k]}')`);
+for (const k of ['ui_board', 'ui_bench']) if (IMAGES[k]) document.documentElement.style.setProperty('--' + k.replace('_', '-'), `url('${new URL(IMAGES[k], location.href).href}')`);
 
 const root = document.getElementById('app')!;
 new App(root);
