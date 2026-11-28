@@ -1,4 +1,4 @@
-import { ENCHANT_CFG, EFFECT_VALUE, enchantsOf, type Ench } from './enchant';
+import { ENCHANT_CFG, EFFECT_VALUE, enchantValue, enchantsOf, type Ench } from './enchant';
 import type { Action, ActionKind, BattleEvent, Buff, Dir, EnchantKind, Loadout, PartnerDef, Placed, Race, RelicEffect, Side, Star, Stat, Trigger } from './types';
 import { partnerDef } from '../data/partners';
 import { buildAdjacency, emptyAdj, cellsOf, cellKey, unlockedSet, ROWS, COLS } from './grid';
@@ -599,20 +599,23 @@ export class Battle {
         const power = isTimeKind(main.kind)
           ? main.value * (main.count ?? 1) * (EFFECT_VALUE[main.kind] ?? 1) * 2
           : this.valueOf(u, main) * (main.hits ?? 1) * (EFFECT_VALUE[main.kind] ?? 1);
-        const n = Math.max(1, Math.round((power * C.share[lv]) / EFFECT_VALUE[e.k]));
+        const n = Math.max(1, Math.round((power * enchantValue(e)) / EFFECT_VALUE[e.k]));
         this.applyKind(u, e.k, n);
         break;
       }
       case 'haste': {
-        const [n, secs] = C.haste[lv];
+        const n = C.hasteCount[lv];
+        const secs = Math.round(enchantValue(e) * 10) / 10;
         this.applyKind(u, 'haste', secs, { kind: 'haste', value: secs, sel: 'adjacent', count: n });
         break;
       }
       case 'slow':
-        this.applyKind(u, 'slow', C.slow[lv], { kind: 'slow', value: C.slow[lv] });
+        const sv = Math.round(enchantValue(e) * 10) / 10;
+        this.applyKind(u, 'slow', sv, { kind: 'slow', value: sv });
         break;
       case 'freeze':
-        this.applyKind(u, 'freeze', C.freeze[lv], { kind: 'freeze', value: C.freeze[lv] });
+        const fv = Math.round(enchantValue(e) * 10) / 10;
+        this.applyKind(u, 'freeze', fv, { kind: 'freeze', value: fv });
         break;
     }
   }

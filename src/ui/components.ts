@@ -215,5 +215,5 @@ export function enchantLinesHTML(u: Parameters<typeof enchantsOf>[0], star: numb
   const es: Ench[] = enchantsOf(u);
   const slots = enchantSlots(star);
   if (!es.length) return `<div class="ench-line muted">附魔槽 0/${slots}（★${star} 有 ${slots} 个附魔槽）</div>`;
-  return `<div class="ench-lines"><b>附魔 ${es.length}/${slots}</b>${es.map((e) => `<div class="ench-line" style="--ench:${ENCHANT_BASE[e.k].color}">${ENCHANT_BASE[e.k].icon} ${enchantName(e.k, e.lv)}：${enchantDesc(e.k, e.lv)}</div>`).join('')}</div>`;
+  return `<div class="ench-lines"><b>附魔 ${es.length}/${slots}</b>${es.map((e) => `<div class="ench-line" style="--ench:${ENCHANT_BASE[e.k].color}">${ENCHANT_BASE[e.k].icon} ${enchantName(e.k, e.lv)}：${enchantDesc(e.k, e.lv, e.q ?? 0.5)}</div>`).join('')}</div>`;
 }

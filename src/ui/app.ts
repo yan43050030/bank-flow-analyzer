@@ -366,7 +366,7 @@ export class App {
             const buy = it.sold ? '<div class="sold">已售出</div>' : capped ? '<div class="sold">已达限购</div>' : `<button class="btn sm pri buy" data-act="buy" data-i="${i}" ${s.gold < p ? 'disabled' : ''}>${p !== it.price ? `<s>${it.price}</s> ` : ''}${p} 金</button>`;
             if (it.type === 'partner') return miniCardHTML(it.id, it.star ?? 1, buy, (it.star ?? 1) === 1 ? this.owned1(it.id) : 0);
             if (it.type === 'relic') return miniRelicHTML(it.id, buy);
-            if (it.type === 'enchant') { const k = it.id as keyof typeof ENCHANTS; return miniItemHTML(UI_ICON.enchant, enchantName(k, it.lv), `${enchantDesc(k, it.lv)}。买下后点一个伙伴施加；每个伙伴的附魔槽数 = 星级（★1 一个、★2 两个、★3 三个），同种附魔只保留高档，合成升星时附魔都会保留。`, buy, 'enchant_' + it.id, `ench-card elv-${it.lv ?? 3}`, ENCHANT_BASE[k].color); }
+            if (it.type === 'enchant') { const k = it.id as keyof typeof ENCHANTS; return miniItemHTML(UI_ICON.enchant, enchantName(k, it.lv), `${enchantDesc(k, it.lv)}。买下后点一个伙伴施加；每个伙伴的附魔槽数 = 星级（★1 一个、★2 两个、★3 三个），施加时在区间内随机（10% 几率完美、10% 几率最低）；同种附魔可以叠加，合成升星时附魔都会保留。`, buy, 'enchant_' + it.id, `ench-card elv-${it.lv ?? 3}`, ENCHANT_BASE[k].color); }
             if (it.type === 'mystery') return miniItemHTML(UI_ICON.mystery, '神秘附魔', '随机效果、随机档次（小 45% / 中 35% / 大 20%）。买下后才揭晓，点一个伙伴施加。', buy, 'item_mystery', 'ench-card mystery', '#d6a6ff');
             if (it.type === 'potion') return miniItemHTML(UI_ICON.potion, '生命药剂', `最大生命永久 +${CONFIG.potionHp}（已喝 ${s.potions ?? 0} 瓶，每瓶涨价 ${CONFIG.potionStep} 金）`, buy, 'item_potion');
             return miniItemHTML(UI_ICON.book, '修行手册', '获得 4 点经验', buy, 'item_exp');
@@ -598,7 +598,7 @@ export class App {
     const pk = g.s.pendingEnchant!, plv = g.s.pendingEnchantLv ?? 3;
     this.modal(`<h3>附魔槽已满</h3>
       <p>${esc(partnerDef(f.unit.defId).name)} ★${f.unit.star} 只有 ${enchantSlots(f.unit.star)} 个附魔槽（升星可以增加）。要用「${enchantName(pk, plv)}」替换哪一个？</p>
-      <div class="ev-opts">${es.map((e, i) => `<button class="btn ev-opt" data-act="ench-replace" data-uid="${uid}" data-i="${i}" style="--ench:${ENCHANT_BASE[e.k].color}"><b>${ENCHANT_BASE[e.k].icon} 替换 ${enchantName(e.k, e.lv)}</b><small>${enchantDesc(e.k, e.lv)}</small></button>`).join('')}</div>`, '先不附魔');
+      <div class="ev-opts">${es.map((e, i) => `<button class="btn ev-opt" data-act="ench-replace" data-uid="${uid}" data-i="${i}" style="--ench:${ENCHANT_BASE[e.k].color}"><b>${ENCHANT_BASE[e.k].icon} 替换 ${enchantName(e.k, e.lv)}</b><small>${enchantDesc(e.k, e.lv, e.q ?? 0.5)}</small></button>`).join('')}</div>`, '先不附魔');
   }
 
   private allChampions(): Champion[] {
@@ -833,7 +833,8 @@ export class App {
       const r = g.applyEnchant(uid);
       if (r === 'ok') {
         this.sfx('buy');
-        this.toast('附魔成功！');
+        const e = enchantsOf(g.findUnit(uid)!.unit).slice(-1)[0];
+        this.toast(e ? `附魔成功：${enchantDesc(e.k, e.lv, e.q)}` : '附魔成功！');
         this.save();
       } else if (r === 'full') return this.askEnchantReplace(uid);
       else this.toast('被动型伙伴不能附魔', true);

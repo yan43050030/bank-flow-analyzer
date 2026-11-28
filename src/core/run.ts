@@ -7,7 +7,7 @@ import { scaleTrigger } from './stats';
 import { CONFIG, type Difficulty } from './config';
 import { Rng, newSeed } from './rng';
 import { captureOptions, genEnemy } from './enemy';
-import { ENCHANT_BASE, ENCHANT_CFG, enchantDesc, enchantName, enchantSlots, enchantsOf, mergeEnchants, setEnchants, type EnchantLv } from './enchant';
+import { ENCHANT_BASE, ENCHANT_CFG, enchantDesc, enchantName, enchantSlots, enchantsOf, mergeEnchants, rollQuality, setEnchants, type EnchantLv } from './enchant';
 import { championLoadout, type Champion } from './champion';
 import { CHAPTERS, STORY_STEPS, chapterOf, isBossSegment } from '../data/story';
 
@@ -1021,11 +1021,10 @@ export class Game {
     const def = partnerDef(f.unit.defId);
     const hasActive = def.actions.length > 0 || def.triggers?.some((t) => t.actions?.length);
     if (!hasActive) return 'bad';
-    const add = { k: this.s.pendingEnchant, lv: (this.s.pendingEnchantLv ?? 3) as EnchantLv };
+    // 施加时随机品质；同种附魔也可以叠加（各占一个槽）
+    const add = { k: this.s.pendingEnchant, lv: (this.s.pendingEnchantLv ?? 3) as EnchantLv, q: rollQuality(() => this.rng.next()) };
     const list = [...enchantsOf(f.unit)];
-    const same = list.findIndex((e) => e.k === add.k);
-    if (same >= 0) list[same] = { k: add.k, lv: Math.max(list[same].lv, add.lv) as EnchantLv };
-    else if (list.length < enchantSlots(f.unit.star)) list.push(add);
+    if (list.length < enchantSlots(f.unit.star)) list.push(add);
     else if (replace !== undefined && list[replace]) list[replace] = add;
     else return 'full';
     setEnchants(f.unit, list);

@@ -119,7 +119,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       <li>已激活 ${u.activations} 次，累计 ${u.dealt}（伤害 / 治疗 / 护甲 / 层数）</li>
       ${bonus.length ? `<li>战斗中获得：${bonus.join('，')}</li>` : ''}
       ${u.durability !== undefined ? `<li>剩余耐久 ${u.durability}</li>` : ''}
-      ${u.enchants.map((e) => `<li>${ENCHANT_BASE[e.k].icon} ${enchantName(e.k, e.lv)}：${enchantDesc(e.k, e.lv)}</li>`).join('')}
+      ${u.enchants.map((e) => `<li>${ENCHANT_BASE[e.k].icon} ${enchantName(e.k, e.lv)}：${enchantDesc(e.k, e.lv, e.q ?? 0.5)}</li>`).join('')}
     </ul></div>`;
     inspect.hidden = false;
     inspect.innerHTML = `<div class="modal-card">${detailHTML(u.def.id, u.star, { enchant: live })}<button class="btn pri wide" data-close-inspect>继续战斗</button></div>`;
