@@ -14,6 +14,10 @@ export interface DiffSpec {
   gold: number; // 金币收入倍率
   enchantBuys: number; // 每次逛商店 / 附魔工坊最多买几个附魔（含神秘附魔）
   potions: number; // 一局最多喝几瓶生命药剂
+  /** 路线上各种地点出现的权重倍率（高难度：商店 / 宝箱 / 附魔工坊更少，野怪 / 精英更多） */
+  nodes: Record<'wild' | 'elite' | 'shop' | 'enchanter' | 'event' | 'training' | 'treasure', number>;
+  /** 宝箱 / 精英 / 首领给几个秘宝选项 */
+  relicChoices: number;
 }
 
 export const DEFAULT_CONFIG = {
@@ -55,10 +59,10 @@ export const DEFAULT_CONFIG = {
     star3Discount: 0.85,
   },
   difficulty: {
-    easy: { name: '简单', desc: '敌人较弱，适合熟悉玩法', power: 0.9, hp: 0.9, extraUnits: -1, star: -0.1, relics: -1, gold: 1.1, enchantBuys: 4, potions: 12 },
-    normal: { name: '普通', desc: '标准体验', power: 1, hp: 1, extraUnits: 0, star: 0, relics: 0, gold: 1, enchantBuys: 3, potions: 8 },
-    hard: { name: '困难', desc: '敌人更多、更强、血更厚', power: 1, hp: 1.12, extraUnits: 2, star: 0.06, relics: 1, gold: 0.95, enchantBuys: 2, potions: 6 },
-    nightmare: { name: '噩梦', desc: '敌人满编高星，金币更少', power: 1.05, hp: 1.25, extraUnits: 3, star: 0.12, relics: 2, gold: 0.9, enchantBuys: 1, potions: 4 },
+    easy: { name: '简单', desc: '敌人较弱，适合熟悉玩法', power: 0.9, hp: 0.9, extraUnits: -1, star: -0.1, relics: -1, gold: 1.1, enchantBuys: 4, potions: 12, relicChoices: 3, nodes: { wild: 0.9, elite: 0.7, shop: 1.2, enchanter: 1.1, event: 1, training: 1.1, treasure: 1.2 } },
+    normal: { name: '普通', desc: '标准体验', power: 1, hp: 1, extraUnits: 0, star: 0, relics: 0, gold: 1, enchantBuys: 3, potions: 8, relicChoices: 3, nodes: { wild: 1, elite: 1, shop: 1, enchanter: 1, event: 1, training: 1, treasure: 1 } },
+    hard: { name: '困难', desc: '敌人更多、更强、血更厚', power: 1, hp: 1.12, extraUnits: 2, star: 0.06, relics: 1, gold: 0.95, enchantBuys: 2, potions: 6, relicChoices: 2, nodes: { wild: 1.2, elite: 1.4, shop: 0.8, enchanter: 0.7, event: 0.9, training: 0.8, treasure: 0.6 } },
+    nightmare: { name: '噩梦', desc: '敌人满编高星，金币更少', power: 1.05, hp: 1.25, extraUnits: 3, star: 0.12, relics: 2, gold: 0.9, enchantBuys: 1, potions: 4, relicChoices: 2, nodes: { wild: 1.3, elite: 1.7, shop: 0.65, enchanter: 0.5, event: 0.8, training: 0.6, treasure: 0.4 } },
   } as Record<Difficulty, DiffSpec>,
 };
 

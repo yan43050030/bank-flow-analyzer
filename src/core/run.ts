@@ -206,9 +206,9 @@ export class Game {
     return this.isStory && isBossSegment(this.s.segment) ? 'boss' : 'arena';
   }
 
-  /** 某段旅程（可带小数）的基准敌人强度：经典每段 +1.45，故事每段 +0.86 */
+  /** 某段旅程（可带小数）的基准敌人强度：经典每段 +1.3，故事每段 +0.8 */
   segPower(seg: number) {
-    return 1 + seg * (this.isStory ? 0.86 : 1.45);
+    return 1 + seg * (this.isStory ? 0.8 : 1.3);
   }
 
   /** 故事模式剧情推进 */
@@ -296,7 +296,10 @@ export class Game {
       this.s.options = [this.goal];
       return;
     }
-    const pool: NodeType[] = ['wild', 'wild', 'wild', 'elite', 'shop', 'shop', 'enchanter', 'event', 'event', 'training', 'treasure'];
+    // 基础权重 × 难度倍率（高难度：商店、宝箱、附魔工坊更少）
+    const base: Record<string, number> = { wild: 3, elite: 1, shop: 2, enchanter: 1, event: 2, training: 1, treasure: 1 };
+    const pool = Object.keys(base) as NodeType[];
+    const weight = (t: NodeType) => base[t] * (this.diff.nodes?.[t as keyof typeof this.diff.nodes] ?? 1);
     const n = 3;
     const opts = new Set<NodeType>();
     if (this.s.step === 0) opts.add('wild');
@@ -306,7 +309,7 @@ export class Game {
     }
     let guard = 0;
     while (opts.size < n && guard++ < 50) {
-      const t = this.rng.pick(pool);
+      const t = this.rng.weighted(pool, weight);
       if ((t === 'elite' || t === 'enchanter') && this.s.segment === 0) continue;
       opts.add(t);
     }
@@ -337,7 +340,7 @@ export class Game {
         this.s.phase = { kind: 'training' };
         break;
       case 'treasure':
-        this.s.phase = { kind: 'treasure', relics: this.relicChoices(3) };
+        this.s.phase = { kind: 'treasure', relics: this.relicChoices(this.diff.relicChoices ?? 3) };
         break;
     }
   }
@@ -396,10 +399,13 @@ export class Game {
   }
 
   private startBattle(node: NodeType, ghosts: Ghost[], champions: Champion[] = []) {
-    let power = this.segPower(this.s.segment + this.s.step / (this.steps + 1)) - 0.7;
-    if (node === 'elite') power += 1.3;
-    if (node === 'arena') power = this.segPower(this.s.segment);
-    if (node === 'boss') power = this.segPower(this.s.segment) + 0.2;
+    // 强度按"在这段旅程走到哪了"递增：野怪 < 精英 < 擂台 < 首领
+    const here = this.segPower(this.s.segment + this.s.step / (this.steps + 1));
+    const end = this.segPower(this.s.segment + this.steps / (this.steps + 1));
+    let power = here - 0.7;
+    if (node === 'elite') power = here - 0.15;
+    if (node === 'arena') power = end + 0.25;
+    if (node === 'boss') power = end + 0.55;
     const bias = this.isStory ? this.chapter.race : undefined;
     if (node === 'boss') {
       const b = this.chapter.boss;
@@ -453,7 +459,7 @@ export class Game {
     if (node === 'boss') {
       if (won) {
         trophy = true; this.s.trophies++; this.s.bosses = (this.s.bosses ?? 0) + 1;
-        gold = R.arenaWinGold + segBonus + 3; exp = R.arenaWinExp + 2; relics = this.relicChoices(3);
+        gold = R.arenaWinGold + segBonus + 3; exp = R.arenaWinExp + 2; relics = this.relicChoices(this.diff.relicChoices ?? 3);
         for (const u of [...this.s.board]) this.runTriggers(u, 'arenaWin');
       } else { confLost = true; this.s.confidence--; gold = R.arenaLoseGold + segBonus; exp = R.arenaLoseExp; this.s.bossRetry = true; }
     } else if (node === 'arena') {
@@ -465,7 +471,7 @@ export class Game {
       }
       else { confLost = true; this.s.confidence--; gold = R.arenaLoseGold + segBonus; exp = R.arenaLoseExp; }
     } else if (node === 'elite') {
-      if (won) { gold = R.eliteGold + segBonus; exp = R.eliteExp; relics = this.relicChoices(3); capture = captureOptions(this.rng, ph.enemy, 3, this.pool); }
+      if (won) { gold = R.eliteGold + segBonus; exp = R.eliteExp; relics = this.relicChoices(this.diff.relicChoices ?? 3); capture = captureOptions(this.rng, ph.enemy, 3, this.pool); }
       else { confLost = true; this.s.confidence--; exp = 1; }
     } else {
       if (won) { gold = R.wildGold + segBonus; exp = R.wildExp; capture = captureOptions(this.rng, ph.enemy, 3, this.pool); }
