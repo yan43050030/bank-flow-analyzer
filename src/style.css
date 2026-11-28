@@ -1400,3 +1400,11 @@ svg.chest-img { fill: url(#g-gold); }
 @keyframes cardOut { from { opacity: 0; transform: translate(var(--fx, 0), 60px) scale(.3) rotate(var(--fr, 0)); } to { opacity: 1; transform: none; } }
 @keyframes fadeLate { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .chest-show { display: none; } .reward.treasure.opening * { animation: none !important; } }
+
+/* ════════ v0.10 书法标题字体 ════════ */
+:root { --title-font: 'HDQX Brush', "Noto Serif SC", "Songti SC", "STSong", serif; }
+/* 毛笔字笔画细，标题稍微放大一点 */
+.menu-item b { font-size: 21px; font-weight: 400; }
+.menu-row .menu-item b { font-size: 17px; }
+.hs-name, .br-title, .ov-title, .sk-name { font-weight: 400; }
+.st-title, .map-head > span:first-child, .st-head > b { font-weight: 400; }

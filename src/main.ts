@@ -1,3 +1,4 @@
+import './fonts/fonts.css';
 import './style.css';
 import { App } from './ui/app';
 import { IMAGES } from './data/images';
