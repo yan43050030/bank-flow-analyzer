@@ -1,4 +1,4 @@
-import type { Loadout, PartnerDef, Placed, Star } from './types';
+import type { Loadout, PartnerDef, Placed, Race, Star } from './types';
 import { CONFIG, type DiffSpec } from './config';
 import { SHOP_PARTNERS as PARTNERS, partnerDef } from '../data/partners';
 import { RELICS } from '../data/relics';
@@ -39,6 +39,17 @@ export const WILD_FOES: EnemyLook[] = [
   { id: 'gargoyle', name: '石像鬼', icon: '🗿', art: 'gargoyle', desc: '蹲在屋檐上的石像鬼，石质翅膀，眼睛发着红光' },
 ];
 
+export interface EnemyOpts {
+  /** 本章种族：该种族伙伴出现概率 ×3 */
+  bias?: Race;
+  /** 首领招牌伙伴（先摆放，不受种族开关影响） */
+  fixed?: [string, Star][];
+  /** 指定外观（首领） */
+  look?: { name: string; icon: string; art: string; img: string };
+  hpMul?: number;
+  relicIds?: string[];
+}
+
 export interface EnemySpec {
   loadout: Loadout;
   level: number;
@@ -54,6 +65,7 @@ export function genEnemy(
   kind: 'wild' | 'elite' | 'arena',
   diff: DiffSpec = CONFIG.difficulty.normal,
   available: PartnerDef[] = PARTNERS,
+  opts: EnemyOpts = {},
 ): EnemySpec {
   const p = power * diff.power;
   const level = Math.max(1, Math.min(13, Math.round(p)));
@@ -74,23 +86,35 @@ export function genEnemy(
   // 第一个伙伴保证是伤害类
   const isDmg = (d: PartnerDef) => d.cd !== undefined && d.actions.some((a) => a.kind === 'attack' || a.kind === 'poison' || a.kind === 'burn');
   const damagePool = pool.filter(isDmg).length ? pool.filter(isDmg) : pool;
+  const sizeOf = (d: PartnerDef) => (d.size === 's' ? 1 : d.size === 'm' ? 2 : 3);
+  for (const [id, st] of opts.fixed ?? []) {
+    const def = partnerDef(id);
+    if (!def || used + sizeOf(def) > cells) continue;
+    const spot = findSpot(board, unlocked, id);
+    if (!spot) continue;
+    board.push({ uid: uid++, defId: id, star: st, r: spot[0], c: spot[1] });
+    used += sizeOf(def);
+  }
+  const w = (d: PartnerDef) => (d.tier === 3 ? 0.5 : d.tier === 2 ? 1 : 1.4) * (opts.bias && d.race === opts.bias ? 3 : 1);
   // 尽量填满：剩 1 格时只挑小型
   while (attempts < 80 && used < cells) {
     attempts++;
     const left = cells - used;
-    const fit = pool.filter((d) => (d.size === 's' ? 1 : d.size === 'm' ? 2 : 3) <= left);
+    const fit = pool.filter((d) => sizeOf(d) <= left);
     if (!fit.length) break;
-    const def = board.length === 0 ? rng.pick(damagePool) : rng.weighted(fit, (d) => (d.tier === 3 ? 0.5 : d.tier === 2 ? 1 : 1.4));
+    const def = board.length === 0 ? rng.weighted(damagePool, w) : rng.weighted(fit, w);
     const spot = findSpot(board, unlocked, def.id);
     if (!spot) continue;
     let star: Star = 1;
     if (rng.chance(starChance)) star = rng.chance(star3Chance) ? 3 : 2;
     board.push({ uid: uid++, defId: def.id, star, r: spot[0], c: spot[1] });
-    used += def.size === 's' ? 1 : def.size === 'm' ? 2 : 3;
+    used += sizeOf(def);
   }
   const relicCount = Math.max(0, Math.min(6, Math.floor(p / 2.5) + (kind === 'elite' ? 1 : 0) + (kind === 'arena' ? 1 : 0) + diff.relics));
-  const relics = rng.sample(RELICS.filter((r) => r.tier <= maxTier), relicCount);
-  const foe = kind === 'wild' ? rng.pick(WILD_FOES) : rng.pick(ARENA_FOES);
+  const fixedRelics = (opts.relicIds ?? []).map((id) => RELICS.find((r) => r.id === id)!).filter(Boolean);
+  const relics = [...fixedRelics, ...rng.sample(RELICS.filter((r) => r.tier <= maxTier && !fixedRelics.includes(r)), Math.max(0, relicCount - fixedRelics.length))];
+  const pickFoe = kind === 'wild' ? rng.pick(WILD_FOES) : rng.pick(ARENA_FOES);
+  const foe = opts.look ?? { name: pickFoe.name, icon: pickFoe.icon, art: pickFoe.art, img: 'enemy_' + pickFoe.id };
   const baseHp = kind === 'wild' ? 150 : kind === 'elite' ? 200 : 220;
   return {
     level,
@@ -98,8 +122,8 @@ export function genEnemy(
       name: foe.name,
       icon: foe.icon,
       art: foe.art,
-      img: 'enemy_' + foe.id,
-      maxHp: Math.round((baseHp + 20 * (level - 1)) * diff.hp),
+      img: foe.img,
+      maxHp: Math.round((baseHp + 20 * (level - 1)) * diff.hp * (opts.hpMul ?? 1)),
       board,
       cells: [...unlocked],
       effects: relics.map((r) => r.effect),

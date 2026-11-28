@@ -662,3 +662,31 @@ body { background: transparent; }
 .skill-btn.cd { opacity: .6; }
 .buy s { opacity: .6; font-weight: 400; }
 .hc-skill { display:block; font-size: 11px; color: #c9b8ff; margin-top: 2px; }
+/* 开局设置 */
+.modal-card h4 { margin: 10px 0 4px; font-size: 14px; }
+.setup-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.setup-row.four { grid-template-columns: repeat(4, 1fr); }
+.setup-row.races { grid-template-columns: repeat(5, 1fr); }
+.setup-opt { display: flex; flex-direction: column; align-items: center; padding: 8px 4px; font-size: 13px; opacity: .65; }
+.setup-opt small { font-size: 10px; color: var(--muted); font-weight: 400; }
+.setup-opt.on { opacity: 1; border-color: var(--gold); box-shadow: 0 0 8px rgba(240,181,77,.45); }
+.btn.big { padding: 12px; font-size: 16px; margin-top: 12px; }
+/* 故事剧情 */
+.story-screen { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 16px; gap: 10px; overflow-y: auto;
+  background: var(--bg-img, none) center/cover, #120e1c; }
+.story-screen::before { content: ''; position: absolute; inset: 0; background: linear-gradient(rgba(10,8,18,.35), rgba(10,8,18,.85) 45%); pointer-events: none; }
+.story-screen > * { position: relative; }
+.st-title { text-align: center; color: var(--gold); text-shadow: 0 2px 8px #000; margin: 8px 0; letter-spacing: 2px; }
+.st-boss { display: flex; justify-content: center; animation: stIn .8s both; }
+.st-boss .avatar { width: 128px; height: 128px; border-color: #c0392b; box-shadow: 0 0 24px rgba(192,57,43,.7); }
+.st-lines { display: flex; flex-direction: column; gap: 10px; margin-top: auto; }
+.st-line { display: flex; gap: 10px; align-items: flex-start; background: rgba(30,24,44,.88); border: 1px solid #4a3d66; border-radius: 12px; padding: 10px; animation: stIn .5s both; }
+.st-line.me { flex-direction: row-reverse; text-align: right; border-color: #6a5a9a; }
+.st-line.narr { background: rgba(0,0,0,.55); border-style: dashed; font-style: italic; color: #d9cfa8; }
+.st-line b { color: var(--gold); font-size: 13px; }
+.st-line p { margin: 2px 0 0; line-height: 1.5; }
+.st-ava { width: 48px; height: 48px; flex: none; }
+.st-next { animation: stIn .4s both; }
+@keyframes stIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .st-line, .st-boss, .st-next { animation: none; } }
+.path i.boss { background: #c0392b; }

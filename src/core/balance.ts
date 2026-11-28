@@ -4,7 +4,7 @@ import { Battle } from './battle';
 import { PARTNERS, partnerDef } from '../data/partners';
 import { cellsAt, findSpot, unlockedSet } from './grid';
 import { CONFIG, type Difficulty } from './config';
-import { Game, basePrice } from './run';
+import { Game, basePrice, type GameMode } from './run';
 
 const SECONDS = 29.5; // 疲劳之前
 
@@ -79,22 +79,25 @@ export interface SimResult {
   avgLevel: number;
   avgGoldLeft: number;
   avgGoldEarned: number;
+  avgSegment: number;
   trophyHist: number[];
   lossBy: Record<string, number>;
 }
 
 /** 一个"会摆阵的普通玩家"机器人：优先打怪和逛商店，能买就买，自动上阵、自动解锁格子 */
-export function simulateRun(seed: number, heroId: string, difficulty: Difficulty, races?: Race[]) {
-  const g = Game.newRun(heroId, seed, { difficulty, races });
+export function simulateRun(seed: number, heroId: string, difficulty: Difficulty, races?: Race[], mode: GameMode = 'classic') {
+  const g = Game.newRun(heroId, seed, { difficulty, races, mode });
   let guard = 0;
   let earned = 0;
   const lossBy: Record<string, number> = {};
-  while (g.s.phase.kind !== 'over' && guard++ < 800) {
+  while (g.s.phase.kind !== 'over' && guard++ < 1500) {
     g.autoUnlock();
     const ph = g.s.phase;
     const goldBefore = g.s.gold;
-    if (ph.kind === 'map') {
-      const pref = ['arena', 'shop', 'wild', 'elite', 'training', 'treasure', 'event'];
+    if (ph.kind === 'story') {
+      g.continueStory();
+    } else if (ph.kind === 'map') {
+      const pref = ['boss', 'arena', 'shop', 'wild', 'elite', 'training', 'treasure', 'event'];
       const opts = [...g.s.options].sort((a, b) => pref.indexOf(a) - pref.indexOf(b));
       g.chooseNode(g.s.level < 3 && opts.includes('wild') ? 'wild' : opts[0]);
     } else if (ph.kind === 'battle') {
@@ -131,24 +134,26 @@ export function simulateRun(seed: number, heroId: string, difficulty: Difficulty
     // 仓库里的伙伴尽量上阵
     for (const u of [...g.s.bench]) g.autoPlace(u.uid);
   }
-  return { won: g.s.phase.kind === 'over' && g.s.phase.won, trophies: g.s.trophies, level: g.s.level, gold: g.s.gold, earned, lossBy };
+  return { won: g.s.phase.kind === 'over' && g.s.phase.won, segment: g.s.segment, trophies: g.s.trophies, level: g.s.level, gold: g.s.gold, earned, lossBy };
 }
 
-export function simulate(runs: number, difficulty: Difficulty = 'normal', races?: Race[], seed0 = 1): SimResult {
+export function simulate(runs: number, difficulty: Difficulty = 'normal', races?: Race[], seed0 = 1, mode: GameMode = 'classic'): SimResult {
   const heroes = ['keeper', 'tamer', 'alchemist', 'dragonborn', 'chronomancer', 'machinist'];
-  const r: SimResult = { runs, wins: 0, avgTrophies: 0, avgLevel: 0, avgGoldLeft: 0, avgGoldEarned: 0, trophyHist: Array(8).fill(0), lossBy: {} };
+  const r: SimResult = { runs, wins: 0, avgTrophies: 0, avgLevel: 0, avgGoldLeft: 0, avgGoldEarned: 0, avgSegment: 0, trophyHist: Array(8).fill(0), lossBy: {} };
   for (let i = 0; i < runs; i++) {
-    const x = simulateRun((seed0 + i) * 7919, heroes[i % heroes.length], difficulty, races);
+    const x = simulateRun((seed0 + i) * 7919, heroes[i % heroes.length], difficulty, races, mode);
     if (x.won) r.wins++;
     r.avgTrophies += x.trophies;
     r.avgLevel += x.level;
     r.avgGoldLeft += x.gold;
     r.avgGoldEarned += x.earned;
-    r.trophyHist[x.trophies]++;
+    r.trophyHist[Math.min(7, x.trophies)]++;
+    r.avgSegment += x.segment;
     for (const [k, v] of Object.entries(x.lossBy)) r.lossBy[k] = (r.lossBy[k] ?? 0) + v;
   }
   r.avgTrophies = +(r.avgTrophies / runs).toFixed(2);
   r.avgLevel = +(r.avgLevel / runs).toFixed(1);
+  r.avgSegment = +(r.avgSegment / runs).toFixed(1);
   r.avgGoldLeft = +(r.avgGoldLeft / runs).toFixed(1);
   r.avgGoldEarned = +(r.avgGoldEarned / runs).toFixed(1);
   return r;

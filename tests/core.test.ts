@@ -409,3 +409,55 @@ describe('一局流程', () => {
     }
   });
 });
+
+describe('故事模式', () => {
+  it('开场剧情 → 路线 → 首领战（失败可重试）→ 章节结尾 → 下一章；最终首领胜利通关', () => {
+    const g = Game.newRun('keeper', 42, { mode: 'story' });
+    expect(g.s.phase.kind).toBe('story');
+    g.continueStory();
+    expect(g.s.phase.kind).toBe('map');
+    expect(g.steps).toBe(3);
+    // 跳到第 1 章最后一段的终点
+    g.s.segment = 2; g.s.step = 3; g.genOptions();
+    expect(g.s.options).toEqual(['boss']);
+    g.chooseNode('boss');
+    expect(g.s.phase.kind).toBe('story');
+    g.continueStory();
+    const ph = g.s.phase;
+    expect(ph.kind).toBe('battle');
+    if (ph.kind === 'battle') {
+      expect(ph.enemy.name).toBe('灰鬃狼王');
+      expect(ph.enemy.board.some((u) => u.defId === 'iron_wolf' && u.star === 2)).toBe(true);
+    }
+    g.s.confidence = 3;
+    g.finishBattle(false);
+    g.advance();
+    expect(g.s.phase.kind).toBe('map');
+    expect(g.s.options).toEqual(['boss']);
+    expect(g.s.segment).toBe(2);
+    g.chooseNode('boss'); g.continueStory();
+    g.finishBattle(true);
+    g.advance();
+    const st = g.s.phase;
+    expect(st.kind).toBe('story');
+    if (st.kind === 'story') expect(st.scenes).toEqual(['ch1:outro', 'ch2:intro']);
+    expect(g.s.segment).toBe(3);
+    expect(g.s.confidence).toBe(3); // 3 - 1 + 1
+    g.continueStory(); g.continueStory();
+    expect(g.s.phase.kind).toBe('map');
+    // 最终章
+    g.s.segment = 14; g.s.step = 3; g.genOptions();
+    g.chooseNode('boss'); g.continueStory();
+    g.finishBattle(true);
+    g.advance();
+    g.continueStory();
+    expect(g.s.phase).toEqual({ kind: 'over', won: true });
+  });
+
+  it('经典模式每段 4 步后是擂台', () => {
+    const g = Game.newRun('keeper', 7);
+    expect(g.steps).toBe(4);
+    g.s.step = 4; g.genOptions();
+    expect(g.s.options).toEqual(['arena']);
+  });
+});

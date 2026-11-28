@@ -1,4 +1,8 @@
-import { Game, NODE_INFO, ENCHANTS, BENCH_SIZE, BENCH_CELLS, MAX_CONF, TROPHIES_TO_WIN, STEPS_PER_SEGMENT, expToNext, sellPrice, MAX_LEVEL, type NodeType } from '../core/run';
+import { CHAPTERS, SEGMENTS_PER_CHAPTER, type StoryLine } from '../data/story';
+import { CONFIG, type Difficulty } from '../core/config';
+import { RACE_INFO } from '../data/partners';
+import type { Race } from '../core/types';
+import { Game, ALL_RACES, NODE_INFO, ENCHANTS, BENCH_SIZE, BENCH_CELLS, MAX_CONF, TROPHIES_TO_WIN, expToNext, sellPrice, MAX_LEVEL, type NodeType } from '../core/run';
 import type { Placed, Star } from '../core/types';
 import { canPlace, cellsAt, ROWS, COLS, cellKey, defSpan } from '../core/grid';
 import { partnerDef } from '../data/partners';
@@ -17,6 +21,7 @@ interface UiState {
   mode: 'normal' | 'train';
   toast: string;
   benchOpen: boolean;
+  newHero?: string;
 }
 
 interface DragState {
@@ -118,8 +123,8 @@ export class App {
     const canContinue = g && g.s.phase.kind !== 'over';
     this.root.innerHTML = `<div class="title-screen"${bgStyle('title')}>
       ${IMAGES.ui_logo ? `<img class="logo-img" src="${IMAGES.ui_logo}" alt="荒灯棋匣">` : '<div class="logo"><span>荒灯</span><span>棋匣</span></div>'}
-      <p class="sub">格子编队 · 自动对决 · 集齐 7 座奖杯</p>
-      ${canContinue ? `<button class="btn pri big" data-act="continue">继续冒险 <small>（${g!.hero.name} · 🏆${g!.s.trophies}）</small></button>` : ''}
+      <p class="sub">格子编队 · 自动对决 · 经典模式 / 故事模式</p>
+      ${canContinue ? `<button class="btn pri big" data-act="continue">继续冒险 <small>（${g!.hero.name} · ${g!.isStory ? g!.chapter.name : '🏆' + g!.s.trophies}）</small></button>` : ''}
       <h3>选择主角，开始新的冒险</h3>
       <div class="heroes">${HEROES.map((h) => `<button class="hero-card" data-act="new" data-hero="${h.id}">
         ${avatarHTML(h.art, h.icon, 'hero-big', 'hero_' + h.id)}<b>${h.name}</b><span class="hc-hp">❤ ${h.hp}</span>
@@ -137,12 +142,13 @@ export class App {
     const s = g.s;
     if (s.phase.kind === 'battle') return this.renderBattle();
     if (s.phase.kind === 'over') return this.renderOver();
+    if (s.phase.kind === 'story') return this.renderStory();
     audio.music('town');
     const unl = g.unlocked;
     const expPct = s.level >= MAX_LEVEL ? 100 : (s.exp / expToNext(s.level)) * 100;
     const hp = g.maxHp;
     this.root.innerHTML = `<div class="game">
-      <main class="stage"${bgStyle(s.phase.kind === 'shop' ? 'shop' : s.phase.kind === 'event' || s.phase.kind === 'training' ? 'event' : 'map')}>${this.ui.benchOpen ? this.benchHTML() : this.stageHTML()}</main>
+      <main class="stage"${bgStyle(s.phase.kind === 'shop' ? 'shop' : s.phase.kind === 'event' || s.phase.kind === 'training' ? 'event' : this.mapBg())}>${this.ui.benchOpen ? this.benchHTML() : this.stageHTML()}</main>
       <div class="sell-zone">${svgIcon(UI_ICON.coin, 'ui-ic gold')} 拖到这里出售</div>
       <section class="board-panel">
         ${s.pendingUnlocks > 0 ? `<div class="pending unlock">🔓 升级了！点任意一个带锁的格子解锁（还可解锁 ${s.pendingUnlocks} 个）</div>` : ''}
@@ -155,7 +161,7 @@ export class App {
             <div class="hud-stats">
               <span class="hs-gold" title="金币">${svgIcon(UI_ICON.coin, 'ui-ic gold')}${s.gold}</span>
               <span class="hs-conf" title="信心（输一场扣 1）">${'♥'.repeat(Math.max(0, s.confidence))}<s>${'♥'.repeat(Math.max(0, MAX_CONF - s.confidence))}</s></span>
-              <span class="hs-cup" title="奖杯">${svgIcon(UI_ICON.arena, 'ui-ic gold')}${s.trophies}/${TROPHIES_TO_WIN}</span>
+              ${g.isStory ? `<span class="hs-cup" title="章节">${svgIcon(UI_ICON.boss, 'ui-ic gold')}${CHAPTERS.indexOf(g.chapter) + 1}/${CHAPTERS.length}</span>` : `<span class="hs-cup" title="奖杯">${svgIcon(UI_ICON.arena, 'ui-ic gold')}${s.trophies}/${TROPHIES_TO_WIN}</span>`}
               <span class="hs-hp" title="主角生命">❤${hp}</span>
             </div>
             <div class="hud-exp" title="经验"><i style="width:${expPct}%"></i><span>Lv${s.level} · ${s.level >= MAX_LEVEL ? '满级' : `${s.exp}/${expToNext(s.level)}`}</span></div>
@@ -194,10 +200,13 @@ export class App {
     const ph = s.phase;
     switch (ph.kind) {
       case 'map': {
-        const dots = Array.from({ length: STEPS_PER_SEGMENT + 1 }, (_, i) => `<i class="${i < s.step ? 'done' : i === s.step ? 'cur' : ''}${i === STEPS_PER_SEGMENT ? ' cup' : ''}"></i>`).join('');
+        const N = g.steps;
+        const goal = g.goal === 'boss' ? `章节首领「${g.chapter.boss.name}」` : '奖杯擂台';
+        const dots = Array.from({ length: N + 1 }, (_, i) => `<i class="${i < s.step ? 'done' : i === s.step ? 'cur' : ''}${i === N ? (g.goal === 'boss' ? ' cup boss' : ' cup') : ''}"></i>`).join('');
+        const head = g.isStory ? `第 ${CHAPTERS.indexOf(g.chapter) + 1} 章 · ${g.chapter.name} <small>${(s.segment % SEGMENTS_PER_CHAPTER) + 1}/${SEGMENTS_PER_CHAPTER}</small>` : `第 ${s.segment + 1} 段旅程`;
         return `<div class="map">
-          <div class="map-head"><span>第 ${s.segment + 1} 段旅程</span><span class="path">${dots}</span></div>
-          <p class="muted">${s.step >= STEPS_PER_SEGMENT ? '前方是奖杯擂台，赢下它！' : `还有 ${STEPS_PER_SEGMENT - s.step} 步到达奖杯擂台。选择下一站：`}</p>
+          <div class="map-head"><span>${head}</span><span class="path">${dots}</span></div>
+          <p class="muted">${s.step >= N ? `前方是${goal}，赢下它！` : `还有 ${N - s.step} 步到达${goal}。选择下一站：`}</p>
           <div class="nodes n${s.options.length}">${s.options.map((t) => `<button class="node n-${t}" data-act="node" data-node="${t}"><span class="n-icon">${artOrIcon('node_' + t, UI_ICON[t], 'node-ic')}</span><b>${NODE_INFO[t].name}</b><small>${NODE_INFO[t].desc}</small></button>`).join('')}</div>
         </div>`;
       }
@@ -348,6 +357,53 @@ export class App {
       .join('')}</div>`);
   }
 
+  private mapBg() {
+    const g = this.game!;
+    if (g.isStory && IMAGES['bg_' + g.chapter.id]) return g.chapter.id;
+    return 'map';
+  }
+
+  private showSetup() {
+    const st = this.meta.setup!;
+    const h = HEROES.find((x) => x.id === this.ui.newHero)!;
+    const opt = (k: string, v: string, on: boolean, label: string, sub = '') => `<button class="btn setup-opt${on ? ' on' : ''}" data-act="setup" data-k="${k}" data-v="${v}"><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</button>`;
+    this.modal(`<h3>新的冒险 · ${esc(h.name)}</h3>
+      <h4>模式</h4><div class="setup-row">
+        ${opt('mode', 'classic', st.mode === 'classic', '经典', `每段 ${4} 步 + 擂台，集齐 7 座奖杯`)}
+        ${opt('mode', 'story', st.mode === 'story', '故事', '5 章剧情，章末首领战')}
+      </div>
+      <h4>难度</h4><div class="setup-row four">
+        ${(['easy', 'normal', 'hard', 'nightmare'] as Difficulty[]).map((d) => opt('diff', d, st.difficulty === d, CONFIG.difficulty[d].name)).join('')}
+      </div><p class="muted small">${esc(CONFIG.difficulty[st.difficulty].desc)}</p>
+      <h4>出现的种族 <small class="muted">（至少 2 个，越少越容易凑出羁绊）</small></h4><div class="setup-row races">
+        ${ALL_RACES.map((r) => opt('race', r, st.races.includes(r), RACE_INFO[r].name)).join('')}
+      </div>
+      <button class="btn pri wide big" data-act="start-run">出发</button>`, '返回');
+  }
+
+  private renderStory() {
+    const g = this.game!;
+    const ph = g.s.phase;
+    if (ph.kind !== 'story') return;
+    audio.music('town');
+    const [chId, part] = ph.scenes[ph.idx].split(':');
+    const ch = CHAPTERS.find((c) => c.id === chId)!;
+    const lines: StoryLine[] = part === 'intro' ? ch.intro : part === 'boss' ? ch.bossIntro : ch.outro;
+    const n = CHAPTERS.indexOf(ch) + 1;
+    const title = part === 'intro' ? `第 ${n} 章 · ${ch.name}` : part === 'boss' ? `${ch.boss.title} · ${ch.boss.name}` : `第 ${n} 章 · 终`;
+    const face = (who: string) => who === 'hero' ? avatarHTML(g.hero.art, g.hero.icon, 'st-ava', 'hero_' + g.hero.id)
+      : who === 'boss' || who === ch.boss.name ? avatarHTML(ch.boss.art, ch.boss.icon, 'st-ava boss', 'boss_' + ch.boss.id) : '';
+    const name = (who: string) => who === 'hero' ? g.hero.name : who === 'boss' ? ch.boss.name : who === 'narrator' ? '' : who;
+    const bg = IMAGES['bg_' + ch.id] ? ch.id : 'map';
+    this.root.innerHTML = `<div class="story-screen"${bgStyle(bg)}>
+      <h2 class="st-title">${esc(title)}</h2>
+      ${part === 'boss' ? `<div class="st-boss">${avatarHTML(ch.boss.art, ch.boss.icon, 'hero-big', 'boss_' + ch.boss.id)}</div>` : ''}
+      <div class="st-lines">${lines.map((l, i) => `<div class="st-line${l.who === 'narrator' ? ' narr' : l.who === 'hero' ? ' me' : ''}" style="animation-delay:${i * 0.5}s">${face(l.who)}<div>${name(l.who) ? `<b>${esc(name(l.who))}</b>` : ''}<p>${esc(l.text)}</p></div></div>`).join('')}</div>
+      <button class="btn pri big st-next" data-act="story-next" style="animation-delay:${lines.length * 0.5}s">${ph.idx < ph.scenes.length - 1 ? '继续' : ph.next === 'boss' ? '迎战！' : ph.next === 'win' ? '完成冒险' : '出发'}</button>
+      <div class="modal" hidden></div>
+    </div>`;
+  }
+
   private renderOver() {
     const g = this.game!;
     const ph = g.s.phase;
@@ -356,8 +412,8 @@ export class App {
     this.root.innerHTML = `<div class="over ${ph.won ? 'win' : 'lose'}">
       ${avatarHTML(g.hero.art, g.hero.icon, 'hero-big', 'hero_' + g.hero.id)}
       <h1>${ph.won ? '冒险成功' : '旅途终结'}</h1>
-      <p>${ph.won ? '你集齐了 7 座奖杯！' : '信心耗尽，这次就到这里。'}</p>
-      <ul class="rw-lines"><li>主角：${g.hero.name} Lv${g.s.level}</li><li>奖杯：${g.s.trophies} / ${TROPHIES_TO_WIN}</li><li>战斗：${g.s.stats.battles} 场（胜 ${g.s.stats.wins} / 负 ${g.s.stats.losses}）</li><li>合成升星：${g.s.stats.merges} 次</li></ul>
+      <p>${ph.won ? (g.isStory ? '荒原的灯，全部重新亮起。' : '你集齐了 7 座奖杯！') : '信心耗尽，这次就到这里。'}</p>
+      <ul class="rw-lines"><li>主角：${g.hero.name} Lv${g.s.level} · ${CONFIG.difficulty[g.s.difficulty].name}</li><li>${g.isStory ? `进度：${g.chapter.name}，击败首领 ${g.s.bosses ?? 0} / ${CHAPTERS.length}` : `奖杯：${g.s.trophies} / ${TROPHIES_TO_WIN}`}</li><li>战斗：${g.s.stats.battles} 场（胜 ${g.s.stats.wins} / 负 ${g.s.stats.losses}）</li><li>合成升星：${g.s.stats.merges} 次</li></ul>
       <div class="over-board">${gridHTML(g.s.board, g.unlocked)}</div>
       <button class="btn pri big" data-act="to-title">再来一局</button>
     </div>`;
@@ -531,7 +587,25 @@ export class App {
     const g = this.game;
     switch (act) {
       case 'new': {
-        this.game = Game.newRun(el.dataset.hero!);
+        this.ui.newHero = el.dataset.hero!;
+        this.meta.setup ??= { mode: 'classic', difficulty: 'normal', races: [...ALL_RACES] };
+        return this.showSetup();
+      }
+      case 'setup': {
+        const st = this.meta.setup!;
+        const k = el.dataset.k!, v = el.dataset.v!;
+        if (k === 'mode') st.mode = v as 'classic' | 'story';
+        else if (k === 'diff') st.difficulty = v as Difficulty;
+        else if (k === 'race') {
+          if (st.races.includes(v)) { if (st.races.length <= 2) return this.toast('至少保留 2 个种族', true); st.races = st.races.filter((r) => r !== v); }
+          else st.races.push(v);
+        }
+        saveMeta(this.meta);
+        return this.showSetup();
+      }
+      case 'start-run': {
+        const st = this.meta.setup!;
+        this.game = Game.newRun(this.ui.newHero!, undefined, { mode: st.mode, difficulty: st.difficulty, races: st.races as Race[] });
         this.meta.runs++;
         saveMeta(this.meta);
         this.ui = { mode: 'normal', toast: '', benchOpen: false };
@@ -541,6 +615,11 @@ export class App {
         return;
       }
       case 'continue':
+        return this.render();
+      case 'story-next':
+        this.game!.continueStory();
+        if (this.game!.s.phase.kind === 'over') return this.endRun();
+        this.save();
         return this.render();
       case 'rules':
         return this.modal(RULES_HTML);
@@ -779,7 +858,7 @@ export class App {
   private endRun() {
     const g = this.game!;
     const won = g.s.phase.kind === 'over' && g.s.phase.won;
-    if (won) this.meta.wins++;
+    if (won) { this.meta.wins++; if (g.isStory) this.meta.storyWins = (this.meta.storyWins ?? 0) + 1; }
     this.meta.bestTrophies = Math.max(this.meta.bestTrophies, g.s.trophies);
     saveMeta(this.meta);
     this.sfx(won ? 'trophy' : 'lose');

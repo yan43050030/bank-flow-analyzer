@@ -40,6 +40,9 @@ export interface Meta {
   music: boolean;
   sfx: boolean;
   lastCheck?: number;
+  /** 上次开局选择 */
+  setup?: { mode: 'classic' | 'story'; difficulty: 'easy' | 'normal' | 'hard' | 'nightmare'; races: string[] };
+  storyWins?: number;
 }
 export const loadMeta = (): Meta => ({ runs: 0, wins: 0, bestTrophies: 0, speed: 1, music: true, sfx: true, ...(read<Meta>(META_KEY) ?? {}) });
 export const saveMeta = (m: Meta) => write(META_KEY, m);

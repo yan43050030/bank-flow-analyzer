@@ -4,7 +4,7 @@ import fs from 'node:fs';
 
 const icons = JSON.parse(fs.readFileSync('node_modules/@iconify-json/game-icons/icons.json', 'utf8'));
 const names = new Set();
-for (const f of ['src/data/partners.ts', 'src/data/relics.ts', 'src/core/enemy.ts', 'src/ui/icons.ts']) {
+for (const f of ['src/data/partners.ts', 'src/data/relics.ts', 'src/core/enemy.ts', 'src/ui/icons.ts', 'src/data/story.ts']) {
   const src = fs.readFileSync(f, 'utf8');
   for (const m of src.matchAll(/art:\s*'([a-z0-9-]+)'/g)) names.add(m[1]);
   for (const m of src.matchAll(/_ART\s*=\s*\[([^\]]+)\]/g)) for (const n of m[1].matchAll(/'([a-z0-9-]+)'/g)) names.add(n[1]);

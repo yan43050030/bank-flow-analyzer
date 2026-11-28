@@ -7,8 +7,9 @@ import { scaleTrigger } from './stats';
 import { CONFIG, type Difficulty } from './config';
 import { Rng, newSeed } from './rng';
 import { captureOptions, genEnemy } from './enemy';
+import { CHAPTERS, STORY_STEPS, chapterOf, isBossSegment } from '../data/story';
 
-export type NodeType = 'wild' | 'elite' | 'shop' | 'event' | 'training' | 'treasure' | 'arena';
+export type NodeType = 'wild' | 'elite' | 'shop' | 'event' | 'training' | 'treasure' | 'arena' | 'boss';
 
 export const NODE_INFO: Record<NodeType, { name: string; icon: string; desc: string }> = {
   wild: { name: '野怪', icon: '⚔️', desc: '较弱的敌人。胜利可俘获伙伴' },
@@ -18,6 +19,7 @@ export const NODE_INFO: Record<NodeType, { name: string; icon: string; desc: str
   training: { name: '训练场', icon: '🏋️', desc: '免费升星一个伙伴，或获得经验' },
   treasure: { name: '宝箱', icon: '🎁', desc: '三选一秘宝' },
   arena: { name: '奖杯擂台', icon: '🏆', desc: '胜利获得奖杯，失败扣信心' },
+  boss: { name: '章节首领', icon: '👑', desc: '击败首领进入下一章；失败扣信心，可再次挑战' },
 };
 
 export const ENCHANTS: Record<EnchantKind, { name: string; icon: string; desc: string }> = {
@@ -38,12 +40,15 @@ export const BENCH_CELLS = unlockedSet(15);
 export type Where = 'board' | 'bench';
 export const BASE_RELIC_SLOTS = 6;
 export const MAX_LEVEL = 13;
-export const STEPS_PER_SEGMENT = 3;
+/** 经典模式每段旅程的步数（之后是擂台） */
+export const STEPS_PER_SEGMENT = 4;
+export type GameMode = 'classic' | 'story';
 
 export const ALL_RACES: Race[] = ['beast', 'dragon', 'mech', 'plant', 'spirit'];
 const STAR_COPIES: Record<Star, number> = { 1: 1, 2: 3, 3: 9 };
 
 export interface RunOptions {
+  mode?: GameMode;
   difficulty?: Difficulty;
   races?: Race[];
 }
@@ -64,6 +69,7 @@ export type Phase =
   | { kind: 'event'; eventId: string; result?: string }
   | { kind: 'training'; done?: boolean }
   | { kind: 'treasure'; relics: string[] }
+  | { kind: 'story'; scenes: string[]; idx: number; next: 'map' | 'boss' | 'win' }
   | { kind: 'over'; won: boolean };
 
 export interface Ghost {
@@ -104,6 +110,9 @@ export interface RunState {
   sellFull?: boolean; // 主角技能：本次商店出售全额返还
   freeRefresh?: number; // 主角技能：免费刷新次数
   stats: { wins: number; losses: number; battles: number; merges: number };
+  mode: GameMode;
+  bossRetry?: boolean; // 首领战失败，下一步继续挑战
+  bosses?: number; // 已击败首领数
 }
 
 export const expToNext = (level: number) => level + 2;
@@ -131,6 +140,7 @@ export class Game {
     state.races ??= [...ALL_RACES];
     state.pendingUnlocks ??= 0;
     state.skillCd ??= 0;
+    state.mode ??= 'classic';
     if (!state.cells) {
       const lv = state.level;
       const h = HERO_MAP[state.heroId];
@@ -152,7 +162,7 @@ export class Game {
       v: 1, rng: seed, heroId, level: 1, exp: 0, gold: CONFIG.startGold, confidence: MAX_CONF, trophies: 0, arenas: 0,
       segment: 0, step: 0, board: [], bench: [], relics: [], nextUid: 1, options: [], phase: { kind: 'map' },
       difficulty: opts.difficulty ?? 'normal', races, cells: [...unlockedSet(3)], pendingUnlocks: 0, skillCd: 0,
-      stats: { wins: 0, losses: 0, battles: 0, merges: 0 },
+      stats: { wins: 0, losses: 0, battles: 0, merges: 0 }, mode: opts.mode ?? 'classic', bosses: 0,
     };
     const g = new Game(s);
     // 初始伙伴：3 个能打伤害的 ★1 小型伙伴（优先普通品质）
@@ -164,7 +174,41 @@ export class Game {
     const starters = g.rng.sample(cand, 3);
     for (const d of starters) g.acquire(d.id);
     g.genOptions();
+    if (s.mode === 'story') s.phase = { kind: 'story', scenes: [CHAPTERS[0].id + ':intro'], idx: 0, next: 'map' };
     return g;
+  }
+
+  get isStory() {
+    return this.s.mode === 'story';
+  }
+
+  /** 每段旅程的步数（之后是擂台 / 首领） */
+  get steps() {
+    return this.isStory ? STORY_STEPS : STEPS_PER_SEGMENT;
+  }
+
+  get chapter() {
+    return chapterOf(this.s.segment);
+  }
+
+  /** 本段终点：擂台或首领 */
+  get goal(): NodeType {
+    return this.isStory && isBossSegment(this.s.segment) ? 'boss' : 'arena';
+  }
+
+  /** 某段旅程（可带小数）的基准敌人强度：经典每段 +1.4，故事每段 +0.8 */
+  segPower(seg: number) {
+    return 1 + seg * (this.isStory ? 0.8 : 1.4);
+  }
+
+  /** 故事模式剧情推进 */
+  continueStory() {
+    const ph = this.s.phase;
+    if (ph.kind !== 'story') return;
+    if (ph.idx < ph.scenes.length - 1) { ph.idx++; return; }
+    if (ph.next === 'boss') this.startBattle('boss', []);
+    else if (ph.next === 'win') this.s.phase = { kind: 'over', won: true };
+    else this.s.phase = { kind: 'map' };
   }
 
   toJSON(): RunState {
@@ -218,7 +262,7 @@ export class Game {
 
   /** 进度值：用于敌人强度 */
   get progress() {
-    return this.s.segment * (STEPS_PER_SEGMENT + 1) + this.s.step;
+    return this.s.segment * 4 + (this.s.step * 4) / (this.steps + 1);
   }
 
   playerLoadout(): Loadout {
@@ -238,8 +282,8 @@ export class Game {
 
   // ───────── 地图 ─────────
   genOptions() {
-    if (this.s.step >= STEPS_PER_SEGMENT) {
-      this.s.options = ['arena'];
+    if (this.s.step >= this.steps) {
+      this.s.options = [this.goal];
       return;
     }
     const pool: NodeType[] = ['wild', 'wild', 'wild', 'elite', 'shop', 'shop', 'event', 'event', 'training', 'treasure'];
@@ -267,6 +311,9 @@ export class Game {
       case 'arena':
         this.startBattle(t, ghosts);
         break;
+      case 'boss':
+        this.s.phase = { kind: 'story', scenes: [this.chapter.id + ':boss'], idx: 0, next: 'boss' };
+        break;
       case 'shop':
         this.s.phase = { kind: 'shop', items: this.genShop(), refreshes: 0 };
         break;
@@ -289,9 +336,27 @@ export class Game {
     this.s.sellFull = undefined;
     this.s.freeRefresh = undefined;
     if (this.checkOver()) return;
-    if (this.s.step >= STEPS_PER_SEGMENT) {
+    if (this.s.bossRetry) {
+      // 首领战失败：留在原地再次挑战
+      this.s.bossRetry = false;
+      this.s.phase = { kind: 'map' };
+      this.s.options = ['boss'];
+      return;
+    }
+    if (this.s.step >= this.steps) {
+      const wasBoss = this.goal === 'boss';
+      const ch = this.chapter;
       this.s.segment++;
       this.s.step = 0;
+      if (wasBoss) {
+        const last = CHAPTERS.indexOf(ch) === CHAPTERS.length - 1;
+        this.s.confidence = Math.min(MAX_CONF, this.s.confidence + 1);
+        this.s.phase = last
+          ? { kind: 'story', scenes: [ch.id + ':outro'], idx: 0, next: 'win' }
+          : { kind: 'story', scenes: [ch.id + ':outro', this.chapter.id + ':intro'], idx: 0, next: 'map' };
+        this.genOptions();
+        return;
+      }
     } else {
       this.s.step++;
     }
@@ -300,7 +365,7 @@ export class Game {
   }
 
   checkOver(): boolean {
-    if (this.s.trophies >= TROPHIES_TO_WIN) {
+    if (!this.isStory && this.s.trophies >= TROPHIES_TO_WIN) {
       this.s.phase = { kind: 'over', won: true };
       return true;
     }
@@ -313,11 +378,20 @@ export class Game {
 
   // ───────── 战斗 ─────────
   private startBattle(node: NodeType, ghosts: Ghost[]) {
-    const p = this.progress;
-    let power = 0.3 + p * 0.33;
+    let power = this.segPower(this.s.segment + this.s.step / (this.steps + 1)) - 0.7;
     if (node === 'elite') power += 1.3;
-    if (node === 'arena') power = 1 + this.s.arenas * 1.35;
-    const ghostPool = node === 'arena' ? ghosts.filter((g) => g.arena === this.s.arenas && HERO_MAP[g.heroId]) : [];
+    if (node === 'arena') power = this.segPower(this.s.segment);
+    if (node === 'boss') power = this.segPower(this.s.segment) + 0.2;
+    const bias = this.isStory ? this.chapter.race : undefined;
+    if (node === 'boss') {
+      const b = this.chapter.boss;
+      const spec = genEnemy(this.rng, power, 'arena', this.diff, this.pool, {
+        bias, fixed: b.fixed, hpMul: b.hpMul, relicIds: b.relics, look: { name: b.name, icon: b.icon, art: b.art, img: 'boss_' + b.id },
+      });
+      this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
+      return;
+    }
+    const ghostPool = node === 'arena' && !this.isStory ? ghosts.filter((g) => g.arena === this.s.arenas && HERO_MAP[g.heroId]) : [];
     if (ghostPool.length && this.rng.chance(0.5)) {
       const g = this.rng.pick(ghostPool);
       const h = HERO_MAP[g.heroId];
@@ -334,7 +408,7 @@ export class Game {
       this.s.phase = { kind: 'battle', node, enemy, enemyLevel: g.level, seed: this.rng.int(2 ** 31), ghost: true };
       return;
     }
-    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool);
+    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias });
     this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
   }
 
@@ -351,7 +425,13 @@ export class Game {
     let gold = 0, exp = 0, trophy = false, confLost = false;
     let capture: string[] = [];
     let relics: string[] = [];
-    if (node === 'arena') {
+    if (node === 'boss') {
+      if (won) {
+        trophy = true; this.s.trophies++; this.s.bosses = (this.s.bosses ?? 0) + 1;
+        gold = R.arenaWinGold + segBonus + 3; exp = R.arenaWinExp + 2; relics = this.relicChoices(3);
+        for (const u of [...this.s.board]) this.runTriggers(u, 'arenaWin');
+      } else { confLost = true; this.s.confidence--; gold = R.arenaLoseGold + segBonus; exp = R.arenaLoseExp; this.s.bossRetry = true; }
+    } else if (node === 'arena') {
       this.s.arenas++;
       if (won) {
         trophy = true; this.s.trophies++; gold = R.arenaWinGold + segBonus; exp = R.arenaWinExp;
@@ -500,7 +580,7 @@ export class Game {
     }
     if (sk.reroll) {
       if (this.s.phase.kind === 'map') {
-        if (this.s.step >= STEPS_PER_SEGMENT) return '擂台无法跳过';
+        if (this.s.step >= this.steps) return '擂台和首领无法跳过';
         this.genOptions();
         msg = `${sk.name}：路线选项已重新随机`;
       } else {
