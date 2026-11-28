@@ -7,7 +7,7 @@ import { scaleTrigger } from './stats';
 import { CONFIG, type Difficulty } from './config';
 import { Rng, newSeed } from './rng';
 import { captureOptions, genEnemy } from './enemy';
-import { ENCHANT_BASE, ENCHANT_CFG, enchantDesc, enchantName, type EnchantLv } from './enchant';
+import { ENCHANT_BASE, ENCHANT_CFG, enchantDesc, enchantName, enchantSlots, enchantsOf, mergeEnchants, setEnchants, type EnchantLv } from './enchant';
 import { championLoadout, type Champion } from './champion';
 import { CHAPTERS, STORY_STEPS, chapterOf, isBossSegment } from '../data/story';
 
@@ -69,7 +69,7 @@ export type Phase =
   | { kind: 'map' }
   | { kind: 'battle'; node: NodeType; enemy: Loadout; enemyLevel: number; seed: number; ghost?: boolean; champion?: boolean }
   | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number }
-  | { kind: 'shop'; items: ShopItem[]; refreshes: number; variant?: 'enchanter' }
+  | { kind: 'shop'; items: ShopItem[]; refreshes: number; variant?: 'enchanter'; enchBought?: number }
   | { kind: 'event'; eventId: string; result?: string }
   | { kind: 'training'; done?: boolean }
   | { kind: 'treasure'; relics: string[] }
@@ -664,13 +664,27 @@ export class Game {
     return true;
   }
 
-  buy(index: number): 'ok' | 'gold' | 'full' | 'relicFull' | 'bad' {
+  /** 本次商店还能买几个附魔（按难度限购） */
+  enchantBuysLeft(): number {
+    const ph = this.s.phase;
+    return ph.kind === 'shop' ? Math.max(0, this.diff.enchantBuys - (ph.enchBought ?? 0)) : 0;
+  }
+
+  /** 本局还能喝几瓶药剂 */
+  potionsLeft(): number {
+    return Math.max(0, this.diff.potions - (this.s.potions ?? 0));
+  }
+
+  buy(index: number): 'ok' | 'gold' | 'full' | 'relicFull' | 'bad' | 'limit' | 'pending' {
     const ph = this.s.phase;
     if (ph.kind !== 'shop') return 'bad';
     const it = ph.items[index];
     if (!it || it.sold) return 'bad';
     const price = this.priceOf(it);
     if (this.s.gold < price) return 'gold';
+    if ((it.type === 'enchant' || it.type === 'mystery') && this.s.pendingEnchant) return 'pending';
+    if ((it.type === 'enchant' || it.type === 'mystery') && this.enchantBuysLeft() <= 0) return 'limit';
+    if (it.type === 'potion' && this.potionsLeft() <= 0) return 'limit';
     switch (it.type) {
       case 'partner':
         if (!this.acquire(it.id, it.star ?? 1)) return 'full';
@@ -684,9 +698,11 @@ export class Game {
         break;
       case 'enchant':
         this.grantEnchant(it.id as EnchantKind, it.lv ?? 3);
+        ph.enchBought = (ph.enchBought ?? 0) + 1;
         break;
       case 'mystery':
         this.grantEnchant(this.rng.pick(ENCHANT_KINDS), this.rollEnchantLv(ENCHANT_CFG.mysteryWeights));
+        ph.enchBought = (ph.enchBought ?? 0) + 1;
         break;
       case 'potion':
         this.s.bonusHp = (this.s.bonusHp ?? 0) + CONFIG.potionHp;
@@ -803,12 +819,11 @@ export class Game {
     const keep = onBoard[0] ?? same[0];
     const others = same.filter((x) => x.uid !== keep.uid);
     const consume = others[0];
-    const best = bestEnchant([keep, consume, newUnit]);
+    const ench = [keep, consume, newUnit].flatMap((x) => enchantsOf(x));
     this.absorbPerm(keep, consume);
     this.removeUnit(consume.uid);
     keep.star = (keep.star + 1) as Star;
-    keep.enchant = best?.enchant;
-    keep.enchantLv = best?.enchantLv;
+    setEnchants(keep, mergeEnchants(ench, enchantSlots(keep.star)));
     this.s.stats.merges++;
     this.runTriggers(keep, 'starUp');
     // 升星后可能继续合成
@@ -816,11 +831,10 @@ export class Game {
     if (again.length >= 2 && keep.star < 3) {
       const trio = [keep, again[0], again[1]];
       const keeper = trio.find((x) => this.s.board.some((b) => b.uid === x.uid)) ?? keep;
-      const best2 = bestEnchant(trio);
+      const ench2 = trio.flatMap((x) => enchantsOf(x));
       for (const x of trio) if (x.uid !== keeper.uid) { this.absorbPerm(keeper, x); this.removeUnit(x.uid); }
       keeper.star = (keeper.star + 1) as Star;
-      keeper.enchant = best2?.enchant;
-      keeper.enchantLv = best2?.enchantLv;
+      setEnchants(keeper, mergeEnchants(ench2, enchantSlots(keeper.star)));
       this.s.stats.merges++;
       this.runTriggers(keeper, 'starUp');
     }
@@ -936,17 +950,27 @@ export class Game {
     u.c = c;
   }
 
-  applyEnchant(uid: number): boolean {
+  /**
+   * 施加待用的附魔。同种附魔取高档；有空槽直接加；槽满时返回 'full'，
+   * 传入 replace（要替换的附魔下标）后再调用一次。
+   */
+  applyEnchant(uid: number, replace?: number): 'ok' | 'bad' | 'full' {
     const f = this.findUnit(uid);
-    if (!f || !this.s.pendingEnchant) return false;
+    if (!f || !this.s.pendingEnchant) return 'bad';
     const def = partnerDef(f.unit.defId);
     const hasActive = def.actions.length > 0 || def.triggers?.some((t) => t.actions?.length);
-    if (!hasActive) return false;
-    f.unit.enchant = this.s.pendingEnchant;
-    f.unit.enchantLv = this.s.pendingEnchantLv ?? 3;
+    if (!hasActive) return 'bad';
+    const add = { k: this.s.pendingEnchant, lv: (this.s.pendingEnchantLv ?? 3) as EnchantLv };
+    const list = [...enchantsOf(f.unit)];
+    const same = list.findIndex((e) => e.k === add.k);
+    if (same >= 0) list[same] = { k: add.k, lv: Math.max(list[same].lv, add.lv) as EnchantLv };
+    else if (list.length < enchantSlots(f.unit.star)) list.push(add);
+    else if (replace !== undefined && list[replace]) list[replace] = add;
+    else return 'full';
+    setEnchants(f.unit, list);
     this.s.pendingEnchant = undefined;
     this.s.pendingEnchantLv = undefined;
-    return true;
+    return 'ok';
   }
 
   // ───────── 训练场 ─────────
@@ -962,7 +986,7 @@ export class Game {
     const same = this.allUnits().filter((x) => x.defId === f.unit.defId && x.star === 2 && x.uid !== uid);
     if (same.length >= 2) {
       this.removeUnit(uid);
-      this.mergeInto({ uid: -1, defId: f.unit.defId, star: 2, enchant: f.unit.enchant, enchantLv: f.unit.enchantLv }, same);
+      this.mergeInto({ uid: -1, defId: f.unit.defId, star: 2, enchants: enchantsOf(f.unit) }, same);
     }
     return true;
   }
@@ -1031,15 +1055,4 @@ export class Game {
   ghostSnapshot(): Ghost {
     return { arena: this.s.arenas, heroId: this.s.heroId, level: this.s.level, board: this.s.board.map((p) => ({ ...p })), relics: [...this.s.relics] };
   }
-}
-
-/** 合成时保留档次最高的附魔 */
-function bestEnchant(units: Unit[]): { enchant: EnchantKind; enchantLv: EnchantLv } | undefined {
-  let best: { enchant: EnchantKind; enchantLv: EnchantLv } | undefined;
-  for (const u of units) {
-    if (!u.enchant) continue;
-    const lv = (u.enchantLv ?? 3) as EnchantLv;
-    if (!best || lv > best.enchantLv) best = { enchant: u.enchant, enchantLv: lv };
-  }
-  return best;
 }

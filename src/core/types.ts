@@ -117,8 +117,10 @@ export interface Unit {
   uid: number;
   defId: string;
   star: Star;
+  /** 附魔：每颗星一个附魔槽（★1 一个、★2 两个、★3 三个） */
+  enchants?: { k: EnchantKind; lv: 1 | 2 | 3 }[];
+  /** 旧版单附魔（读档时转换成 enchants） */
   enchant?: EnchantKind;
-  /** 附魔档次 1 小 / 2 中 / 3 大（旧存档没有 = 大） */
   enchantLv?: 1 | 2 | 3;
   perm?: Partial<Record<Stat, number>>; // 局内永久成长
 }

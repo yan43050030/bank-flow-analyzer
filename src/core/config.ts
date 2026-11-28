@@ -12,6 +12,8 @@ export interface DiffSpec {
   star: number; // 敌人升星概率加成
   relics: number; // 敌人额外秘宝
   gold: number; // 金币收入倍率
+  enchantBuys: number; // 每次逛商店 / 附魔工坊最多买几个附魔（含神秘附魔）
+  potions: number; // 一局最多喝几瓶生命药剂
 }
 
 export const DEFAULT_CONFIG = {
@@ -53,10 +55,10 @@ export const DEFAULT_CONFIG = {
     star3Discount: 0.85,
   },
   difficulty: {
-    easy: { name: '简单', desc: '敌人较弱，适合熟悉玩法', power: 0.9, hp: 0.9, extraUnits: -1, star: -0.1, relics: -1, gold: 1.1 },
-    normal: { name: '普通', desc: '标准体验', power: 1, hp: 1, extraUnits: 0, star: 0, relics: 0, gold: 1 },
-    hard: { name: '困难', desc: '敌人更多、更强、血更厚', power: 1, hp: 1.12, extraUnits: 2, star: 0.06, relics: 1, gold: 0.95 },
-    nightmare: { name: '噩梦', desc: '敌人满编高星，金币更少', power: 1.05, hp: 1.25, extraUnits: 3, star: 0.12, relics: 2, gold: 0.9 },
+    easy: { name: '简单', desc: '敌人较弱，适合熟悉玩法', power: 0.9, hp: 0.9, extraUnits: -1, star: -0.1, relics: -1, gold: 1.1, enchantBuys: 4, potions: 12 },
+    normal: { name: '普通', desc: '标准体验', power: 1, hp: 1, extraUnits: 0, star: 0, relics: 0, gold: 1, enchantBuys: 3, potions: 8 },
+    hard: { name: '困难', desc: '敌人更多、更强、血更厚', power: 1, hp: 1.12, extraUnits: 2, star: 0.06, relics: 1, gold: 0.95, enchantBuys: 2, potions: 6 },
+    nightmare: { name: '噩梦', desc: '敌人满编高星，金币更少', power: 1.05, hp: 1.25, extraUnits: 3, star: 0.12, relics: 2, gold: 0.9, enchantBuys: 1, potions: 4 },
   } as Record<Difficulty, DiffSpec>,
 };
 

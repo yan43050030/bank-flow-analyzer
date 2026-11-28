@@ -2,6 +2,7 @@
 import type { Game } from '../core/run';
 import { HEROES } from './relics';
 import { partnerDef } from './partners';
+import { enchantsOf } from '../core/enchant';
 
 export interface AchCtx {
   g: Game;
@@ -25,7 +26,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'flawless', name: '信心满满', desc: '以满信心通关', check: (c) => c.won && c.g.s.confidence >= 5 },
   { id: 'star3', name: '三星闪耀', desc: '通关时阵上有 ★3 伙伴', check: (c) => c.won && c.g.s.board.some((u) => u.star === 3) },
   { id: 'full_grid', name: '满格出击', desc: '一局里解锁全部 15 个格子', check: (c) => c.g.s.cells.length >= 15 },
-  { id: 'big_ench', name: '附魔大师', desc: '阵上同时有 3 个大型附魔', check: (c) => c.g.s.board.filter((u) => u.enchant && (u.enchantLv ?? 3) === 3).length >= 3 },
+  { id: 'big_ench', name: '附魔大师', desc: '阵上同时有 3 个大型附魔', check: (c) => c.g.s.board.reduce((n, u) => n + enchantsOf(u).filter((e) => e.lv === 3).length, 0) >= 3 },
   { id: 'potion', name: '药罐子', desc: '一局里喝下 5 瓶生命药剂', check: (c) => (c.g.s.potions ?? 0) >= 5 },
   { id: 'mono', name: '纯血羁绊', desc: '通关时阵上 5 个以上伙伴全是同一种族', check: (c) => c.won && c.g.s.board.length >= 5 && new Set(c.g.s.board.map((u) => partnerDef(u.defId).race)).size === 1 },
   ...HEROES.map((h) => ({ id: 'hero_' + h.id, name: `${h.name}的传说`, desc: `用${h.name}通关`, check: (c: AchCtx) => c.won && c.g.s.heroId === h.id })),

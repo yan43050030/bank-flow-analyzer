@@ -1,6 +1,6 @@
 import { CHAPTERS, SEGMENTS_PER_CHAPTER, type StoryLine } from '../data/story';
 import { CONFIG, type Difficulty } from '../core/config';
-import { ENCHANT_BASE, enchantDesc, enchantName } from '../core/enchant';
+import { ENCHANT_BASE, enchantDesc, enchantName, enchantSlots, enchantsOf } from '../core/enchant';
 import { RACE_INFO } from '../data/partners';
 import type { Race } from '../core/types';
 import { Game, ALL_RACES, NODE_INFO, ENCHANTS, BENCH_SIZE, BENCH_CELLS, MAX_CONF, TROPHIES_TO_WIN, expToNext, sellPrice, MAX_LEVEL, type NodeType } from '../core/run';
@@ -27,7 +27,7 @@ function dailyInfo() {
   for (const ch of 'hdqx-daily-' + date) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
   return { date, seed: h, heroId: HEROES[h % HEROES.length].id };
 }
-import { avatarHTML, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
+import { avatarHTML, enchantLinesHTML, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
 import { mountBattle } from './battleView';
 import { RULES_HTML, CREDITS_HTML } from './rules';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
@@ -250,9 +250,11 @@ export class App {
       case 'shop':
         return `<div class="shop">
           <div class="st-head"><b>${ph.variant === 'enchanter' ? `${svgIcon(UI_ICON.enchanter, 'ui-ic gold')} 附魔工坊` : `${svgIcon(UI_ICON.shop, 'ui-ic gold')} 旅行商人`}</b><span><button class="btn sm" data-act="refresh">刷新 ${(s.freeRefresh ?? 0) > 0 ? `（免费 ×${s.freeRefresh}）` : g.refreshCost() ? g.refreshCost() + '金' : '（免费）'}</button> <button class="btn sm pri" data-act="leave">离开</button></span></div>
+          <div class="shop-limits">附魔本次还能买 <b>${g.enchantBuysLeft()}</b> 个 · 药剂本局还能买 <b>${g.potionsLeft()}</b> 瓶 <small>（${CONFIG.difficulty[s.difficulty].name}难度）</small></div>
           <div class="mcards">${ph.items.map((it, i) => {
             const p = g.priceOf(it);
-            const buy = it.sold ? '<div class="sold">已售出</div>' : `<button class="btn sm pri buy" data-act="buy" data-i="${i}" ${s.gold < p ? 'disabled' : ''}>${p !== it.price ? `<s>${it.price}</s> ` : ''}${p} 金</button>`;
+            const capped = ((it.type === 'enchant' || it.type === 'mystery') && g.enchantBuysLeft() <= 0) || (it.type === 'potion' && g.potionsLeft() <= 0);
+            const buy = it.sold ? '<div class="sold">已售出</div>' : capped ? '<div class="sold">已达限购</div>' : `<button class="btn sm pri buy" data-act="buy" data-i="${i}" ${s.gold < p ? 'disabled' : ''}>${p !== it.price ? `<s>${it.price}</s> ` : ''}${p} 金</button>`;
             if (it.type === 'partner') return miniCardHTML(it.id, it.star ?? 1, buy, (it.star ?? 1) === 1 ? this.owned1(it.id) : 0);
             if (it.type === 'relic') return miniRelicHTML(it.id, buy);
             if (it.type === 'enchant') { const k = it.id as keyof typeof ENCHANTS; return miniItemHTML(UI_ICON.enchant, enchantName(k, it.lv), enchantDesc(k, it.lv), buy, 'enchant_' + it.id, `ench-card elv-${it.lv ?? 3}`, ENCHANT_BASE[k].color); }
@@ -324,7 +326,7 @@ export class App {
     const f = g.findUnit(uid);
     if (!f) return;
     const u = f.unit;
-    const ench = u.enchant ? `<div class="ench-line">${ENCHANT_BASE[u.enchant].icon} ${enchantName(u.enchant, u.enchantLv)}：${enchantDesc(u.enchant, u.enchantLv)}</div>` : '';
+    const ench = enchantLinesHTML(u, u.star);
     const actions = `<div class="info-btns">
       ${f.where === 'board' ? `<button class="btn" data-act="to-bench" data-uid="${uid}">放回仓库</button>` : `<button class="btn" data-act="auto-place" data-uid="${uid}">上阵</button>`}
       <button class="btn warn" data-act="sell" data-uid="${uid}">出售 +${sellPrice(u)} 金</button></div>`;
@@ -416,6 +418,17 @@ export class App {
       <p class="muted small">点一首会立即试听并设为固定曲目。</p>`, '');
     const card = this.root.querySelector('.modal-card');
     card?.insertAdjacentHTML('beforeend', '<button class="btn ghost wide" data-act="music-back">完成</button>');
+  }
+
+  /** 附魔槽满了：选一个旧附魔替换掉 */
+  private askEnchantReplace(uid: number) {
+    const g = this.game!;
+    const f = g.findUnit(uid)!;
+    const es = enchantsOf(f.unit);
+    const pk = g.s.pendingEnchant!, plv = g.s.pendingEnchantLv ?? 3;
+    this.modal(`<h3>附魔槽已满</h3>
+      <p>${esc(partnerDef(f.unit.defId).name)} ★${f.unit.star} 只有 ${enchantSlots(f.unit.star)} 个附魔槽（升星可以增加）。要用「${enchantName(pk, plv)}」替换哪一个？</p>
+      <div class="ev-opts">${es.map((e, i) => `<button class="btn ev-opt" data-act="ench-replace" data-uid="${uid}" data-i="${i}" style="--ench:${ENCHANT_BASE[e.k].color}"><b>${ENCHANT_BASE[e.k].icon} 替换 ${enchantName(e.k, e.lv)}</b><small>${enchantDesc(e.k, e.lv)}</small></button>`).join('')}</div>`, '先不附魔');
   }
 
   private allChampions(): Champion[] {
@@ -653,11 +666,13 @@ export class App {
   private tapUnit(uid: number) {
     const g = this.game!;
     if (g.s.pendingEnchant) {
-      if (g.applyEnchant(uid)) {
+      const r = g.applyEnchant(uid);
+      if (r === 'ok') {
         this.sfx('buy');
         this.toast('附魔成功！');
         this.save();
-      } else this.toast('被动型伙伴不能附魔', true);
+      } else if (r === 'full') return this.askEnchantReplace(uid);
+      else this.toast('被动型伙伴不能附魔', true);
       return this.render();
     }
     if (this.ui.mode === 'train') {
@@ -789,6 +804,16 @@ export class App {
           ${!isNative() && 'requestFullscreen' in document.documentElement ? `<button class="btn ev-opt" data-act="fullscreen"><b>${document.fullscreenElement ? '退出全屏' : '全屏模式'}</b><small>隐藏浏览器地址栏</small></button>` : ''}
           ${g && act === 'menu' ? `<button class="btn ev-opt" data-act="to-title"><b>返回标题</b><small>进度已自动保存</small></button>
           <button class="btn ev-opt warn" data-act="abandon"><b>放弃本局</b><small>直接结束这次冒险</small></button>` : ''}</div>`);
+      case 'ench-replace': {
+        const r = g!.applyEnchant(Number(el.dataset.uid), Number(el.dataset.i));
+        this.closeModal();
+        if (r === 'ok') {
+          this.sfx('buy');
+          this.toast('附魔成功！');
+          this.save();
+        }
+        return this.render();
+      }
       case 'music-menu':
         return this.showMusic();
       case 'music-set': {
@@ -884,6 +909,8 @@ export class App {
         this.track(() => (r = g.buy(Number(el.dataset.i))));
         if (r === 'gold') this.toast('金币不足', true);
         else if (r === 'full') this.toast('仓库已满，先出售一些伙伴', true);
+        else if (r === 'pending') this.toast('先把手上的附魔用掉（点一个伙伴）', true);
+        else if (r === 'limit') this.toast(g.potionsLeft() <= 0 && g.s.phase.kind === 'shop' && g.s.phase.items[Number(el.dataset.i)]?.type === 'potion' ? `本局药剂已达上限（${CONFIG.difficulty[g.s.difficulty].name}难度最多 ${g.diff.potions} 瓶）` : `这次最多买 ${g.diff.enchantBuys} 个附魔（${CONFIG.difficulty[g.s.difficulty].name}难度）`, true);
         else if (r === 'ok') {
           this.sfx('buy');
           if (g.s.pendingEnchant) this.toast('点一个伙伴附魔');

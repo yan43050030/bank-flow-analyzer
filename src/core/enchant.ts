@@ -1,5 +1,5 @@
 // 附魔：小 / 中 / 大三档。数值集中在这里，平衡时只改这里。
-import type { EnchantKind } from './types';
+import type { EnchantKind, Unit } from './types';
 
 export type EnchantLv = 1 | 2 | 3;
 export const ENCHANT_LV_NAME: Record<EnchantLv, string> = { 1: '小型', 2: '中型', 3: '大型' };
@@ -49,3 +49,32 @@ export function enchantDesc(kind: EnchantKind, lv: EnchantLv = 3): string {
 }
 
 export const enchantName = (kind: EnchantKind, lv: EnchantLv = 3) => `${ENCHANT_LV_NAME[lv]}${ENCHANT_BASE[kind].name}`;
+
+export interface Ench {
+  k: EnchantKind;
+  lv: EnchantLv;
+}
+
+/** 附魔槽数 = 星级 */
+export const enchantSlots = (star: number) => Math.max(1, Math.min(3, star));
+
+/** 一个伙伴身上的附魔（兼容旧存档的单附魔字段） */
+export function enchantsOf(u: Pick<Unit, 'enchants' | 'enchant' | 'enchantLv'>): Ench[] {
+  if (u.enchants?.length) return u.enchants as Ench[];
+  return u.enchant ? [{ k: u.enchant, lv: (u.enchantLv ?? 3) as EnchantLv }] : [];
+}
+
+/** 合并多份附魔：同种只留最高档，再按档次从高到低保留到槽数为止 */
+export function mergeEnchants(list: Ench[], slots: number): Ench[] {
+  const best = new Map<EnchantKind, EnchantLv>();
+  for (const e of list) best.set(e.k, Math.max(best.get(e.k) ?? 0, e.lv) as EnchantLv);
+  return [...best].map(([k, lv]) => ({ k, lv })).sort((a, b) => b.lv - a.lv).slice(0, slots);
+}
+
+/** 写回伙伴（统一用 enchants 字段） */
+export function setEnchants(u: Unit, list: Ench[]) {
+  delete u.enchant;
+  delete u.enchantLv;
+  if (list.length) u.enchants = list;
+  else delete u.enchants;
+}

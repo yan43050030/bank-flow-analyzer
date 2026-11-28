@@ -850,3 +850,12 @@ body { background: transparent; }
   .event .ev-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px; }
   .event .ev-opt small { font-size: 10px; }
 }
+.shop-limits { font-size: 11px; color: #e8dcc6; text-shadow: 0 1px 3px #000; margin: -2px 0 4px; }
+.shop-limits b { color: var(--gold); }
+/* 多个附魔：内圈再加一层第二种颜色的光 */
+.tile.ench.multi::before { background: radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--ench2, var(--ench)) 30%, transparent), transparent 72%);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ench2, var(--ench)) 70%, transparent); border-radius: inherit; }
+.t-ench { display: flex; gap: 1px; }
+.ench-lines { margin: 4px 0; }
+.ench-lines > b { font-size: 12px; color: var(--gold); }
+.ench-line { border-left: 3px solid var(--ench, var(--gold)); padding-left: 6px; margin: 3px 0; font-size: 12px; }

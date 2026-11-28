@@ -480,8 +480,33 @@ describe('附魔分级 / 药剂 / 神秘附魔', () => {
     g.acquire('mantis');
     const m = g.allUnits().find((u) => u.defId === 'mantis')!;
     expect(m.star).toBe(2);
-    expect(m.enchant).toBe('poison');
-    expect(m.enchantLv).toBe(3);
+    // ★2 有 2 个附魔槽：两种附魔都保留，高档在前
+    expect(m.enchants).toEqual([{ k: 'poison', lv: 3 }, { k: 'burn', lv: 1 }]);
+  });
+
+  it('附魔槽 = 星级：满了要选择替换；同种附魔取高档；按难度限购', () => {
+    const g = Game.newRun('keeper', 21);
+    const u = g.s.board[0];
+    const give = (k: 'poison' | 'burn' | 'freeze', lv: 1 | 2 | 3) => { g.s.pendingEnchant = k; g.s.pendingEnchantLv = lv; };
+    give('poison', 1);
+    expect(g.applyEnchant(u.uid)).toBe('ok');
+    give('poison', 2);
+    expect(g.applyEnchant(u.uid)).toBe('ok'); // 同种升档
+    expect(u.enchants).toEqual([{ k: 'poison', lv: 2 }]);
+    give('burn', 3);
+    expect(g.applyEnchant(u.uid)).toBe('full'); // ★1 只有 1 个槽
+    expect(g.applyEnchant(u.uid, 0)).toBe('ok');
+    expect(u.enchants).toEqual([{ k: 'burn', lv: 3 }]);
+    u.star = 2;
+    give('freeze', 1);
+    expect(g.applyEnchant(u.uid)).toBe('ok');
+    expect(u.enchants?.length).toBe(2);
+    // 限购：普通难度每次最多 3 个附魔
+    g.s.gold = 999;
+    g.s.pendingEnchant = undefined;
+    g.s.phase = { kind: 'shop', items: [0, 1, 2, 3].map(() => ({ type: 'mystery' as const, id: 'mystery', price: 1 })), refreshes: 0 };
+    const res = [0, 1, 2, 3].map((i) => { const r = g.buy(i); g.s.pendingEnchant = undefined; return r; });
+    expect(res).toEqual(['ok', 'ok', 'ok', 'limit']);
   });
 
   it('生命药剂永久加血并涨价；神秘附魔给出随机附魔；附魔工坊', () => {
@@ -495,8 +520,8 @@ describe('附魔分级 / 药剂 / 神秘附魔', () => {
     expect(g.s.pendingEnchant).toBeTruthy();
     expect([1, 2, 3]).toContain(g.s.pendingEnchantLv);
     const uid = g.s.board[0].uid;
-    expect(g.applyEnchant(uid)).toBe(true);
-    expect(g.s.board[0].enchantLv).toBeGreaterThan(0);
+    expect(g.applyEnchant(uid)).toBe('ok');
+    expect(g.s.board[0].enchants?.length).toBe(1);
     const items = g.genEnchanter();
     expect(items.filter((i) => i.type === 'enchant').length).toBe(4);
     expect(items.find((i) => i.type === 'potion')!.price).toBe(CONFIG.potionPrice + CONFIG.potionStep);

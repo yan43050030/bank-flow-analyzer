@@ -1,4 +1,4 @@
-import { ENCHANT_CFG, EFFECT_VALUE, type EnchantLv } from './enchant';
+import { ENCHANT_CFG, EFFECT_VALUE, enchantsOf, type Ench } from './enchant';
 import type { Action, ActionKind, BattleEvent, Buff, Dir, EnchantKind, Loadout, PartnerDef, Placed, Race, RelicEffect, Side, Star, Stat, Trigger } from './types';
 import { partnerDef } from '../data/partners';
 import { buildAdjacency, emptyAdj, cellsOf, cellKey, unlockedSet, ROWS, COLS } from './grid';
@@ -16,8 +16,7 @@ export interface UnitState {
   side: Side;
   def: PartnerDef;
   star: Star;
-  enchant?: EnchantKind;
-  enchantLv: EnchantLv;
+  enchants: Ench[];
   baseCd?: number;
   prog: number;
   frozen: number;
@@ -104,8 +103,7 @@ export class Battle {
         side,
         def,
         star: p.star,
-        enchant: p.enchant,
-        enchantLv: p.enchantLv ?? 3,
+        enchants: enchantsOf(p),
         baseCd: scaledCd(def, p.star),
         prog: 0,
         frozen: 0,
@@ -388,7 +386,7 @@ export class Battle {
   }
 
   private afterActivate(u: UnitState, depth: number, chain: Set<number>) {
-    if (u.enchant) this.doEnchant(u);
+    for (const e of u.enchants) this.doEnchant(u, e);
     for (const tr of u.triggers) {
       if (tr.on === 'selfActivate') this.fireTrigger(u, tr, depth, chain);
     }
@@ -576,20 +574,20 @@ export class Battle {
   }
 
   /** 附魔：每次激活额外附带效果，强度看档次（见 core/enchant.ts） */
-  private doEnchant(u: UnitState) {
+  private doEnchant(u: UnitState, e: Ench) {
     const main = u.actions[0] ?? u.triggers.find((t) => t.actions?.length)?.actions?.[0];
-    if (!main || !u.enchant) return;
-    const lv = u.enchantLv;
+    if (!main) return;
+    const lv = e.lv;
     const C = ENCHANT_CFG;
-    this.emit({ t: this.t, type: 'enchant', side: u.side, uid: u.uid, kind: u.enchant });
-    switch (u.enchant) {
+    this.emit({ t: this.t, type: 'enchant', side: u.side, uid: u.uid, kind: e.k });
+    switch (e.k) {
       case 'poison': case 'burn': case 'heal': case 'shield': {
         // 主效果的"伤害当量" × 档次比例，再折算成附魔效果的数量
         const power = isTimeKind(main.kind)
           ? main.value * (main.count ?? 1) * (EFFECT_VALUE[main.kind] ?? 1) * 2
           : this.valueOf(u, main) * (main.hits ?? 1) * (EFFECT_VALUE[main.kind] ?? 1);
-        const n = Math.max(1, Math.round((power * C.share[lv]) / EFFECT_VALUE[u.enchant]));
-        this.applyKind(u, u.enchant, n);
+        const n = Math.max(1, Math.round((power * C.share[lv]) / EFFECT_VALUE[e.k]));
+        this.applyKind(u, e.k, n);
         break;
       }
       case 'haste': {
