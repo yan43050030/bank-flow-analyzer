@@ -598,3 +598,11 @@ html, body, button, .tile { touch-action: manipulation; }
 .in-battle .cell.lock { background: rgba(20, 14, 26, .45); }
 .in-battle .cell.open { background: rgba(40, 32, 52, .45); }
 .battle .bmid { background: rgba(12, 8, 16, .55); border-radius: 8px; padding: 4px 6px; }
+/* 升级弹窗 */
+.upd-notes { margin: 6px 0; padding-left: 20px; line-height: 1.6; }
+.upd-size { background: rgba(240,181,77,.1); border: 1px solid var(--gold); border-radius: 8px; padding: 6px 10px; }
+.upd-size b { color: var(--gold); }
+.upd-bar { position: relative; height: 18px; background: #120e17; border-radius: 9px; overflow: hidden; margin-top: 8px; }
+.upd-bar i { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(90deg, #d8932f, #f3c063); transition: width .2s; }
+.upd-bar span { position: absolute; inset: 0; text-align: center; font-size: 11px; line-height: 18px; font-weight: 700; }
+a.btn { display: block; text-align: center; text-decoration: none; }

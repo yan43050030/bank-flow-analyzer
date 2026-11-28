@@ -2,5 +2,15 @@
   "appId": "com.hdqx.game",
   "appName": "荒灯棋匣",
   "webDir": "dist",
-  "android": { "backgroundColor": "#16121c" }
+  "android": {
+    "backgroundColor": "#16121c"
+  },
+  "plugins": {
+    "CapacitorUpdater": {
+      "autoUpdate": false,
+      "statsUrl": "",
+      "appReadyTimeout": 15000,
+      "resetWhenUpdate": true
+    }
+  }
 }

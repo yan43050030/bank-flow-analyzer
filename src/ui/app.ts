@@ -11,6 +11,7 @@ import { RULES_HTML, CREDITS_HTML } from './rules';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
 import { audio, type Sfx } from './audio';
 import { IMAGES } from '../data/images';
+import { APP_VERSION, applyUpdate, checkUpdate, fmtBytes, isNative, markAppReady, type UpdateInfo } from './updater';
 
 interface UiState {
   mode: 'normal' | 'train';
@@ -61,6 +62,9 @@ export class App {
     window.addEventListener('pointercancel', () => this.endDrag());
     document.addEventListener('pointerdown', () => audio.unlock(), { once: true });
     this.title();
+    void markAppReady();
+    // App 内每天自动检查一次更新
+    if (isNative() && Date.now() - (this.meta.lastCheck ?? 0) > 20 * 3600 * 1000) setTimeout(() => void this.checkForUpdate(false), 1500);
   }
 
   save() {
@@ -116,7 +120,7 @@ export class App {
         ${avatarHTML(h.art, h.icon, 'hero-big', 'hero_' + h.id)}<b>${h.name}</b><span class="hc-hp">❤ ${h.hp}</span>
         <span class="hc-desc">${esc(h.desc)}</span><span class="hc-lv5">${esc(h.lv5)}</span></button>`).join('')}</div>
       <div class="title-foot"><span><button class="btn ghost" data-act="rules">玩法说明</button> <button class="btn ghost" data-act="settings">设置</button></span>
-      <span>已冒险 ${this.meta.runs} 次 · 通关 ${this.meta.wins} 次 · 最佳 ${this.meta.bestTrophies} 杯</span></div>
+      <span>已冒险 ${this.meta.runs} 次 · 通关 ${this.meta.wins} 次 · 最佳 ${this.meta.bestTrophies} 杯 · v${APP_VERSION}</span></div>
       <div class="modal" hidden></div>
     </div>`;
   }
@@ -490,6 +494,7 @@ export class App {
           <button class="btn ev-opt" data-act="toggle-sfx"><b>音效：${this.meta.sfx ? '开' : '关'}</b></button>
           <button class="btn ev-opt" data-act="rules"><b>玩法说明</b></button>
           <button class="btn ev-opt" data-act="credits"><b>素材致谢</b></button>
+          <button class="btn ev-opt" data-act="check-update"><b>检查更新</b><small>当前版本 v${APP_VERSION}</small></button>
           ${g && act === 'menu' ? `<button class="btn ev-opt" data-act="to-title"><b>返回标题</b><small>进度已自动保存</small></button>
           <button class="btn ev-opt warn" data-act="abandon"><b>放弃本局</b><small>直接结束这次冒险</small></button>` : ''}</div>`);
       case 'toggle-music':
@@ -504,6 +509,10 @@ export class App {
         return this.act(g && this.root.querySelector('.game') ? 'menu' : 'settings', el);
       case 'credits':
         return this.modal(CREDITS_HTML);
+      case 'check-update':
+        return void this.checkForUpdate(true);
+      case 'do-update':
+        return void this.doUpdate();
       case 'to-title':
         return this.title();
       case 'abandon':
@@ -613,6 +622,68 @@ export class App {
     }
     this.save();
     this.render();
+  }
+
+  // ───────── 联网升级 ─────────
+  private pendingUpdate: UpdateInfo | null = null;
+
+  private async checkForUpdate(manual: boolean) {
+    if (!isNative()) {
+      if (manual) this.modal(`<h3>检查更新</h3><p>当前版本 v${APP_VERSION}。</p><p class="muted">网页版每次打开都会自动用最新版本；安装到手机的 App 可以在这里联网增量升级。</p>`);
+      return;
+    }
+    if (manual) this.modal(`<h3>检查更新</h3><p class="center">正在连接更新服务器…</p>`, '');
+    let info: UpdateInfo | null;
+    try {
+      info = await checkUpdate();
+    } catch {
+      if (manual) this.modal(`<h3>检查更新</h3><p>连接不上更新服务器，请检查网络后再试。</p><p class="muted small">当前版本 v${APP_VERSION}</p>`);
+      return;
+    }
+    this.meta.lastCheck = Date.now();
+    saveMeta(this.meta);
+    if (!info) {
+      if (manual) this.modal(`<h3>检查更新</h3><p>已经是最新版本 v${APP_VERSION}。</p>`);
+      return;
+    }
+    this.pendingUpdate = info;
+    const l = info.latest;
+    const notes = `<ul class="upd-notes">${l.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>`;
+    if (info.needApk) {
+      this.modal(`<h3>发现新版本 v${l.version}</h3>${notes}<p>这个版本需要重新安装安装包（新增了手机功能），存档不会丢失。</p>
+        <a class="btn pri wide" href="${l.apkUrl}" target="_blank" rel="noopener">去下载新安装包</a>`, '稍后');
+      return;
+    }
+    this.modal(`<h3>发现新版本 v${l.version}</h3><p class="muted small">当前 v${APP_VERSION} · ${l.date}</p>${notes}
+      <p class="upd-size">只需下载 <b>${fmtBytes(info.changedBytes)}</b>（${info.changedFiles} 个文件变化，完整包 ${fmtBytes(info.totalBytes)}）</p>
+      <p class="muted small">更新后自动重启游戏，进度会保留。</p>
+      <div class="upd-bar" hidden><i></i><span>0%</span></div>
+      <button class="btn pri wide" data-act="do-update">立即更新</button>`, '稍后');
+  }
+
+  private async doUpdate() {
+    const info = this.pendingUpdate;
+    if (!info) return;
+    this.save();
+    const bar = this.root.querySelector('.upd-bar') as HTMLElement | null;
+    const btn = this.root.querySelector('[data-act="do-update"]') as HTMLButtonElement | null;
+    if (bar) bar.hidden = false;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '正在下载…';
+    }
+    try {
+      await applyUpdate(info, (pct) => {
+        if (!bar) return;
+        (bar.querySelector('i') as HTMLElement).style.width = pct + '%';
+        (bar.querySelector('span') as HTMLElement).textContent = pct + '%';
+      });
+    } catch {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '下载失败，点此重试';
+      }
+    }
   }
 
   private endRun() {

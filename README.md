@@ -32,3 +32,15 @@ npx vite-node scripts/sim.ts 300   # 平衡性模拟
 AI 生成的原图放进 `art-inbox/` 后运行 `python3 scripts/process-art.py`（自动去掉右下角水印、裁切、压缩成 WebP 放到 `public/art/`），`npx vite-node scripts/art-missing.ts` 查看还缺哪些图。
 
 没有图片的角色继续显示图标。全部提示词见 `docs/art-prompts.md`（`npx vite-node scripts/gen-prompts.ts > docs/art-prompts.md` 重新生成）。
+
+## 联网升级（安卓 App）
+
+App 内置增量升级：启动时每天自动检查一次，菜单里也可以手动「检查更新」。每个文件按 SHA-256 比对，只下载内容变化的文件（只改代码时通常几百 KB）。
+
+发布新版本（不消耗 GitHub Actions 配额）：
+
+1. 升 `package.json` 的 `version`（如 0.5.0 → 0.5.1）
+2. `npm run ota -- "更新说明1" "更新说明2"`（先加 `--dry` 空跑检查）
+
+脚本会构建、把 `dist/` 提交到 `ota` 分支，并生成 `latest.json`，文件经 jsDelivr CDN 分发。
+新增原生插件或权限时，把 `src/ui/updater.ts` 里的 `NATIVE_VERSION` 加 1 并重新打包 APK，旧 App 会提示去下载新安装包。
