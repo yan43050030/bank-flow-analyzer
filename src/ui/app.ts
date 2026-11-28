@@ -3,7 +3,7 @@ import { CONFIG, type Difficulty } from '../core/config';
 import { ENCHANT_BASE, enchantDesc, enchantName, enchantSlots, enchantsOf } from '../core/enchant';
 import { RACE_INFO } from '../data/partners';
 import type { Race } from '../core/types';
-import { Game, ALL_RACES, NODE_INFO, ENCHANTS, BENCH_SIZE, BENCH_CELLS, MAX_CONF, TROPHIES_TO_WIN, expToNext, sellPrice, MAX_LEVEL, type NodeType } from '../core/run';
+import { Game, ALL_RACES, NODE_INFO, ENCHANTS, BENCH_SIZE, BENCH_CELLS, TROPHIES_TO_WIN, expToNext, sellPrice, MAX_LEVEL, type NodeType } from '../core/run';
 import type { Placed, Star } from '../core/types';
 import { canPlace, cellsAt, ROWS, COLS, cellKey, defSpan } from '../core/grid';
 import { partnerDef } from '../data/partners';
@@ -268,7 +268,7 @@ export class App {
             <div class="hud-name"><b>${esc(g.hero.name)}</b><span class="hs-hp" title="主角生命">❤ ${hp}</span><span class="hud-skillname">技能·${esc(g.skill.name)}${s.nextFx ? '（下场生效）' : g.s.skillCd > 0 ? `（冷却 ${g.s.skillCd}）` : '（可用）'}</span></div>
             <div class="hud-stats">
               <span class="hs-gold" title="金币">${svgIcon(UI_ICON.coin, 'ui-ic gold')}${s.gold}</span>
-              <span class="hs-conf" title="信心（输一场扣 1）">${'♥'.repeat(Math.max(0, s.confidence))}<s>${'♥'.repeat(Math.max(0, MAX_CONF - s.confidence))}</s></span>
+              <span class="hs-conf" title="信心（输一场扣 1）">${'♥'.repeat(Math.max(0, s.confidence))}<s>${'♥'.repeat(Math.max(0, g.maxConf - s.confidence))}</s></span>
               ${g.isStory ? `<span class="hs-cup" title="章节">${svgIcon(UI_ICON.boss, 'ui-ic gold')}${CHAPTERS.indexOf(g.chapter) + 1}/${CHAPTERS.length}</span>` : `<span class="hs-cup" title="奖杯">${svgIcon(UI_ICON.arena, 'ui-ic gold')}${s.trophies}/${TROPHIES_TO_WIN}</span>`}
             </div>
             <div class="hud-exp" title="经验"><i style="width:${expPct}%"></i><span>Lv${s.level} · ${s.level >= MAX_LEVEL ? '满级' : `${s.exp}/${expToNext(s.level)}`}</span></div>
@@ -310,7 +310,7 @@ export class App {
         const isBoss = g.goal === 'boss';
         const goalName = isBoss ? `首领「${g.chapter.boss.name}」` : '奖杯擂台';
         const head = g.isStory ? `第 ${CHAPTERS.indexOf(g.chapter) + 1} 章 · ${g.chapter.name} <small>${(s.segment % SEGMENTS_PER_CHAPTER) + 1}/${SEGMENTS_PER_CHAPTER}</small>` : `第 ${s.segment + 1} 段旅程`;
-        const atGoal = s.step >= N;
+        const atGoal = s.step >= N && !s.detour;
         const trail = (s.trail ?? []).slice(0, s.step);
         // 坐标（百分比）：足迹在底部，从左往右；选项在中间；终点在顶部
         const opts = atGoal ? [] : s.options;
@@ -319,7 +319,7 @@ export class App {
         const tx = (i: number) => (trail.length <= 1 ? 50 : 18 + (64 * i) / (trail.length - 1));
         const ty = (i: number) => 90 - Math.sin((i / Math.max(1, trail.length - 1)) * Math.PI) * 3;
         const ox = trail.length ? tx(trail.length - 1) : 50, oy = trail.length ? ty(trail.length - 1) : 92;
-        const futureN = Math.max(0, N - s.step - 1);
+        const futureN = s.detour ? s.detour - 1 : Math.max(0, N - s.step - 1);
         const goalY = atGoal ? 40 : 15;
         const paths = [
           // 走过的足迹
@@ -337,7 +337,7 @@ export class App {
           : `<div class="map-node goal n-${g.goal}" style="left:50%;top:${goalY}%"><span class="mn-ic">${artOrIcon('node_' + g.goal, UI_ICON[g.goal], 'node-ic')}</span><b>${isBoss ? g.chapter.boss.name : '奖杯擂台'}</b></div>`;
         return `<div class="map scroll-map${IMAGES.map_scroll ? ' has-art' : ''}"${IMAGES.map_scroll ? ` style="--scroll:url('${new URL(IMAGES.map_scroll, location.href).href}')"` : ''}>
           <div class="sm-roll top"></div>
-          <div class="sm-head"><span>${head}</span><small>${atGoal ? `前方就是${goalName}，赢下它！` : `还有 ${N - s.step} 步到达${goalName}`}</small></div>
+          <div class="sm-head"><span>${head}</span><small>${s.detour ? `整顿发育：还有 ${s.detour} 步回到${goalName}面前（首领已被削弱 ${(s.bossLosses ?? 0) * 10}%）` : atGoal ? `前方就是${goalName}，赢下它！` : `还有 ${N - s.step} 步到达${goalName}`}</small></div>
           <div class="sm-field">
             <div class="sm-scene"${bgStyle(this.mapBg())}></div>
             <svg class="sm-deco" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">

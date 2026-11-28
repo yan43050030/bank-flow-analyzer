@@ -433,9 +433,18 @@ describe('故事模式', () => {
     g.s.confidence = 3;
     g.finishBattle(false);
     g.advance();
+    // 输给首领：先整顿两步（不出精英、至少有一个能发育的地方），再回来挑战
     expect(g.s.phase.kind).toBe('map');
+    expect(g.s.options).not.toContain('boss');
+    expect(g.s.options).not.toContain('elite');
+    expect(g.s.options.some((t) => ['shop', 'training', 'enchanter', 'treasure'].includes(t))).toBe(true);
+    for (let i = 0; i < 2; i++) {
+      g.s.phase = { kind: 'map' };
+      g.advance();
+    }
     expect(g.s.options).toEqual(['boss']);
     expect(g.s.segment).toBe(2);
+    expect(g.s.bossLosses).toBe(1);
     g.chooseNode('boss'); g.continueStory();
     g.finishBattle(true);
     g.advance();

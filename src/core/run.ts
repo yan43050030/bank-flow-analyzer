@@ -122,6 +122,12 @@ export interface RunState {
   daily?: string;
   championBeaten?: boolean;
   bossRetry?: boolean;
+  /** 首领战失败后的整顿步数（这几步只出商店 / 训练 / 野怪等，走完再挑战首领） */
+  detour?: number;
+  /** 本章首领输了几次（每次削弱首领） */
+  bossLosses?: number;
+  /** 连败次数（连败时下一个对手变弱，赢一场清零） */
+  loseStreak?: number;
   /** 本段旅程走过的地点 */
   trail?: NodeType[]; // 首领战失败，下一步继续挑战
   bosses?: number; // 已击败首领数
@@ -173,7 +179,7 @@ export class Game {
   static newRun(heroId: string, seed = newSeed(), opts: RunOptions = {}): Game {
     const races = opts.races && opts.races.length ? opts.races : [...ALL_RACES];
     const s: RunState = {
-      v: 1, rng: seed, heroId, level: 1, exp: 0, gold: CONFIG.startGold, confidence: MAX_CONF, trophies: 0, arenas: 0,
+      v: 1, rng: seed, heroId, level: 1, exp: 0, gold: CONFIG.startGold, confidence: CONFIG.difficulty[opts.difficulty ?? 'normal'].lives ?? MAX_CONF, trophies: 0, arenas: 0,
       segment: 0, step: 0, board: [], bench: [], relics: [], nextUid: 1, options: [], phase: { kind: 'map' },
       difficulty: opts.difficulty ?? 'normal', races, cells: [...unlockedSet(3)], pendingUnlocks: 0, skillCd: 0,
       stats: { wins: 0, losses: 0, battles: 0, merges: 0 }, mode: opts.mode ?? 'classic', bosses: 0, championFight: opts.championFight ?? true, daily: opts.daily,
@@ -190,6 +196,11 @@ export class Game {
     g.genOptions();
     if (s.mode === 'story') s.phase = { kind: 'story', scenes: [CHAPTERS[0].id + ':intro'], idx: 0, next: 'map' };
     return g;
+  }
+
+  /** 信心上限（随难度） */
+  get maxConf() {
+    return this.diff.lives ?? MAX_CONF;
   }
 
   get isStory() {
@@ -296,6 +307,13 @@ export class Game {
 
   // ───────── 地图 ─────────
   genOptions() {
+    if (this.s.detour) {
+      // 整顿：保证有一个能发育的地方（商店 / 附魔 / 训练），再随机两个，不出精英
+      const grow: NodeType[] = this.rng.sample(['shop', 'shop', 'training', 'enchanter', 'treasure'] as NodeType[], 1);
+      const rest = this.rng.sample((['wild', 'wild', 'shop', 'event', 'training', 'treasure'] as NodeType[]).filter((t) => !grow.includes(t)), 2);
+      this.s.options = [...new Set([...grow, ...rest])];
+      return;
+    }
     if (this.s.step >= this.steps) {
       this.s.options = [this.goal];
       return;
@@ -361,10 +379,17 @@ export class Game {
     this.s.freeRefresh = undefined;
     if (this.checkOver()) return;
     if (this.s.bossRetry) {
-      // 首领战失败：留在原地再次挑战
+      // 首领战失败：先整顿两步（商店 / 训练 / 野怪发育），再回来挑战，首领也会变弱
       this.s.bossRetry = false;
+      this.s.detour = 2;
       this.s.phase = { kind: 'map' };
-      this.s.options = ['boss'];
+      this.genOptions();
+      return;
+    }
+    if (this.s.detour) {
+      this.s.detour--;
+      this.s.phase = { kind: 'map' };
+      this.genOptions();
       return;
     }
     if (this.s.step >= this.steps) {
@@ -375,7 +400,7 @@ export class Game {
       this.s.trail = [];
       if (wasBoss) {
         const last = CHAPTERS.indexOf(ch) === CHAPTERS.length - 1;
-        this.s.confidence = Math.min(MAX_CONF, this.s.confidence + 1);
+        this.s.confidence = Math.min(this.maxConf, this.s.confidence + 1);
         this.s.phase = last
           ? { kind: 'story', scenes: [ch.id + ':outro'], idx: 0, next: 'win' }
           : { kind: 'story', scenes: [ch.id + ':outro', this.chapter.id + ':intro'], idx: 0, next: 'map' };
@@ -414,12 +439,14 @@ export class Game {
     let power = here - 0.7;
     if (node === 'elite') power = here - 0.15;
     if (node === 'arena') power = end + 0.25;
-    if (node === 'boss') power = end + 0.55;
+    if (node === 'boss') power = end + 0.55 - 0.3 * Math.min(3, this.s.bossLosses ?? 0);
+    // 连败保护：连输时下一个对手变弱（最多两档）
+    power -= 0.35 * Math.min(2, this.s.loseStreak ?? 0);
     const bias = this.isStory ? this.chapter.race : undefined;
     if (node === 'boss') {
       const b = this.chapter.boss;
       const spec = genEnemy(this.rng, power, 'arena', this.diff, this.pool, {
-        bias, fixed: this.rng.pick([b.fixed, ...(b.alts ?? [])]), hpMul: b.hpMul, relicIds: b.relics, look: { name: b.name, icon: b.icon, art: b.art, img: 'boss_' + b.id },
+        bias, fixed: this.rng.pick([b.fixed, ...(b.alts ?? [])]), hpMul: b.hpMul * (1 - 0.1 * Math.min(3, this.s.bossLosses ?? 0)), relicIds: b.relics, look: { name: b.name, icon: b.icon, art: b.art, img: 'boss_' + b.id },
       });
       this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
       return;
@@ -459,6 +486,7 @@ export class Game {
     this.s.stats.battles++;
     if (won) this.s.stats.wins++;
     else this.s.stats.losses++;
+    this.s.loseStreak = won ? 0 : (this.s.loseStreak ?? 0) + 1;
     const node = ph.node;
     const R = CONFIG.reward;
     const segBonus = Math.floor(this.s.segment * R.goldPerSegment);
@@ -467,10 +495,10 @@ export class Game {
     let relics: string[] = [];
     if (node === 'boss') {
       if (won) {
-        trophy = true; this.s.trophies++; this.s.bosses = (this.s.bosses ?? 0) + 1;
+        trophy = true; this.s.trophies++; this.s.bosses = (this.s.bosses ?? 0) + 1; this.s.bossLosses = 0;
         gold = R.arenaWinGold + segBonus + 3; exp = R.arenaWinExp + 2; relics = this.relicChoices(this.diff.relicChoices ?? 3);
         for (const u of [...this.s.board]) this.runTriggers(u, 'arenaWin');
-      } else { confLost = true; this.s.confidence--; gold = R.arenaLoseGold + segBonus; exp = R.arenaLoseExp; this.s.bossRetry = true; }
+      } else { confLost = true; this.s.confidence--; gold = R.arenaLoseGold + segBonus; exp = R.arenaLoseExp; this.s.bossRetry = true; this.s.bossLosses = (this.s.bossLosses ?? 0) + 1; }
     } else if (node === 'arena') {
       this.s.arenas++;
       if (won) {
@@ -1064,7 +1092,7 @@ export class Game {
         break;
       case 'cub:adopt': { const id = common(); msg = this.acquire(id) ? `${partnerDef(id).name} 加入了队伍！` : '仓库满了，只好放它走。'; break; }
       case 'cub:feed': this.gainExp(2); msg = '获得 2 经验。'; break;
-      case 'spring:drink': this.s.confidence = Math.min(MAX_CONF, this.s.confidence + 1); msg = '信心 +1。'; break;
+      case 'spring:drink': this.s.confidence = Math.min(this.maxConf, this.s.confidence + 1); msg = '信心 +1。'; break;
       case 'spring:coins': this.s.gold += 4; msg = '获得 4 金。'; break;
       default: msg = '你离开了。';
     }
