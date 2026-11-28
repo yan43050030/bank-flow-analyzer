@@ -51,7 +51,7 @@ try {
     minNative: nativeVersion,
     apkUrl: `https://github.com/${REPO}/releases`,
     date: new Date().toISOString().slice(0, 10),
-    manifest: all.map((f) => ({ ...f, download_url: `https://cdn.jsdelivr.net/gh/${REPO}@${sha}/www/${f.file_name}` })),
+    manifest: all.map((f) => ({ ...f, download_url: `https://gcore.jsdelivr.net/gh/${REPO}@${sha}/www/${f.file_name}` })),
   };
   fs.writeFileSync(path.join(wt, 'latest.json'), JSON.stringify(latest, null, 1));
   git('add latest.json');

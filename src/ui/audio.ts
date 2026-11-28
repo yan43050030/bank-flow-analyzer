@@ -73,6 +73,25 @@ class AudioManager {
     this.applyMusic();
   }
 
+  private bg = false;
+
+  /** App 切到后台 / 锁屏时暂停所有声音，回到前台再继续 */
+  setBackground(hidden: boolean) {
+    if (hidden === this.bg) return;
+    this.bg = hidden;
+    const cur = this.current ? this.els[this.current] : undefined;
+    if (hidden) {
+      for (const a of Object.values(this.els)) a.pause();
+      this.ctx?.suspend().catch(() => {});
+    } else {
+      this.ctx?.resume().catch(() => {});
+      if (cur && this.musicOn) {
+        cur.volume = MUSIC_VOL;
+        cur.play().catch(() => {});
+      }
+    }
+  }
+
   setMusic(on: boolean) {
     this.musicOn = on;
     this.applyMusic();
@@ -156,7 +175,7 @@ class AudioManager {
         if (this.current !== prev) a.pause();
       });
     }
-    if (id) {
+    if (id && !this.bg) {
       const a = this.el(id);
       if (TRACKS.find((t) => t.id === id)?.kind === 'battle') a.currentTime = 0;
       a.play().catch(() => {});

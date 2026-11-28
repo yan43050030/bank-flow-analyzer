@@ -1,7 +1,9 @@
 // 内置冠军阵容（自动生成：scripts/gen-champions.ts；玩家上传的阵容也加在这里）
 import type { Champion } from '../core/champion';
 
-export const BUILTIN_CHAMPIONS: Champion[] = [
+import { COMMUNITY_CHAMPIONS } from './champions-community';
+
+const GENERATED: Champion[] = [
  {
   "id": "builtin-keeper-1",
   "name": "传说·守灯人",
@@ -1498,3 +1500,6 @@ export const BUILTIN_CHAMPIONS: Champion[] = [
   "builtin": true
  }
 ];
+
+/** 内置冠军 = 机器人生成的 + 玩家上传收录的 */
+export const BUILTIN_CHAMPIONS: Champion[] = [...GENERATED, ...COMMUNITY_CHAMPIONS];

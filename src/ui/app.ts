@@ -32,8 +32,9 @@ import { mountBattle } from './battleView';
 import { RULES_HTML, CREDITS_HTML } from './rules';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
 import { audio, TRACKS, type Sfx } from './audio';
+import { watchAppState } from './lifecycle';
 import { IMAGES } from '../data/images';
-import { APP_VERSION, applyUpdate, checkUpdate, fmtBytes, isNative, markAppReady, type UpdateInfo } from './updater';
+import { APP_VERSION, applyUpdate, checkUpdate, fmtBytes, isNative, markAppReady, rankMirrors, type UpdateInfo } from './updater';
 
 interface UiState {
   mode: 'normal' | 'train';
@@ -89,6 +90,15 @@ export class App {
     window.addEventListener('pointercancel', () => this.endDrag());
     document.addEventListener('pointerdown', () => audio.unlock(), { once: true });
     // 切到后台 / 退出时再存一次（平时每一步操作都会自动存档）
+    // 切到后台 / 锁屏：暂停音乐和音效（安卓 WebView 不会自动暂停）
+    const bgOn = () => audio.setBackground(true);
+    const bgOff = () => audio.setBackground(false);
+    document.addEventListener('visibilitychange', () => (document.hidden ? bgOn() : bgOff()));
+    window.addEventListener('pagehide', bgOn);
+    window.addEventListener('blur', bgOn);
+    window.addEventListener('focus', bgOff);
+    window.addEventListener('pageshow', bgOff);
+    void watchAppState(bgOn, bgOff);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.save();
     });
@@ -433,7 +443,7 @@ export class App {
       <textarea id="share-code" rows="4" readonly>${esc(code)}</textarea>
       <button class="btn wide" data-act="copy-code">复制阵容码</button>
       <a class="btn pri wide" href="${url}" target="_blank" rel="noopener">上传到云端（GitHub）</a>
-      <p class="muted small">上传会打开浏览器，在 GitHub 上提交一条记录（需要登录）。之后发版本时会把收到的阵容加入内置冠军。</p>`);
+      <p class="muted small">上传会打开浏览器，进入本项目的 GitHub 提交页面（需要登录 GitHub），阵容码已经填好，点页面上的「Create / Submit new issue」就完成了。收到的阵容会存进项目，每次发新版本时自动收录为内置冠军。</p>`);
   }
 
   private mapBg() {
@@ -988,8 +998,14 @@ export class App {
       <p class="upd-size">只需下载 <b>${fmtBytes(info.changedBytes)}</b>（${info.changedFiles} 个文件变化，完整包 ${fmtBytes(info.totalBytes)}）</p>
       <p class="muted small">更新后自动重启游戏，进度会保留。</p>
       <div class="upd-bar" hidden><i></i><span>0%</span></div>
-      <button class="btn pri wide" data-act="do-update">立即更新</button>`, '稍后');
+      <p class="upd-status muted small"></p>
+      <button class="btn pri wide" data-act="do-update">立即更新</button>
+      <a class="btn ghost wide" href="${l.apkUrl ?? 'https://github.com/yan43050030/bank-flow-analyzer/releases'}" target="_blank" rel="noopener">一直更新不了？下载完整安装包</a>`, '稍后');
   }
+
+  private updAttempt = 0;
+  private updMirrors: { host: string; secs: number }[] = [];
+  private updTimer = 0;
 
   private async doUpdate() {
     const info = this.pendingUpdate;
@@ -997,21 +1013,42 @@ export class App {
     this.save();
     const bar = this.root.querySelector('.upd-bar') as HTMLElement | null;
     const btn = this.root.querySelector('[data-act="do-update"]') as HTMLButtonElement | null;
+    const status = this.root.querySelector('.upd-status') as HTMLElement | null;
+    const setStatus = (h: string) => status && (status.innerHTML = h);
     if (bar) bar.hidden = false;
     if (btn) {
       btn.disabled = true;
       btn.textContent = '正在下载…';
     }
+    const attempt = this.updAttempt++;
+    // 第一次：测速挑最快的线路；之后每次重试换下一条
+    if (!this.updMirrors.length) {
+      setStatus('正在测试哪条下载线路最快…');
+      this.updMirrors = await rankMirrors(info);
+    }
+    const m = this.updMirrors[attempt % this.updMirrors.length];
+    const t0 = Date.now();
+    clearInterval(this.updTimer);
+    this.updTimer = window.setInterval(() => {
+      const s = Math.round((Date.now() - t0) / 1000);
+      setStatus(`线路 ${attempt % this.updMirrors.length + 1}/${this.updMirrors.length}（${m.host.split('.')[0]}${Number.isFinite(m.secs) ? `，测速 ${m.secs.toFixed(1)} 秒` : ''}）· 已用 ${s} 秒<br><small>进度条到 70% 后会停一会儿，这时正在下载新文件（约 ${fmtBytes(info.changedBytes)}），请保持在游戏里等待。</small>`);
+      if (s >= 60 && btn) {
+        btn.disabled = false;
+        btn.textContent = '太慢了？换一条线路重试';
+      }
+    }, 1000);
     try {
       await applyUpdate(info, (pct) => {
         if (!bar) return;
         (bar.querySelector('i') as HTMLElement).style.width = pct + '%';
         (bar.querySelector('span') as HTMLElement).textContent = pct + '%';
-      });
+      }, m.host, attempt);
     } catch {
+      clearInterval(this.updTimer);
+      setStatus('这条线路下载失败。');
       if (btn) {
         btn.disabled = false;
-        btn.textContent = '下载失败，点此重试';
+        btn.textContent = '换一条线路重试';
       }
     }
   }

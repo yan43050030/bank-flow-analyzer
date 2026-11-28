@@ -16,5 +16,5 @@ for (const h of heroes) {
   const mine = found.filter((c) => c.heroId === h).sort((a, b) => championPower(b) - championPower(a)).slice(0, 2);
   mine.forEach((c, k) => out.push({ ...c, id: `builtin-${h}-${k + 1}`, name: `传说·${HERO_MAP[h].name}${k ? '（二）' : ''}`, date: '2026-11-28', builtin: true }));
 }
-fs.writeFileSync('src/data/champions.ts', `// 内置冠军阵容（自动生成：scripts/gen-champions.ts；玩家上传的阵容也加在这里）\nimport type { Champion } from '../core/champion';\n\nexport const BUILTIN_CHAMPIONS: Champion[] = ${JSON.stringify(out, null, 1)};\n`);
+fs.writeFileSync('src/data/champions.ts', `// 内置冠军阵容（自动生成：scripts/gen-champions.ts；玩家上传的阵容见 champions-community.ts）\nimport type { Champion } from '../core/champion';\nimport { COMMUNITY_CHAMPIONS } from './champions-community';\n\nconst GENERATED: Champion[] = ${JSON.stringify(out, null, 1)};\n\n/** 内置冠军 = 机器人生成的 + 玩家上传收录的 */\nexport const BUILTIN_CHAMPIONS: Champion[] = [...GENERATED, ...COMMUNITY_CHAMPIONS];\n`);
 console.log('wins', found.length, 'builtin', out.length, out.map((c) => `${c.name} Lv${c.level} 力${championPower(c)}`).join(' | '));

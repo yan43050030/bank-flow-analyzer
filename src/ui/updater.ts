@@ -9,9 +9,10 @@ export const APP_VERSION = __APP_VERSION__;
 export const NATIVE_VERSION = 1;
 
 const REPO = 'yan43050030/bank-flow-analyzer';
+/** jsDelivr 的几个镜像节点：国内网络下不同节点快慢差别很大，下载前先测速挑最快的 */
+export const MIRRORS = ['gcore.jsdelivr.net', 'testingcf.jsdelivr.net', 'quantil.jsdelivr.net', 'fastly.jsdelivr.net', 'cdn.jsdelivr.net'];
 const LATEST_URLS = [
-  `https://cdn.jsdelivr.net/gh/${REPO}@ota/latest.json`,
-  `https://fastly.jsdelivr.net/gh/${REPO}@ota/latest.json`,
+  ...MIRRORS.map((h) => `https://${h}/gh/${REPO}@ota/latest.json`),
   `https://raw.githubusercontent.com/${REPO}/ota/latest.json`,
 ];
 
@@ -103,14 +104,49 @@ export async function checkUpdate(): Promise<UpdateInfo | null> {
   };
 }
 
-/** 下载并应用更新；完成后 App 会自动重新加载到新版本 */
-export async function applyUpdate(info: UpdateInfo, onProgress: (pct: number) => void) {
+const withHost = (url: string, host: string) => url.replace(/^https:\/\/[^/]*jsdelivr\.net\//, `https://${host}/`);
+
+/**
+ * 测速：每个镜像下载同一个文件（选一个 100KB 以上的变化文件），按完成时间排序。
+ * 返回从快到慢的可用镜像列表（都失败时返回默认顺序）。
+ */
+export async function rankMirrors(info: UpdateInfo, ms = 12000): Promise<{ host: string; secs: number }[]> {
+  const have = await currentHashes();
+  const changed = info.latest.manifest.filter((f) => !have.has(f.file_hash));
+  const sample = [...changed].sort((a, b) => Math.abs(a.size - 300_000) - Math.abs(b.size - 300_000))[0] ?? info.latest.manifest[0];
+  const results = await Promise.all(
+    MIRRORS.map(async (host) => {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), ms);
+      const t0 = performance.now();
+      try {
+        const r = await fetch(withHost(sample.download_url, host) + '?t=' + Date.now(), { cache: 'no-store', signal: ctl.signal });
+        if (!r.ok) throw new Error();
+        await r.arrayBuffer();
+        return { host, secs: (performance.now() - t0) / 1000 };
+      } catch {
+        return { host, secs: Infinity };
+      } finally {
+        clearTimeout(timer);
+      }
+    }),
+  );
+  const ok = results.filter((r) => Number.isFinite(r.secs)).sort((a, b) => a.secs - b.secs);
+  return ok.length ? ok : MIRRORS.map((host) => ({ host, secs: Infinity }));
+}
+
+/**
+ * 下载并应用更新；完成后 App 会自动重新加载到新版本。
+ * host：用哪个镜像下载。attempt：第几次尝试——换线路重试时用不同的版本标记，
+ * 避免被上一次卡住的下载任务挡住（插件会复用已经下载好的文件）。
+ */
+export async function applyUpdate(info: UpdateInfo, onProgress: (pct: number) => void, host = MIRRORS[0], attempt = 0) {
   const sub = await CapacitorUpdater.addListener('download', (e) => onProgress(Math.round(e.percent)));
   try {
     const bundle = await CapacitorUpdater.download({
       url: LATEST_URLS[0], // 有 manifest 时只按清单逐个下载，url 不会被使用
-      version: info.latest.version,
-      manifest: info.latest.manifest.map(({ file_name, file_hash, download_url }) => ({ file_name, file_hash, download_url })),
+      version: attempt ? `${info.latest.version}-r${attempt}` : info.latest.version,
+      manifest: info.latest.manifest.map(({ file_name, file_hash, download_url }) => ({ file_name, file_hash, download_url: withHost(download_url, host) })),
     });
     await CapacitorUpdater.set(bundle);
   } finally {
