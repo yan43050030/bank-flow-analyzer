@@ -2,10 +2,10 @@
 import { CHAPTERS } from '../src/data/story';
 import { BARKS, HERO_VOICE, speakerOf, voiceKey, voiceOf } from '../src/data/barks';
 const bossNames = Object.fromEntries(CHAPTERS.map((c) => [c.boss.name, c.boss.id]));
-const out = new Map<string, { key: string; text: string; voice: string; rate?: string; pitch?: string }>();
-const add = (speaker: string, text: string) => {
+const out = new Map<string, { key: string; text: string; speaker: string; kind?: string; voice: string; rate?: string; pitch?: string }>();
+const add = (speaker: string, text: string, kind?: string) => {
   const key = voiceKey(speaker, text);
-  out.set(key, { key, text: text.replace(/——/g, '，').replace(/—/g, ''), ...voiceOf(speaker) });
+  out.set(key, { key, text: text.replace(/——/g, '，').replace(/—/g, '').replace(/，([！？。])/g, '$1'), speaker, kind, ...voiceOf(speaker) });
 };
 for (const hero of Object.keys(HERO_VOICE)) {
   for (const ch of CHAPTERS)
@@ -14,6 +14,6 @@ for (const hero of Object.keys(HERO_VOICE)) {
       if (/^——.*——$/.test(l.text) || /信心 \+1/.test(l.text) && l.text.length < 6) continue;
       add(speakerOf(l.who, hero, ch.boss.id, bossNames), l.text);
     }
-  for (const lines of Object.values(BARKS[hero])) for (const t of lines) add('hero_' + hero, t);
+  for (const [kind, lines] of Object.entries(BARKS[hero])) for (const t of lines) add('hero_' + hero, t, kind);
 }
 console.log(JSON.stringify([...out.values()]));
