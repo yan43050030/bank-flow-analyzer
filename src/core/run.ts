@@ -29,7 +29,7 @@ export const NODE_INFO: Record<NodeType, { name: string; icon: string; desc: str
   training: { name: '训练场', icon: '🏋️', desc: '免费升星一个伙伴，或获得经验' },
   treasure: { name: '宝箱', icon: '🎁', desc: '三选一秘宝' },
   arena: { name: '奖杯擂台', icon: '🏆', desc: '胜利获得奖杯，失败扣信心' },
-  enchanter: { name: '附魔工坊', icon: '🔮', desc: '各档附魔、神秘附魔、生命药剂' },
+  enchanter: { name: '附魔工坊', icon: '🔮', desc: '随机附魔（可反复重随）、生命药剂' },
   boss: { name: '章节首领', icon: '👑', desc: '击败首领进入下一章；失败扣信心，可再次挑战' },
   duel: { name: '对决', icon: '⚔️', desc: '和对手的阵容对战，输的一方扣灯火' },
   forge: { name: '词条工坊', icon: '⚒️', desc: '洗练、重铸伙伴的词条，或提升品质' },
@@ -120,6 +120,8 @@ export interface RunOptions {
 
 export interface ShopItem {
   type: 'partner' | 'relic' | 'enchant' | 'mystery' | 'potion' | 'exp' | 'item';
+  /** 可以反复购买（工坊的随机附魔） */
+  repeat?: boolean;
   /** 附魔档次 */
   lv?: EnchantLv;
   id: string;
@@ -1255,8 +1257,7 @@ export class Game {
     const roll = this.rng.next();
     const relic = this.relicChoices(1)[0];
     if (roll < 0.3 && relic) items.push({ type: 'relic', id: relic, price: CONFIG.relicPrice[RELIC_MAP[relic].tier] });
-    else if (roll < 0.42) items.push(this.enchantItem(this.rollEnchantLv({ 1: 50, 2: 35, 3: 15 })));
-    else if (roll < 0.46) items.push({ type: 'mystery', id: 'mystery', price: ENCHANT_CFG.mysteryPrice });
+    else if (roll < 0.44) items.push({ type: 'mystery', id: 'mystery', price: ENCHANT_CFG.mysteryPrice });
     else if (roll < 0.68) items.push(this.itemItem());
     else if (roll < 0.82) items.push({ type: 'exp', id: 'exp', price: CONFIG.expPrice });
     else items.push(this.potionItem());
@@ -1264,16 +1265,11 @@ export class Game {
     return items;
   }
 
-  /** 附魔工坊：4 个附魔（9 折）+ 神秘附魔 + 生命药剂 */
+  /** 附魔工坊：随机附魔（可以反复买，不满意再随机一次，越买越贵）+ 精良随机附魔（至少中档）+ 生命药剂 */
   genEnchanter(): ShopItem[] {
     const items: ShopItem[] = [];
-    const kinds = this.rng.sample(ENCHANT_KINDS, 4);
-    for (const k of kinds) {
-      const it = this.enchantItem(this.rollEnchantLv({ 1: 30, 2: 40, 3: 30 }), k);
-      it.price = Math.max(1, Math.round(it.price * 0.9));
-      items.push(it);
-    }
-    items.push({ type: 'mystery', id: 'mystery', price: ENCHANT_CFG.mysteryPrice });
+    items.push({ type: 'mystery', id: 'mystery', price: ENCHANT_CFG.mysteryPrice, repeat: true });
+    items.push({ type: 'mystery', id: 'mystery_fine', price: ENCHANT_CFG.mysteryPrice + 5, repeat: true });
     items.push(this.potionItem());
     return items;
   }
@@ -1504,7 +1500,7 @@ export class Game {
         ph.enchBought = (ph.enchBought ?? 0) + 1;
         break;
       case 'mystery':
-        this.grantEnchant(this.rng.pick(ENCHANT_KINDS), this.rollEnchantLv(ENCHANT_CFG.mysteryWeights));
+        this.grantEnchant(this.rng.pick(ENCHANT_KINDS), this.rollEnchantLv(it.id === 'mystery_fine' ? { 1: 0, 2: 65, 3: 35 } : ENCHANT_CFG.mysteryWeights));
         ph.enchBought = (ph.enchBought ?? 0) + 1;
         break;
       case 'potion':
@@ -1516,7 +1512,9 @@ export class Game {
         break;
     }
     this.s.gold -= price;
-    it.sold = true;
+    // 工坊的随机附魔可以反复买（每次 +2 金）
+    if (it.repeat) it.price += 2;
+    else it.sold = true;
     return 'ok';
   }
 
@@ -1821,11 +1819,9 @@ export class Game {
     if (!hasActive) return 'bad';
     // 施加时随机品质；同种附魔也可以叠加（各占一个槽）
     const add = { k: this.s.pendingEnchant, lv: (this.s.pendingEnchantLv ?? 3) as EnchantLv, q: rollQuality(() => this.rng.next()) };
-    const list = [...enchantsOf(f.unit)];
-    if (list.length < enchantSlots(this.slotsOf(f.unit))) list.push(add);
-    else if (replace !== undefined && list[replace]) list[replace] = add;
-    else return 'full';
-    setEnchants(f.unit, list);
+    // 每个伙伴只有一个附魔：新的直接覆盖旧的（不满意就再随机一次）
+    void replace;
+    setEnchants(f.unit, [add]);
     this.s.pendingEnchant = undefined;
     this.s.pendingEnchantLv = undefined;
     return 'ok';

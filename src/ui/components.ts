@@ -271,6 +271,7 @@ export function miniItemHTML(icon: string, name: string, desc: string, footer = 
 export function enchantLinesHTML(u: Parameters<typeof enchantsOf>[0], star: number): string {
   const es: Ench[] = enchantsOf(u);
   const slots = enchantSlots(star);
-  if (!es.length) return `<div class="ench-line muted">附魔槽 0/${slots}（★${star} 有 ${slots} 个附魔槽）</div>`;
-  return `<div class="ench-lines"><b>附魔 ${es.length}/${slots}</b>${es.map((e) => `<div class="ench-line" style="--ench:${ENCHANT_BASE[e.k].color}">${ENCHANT_BASE[e.k].icon} ${enchantName(e.k, e.lv)}：${enchantDesc(e.k, e.lv, e.q ?? 0.5)}</div>`).join('')}</div>`;
+  void slots; void star;
+  if (!es.length) return `<div class="ench-line muted">还没有附魔（每个伙伴 1 个附魔位，新附魔覆盖旧的）</div>`;
+  return `<div class="ench-lines"><b>附魔</b>${es.map((e) => `<div class="ench-line" style="--ench:${ENCHANT_BASE[e.k].color}">${ENCHANT_BASE[e.k].icon} ${enchantName(e.k, e.lv)}：${enchantDesc(e.k, e.lv, e.q ?? 0.5)}</div>`).join('')}</div>`;
 }

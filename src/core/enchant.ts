@@ -92,7 +92,8 @@ export interface Ench {
 }
 
 /** 附魔槽数 = 星级 */
-export const enchantSlots = (star: number) => Math.max(1, Math.min(3, star));
+/** 每个伙伴只有 1 个附魔位（新附魔覆盖旧的）；参数保留兼容旧调用 */
+export const enchantSlots = (_star?: number) => 1;
 
 /** 一个伙伴身上的附魔（兼容旧存档的单附魔字段） */
 export function enchantsOf(u: Pick<Unit, 'enchants' | 'enchant' | 'enchantLv'>): Ench[] {

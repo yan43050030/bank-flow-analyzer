@@ -494,11 +494,11 @@ describe('附魔分级 / 药剂 / 神秘附魔', () => {
     (g as unknown as { mergeInto(n: unknown, s: unknown[]): void }).mergeInto({ uid: 998, defId: 'mantis', star: 1, enchant: 'poison', enchantLv: 3 }, [a]);
     const m = g.allUnits().find((u) => u.defId === 'mantis')!;
     expect(m.star).toBe(2);
-    // ★2 有 2 个附魔槽：两种附魔都保留，高档在前
-    expect(m.enchants!.map((e) => [e.k, e.lv])).toEqual([['poison', 3], ['burn', 1]]);
+    // 只有 1 个附魔位：合成保留档次最高的
+    expect(m.enchants!.map((e) => [e.k, e.lv])).toEqual([['poison', 3]]);
   });
 
-  it('附魔槽 = 星级：满了要选择替换；品质随机；同种可叠加；按难度限购', () => {
+  it('每个伙伴 1 个附魔位：新附魔直接覆盖；品质随机；按难度限购', () => {
     const g = Game.newRun('keeper', 21);
     const u = g.s.board[0];
     const give = (k: 'poison' | 'burn' | 'freeze', lv: 1 | 2 | 3) => { g.s.pendingEnchant = k; g.s.pendingEnchantLv = lv; };
@@ -508,13 +508,12 @@ describe('附魔分级 / 药剂 / 神秘附魔', () => {
     expect(q).toBeGreaterThanOrEqual(0);
     expect(q).toBeLessThanOrEqual(1);
     give('burn', 3);
-    expect(g.applyEnchant(u.uid)).toBe('full'); // ★1 只有 1 个槽
-    expect(g.applyEnchant(u.uid, 0)).toBe('ok');
+    expect(g.applyEnchant(u.uid)).toBe('ok');
     expect(u.enchants!.map((e) => [e.k, e.lv])).toEqual([['burn', 3]]);
-    u.star = 2;
-    give('burn', 2);
-    expect(g.applyEnchant(u.uid)).toBe('ok'); // 同种可以叠加，各占一个槽
-    expect(u.enchants!.map((e) => e.k)).toEqual(['burn', 'burn']);
+    u.star = 3;
+    give('freeze', 2);
+    expect(g.applyEnchant(u.uid)).toBe('ok');
+    expect(u.enchants!.length).toBe(1);
     // 限购：普通难度每次最多 3 个附魔
     g.s.gold = 999;
     g.s.pendingEnchant = undefined;
@@ -537,8 +536,16 @@ describe('附魔分级 / 药剂 / 神秘附魔', () => {
     expect(g.applyEnchant(uid)).toBe('ok');
     expect(g.s.board[0].enchants?.length).toBe(1);
     const items = g.genEnchanter();
-    expect(items.filter((i) => i.type === 'enchant').length).toBe(4);
+    expect(items.filter((i) => i.type === 'mystery' && i.repeat).length).toBe(2);
     expect(items.find((i) => i.type === 'potion')!.price).toBe(CONFIG.potionPrice + CONFIG.potionStep);
+    // 工坊的随机附魔可以反复买，越买越贵
+    g.s.phase = { kind: 'shop', items, refreshes: 0, variant: 'enchanter' };
+    g.s.pendingEnchant = undefined;
+    const p0 = items[0].price;
+    expect(g.buy(0)).toBe('ok');
+    g.s.pendingEnchant = undefined;
+    expect(items[0].sold).toBeFalsy();
+    expect(items[0].price).toBe(p0 + 2);
   });
 });
 

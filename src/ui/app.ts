@@ -570,7 +570,7 @@ export class App {
       elite: ['精英', `约 ${gold(R.eliteGold)} 金 · 伙伴经验 +${T.xpElite + fl} · 秘宝三选一`],
       shop: ['商人', '买伙伴、道具、秘宝（楼层越高品质越好）'],
       forge: ['词条工坊', '洗练 / 重铸 / 升品 / 转移词条'],
-      enchanter: ['附魔工坊', '各档附魔、神秘附魔、药剂'],
+      enchanter: ['附魔工坊', '随机附魔（可反复重随）、药剂'],
       event: ['奇遇', '随机事件，有好有坏'],
       training: ['训练场', g.isTower ? '本层一次：免费提升一个伙伴的品质，或获得经验' : '免费升星一个伙伴，或获得经验'],
     };
@@ -725,7 +725,7 @@ export class App {
             if (it.type === 'relic') return miniRelicHTML(it.id, buy.replace('金</button>', `金${g.s.relics.includes(it.id) ? ' · 升级' : ''}</button>`));
             if (it.type === 'enchant') { const k = it.id as keyof typeof ENCHANTS; return miniItemHTML(UI_ICON.enchant, enchantName(k, it.lv), `${enchantDesc(k, it.lv)}。买下后点一个伙伴施加；每个伙伴的附魔槽数 = 星级（★1 一个、★2 两个、★3 三个；爬塔按品质：普通 / 精良 1 个、史诗 2 个、传说 3 个），施加时在区间内随机（10% 几率完美、10% 几率最低）；同种附魔可以叠加，合成时附魔都会保留。`, buy, 'enchant_' + it.id, `ench-card elv-${it.lv ?? 3}`, ENCHANT_BASE[k].color); }
             if (it.type === 'item') { const d = ITEM_MAP[it.id as ItemId]; return miniItemHTML(UI_ICON[('item_' + d.id) as keyof typeof UI_ICON], d.name, `${d.desc}。买下后放进背包，需要时使用（背包最多 ${BAG_SIZE} 个）。`, buy, 'item_' + d.id, 'bag-card'); }
-            if (it.type === 'mystery') return miniItemHTML(UI_ICON.mystery, '神秘附魔', '随机效果、随机档次（小 45% / 中 35% / 大 20%）。买下后才揭晓，点一个伙伴施加。', buy, 'item_mystery', 'ench-card mystery', '#d6a6ff');
+            if (it.type === 'mystery') return miniItemHTML(UI_ICON.mystery, it.id === 'mystery_fine' ? '精良随机附魔' : '随机附魔', `${it.id === 'mystery_fine' ? '随机效果，至少中档（中 65% / 大 35%）' : '随机效果、随机档次（小 45% / 中 35% / 大 20%）'}。买下后揭晓，点一个伙伴施加，覆盖它原来的附魔。${it.repeat ? '不满意可以再买一次重新随机（每次 +2 金）。' : ''}`, buy, 'item_mystery', 'ench-card mystery', '#d6a6ff');
             if (it.type === 'potion') return miniItemHTML(UI_ICON.potion, '生命药剂', `最大生命永久 +${CONFIG.potionHp}（已喝 ${s.potions ?? 0} 瓶，每瓶涨价 ${CONFIG.potionStep} 金）`, buy, 'item_potion');
             return miniItemHTML(UI_ICON.book, '修行手册', '获得 4 点经验', buy, 'item_exp');
           }).join('')}</div></div>`;
@@ -935,7 +935,7 @@ export class App {
       <div class="mf-final t${def.tier}"><div class="mf-face">${art}<i class="t-frame"></i></div><b>${esc(def.name)}</b>
         ${qual !== undefined ? `<div class="mf-stars mf-qual" style="color:${QUALITY_COLOR[qual]}"><span style="animation-delay:1.15s">${QUALITY_NAME[qual]}</span></div>
         <small>品质提升为「${QUALITY_NAME[qual]}」！${qual >= 3 ? '传说已满：等级 +2、词条 +10%' : '多一条词条，所有效果更强'}</small></div>` : `<div class="mf-stars">${Array.from({ length: star }, (_, i) => `<span style="animation-delay:${1.15 + i * 0.18}s">★</span>`).join('')}</div>
-        <small>升到 ★${star}！${star === 2 ? '附魔槽 +1，数值约 ×1.7' : '附魔槽 +1 · 满星，数值约 ×3.4、冷却大幅缩短'}</small></div>`}`;
+        <small>升到 ★${star}！${star === 2 ? '数值约 ×1.7' : '满星：数值约 ×3.4、冷却大幅缩短'}</small></div>`}`;
     host.appendChild(d);
     const close = () => d.remove();
     d.addEventListener('click', close);
