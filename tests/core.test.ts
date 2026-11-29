@@ -283,7 +283,7 @@ describe('一局流程', () => {
     expect(star2).toBeGreaterThan(0);
   });
 
-  it('合成：2 个同名 ★1 → ★2，再 2 个 ★2 → ★3', () => {
+  it('合成：2 个同名 ★1 → ★2，3 个 ★2 → ★3', () => {
     const g = Game.newRun('keeper', 3);
     g.s.board = []; g.s.bench = [];
     g.acquire('toad');
@@ -291,6 +291,8 @@ describe('一局流程', () => {
     g.acquire('toad');
     expect(g.allUnits().length).toBe(1);
     expect(g.allUnits()[0].star).toBe(2);
+    g.acquire('toad'); g.acquire('toad');
+    expect(g.allUnits().map((u) => u.star).sort()).toEqual([2, 2]); // 两个 ★2 还不够
     g.acquire('toad'); g.acquire('toad');
     expect(g.allUnits().length).toBe(1);
     expect(g.allUnits()[0].star).toBe(3);

@@ -97,7 +97,9 @@ export type AiAction =
   | { do: 'relic'; pick: number };
 
 export const ALL_RACES: Race[] = ['beast', 'dragon', 'mech', 'plant', 'spirit'];
-const STAR_COPIES: Record<Star, number> = { 1: 1, 2: 2, 3: 4 }; // 2 合 1：★2 = 2 张，★3 = 4 张
+const STAR_COPIES: Record<Star, number> = { 1: 1, 2: 2, 3: 6 }; // ★2 = 2 张 ★1，★3 = 3 张 ★2 = 6 张
+/** 普通模式合成：N 个同名同星合成高一星（2 个 ★1 → ★2，3 个 ★2 → ★3） */
+export const MERGE_NEED: Record<number, number> = { 1: 2, 2: 3 };
 
 export interface RunOptions {
   mode?: GameMode;
@@ -187,6 +189,8 @@ export interface RunState {
   skipNext?: boolean;
   difficulty: Difficulty;
   races: Race[]; // 本局可出现的种族
+  /** 局内难度微调（玩家觉得太简单 / 太难时，之后的敌人生命和效果按百分比调整） */
+  adjust?: { hp: number; atk: number; note?: string };
   /** 爬塔：经验池（卖掉伙伴留下的经验） */
   xpPool?: number;
   /** AI 生成的自定义故事（故事模式） */
@@ -389,7 +393,9 @@ export class Game {
   /** 某段旅程（可带小数）的基准敌人强度：经典每段 +1.12，故事每段 +0.78 */
   segPower(seg: number) {
     if (this.isTower) return 1 + seg * CONFIG.tower.floorSlope + Math.max(0, seg - 8) * 0.25; // 无尽：越往上涨得越快
-    return 1 + seg * (this.isStory ? 0.88 : 1.12);
+    // 前期稍难、后期涨得慢一点（玩家成长也是先快后慢），让难度曲线平顺
+    const D = CONFIG.curve;
+    return this.isStory ? D.storyBase + seg * D.storySlope - seg * seg * D.storyBend : D.classicBase + seg * D.classicSlope - seg * seg * D.classicBend;
   }
 
   /** 故事模式剧情推进 */
@@ -944,6 +950,28 @@ export class Game {
   }
 
   private startBattle(node: NodeType, ghosts: Ghost[], champions: Champion[] = []) {
+    this.startBattleRaw(node, ghosts, champions);
+    const ph = this.s.phase;
+    if (ph.kind === 'battle' && ph.node !== 'duel') this.applyAdjust(ph.enemy);
+  }
+
+  /** 局内难度微调：敌人生命 +hp%、所有效果 +atk%（之后的每场战斗都生效） */
+  applyAdjust(lo: Loadout) {
+    const a = this.s.adjust;
+    if (!a || (!a.hp && !a.atk)) return;
+    for (const l of [lo, ...(lo.phase2 ? [lo.phase2] : [])]) {
+      if (a.hp) l.maxHp = Math.round(l.maxHp * (1 + a.hp / 100));
+      if (a.atk) l.board = l.board.map((u) => ({ ...u, affixes: [...(u.affixes ?? []), { k: 'power' as const, v: a.atk }] }));
+    }
+  }
+
+  /** 设置局内难度微调（百分比，限制在 -30% ~ +200%） */
+  setAdjust(hp: number, atk: number, note?: string) {
+    const c = (v: number) => Math.max(-30, Math.min(200, Math.round(v)));
+    this.s.adjust = { hp: c(hp), atk: c(atk), note: note?.slice(0, 80) };
+  }
+
+  private startBattleRaw(node: NodeType, ghosts: Ghost[], champions: Champion[] = []) {
     // 强度按"在这段旅程走到哪了"递增：野怪 < 精英 < 擂台 < 首领
     const here = this.segPower(this.s.segment + this.s.step / (this.steps + 1));
     const end = this.segPower(this.s.segment + this.steps / (this.steps + 1));
@@ -1022,8 +1050,9 @@ export class Game {
     // 经典模式后期擂台：对手带首领技能（第 5 座起 1 个，最后一座 2 个；困难以上提前一座）
     if (node === 'arena' && !this.isStory) {
       const hard = this.s.difficulty === 'hard' || this.s.difficulty === 'nightmare';
-      const k = this.s.arenas + (hard ? 1 : 0);
-      const n = k >= 6 ? 2 : k >= 4 ? 1 : 0;
+      const k = this.s.trophies + (hard ? 1 : 0);
+      // 第 6 座起 1 个技能、第 7 座 2 个（困难以上提前一座），避免第 5 座突然变难
+      const n = k >= 6 ? 2 : k >= 5 ? 1 : 0;
       if (n) spec.loadout.traits = this.addTraits([], n);
     }
     this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
@@ -1051,7 +1080,8 @@ export class Game {
 
   /** 用当前阵容和本层塔主模拟几场，估算胜率（只是参考，实际战斗的随机数不同） */
   towerOdds(n = 16): { win: number; avgLeftPct: number } {
-    const boss = this.towerBoss().loadout;
+    const boss = JSON.parse(JSON.stringify(this.towerBoss().loadout)) as Loadout;
+    this.applyAdjust(boss);
     const me = this.playerLoadout();
     let win = 0, left = 0;
     for (let i = 0; i < n; i++) {
@@ -1247,7 +1277,8 @@ export class Game {
     const pool = rc && rc.left > 0 ? this.pool.filter((p) => p.race === rc.race) : this.pool;
     if (rc && rc.left > 0) rc.left--;
     // 已有的 ★1 伙伴（还差 1~2 个凑三连）
-    const owned = [...new Set(this.allUnits().filter((u) => u.star === 1).map((u) => u.defId))].filter((id) => pool.some((p) => p.id === id));
+    // 已有的伙伴更容易再刷到（方便凑合成），但史诗（T3 核心卡）不享受这个加成，避免核心卡太容易成型
+    const owned = [...new Set(this.allUnits().filter((u) => u.star < 3).map((u) => u.defId))].filter((id) => pool.some((p) => p.id === id) && partnerDef(id).tier < 3);
     // 爬塔：阵上已有 2 个以上的种族更容易刷到（凑联动），商店多 1 个伙伴
     const boardRaces = new Map<string, number>();
     if (this.isTower) for (const u of this.s.board) { const r = partnerDef(u.defId).race; boardRaces.set(r, (boardRaces.get(r) ?? 0) + 1); }
@@ -1588,7 +1619,7 @@ export class Game {
     } else {
       // 普通模式：同名同星 2 个合成升一星
       const same = this.allUnits().filter((x) => x.defId === defId && x.star === star);
-      if (same.length >= 1 && star < 3) {
+      if (star < 3 && same.length >= MERGE_NEED[star] - 1) {
         this.mergeInto(u, same);
         return true;
       }
@@ -1700,21 +1731,28 @@ export class Game {
 
   /** 普通模式合成：新单位 + 一个同名同星 → 升一星（保留在阵上的那个），升星后可能继续合成 */
   private mergeInto(newUnit: Unit, same: Placed[]) {
+    const need = MERGE_NEED[newUnit.star] ?? 2;
     const keep = same.find((x) => this.s.board.some((b) => b.uid === x.uid)) ?? same[0];
-    const ench = [keep, newUnit].flatMap((x) => enchantsOf(x));
-    this.absorbPerm(keep, newUnit);
+    const others = same.filter((x) => x.uid !== keep.uid).slice(0, need - 2);
+    const parts: Unit[] = [newUnit, ...others];
+    const ench = [keep, ...parts].flatMap((x) => enchantsOf(x));
+    for (const x of parts) this.absorbPerm(keep, x);
+    for (const x of others) this.removeUnit(x.uid);
     keep.star = (keep.star + 1) as Star;
     setEnchants(keep, mergeEnchants(ench, enchantSlots(keep.star)));
     this.s.stats.merges++;
     this.lastMerge = { defId: keep.defId, star: keep.star };
     this.runTriggers(keep, 'starUp');
-    const again = this.allUnits().filter((x) => x.defId === keep.defId && x.star === keep.star && x.uid !== keep.uid);
-    if (again.length && keep.star < 3) {
-      // 保留阵上的那个
-      const onBoard = this.s.board.some((b) => b.uid === keep.uid);
-      const [stay, gone] = onBoard ? [keep, again[0]] : [again[0], keep];
-      this.removeUnit(gone.uid);
-      this.mergeInto(gone, [stay as Placed]);
+    // 升星后可能凑够继续合成
+    if (keep.star < 3) {
+      const again = this.allUnits().filter((x) => x.defId === keep.defId && x.star === keep.star && x.uid !== keep.uid);
+      if (again.length >= MERGE_NEED[keep.star] - 1) {
+        const pool = [keep, ...again];
+        const stay = pool.find((x) => this.s.board.some((b) => b.uid === x.uid)) ?? keep;
+        const gone = pool.find((x) => x.uid !== stay.uid)!;
+        this.removeUnit(gone.uid);
+        this.mergeInto(gone, pool.filter((x) => x.uid !== gone.uid) as Placed[]);
+      }
     }
   }
 
@@ -1871,7 +1909,7 @@ export class Game {
     this.runTriggers(f.unit, 'starUp');
     // 升星后若已有另一个 ★2 则继续合成（爬塔没有星级，不合成）
     const same = this.isTower ? [] : this.allUnits().filter((x) => x.defId === f.unit.defId && x.star === 2 && x.uid !== uid);
-    if (same.length >= 1) {
+    if (same.length >= MERGE_NEED[2] - 1) {
       this.removeUnit(uid);
       this.mergeInto(f.unit, same);
     }

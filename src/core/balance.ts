@@ -64,7 +64,7 @@ export function partnerScore(id: string, star: Star = 1, seeds = 4): PartnerScor
   }
   value = Math.round(value / seeds);
   const cells = cellsAt(def, 0, 0).length;
-  const price = basePrice(def) * (star === 1 ? 1 : star === 2 ? 2 : 4);
+  const price = basePrice(def) * (star === 1 ? 1 : star === 2 ? 2 : 6);
   return { id, name: def.name, race: def.race, tier: def.tier, star, cells, price, value, perCell: Math.round(value / cells), perGold: Math.round(value / price) };
 }
 

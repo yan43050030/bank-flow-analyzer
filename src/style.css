@@ -2086,3 +2086,9 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .rt-type, .rt-peak { display: inline-block; padding: 0 5px; border-radius: 6px; background: rgba(255,255,255,.08); font-size: 11px; }
 .rt-sub { color: var(--muted); font-size: 11px; }
 .rt-v { margin-left: 6px; font-weight: 700; } .rt-v.ok { color: #7dff9a; } .rt-v.hi { color: #ff9a6a; } .rt-v.lo { color: #8fb7ff; }
+/* 难度微调 */
+.adj-row { margin: 8px 0; }
+.adj-row b small { font-weight: 400; color: var(--muted); font-size: 11px; margin-left: 4px; }
+.adj-ai { margin-top: 12px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.1); }
+.adj-ai small { display: block; }
+.adj-ai-out { color: var(--gold); min-height: 1em; }

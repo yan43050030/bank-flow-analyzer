@@ -56,3 +56,17 @@ describe('boss traits', () => {
     expect((g.towerBoss().loadout.traits ?? []).length).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe('in-run difficulty adjust', () => {
+  it('scales later enemies hp and effects', async () => {
+    const { Game } = await import('../src/core/run');
+    const g = Game.newRun('keeper', 31);
+    const lo: Loadout = { name: 'x', icon: '', maxHp: 1000, board: [{ uid: 1, defId: 'mantis', star: 1, r: 0, c: 0 }], effects: [], relicIds: [] };
+    g.setAdjust(50, 20);
+    g.applyAdjust(lo);
+    expect(lo.maxHp).toBe(1500);
+    expect(lo.board[0].affixes).toEqual([{ k: 'power', v: 20 }]);
+    g.setAdjust(999, -99);
+    expect(g.s.adjust).toMatchObject({ hp: 200, atk: -30 });
+  });
+});

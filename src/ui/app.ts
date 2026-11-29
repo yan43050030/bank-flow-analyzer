@@ -22,6 +22,8 @@ import { BUILTIN_CHAMPIONS } from '../data/champions';
 import { loadTune, mountTuner } from './tuner';
 import { applyAllContent, mountModEditor } from './modEditor';
 import { addMemo, mountAiStudio } from './aiStudio';
+import { remember } from './aiMemory';
+import { askAdjust } from './aiAdjust';
 import type { AiChallenge } from '../core/aiChallenge';
 import { applyTuning } from '../core/tuning';
 import { ACHIEVEMENTS, checkAchievements, type Achievement } from '../data/achievements';
@@ -71,6 +73,8 @@ interface UiState {
   forgeUid?: number;
   /** 爬塔胜率估算缓存 */
   odds?: { key: string; win: number; left: number };
+  /** 难度微调面板的选择 */
+  adj?: { hp: number; atk: number };
   /** 词条转移：先选的来源伙伴 */
   forgeMove?: number;
   /** 传承卷轴：先选的来源伙伴 */
@@ -533,6 +537,23 @@ export class App {
     this.save();
     this.render();
     setTimeout(() => this.modal(`<h3>${esc(spec.title)}</h3><p>${esc(spec.story)}</p>${spec.notes ? `<p class="muted small">${esc(spec.notes)}</p>` : ''}<p class="muted small">7 座擂台的对手由 DeepSeek 设计，野怪和商店照常。</p>`), 200);
+  }
+
+  /** 难度微调面板 */
+  private adjustModal(aiReply?: string) {
+    const g = this.game!;
+    const a = this.ui.adj ?? { hp: 0, atk: 0 };
+    const chips = (k: 'hp' | 'atk', vals: number[]) => vals.map((v) => `<button class="chip-opt${a[k] === v ? ' on' : ''}" data-act="adj-pick" data-k="${k}" data-v="${v}">${v > 0 ? '+' : ''}${v}%</button>`).join('');
+    const custom = (k: 'hp' | 'atk', vals: number[]) => (vals.includes(a[k]) ? '' : `<button class="chip-opt on">${a[k] > 0 ? '+' : ''}${a[k]}%</button>`);
+    const HP = [-20, 0, 10, 25, 50, 100], ATK = [-20, 0, 10, 20, 35, 60];
+    this.modal(`<h3>难度微调</h3>
+      <p class="muted small">只影响这一局之后的敌人（野怪、精英、擂台、首领都算），随时可以改回 0。${g.s.adjust?.note ? `当前：${esc(g.s.adjust.note)}` : ''}</p>
+      <div class="adj-row"><b>敌人生命</b><div class="ai-chips">${chips('hp', HP)}${custom('hp', HP)}</div></div>
+      <div class="adj-row"><b>敌人效果<small>（伤害 / 燃烧 / 剧毒 / 护甲 / 治疗都按比例）</small></b><div class="ai-chips">${chips('atk', ATK)}${custom('atk', ATK)}</div></div>
+      <button class="btn pri wide" data-act="adj-apply">应用：生命 ${a.hp >= 0 ? '+' : ''}${a.hp}%、效果 ${a.atk >= 0 ? '+' : ''}${a.atk}%</button>
+      <div class="adj-ai"><b>问 DeepSeek</b><small class="muted">它会看你现在的阵容、等级和战绩，给出建议的数值（会参考 AI 记忆）</small>
+        <div class="ai-row"><input class="adj-wish" maxlength="80" placeholder="例如：后面太简单了，想打得紧张一点"><button class="btn sm" data-act="adj-ai">问问</button></div>
+        <p class="adj-ai-out small">${aiReply ? esc(aiReply) + '（已填入上面，点"应用"生效）' : ''}</p></div>`);
   }
 
   /** 塔主信息 + 胜率估算 */
@@ -1567,6 +1588,7 @@ export class App {
               ${row('toggle-voice', this.meta.voice !== false ? UI_ICON.speaker : UI_ICON.speakerOff, '语音', '剧情对白、主角战斗台词', sw(this.meta.voice !== false))}
             </div>
             <div class="set-group"><div class="set-title">游戏</div>
+              ${inRun && !g!.s.vs ? row('adjust', UI_ICON.boss, '难度微调', g!.s.adjust && (g!.s.adjust.hp || g!.s.adjust.atk) ? `之后的敌人：生命 ${g!.s.adjust.hp >= 0 ? '+' : ''}${g!.s.adjust.hp}%、效果 ${g!.s.adjust.atk >= 0 ? '+' : ''}${g!.s.adjust.atk}%` : '觉得太简单 / 太难？直接调整剩下关卡的敌人，或问 DeepSeek') : ''}
               ${row('rules', UI_ICON.rules, '玩法说明', '规则、种族、附魔、模式')}
               ${row('replays', UI_ICON.replay, '战斗回放', '重看最近 10 场战斗')}
               ${row('tuner', UI_ICON.tuner, '数值调整', '改伙伴 / 经济 / 难度，跑模拟测试平衡')}
@@ -1643,6 +1665,40 @@ export class App {
         audio.setMusic(this.meta.music);
         saveMeta(this.meta);
         return this.act(g && this.root.querySelector('.game') ? 'menu' : 'settings', el);
+      case 'adjust': {
+        if (!g) return;
+        const a = g.s.adjust ?? { hp: 0, atk: 0 };
+        this.ui.adj = { hp: a.hp, atk: a.atk };
+        return this.adjustModal();
+      }
+      case 'adj-pick': {
+        const k = el.dataset.k as 'hp' | 'atk';
+        this.ui.adj = { ...(this.ui.adj ?? { hp: 0, atk: 0 }), [k]: Number(el.dataset.v) };
+        return this.adjustModal();
+      }
+      case 'adj-apply': {
+        if (!g || !this.ui.adj) return;
+        g.setAdjust(this.ui.adj.hp, this.ui.adj.atk, '手动调整');
+        this.save();
+        this.closeModal();
+        return this.toast(`已调整：之后的敌人生命 ${g.s.adjust!.hp >= 0 ? '+' : ''}${g.s.adjust!.hp}%、效果 ${g.s.adjust!.atk >= 0 ? '+' : ''}${g.s.adjust!.atk}%`);
+      }
+      case 'adj-ai': {
+        if (!g) return;
+        if (!this.meta.deepseekKey) return this.act('deepseek', el);
+        const wish = (this.root.querySelector('.adj-wish') as HTMLInputElement | null)?.value.trim() || '我觉得现在太简单了，请把剩下的关卡调难一点';
+        const box = this.root.querySelector('.adj-ai-out') as HTMLElement | null;
+        if (box) box.textContent = 'DeepSeek 思考中…';
+        void askAdjust(this.meta.deepseekKey, g, wish).then(
+          (r) => {
+            this.ui.adj = { hp: r.hp, atk: r.atk };
+            remember(`局内难度：${wish} → 敌人生命 ${r.hp}%、效果 ${r.atk}%`, 'auto');
+            this.adjustModal(r.reply);
+          },
+          (e: Error) => { if (box) box.textContent = '出错了：' + e.message; },
+        );
+        return;
+      }
       case 'deepseek': {
         const k = this.meta.deepseekKey ?? '';
         return this.modal(`<h3>DeepSeek 对手</h3>

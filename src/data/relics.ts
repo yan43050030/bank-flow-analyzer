@@ -49,8 +49,8 @@ export const HEROES: HeroDef[] = [
   },
   {
     id: 'alchemist', race: 'plant', name: '炼毒师', icon: '⚗️', art: 'bubbling-flask', hp: 240,
-    desc: '剧毒流：每次施加剧毒 +1 层；开战给敌方 4 层剧毒', lv5: 'Lv5：敌方剧毒 ≥20 层时，每秒额外受到最大生命 2% 的伤害',
-    effect: { poisonPlus: 1, startEnemyPoison: 4 }, lv5Effect: { poisonHpPct: 2 },
+    desc: '剧毒流：剧毒伤害 +20%；开战给敌方 5 层剧毒', lv5: 'Lv5：敌方剧毒 ≥20 层时，每秒额外受到最大生命 2% 的伤害',
+    effect: { poisonPct: 20, startEnemyPoison: 5 }, lv5Effect: { poisonHpPct: 2 },
     skill: { name: '毒雾瓶', cd: 4, where: 'any', desc: '下一场战斗开局给敌方 12 层剧毒', lv5: 'Lv5：改为 20 层', nextBattle: { startEnemyPoison: 12 }, nextBattleLv5: { startEnemyPoison: 20 } },
   },
   {
@@ -61,8 +61,8 @@ export const HEROES: HeroDef[] = [
   },
   {
     id: 'chronomancer', race: 'spirit', name: '时序法师', icon: '⏳', art: 'stopwatch', hp: 230,
-    desc: '节奏流：加速效果 +50%，所有伙伴冷却 -6%', lv5: 'Lv5：开战时冻结敌方全部伙伴 1.5 秒',
-    effect: { hastePct: 50, cdPct: 6 }, lv5Effect: { startFreezeAll: 1.5 },
+    desc: '节奏流：加速效果 +60%，所有伙伴冷却 -10%', lv5: 'Lv5：开战时冻结敌方全部伙伴 1.5 秒',
+    effect: { hastePct: 60, cdPct: 10 }, lv5Effect: { startFreezeAll: 1.5 },
     skill: { name: '时间回溯', cd: 3, where: 'any', desc: '路线上：重新随机下一站的选项；商店里：免费刷新 3 次', lv5: 'Lv5：商店免费刷新改为 5 次', reroll: true, freeRefresh: 3, freeRefreshLv5: 5 },
   },
   {
