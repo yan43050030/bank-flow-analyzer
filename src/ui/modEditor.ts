@@ -134,7 +134,7 @@ export function mountModEditor(root: HTMLElement, onBack: () => void) {
       <label class="tn-f"><span>背景介绍</span><textarea data-f="flavor" rows="2" maxlength="200">${esc(p.flavor ?? '')}</textarea></label>
       <div class="tn-tools"><button class="btn pri" data-save>保存并生效</button><button class="btn" data-cancel>返回列表</button></div>
       ${PARTNER_MAP[p.id] ? strength(p.id) : ''}
-      ${PARTNER_MAP[p.id] ? `<h4>预览（已保存的版本，★1）</h4><div class="me-preview">${detailHTML(p.id, 1)}</div>` : ''}
+      ${PARTNER_MAP[p.id] ? `<h4>预览（已保存的版本，普通品质）</h4><div class="me-preview">${detailHTML(p.id, 1)}</div>` : ''}
     </div>`;
   };
 

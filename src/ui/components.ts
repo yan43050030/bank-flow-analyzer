@@ -248,14 +248,14 @@ export function miniCardHTML(defId: string, star: Star = 1, footer = '', owned =
   const d = describe(def, star);
   // 爬塔：合成提示放在卡片下方的词条行里，不再盖住图片
   const towerMerge = aff && owned > 0 ? `<b class="mc-tmerge">${(aff.qual ?? 0) >= 3 ? '可合成 +2级' : '可合成升品质'}</b>` : '';
-  // 普通模式：2 个 ★1 → ★2，3 个 ★2 → ★3
-  const need = star === 1 ? 2 : 3;
+  // 普通模式：2 个同品质合成高一档（普通 → 精良 → 史诗）
+  const need = 2;
   const ready = owned >= need - 1;
-  const merge = aff ? '' : owned > 0 && star < 3 ? `<span class="mc-merge">${ready ? `已有${TIER_NAME[star]} · 买下合成${TIER_NAME[star + 1]}` : `已有 ${owned}/${need} 个${TIER_NAME[star]}`}</span>` : '';
+  const merge = aff ? '' : owned > 0 && star < 3 ? `<span class="mc-merge" title="已有同品质的，买下自动合成">${ready ? `⇧合成${TIER_NAME[star + 1]}` : `已有 ${owned}/${need}`}</span>` : '';
   const q = aff?.qual;
   // 爬塔：角标按品质和词条显示实际数值
   const live = aff ? liveStatsOf({ name: '', icon: '', maxHp: 100, effects: [], relicIds: [], board: [{ uid: 1, defId, star, r: 0, c: 0, qual: aff.qual, affixes: aff.affixes }] }).get(1) : undefined;
-  return `<div class="mcard t${def.tier} r-${def.race}${(star < 3 && owned >= (star === 1 ? 1 : 2)) || towerMerge ? ' will-merge' : ''}${q !== undefined ? ' qual-' + q : star > 1 ? ' qual-' + (star - 1) : ''}" data-act="detail" data-def="${defId}" data-star="${star}">
+  return `<div class="mcard t${def.tier} r-${def.race}${(star < 3 && owned >= 1) || towerMerge ? ' will-merge' : ''}${q !== undefined ? ' qual-' + q : star > 1 ? ' qual-' + (star - 1) : ''}" data-act="detail" data-def="${defId}" data-star="${star}">
     <button class="mc-art" data-act="detail" data-def="${defId}" data-star="${star}" aria-label="查看${esc(def.name)}详情">${artOrIcon(def.id, def.art, '', def.icon)}${sizeBadgeHTML(def)}${cdGem(def, star, live)}${statChips(def, star, 3, live)}${merge}</button>
     <b class="mc-name">${esc(def.name)}${star > 1 ? ` <span class="pc-star">${stars(star)}</span>` : ''}</b>
     <span class="mc-tags">${RACE_INFO[def.race].name} · ${sizeLabel(def)}${d.cd !== undefined ? ` · ${d.cd}s` : ''}</span>

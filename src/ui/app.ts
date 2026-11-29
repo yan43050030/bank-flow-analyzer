@@ -747,7 +747,7 @@ export class App {
             const buy = it.sold ? '<div class="sold">已售出</div>' : capped ? '<div class="sold">已达限购</div>' : `<button class="btn sm pri buy" data-act="buy" data-i="${i}" ${s.gold < p ? 'disabled' : ''}>${p !== it.price ? `<s>${it.price}</s> ` : ''}${p} 金</button>`;
             if (it.type === 'partner') { const html = miniCardHTML(it.id, it.star ?? 1, buy, g.isTower ? this.ownedTwin(it.id, it.qual ?? 0, it.star ?? 1) : (it.star ?? 1) < 3 ? this.owned1(it.id, it.star ?? 1) : 0, g.isTower ? { qual: it.qual, affixes: it.affixes } : undefined); return g.isTower ? html.replace(/data-act="detail"/g, `data-act="shop-detail" data-i="${i}"`) : html; }
             if (it.type === 'relic') return miniRelicHTML(it.id, buy.replace('金</button>', `金${g.s.relics.includes(it.id) ? ' · 升级' : ''}</button>`));
-            if (it.type === 'enchant') { const k = it.id as keyof typeof ENCHANTS; return miniItemHTML(UI_ICON.enchant, enchantName(k, it.lv), `${enchantDesc(k, it.lv)}。买下后点一个伙伴施加；每个伙伴的附魔槽数 = 星级（★1 一个、★2 两个、★3 三个；爬塔按品质：普通 / 精良 1 个、史诗 2 个、传说 3 个），施加时在区间内随机（10% 几率完美、10% 几率最低）；同种附魔可以叠加，合成时附魔都会保留。`, buy, 'enchant_' + it.id, `ench-card elv-${it.lv ?? 3}`, ENCHANT_BASE[k].color); }
+            if (it.type === 'enchant') { const k = it.id as keyof typeof ENCHANTS; return miniItemHTML(UI_ICON.enchant, enchantName(k, it.lv), `${enchantDesc(k, it.lv)}。买下后点一个伙伴施加；每个伙伴的附魔槽数按品质（普通 1 个、精良 2 个、史诗 3 个；爬塔按品质：普通 / 精良 1 个、史诗 2 个、传说 3 个），施加时在区间内随机（10% 几率完美、10% 几率最低）；同种附魔可以叠加，合成时附魔都会保留。`, buy, 'enchant_' + it.id, `ench-card elv-${it.lv ?? 3}`, ENCHANT_BASE[k].color); }
             if (it.type === 'item') { const d = ITEM_MAP[it.id as ItemId]; return miniItemHTML(UI_ICON[('item_' + d.id) as keyof typeof UI_ICON], d.name, `${d.desc}。买下后放进背包，需要时使用（背包最多 ${BAG_SIZE} 个）。`, buy, 'item_' + d.id, 'bag-card'); }
             if (it.type === 'mystery') return miniItemHTML(UI_ICON.mystery, '附魔', `随机效果（剧毒 / 烈焰 / 生命 / 坚盾 / 疾风 / 迟缓 / 寒霜）、随机品质。买下后揭晓，点一个伙伴施加，覆盖它原来的附魔。${it.repeat ? `不满意可以再买一次重新随机（每次 +2 金，本次还能 ${g.enchantBuysLeft()} 次，次数按难度：简单 4 / 普通 3 / 困难 2 / 噩梦 1）。` : ''}`, buy, 'item_mystery', 'ench-card mystery', '#d6a6ff');
             if (it.type === 'potion') return miniItemHTML(UI_ICON.potion, '生命药剂', `最大生命永久 +${CONFIG.potionHp}（已喝 ${s.potions ?? 0} 瓶，每瓶涨价 ${CONFIG.potionStep} 金）`, buy, 'item_potion');
@@ -903,8 +903,10 @@ export class App {
         saveMeta(this.meta);
       },
       // 正式战斗看完结算后点"回放"：重播一遍，回放结束再回到结算
-      onReplay: () => {
-        this.playBattle(rec, true, () => onDone(result ?? false));
+      // 回放前先记下真实结果：之前没点"继续"就点回放，回放结束会误判成失败
+      onReplay: (won) => {
+        result ??= won;
+        this.playBattle(rec, true, () => onDone(result ?? won));
       },
       onVoice: replay || !rec.player.img?.startsWith('hero_') ? undefined : (k) => this.bark(k, rec.player.img!.slice(5)),
       onDone: (won) => {
@@ -993,7 +995,7 @@ export class App {
     const g = this.game!;
     const items = g.s.items ?? [];
     this.modal(`<h3>背包 ${items.length} / ${BAG_SIZE}</h3>
-      ${items.length ? `<ul class="bag-list">${items.map((id, i) => { const d = ITEM_MAP[id]; const block = g.itemBlock(id); return `<li>${svgIcon(UI_ICON[('item_' + id) as keyof typeof UI_ICON], 'bag-ic')}<span><b>${esc(d.name)}</b><small>${esc(d.desc)}</small>${block ? `<small class="bad">${esc(block)}</small>` : ''}</span><button class="btn sm ${block ? '' : 'pri'}" data-act="use-item" data-i="${i}"${block ? ' disabled' : ''}>使用</button></li>`; }).join('')}</ul>` : '<p class="muted">背包是空的。商店里有时会卖道具（强化石、护盾卷轴、烟雾弹、招募令、秘宝精炼石、探路罗盘）。</p>'}
+      ${items.length ? `<ul class="bag-list">${items.map((id, i) => { const d = ITEM_MAP[id]; const block = g.itemBlock(id); return `<li>${svgIcon(UI_ICON[('item_' + id) as keyof typeof UI_ICON], 'bag-ic')}<span><b>${esc(d.name)}</b><small>${esc(d.desc)}</small>${block ? `<small class="bad">${esc(block)}</small>` : ''}</span><span class="bag-btns"><button class="btn sm ${block ? '' : 'pri'}" data-act="use-item" data-i="${i}"${block ? ' disabled' : ''}>使用</button><button class="btn sm warn" data-act="sell-item" data-i="${i}">出售 +${g.itemSellPrice(id)}</button></span></li>`; }).join('')}</ul>` : '<p class="muted">背包是空的。商店里有时会卖道具（强化石、护盾卷轴、烟雾弹、招募令、秘宝精炼石、探路罗盘）。</p>'}
       ${g.s.skipNext ? '<p class="good small">烟雾弹已准备：下一场野怪 / 精英会被跳过。</p>' : ''}`);
   }
 
@@ -1887,6 +1889,15 @@ export class App {
         this.closeModal();
         if (msg) { this.sfx('levelup'); this.toast(msg); this.save(); }
         break;
+      }
+      case 'sell-item': {
+        const gold = g!.sellItem(Number(el.dataset.i));
+        if (!gold) return;
+        this.sfx('coin');
+        this.toast(`卖出道具 +${gold} 金`);
+        this.save();
+        this.render();
+        return this.showBag();
       }
       case 'refine-relic': {
         const msg = g!.useItem(Number(el.dataset.i), el.dataset.id);

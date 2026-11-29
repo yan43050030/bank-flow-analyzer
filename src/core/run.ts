@@ -1369,6 +1369,21 @@ export class Game {
   }
 
   /** 使用背包第 index 个道具；需要目标的道具传 target（伙伴 uid 或秘宝 id）。返回提示文字，失败返回 null */
+  /** 道具卖价：商店价格的一半（向下取整，至少 1） */
+  itemSellPrice(id: ItemId): number {
+    return Math.max(1, Math.floor(ITEM_MAP[id].price / 2));
+  }
+
+  /** 出售背包里的道具（用不上的道具也能换点金币） */
+  sellItem(index: number): number {
+    const id = this.s.items?.[index];
+    if (!id) return 0;
+    const gold = this.itemSellPrice(id);
+    this.s.items = this.s.items!.filter((_, i) => i !== index);
+    this.s.gold += gold;
+    return gold;
+  }
+
   useItem(index: number, target?: number | string, target2?: number): string | null {
     const id = this.s.items?.[index];
     if (!id || this.itemBlock(id)) return null;

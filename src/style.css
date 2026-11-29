@@ -1697,7 +1697,7 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .mc-art .t-gem { top: 4px; right: 4px; }
 .mc-art .t-stats { bottom: 4px; left: 4px; }
 .mc-art .mc-merge ~ .t-stats, .mc-art .t-stats { z-index: 3; }
-.stage .mc-art .mc-merge { bottom: auto; top: 26px; }
+.stage .mc-art .mc-merge { top: auto; bottom: 3px; left: auto; right: 3px; }
 
 /* v0.12 语音：正在说的台词高亮 */
 .st-line.speaking > div { box-shadow: 0 0 0 1px rgba(255,214,120,.55), 0 0 14px rgba(255,190,90,.35); }
@@ -2002,7 +2002,7 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 /* v0.18.4 爬塔商店：词条一行显示，合成提示挪到图片上方，不挡角标 */
 .stage .shop .mc-affix { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; font-size: 9.5px; padding: 0 6px 4px; }
 .stage .shop .mc-affix i { margin-left: 5px; }
-.stage .shop .mc-art .mc-merge { top: 22px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); font-size: 9.5px; white-space: nowrap; z-index: 6; }
+.stage .shop .mc-art .mc-merge { top: auto; bottom: 3px; left: auto; right: 3px; transform: none; font-size: 9.5px; white-space: nowrap; z-index: 6; padding: 1px 4px; }
 
 /* ════════ v0.19 AI 工坊 ════════ */
 .ai-studio .ai-tabs { display: flex; gap: 6px; margin: 6px 0; }
@@ -2145,3 +2145,21 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .tl-dark { position: absolute; inset: 0; background: #000; z-index: 5; display: none; align-items: flex-end; justify-content: center; padding-bottom: 40px; }
 .tl-dark.on { display: flex; }
 .tl-dark span { color: #222; font-size: 12px; }
+.b-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.b-log li { display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; padding: 3px 6px; border-radius: 6px; background: #ffffff0a; }
+.b-log li i { font-style: normal; color: #9aa; min-width: 38px; }
+.b-log li em { font-style: normal; color: var(--gold); font-weight: 700; }
+.b-log li small { margin-left: auto; color: #aab; }
+.b-log li.lg-foe { background: #6a1f1f33; }
+.b-log li.lg-key { background: #f0b54d22; color: #f3e6c8; }
+.bag-btns { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
+
+/* 刘海 / 状态栏避让：只在各个画面内部留空（背景图铺满到屏幕顶端），不再给 #app 整体加上边距（否则顶部多一条纯色带） */
+#app { padding-top: 0; }
+.battle { padding-top: max(10px, env(safe-area-inset-top, 0px)); }
+.over { padding-top: max(32px, calc(env(safe-area-inset-top, 0px) + 16px)); }
+.story-screen { padding-top: max(16px, env(safe-area-inset-top, 0px)); }
+.tuner { padding-top: max(10px, env(safe-area-inset-top, 0px)); }
+.tales-page { padding-top: max(12px, env(safe-area-inset-top, 0px)); }
+.st-tab { white-space: nowrap; }
+.st-head small { min-width: 0; }

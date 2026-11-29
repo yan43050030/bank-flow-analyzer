@@ -23,7 +23,7 @@ export interface BattleViewOpts {
   seed: number;
   title: string;
   replay?: boolean; // 回放模式：不影响存档和奖励
-  onReplay?: () => void; // 结算页"回放"按钮
+  onReplay?: (won: boolean) => void; // 结算页"回放"按钮（带上本场真实结果）
   speed: number;
   onSpeed: (s: number) => void;
   onDone: (won: boolean) => void;
@@ -33,7 +33,8 @@ export interface BattleViewOpts {
   loot?: number;
 }
 
-const SPEEDS = [1, 2, 4];
+const SPEEDS = [0.25, 0.5, 1, 2, 4];
+const SPD_LABEL: Record<number, string> = { 0.25: '¼', 0.5: '½' };
 /** 同时存在的特效元素上限：伙伴多、出手密集时自动省略多余的飘字 / 弹道，避免卡顿 */
 const FX_MAX = 40;
 
@@ -82,7 +83,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     <div class="bmid">
       <span class="b-title">${esc(o.title)}</span>
       <span class="b-time">0.0s</span>
-      <span class="b-ctrl">${SPEEDS.map((s) => `<button class="spd${s === o.speed ? ' on' : ''}" data-spd="${s}">×${s}</button>`).join('')}<button class="skip">跳过</button></span>
+      <span class="b-ctrl">${SPEEDS.map((s) => `<button class="spd${s === o.speed ? ' on' : ''}" data-spd="${s}">×${SPD_LABEL[s] ?? s}</button>`).join('')}<button class="skip">跳过</button></span>
     </div>
     ${gridHTML(o.player.board, o.playerUnlocked, { battle: true, side: 0, id: 'g0', live: liveOf(0) })}
     ${heroBarHTML(o.player, 0, o.playerLevel)}
@@ -756,6 +757,67 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       }
       return head + (body.join('') || '<p>没有伙伴上阵</p>');
     };
+    // 战斗过程：大额伤害、形态变化、首领技能、伙伴毁灭，附带当时剩余血量
+    const logHTML = () => {
+      const nameOf = (sd: Side, uid?: number) => {
+        if (uid === undefined) return sd === 0 ? o.player.name : o.enemy.name;
+        const u = b.roster[sd].find((x) => x.uid === uid);
+        return u ? partnerDef(u.def.id).name : '伙伴';
+      };
+      const maxHp = [o.player.maxHp, o.enemy.maxHp];
+      const hp = [...maxHp];
+      const KV: Record<string, string> = { attack: '攻击', burn: '燃烧', poison: '剧毒', detonate: '引爆', reflect: '反伤', fatigue: '疲劳' };
+      const lines: string[] = [];
+      const sizes: number[] = []; // 每行的伤害量（行太多时只保留最大的）
+      const at = (t: number) => `<i>${t.toFixed(1)}s</i>`;
+      const hpTag = (sd: Side) => `<small>${sd === 0 ? '我方' : '敌方'}剩 ${Math.max(0, Math.round(hp[sd]))}/${maxHp[sd]}</small>`;
+      // 同一时刻、同一来源、同一类的跳伤合并
+      let merge: { key: string; idx: number; amount: number } | null = null;
+      for (const ev of b.events) {
+        if (ev.type === 'damage') {
+          hp[ev.side] -= ev.amount;
+          const sd = (1 - ev.side) as Side;
+          const big = ev.amount >= Math.max(5, maxHp[ev.side] * 0.04) || ev.kind === 'detonate' && ev.amount >= 20;
+          const key = `${ev.t.toFixed(2)}|${ev.side}|${ev.from}|${ev.kind}`;
+          if (merge && merge.key === key) {
+            merge.amount += ev.amount;
+            sizes[merge.idx] = merge.amount;
+            lines[merge.idx] = `<li class="lg-${ev.side === 1 ? 'me' : 'foe'}">${at(ev.t)}<b>${esc(ev.from !== undefined ? nameOf(sd, ev.from) : nameOf(sd))}</b> ${KV[ev.kind]} <em>${merge.amount}</em>${ev.crit ? ' 暴击' : ''} ${hpTag(ev.side)}</li>`;
+            continue;
+          }
+          if (!big) { merge = null; continue; }
+          merge = { key, idx: lines.length, amount: ev.amount };
+          sizes[lines.length] = ev.amount;
+          lines.push(`<li class="lg-${ev.side === 1 ? 'me' : 'foe'}">${at(ev.t)}<b>${esc(ev.from !== undefined ? nameOf(sd, ev.from) : nameOf(sd))}</b> ${KV[ev.kind]} <em>${ev.amount}</em>${ev.crit ? ' 暴击' : ''} ${hpTag(ev.side)}</li>`);
+        } else if (ev.type === 'heal') {
+          hp[ev.side] = Math.min(maxHp[ev.side], hp[ev.side] + ev.amount);
+        } else if (ev.type === 'phase') {
+          merge = null;
+          maxHp[ev.side] = o.enemy.phase2?.maxHp ?? maxHp[ev.side];
+          hp[ev.side] = maxHp[ev.side];
+          lines.push(`<li class="lg-key">${at(ev.t)}<b>${esc(ev.name)}</b> 第一形态被击倒，满血进入第二形态（${maxHp[ev.side]} 血）</li>`);
+        } else if (ev.type === 'trait') {
+          merge = null;
+          const T = isTrait(ev.id) ? TRAITS[ev.id] : null;
+          if (T) lines.push(`<li class="lg-key">${at(ev.t)}首领技能 <b>${T.icon}${esc(T.name)}</b> 发动</li>`);
+        } else if (ev.type === 'destroy') {
+          merge = null;
+          lines.push(`<li>${at(ev.t)}${ev.side === 0 ? '我方' : '敌方'} <b>${esc(nameOf(ev.side, ev.uid))}</b> ${ev.reason === 'durability' ? '耐久耗尽' : '消散'}</li>`);
+        } else if (ev.type === 'end') {
+          lines.push(`<li class="lg-key">${at(ev.t)}战斗结束：${ev.draw ? '同归于尽' : ev.winner === 0 ? '我方胜利' : '我方失败'}</li>`);
+        }
+      }
+      // 太长时只保留伤害最大的 60 条（形态变化、技能、结束等关键行总是保留）
+      const MAX = 60;
+      let keep = lines.map((_, i) => i);
+      const dmgIdx = keep.filter((i) => sizes[i] !== undefined);
+      if (dmgIdx.length > MAX) {
+        const cut = [...dmgIdx].sort((x, y) => sizes[y] - sizes[x])[MAX - 1];
+        const min = sizes[cut];
+        keep = keep.filter((i) => sizes[i] === undefined || sizes[i] >= min);
+      }
+      return `<p class="st-sum">关键过程：单次伤害超过对方血量 4% 的都列出来${dmgIdx.length > MAX ? `（太多了，只显示最大的 ${MAX} 次）` : ''}。想看动画可以点"回放"，选 ×¼ 慢放。</p><ol class="b-log">${keep.map((i) => lines[i]).join('') || '<li>没有大额伤害</li>'}</ol>`;
+    };
     const side = (l: Loadout, h: { hp: number; maxHp: number }, cls: string) =>
       `<div class="br-side ${cls}${h.hp <= 0 ? ' dead' : ''}">${avatarHTML(l.art, l.icon, 'br-ava', l.img)}<b>${esc(l.name)}</b><span class="br-hp"><i style="width:${Math.max(0, h.hp / h.maxHp) * 100}%"></i></span><small>${Math.max(0, h.hp)} / ${h.maxHp}</small></div>`;
     setTimeout(() => {
@@ -767,16 +829,16 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         <h2 class="br-title">${won ? '胜 利' : b.draw ? '平 局' : '失 败'}</h2>
         <p class="br-sub">用时 ${b.t.toFixed(1)} 秒${b.draw ? ' · 双方同归于尽，算作失败' : ''}</p>
         <div class="br-vs">${side(o.player, b.heroes[0], 'me')}<span class="br-x">VS</span>${side(o.enemy, b.heroes[1], 'foe')}</div>
-        <div class="stats"><div class="st-head"><span class="st-tabs"><button class="st-tab on" data-sd="0">我方</button><button class="st-tab" data-sd="1">敌方</button></span><small>造成伤害（含燃烧/剧毒跳伤）· 激活次数</small></div><div class="st-rows">${rowsOf(0)}</div></div>
+        <div class="stats"><div class="st-head"><span class="st-tabs"><button class="st-tab on" data-sd="0">我方</button><button class="st-tab" data-sd="1">敌方</button><button class="st-tab" data-sd="log">过程</button></span><small>造成伤害（含燃烧/剧毒跳伤）· 激活次数</small></div><div class="st-rows">${rowsOf(0)}</div></div>
         <div class="br-btns">${o.onReplay ? '<button class="btn" id="b-replay">回放</button>' : ''}<button class="btn pri" id="b-continue">${o.replay ? '返回' : '继续'}</button></div>
       </div>`;
       res.querySelector('#b-continue')!.addEventListener('click', () => o.onDone(won));
       // 我方 / 敌方 贡献切换
       res.querySelectorAll<HTMLButtonElement>('.st-tab').forEach((tb) => tb.addEventListener('click', () => {
         res.querySelectorAll('.st-tab').forEach((x) => x.classList.toggle('on', x === tb));
-        (res.querySelector('.st-rows') as HTMLElement).innerHTML = rowsOf(Number(tb.dataset.sd) as Side);
+        (res.querySelector('.st-rows') as HTMLElement).innerHTML = tb.dataset.sd === 'log' ? logHTML() : rowsOf(Number(tb.dataset.sd) as Side);
       }));
-      res.querySelector('#b-replay')?.addEventListener('click', () => o.onReplay!());
+      res.querySelector('#b-replay')?.addEventListener('click', () => o.onReplay!(won));
     }, 500);
   }
 
