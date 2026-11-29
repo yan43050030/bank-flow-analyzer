@@ -1873,3 +1873,35 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .glossary { margin: 4px 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 10px; font-size: 13px; line-height: 1.45; }
 .glossary dt { font-weight: 700; color: var(--gold); white-space: nowrap; }
 .glossary dd { margin: 0; }
+
+/* ════════ v0.16 爬塔：品质颜色、词条 ════════ */
+.qual-1 { --qc: #5aa8ff; } .qual-2 { --qc: #c06bff; } .qual-3 { --qc: #ffb43a; }
+.tile.qual-1, .tile.qual-2, .tile.qual-3 { box-shadow: 0 0 0 2px var(--qc), 0 0 10px color-mix(in srgb, var(--qc) 60%, transparent); }
+.tile.qual-3 { animation: qualGlow 2.2s ease-in-out infinite alternate; }
+@keyframes qualGlow { to { box-shadow: 0 0 0 2px var(--qc), 0 0 18px var(--qc); } }
+.mcard.qual-1, .mcard.qual-2, .mcard.qual-3 { border-color: var(--qc) !important; box-shadow: 0 0 0 1px var(--qc), 0 0 12px color-mix(in srgb, var(--qc) 55%, transparent); }
+.stage .shop .mcard { grid-template-rows: minmax(0, 1fr) auto auto; }
+.stage .shop .mc-affix { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 6px; padding: 0 6px 5px; font-size: 10px; line-height: 1.3; color: #d8ccff; }
+.mc-affix .qn { color: var(--qc, #c9b89a); font-weight: 700; }
+.mcard:not([class*="qual-"]) .mc-affix .qn, .mcard.qual-0 .mc-affix .qn { color: #c9b89a; }
+.mc-affix i { font-style: normal; }
+.mc-affix i.none { color: #8f849c; }
+.dt-affix { margin: 6px 0; padding: 6px 8px; border-radius: 8px; background: rgba(255, 255, 255, .05); border-left: 3px solid var(--qc, #c9b89a); font-size: 13px; }
+.dt-affix > b { color: var(--qc, #c9b89a); }
+.af-line { display: flex; align-items: center; gap: 8px; margin-top: 3px; }
+.af-line span { flex: 1; }
+.af-roll { width: 46px; height: 5px; border-radius: 3px; background: rgba(0, 0, 0, .4); position: relative; overflow: hidden; flex: none; }
+.af-roll::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--r); background: linear-gradient(90deg, #8a7a5a, var(--qc, #ffd36a)); }
+.stage > .forge { justify-content: flex-start; gap: 6px; overflow-y: auto; }
+.fg-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.fg-unit { display: flex; align-items: center; gap: 5px; padding: 4px; border-radius: 8px; border: 1px solid var(--qc, rgba(255, 255, 255, .15)); background: rgba(20, 14, 28, .75); color: #f1e6d0; font: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.fg-unit.on { background: rgba(240, 181, 77, .2); box-shadow: 0 0 0 2px var(--gold); }
+.fg-unit span { display: flex; flex-direction: column; min-width: 0; }
+.fg-unit b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fg-unit small { font-size: 10px; color: var(--qc, #a89cb8); }
+.fg-ava { width: 30px; height: 30px; border-radius: 6px; object-fit: cover; flex: none; }
+.fg-detail .dt-affix { background: rgba(20, 14, 28, .8); }
+.fg-opts .btn:disabled { opacity: .45; }
+@media (prefers-reduced-motion: reduce) { .tile.qual-3 { animation: none; } }
+.fg-opts .btn.pri small { color: #5a3410; opacity: .9; }
+.fg-opts .btn:not(.pri) small { color: #cdbfa6; }

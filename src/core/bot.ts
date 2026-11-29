@@ -167,8 +167,15 @@ export function botStep(g: Game, skill: BotSkill, prefer?: BotPrefer) {
     g.advance();
   } else if (ph.kind === 'story') {
     g.continueStory();
+  } else if (ph.kind === 'forge') {
+    // 词条工坊：给最强的伙伴提升品质，钱够就再洗练一次
+    const u = [...g.s.board].sort((a, b) => unitPower(b) - unitPower(a))[0];
+    if (u && skill >= 1 && (u.qual ?? 0) < 3 && g.s.gold >= g.forgeCost('upgrade', u) + 4) g.forge('upgrade', u.uid);
+    g.advance();
+  } else if (ph.kind === 'vsResult') {
+    g.advance();
   }
   botArrange(g, skill);
 }
 
-const PREF = ['boss', 'arena', 'shop', 'wild', 'elite', 'training', 'treasure', 'enchanter', 'event'];
+const PREF = ['boss', 'arena', 'shop', 'wild', 'elite', 'forge', 'training', 'treasure', 'enchanter', 'event'];

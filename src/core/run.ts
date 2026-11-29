@@ -15,8 +15,9 @@ import { CHAPTERS, STORY_STEPS, chapterOf, isBossSegment } from '../data/story';
 import { Battle } from './battle';
 import { BUILTIN_CHAMPIONS } from '../data/champions';
 import { botArrange, botShop, botStep, type BotSkill } from './bot';
+import { AFFIX_KINDS, QUALITY_PRICE, affixScore, rollAffixValue, rollAffixes, rollQuality as rollQual, type Affix, type Quality } from './affix';
 
-export type NodeType = 'wild' | 'elite' | 'shop' | 'enchanter' | 'event' | 'training' | 'treasure' | 'arena' | 'boss' | 'duel';
+export type NodeType = 'wild' | 'elite' | 'shop' | 'enchanter' | 'event' | 'training' | 'treasure' | 'arena' | 'boss' | 'duel' | 'forge';
 
 export const NODE_INFO: Record<NodeType, { name: string; icon: string; desc: string }> = {
   wild: { name: '野怪', icon: '⚔️', desc: '较弱的敌人。胜利可俘获伙伴' },
@@ -29,6 +30,7 @@ export const NODE_INFO: Record<NodeType, { name: string; icon: string; desc: str
   enchanter: { name: '附魔工坊', icon: '🔮', desc: '各档附魔、神秘附魔、生命药剂' },
   boss: { name: '章节首领', icon: '👑', desc: '击败首领进入下一章；失败扣信心，可再次挑战' },
   duel: { name: '对决', icon: '⚔️', desc: '和对手的阵容对战，输的一方扣灯火' },
+  forge: { name: '词条工坊', icon: '⚒️', desc: '洗练、重铸伙伴的词条，或提升品质' },
 };
 
 /** 附魔一览（名称 / 图标 / 大型附魔的说明）。具体数值见 core/enchant.ts */
@@ -46,7 +48,7 @@ export const BASE_RELIC_SLOTS = 6;
 export const MAX_LEVEL = 13;
 /** 经典模式每段旅程的步数（之后是擂台） */
 export const STEPS_PER_SEGMENT = 4;
-export type GameMode = 'classic' | 'story' | 'versus';
+export type GameMode = 'classic' | 'story' | 'versus' | 'tower';
 
 /** 对战：arena = 灯火对决（每回合备战 + 对战），race = 竞速对决（各自走经典模式，每到奖杯擂台后对决一场） */
 export type VsKind = 'arena' | 'race';
@@ -114,6 +116,9 @@ export interface ShopItem {
   price: number;
   star?: Star;
   sold?: boolean;
+  /** 爬塔：品质与词条（买之前就能看到） */
+  qual?: Quality;
+  affixes?: Affix[];
 }
 
 export type Phase =
@@ -123,6 +128,7 @@ export type Phase =
   | { kind: 'shop'; items: ShopItem[]; refreshes: number; variant?: 'enchanter'; enchBought?: number }
   | { kind: 'event'; eventId: string; result?: string }
   | { kind: 'training'; done?: boolean }
+  | { kind: 'forge'; uses: number }
   | { kind: 'treasure'; relics: string[] }
   | { kind: 'story'; scenes: string[]; idx: number; next: 'map' | 'boss' | 'win' }
   | { kind: 'vsResult'; won: boolean; dmg: number; round: number; gold?: number; note?: string }
@@ -203,7 +209,10 @@ export const expToNext = (level: number) => level + 2;
 export const basePrice = (def: PartnerDef) => def.price ?? CONFIG.partnerPrice[def.tier] + CONFIG.sizePrice[def.size];
 
 /** 卖价：按 ★1 份数折算后的 60%，最少 1 金 */
-export const sellPrice = (u: Unit) => Math.max(1, Math.round(basePrice(partnerDef(u.defId)) * STAR_COPIES[u.star] * CONFIG.sellRate));
+export const sellPrice = (u: Unit) =>
+  u.qual !== undefined
+    ? Math.max(1, Math.round(basePrice(partnerDef(u.defId)) * QUALITY_PRICE[u.qual] * 2 ** (u.star - 1) * CONFIG.sellRate)) // 爬塔：2 合 1
+    : Math.max(1, Math.round(basePrice(partnerDef(u.defId)) * STAR_COPIES[u.star] * CONFIG.sellRate));
 
 /** 商店里 ★N 伙伴的价格 */
 export const starPrice = (def: PartnerDef, star: Star) =>
@@ -293,7 +302,22 @@ export class Game {
 
   /** 每段旅程的步数（之后是擂台 / 首领） */
   get steps() {
-    return this.isStory ? STORY_STEPS : STEPS_PER_SEGMENT;
+    return this.isStory || this.isTower ? STORY_STEPS : STEPS_PER_SEGMENT;
+  }
+
+  /** 爬塔模式 */
+  get isTower() {
+    return this.s.mode === 'tower';
+  }
+
+  /** 当前楼层（从 1 开始） */
+  get floor() {
+    return this.s.segment + 1;
+  }
+
+  /** 爬塔：价格随楼层上涨 */
+  get towerInflation() {
+    return this.isTower ? 1 + 0.06 * this.s.segment : 1;
   }
 
   get chapter() {
@@ -307,6 +331,7 @@ export class Game {
 
   /** 某段旅程（可带小数）的基准敌人强度：经典每段 +1.12，故事每段 +0.78 */
   segPower(seg: number) {
+    if (this.isTower) return 1 + seg * 1.0 + Math.max(0, seg - 8) * 0.25; // 无尽：越往上涨得越快
     return 1 + seg * (this.isStory ? 0.88 : 1.12);
   }
 
@@ -430,7 +455,7 @@ export class Game {
       return;
     }
     // 基础权重 × 难度倍率（高难度：商店、宝箱、附魔工坊更少）
-    const base: Record<string, number> = { wild: 3, elite: 1, shop: 2, enchanter: 0.5, event: 2, training: 1, treasure: 1 };
+    const base: Record<string, number> = { wild: 3, elite: 1, shop: 2, enchanter: 0.5, event: 2, training: 1, treasure: 1, ...(this.isTower ? { forge: 1.2, enchanter: 0.8 } : {}) };
     const pool = Object.keys(base) as NodeType[];
     const weight = (t: NodeType) => base[t] * (this.diff.nodes?.[t as keyof typeof this.diff.nodes] ?? 1);
     const n = 3;
@@ -487,6 +512,9 @@ export class Game {
         break;
       case 'training':
         this.s.phase = { kind: 'training' };
+        break;
+      case 'forge':
+        this.s.phase = { kind: 'forge', uses: 0 };
         break;
       case 'treasure':
         this.s.phase = { kind: 'treasure', relics: this.relicChoices(this.diff.relicChoices ?? 3) };
@@ -546,6 +574,13 @@ export class Game {
   }
 
   checkOver(): boolean {
+    if (this.isTower) {
+      if (this.s.confidence <= 0) {
+        this.s.phase = { kind: 'over', won: this.s.trophies >= 10, note: `爬到了第 ${this.floor} 层（通过 ${this.s.trophies} 层）` };
+        return true;
+      }
+      return false;
+    }
     if (!this.isStory && this.s.trophies >= TROPHIES_TO_WIN) {
       const vs = this.s.vs;
       // 竞速对决：集齐奖杯时比剩余灯火
@@ -849,7 +884,20 @@ export class Game {
       this.s.phase = { kind: 'battle', node, enemy, enemyLevel: g.level, seed: this.rng.int(2 ** 31), ghost: true };
       return;
     }
-    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias });
+    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias, hpMul: this.isTower ? Math.pow(1.07, Math.max(0, this.s.segment - 6)) : undefined });
+    if (this.isTower) {
+      // 塔里的敌人也带品质和词条，越往上越好；守层者额外加一档
+      const boost = node === 'arena' ? 3 : node === 'elite' ? 1 : -2;
+      // 高塔威压：第 8 层以上，敌人所有效果越来越强（越往上涨得越快）
+      const over = Math.max(0, this.s.segment - 7);
+      const press = Math.round(over * 8 + over * over * 0.6);
+      for (const u of spec.loadout.board) {
+        const q = rollQual(this.rng, this.s.segment, boost);
+        if (q > 0) { u.qual = q; u.affixes = rollAffixes(this.rng, q); }
+        if (press) u.affixes = [...(u.affixes ?? []), { k: 'power', v: press }];
+      }
+      if (node === 'arena') spec.loadout.name = `第 ${this.floor} 层守层者 · ${spec.loadout.name}`;
+    }
     this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
   }
 
@@ -875,6 +923,11 @@ export class Game {
         gold = R.arenaWinGold + segBonus + 3; exp = R.arenaWinExp + 2; relics = this.relicChoices(this.diff.relicChoices ?? 3);
         for (const u of [...this.s.board]) this.runTriggers(u, 'arenaWin');
       } else { confLost = true; this.s.confidence--; gold = R.arenaLoseGold + segBonus; exp = R.arenaLoseExp; this.s.bossRetry = true; this.s.bossLosses = (this.s.bossLosses ?? 0) + 1; }
+    } else if (node === 'arena' && this.isTower) {
+      // 守层者：赢了上楼并三选一秘宝；输了扣信心，整顿两步后再挑战
+      this.s.arenas++;
+      if (won) { trophy = true; this.s.trophies++; gold = R.arenaWinGold + segBonus; exp = R.arenaWinExp; relics = this.relicChoices(3); for (const u of [...this.s.board]) this.runTriggers(u, 'arenaWin'); }
+      else { confLost = true; this.s.confidence--; gold = R.arenaLoseGold; exp = R.arenaLoseExp; this.s.bossRetry = true; }
     } else if (node === 'arena') {
       this.s.arenas++;
       if (won) {
@@ -916,7 +969,8 @@ export class Game {
   takeCapture(defId: string): boolean {
     const ph = this.s.phase;
     if (ph.kind !== 'reward' || !ph.capture.includes(defId)) return false;
-    if (!this.acquire(defId)) return false;
+    const q = this.isTower ? rollQual(this.rng, this.s.segment) : undefined;
+    if (!this.acquire(defId, 1, q === undefined ? undefined : { qual: q, affixes: rollAffixes(this.rng, q) })) return false;
     ph.capture = [];
     return true;
   }
@@ -993,7 +1047,11 @@ export class Game {
       let star: Star = 1;
       if (this.s.segment >= S.star3FromSegment && this.rng.chance(S.star3Chance)) star = 3;
       else if (this.s.segment >= S.star2FromSegment && this.rng.chance(S.star2Chance)) star = 2;
-      items.push({ type: 'partner', id: d.id, star, price: starPrice(d, star) });
+      if (this.isTower) {
+        // 爬塔：同一个伙伴随机品质和词条，楼层越高好品质越多；价格看品质并随楼层上涨
+        const q = rollQual(this.rng, this.s.segment);
+        items.push({ type: 'partner', id: d.id, star, qual: q, affixes: rollAffixes(this.rng, q), price: Math.round(starPrice(d, star) * QUALITY_PRICE[q] * this.towerInflation) });
+      } else items.push({ type: 'partner', id: d.id, star, price: starPrice(d, star) });
     }
     // 最后一格轮换：秘宝 / 附魔 / 道具 / 修行手册 / 生命药剂（附魔不要太常见）
     const roll = this.rng.next();
@@ -1004,6 +1062,7 @@ export class Game {
     else if (roll < 0.68) items.push(this.itemItem());
     else if (roll < 0.82) items.push({ type: 'exp', id: 'exp', price: CONFIG.expPrice });
     else items.push(this.potionItem());
+    if (this.isTower) for (const it of items) if (it.type !== 'partner') it.price = Math.round(it.price * this.towerInflation);
     return items;
   }
 
@@ -1031,7 +1090,7 @@ export class Game {
 
   private itemItem(): ShopItem {
     // 灯火对决没有路线：不出只能在路线上用的道具
-    const pool = Object.values(ITEM_MAP).filter((x) => !(this.s.vs?.kind === 'arena' && x.where === 'map'));
+    const pool = Object.values(ITEM_MAP).filter((x) => !(this.s.vs?.kind === 'arena' && x.where === 'map') && (x.id !== 'reforge' || this.isTower));
     const d = this.rng.pick(pool);
     return { type: 'item', id: d.id, price: d.price };
   }
@@ -1092,6 +1151,14 @@ export class Game {
         if (!this.s.relics.includes(rid) || this.relicLevel(rid) >= 3) return null;
         (this.s.relicLv ??= {})[rid] = this.relicLevel(rid) + 1;
         msg = `${RELIC_MAP[rid].name}升到 Lv${this.relicLevel(rid)}`;
+        break;
+      }
+      case 'reforge': {
+        const f = typeof target === 'number' ? this.findUnit(target) : null;
+        if (!f || !(f.unit.qual ?? 0) || !f.unit.affixes?.length) return null;
+        const q = f.unit.qual as Quality;
+        f.unit.affixes = f.unit.affixes.map((x) => ({ k: x.k, v: Math.round(rollAffixValue(this.rng, x.k, q) * (1 + 0.15 * (f.unit.star - 1))) }));
+        msg = `${partnerDef(f.unit.defId).name}的词条数值重新随机了`;
         break;
       }
       case 'scout':
@@ -1206,7 +1273,7 @@ export class Game {
     if (it.type === 'potion' && this.potionsLeft() <= 0) return 'limit';
     switch (it.type) {
       case 'partner':
-        if (!this.acquire(it.id, it.star ?? 1)) return 'full';
+        if (!this.acquire(it.id, it.star ?? 1, it.qual === undefined ? undefined : { qual: it.qual, affixes: it.affixes ?? [] })) return 'full';
         break;
       case 'relic': {
         const r = this.addRelic(it.id);
@@ -1275,12 +1342,21 @@ export class Game {
   }
 
   /** 获得一个 ★1 伙伴：自动合成，优先上阵，否则进仓库。都放不下返回 false */
-  acquire(defId: string, star: Star = 1): boolean {
-    const u: Unit = { uid: this.s.nextUid++, defId, star };
-    const same = this.allUnits().filter((x) => x.defId === defId && x.star === star);
-    if (same.length >= 2 && star < 3) {
-      this.mergeInto(u, same);
-      return true;
+  acquire(defId: string, star: Star = 1, extra?: { qual: Quality; affixes: Affix[] }): boolean {
+    const u: Unit = { uid: this.s.nextUid++, defId, star, ...(extra ? { qual: extra.qual, affixes: extra.affixes.map((a) => ({ ...a })) } : this.isTower ? { qual: 0, affixes: [] } : {}) };
+    if (this.isTower) {
+      // 爬塔：同名 + 同品质 + 同星级，2 个合成升一星
+      const twin = this.allUnits().find((x) => x.defId === defId && x.star === star && (x.qual ?? 0) === (u.qual ?? 0));
+      if (twin && star < 3) {
+        this.mergeTower(u, twin);
+        return true;
+      }
+    } else {
+      const same = this.allUnits().filter((x) => x.defId === defId && x.star === star);
+      if (same.length >= 2 && star < 3) {
+        this.mergeInto(u, same);
+        return true;
+      }
     }
     const spot = findSpot(this.s.board, this.unlocked, defId);
     if (spot) {
@@ -1339,6 +1415,26 @@ export class Game {
   }
 
   /** 新单位 + 两个同名同星 → 升一星（保留在阵上的那个位置） */
+  /** 爬塔合成：两张同名同品质同星 → 升一星。保留更好的一组词条，数值再 +15% */
+  private mergeTower(newUnit: Unit, twin: Placed) {
+    const q = (twin.qual ?? 0) as Quality;
+    const best = affixScore(newUnit.affixes ?? [], q) > affixScore(twin.affixes ?? [], q) ? newUnit.affixes ?? [] : twin.affixes ?? [];
+    const ench = [twin, newUnit].flatMap((x) => enchantsOf(x));
+    if (newUnit.perm) for (const [k, v] of Object.entries(newUnit.perm)) (twin.perm ??= {})[k as Stat] = ((twin.perm ?? {})[k as Stat] ?? 0) + (v as number);
+    twin.star = (twin.star + 1) as Star;
+    twin.affixes = best.map((a) => ({ k: a.k, v: Math.round(a.v * 1.15) }));
+    setEnchants(twin, mergeEnchants(ench, enchantSlots(twin.star)));
+    this.s.stats.merges++;
+    this.lastMerge = { defId: twin.defId, star: twin.star };
+    this.runTriggers(twin, 'starUp');
+    // 升星后可能继续合成
+    const again = this.allUnits().find((x) => x.uid !== twin.uid && x.defId === twin.defId && x.star === twin.star && (x.qual ?? 0) === q);
+    if (again && twin.star < 3) {
+      this.removeUnit(twin.uid);
+      this.mergeTower(twin, again);
+    }
+  }
+
   private mergeInto(newUnit: Unit, same: Placed[]) {
     const onBoard = same.filter((x) => this.s.board.some((b) => b.uid === x.uid));
     const keep = onBoard[0] ?? same[0];
@@ -1587,6 +1683,55 @@ export class Game {
     if (this.s.confidence <= 0) this.s.confidence = 1; // 奇遇不会直接结束冒险
     ph.result = msg;
     return msg;
+  }
+
+  // ───────── 词条工坊（爬塔） ─────────
+  /** 工坊三种服务的价格（随楼层上涨，同一个工坊用得越多越贵） */
+  forgeCost(kind: 'reroll' | 'reset' | 'upgrade', u: Unit): number {
+    const ph = this.s.phase;
+    const uses = ph.kind === 'forge' ? ph.uses : 0;
+    const q = u.qual ?? 0;
+    const base = kind === 'reroll' ? 3 : kind === 'reset' ? 5 : [8, 14, 22][q] ?? 99;
+    return Math.round((base + uses * 2) * this.towerInflation);
+  }
+
+  /** 洗练：数值重随 / 重铸：种类和数值都重随 / 升品：品质 +1 并多一条词条 */
+  forge(kind: 'reroll' | 'reset' | 'upgrade', uid: number): string | null {
+    const ph = this.s.phase;
+    const f = this.findUnit(uid);
+    if (ph.kind !== 'forge' || !f) return null;
+    const u = f.unit;
+    const q = (u.qual ?? 0) as Quality;
+    if (kind !== 'upgrade' && q === 0) return '普通品质没有词条，先提升品质';
+    if (kind === 'upgrade' && q >= 3) return '已经是传说品质';
+    const cost = this.forgeCost(kind, u);
+    if (this.s.gold < cost) return '金币不足';
+    this.s.gold -= cost;
+    ph.uses++;
+    const starMul = 1 + 0.15 * (u.star - 1);
+    const name = partnerDef(u.defId).name;
+    if (kind === 'reroll') {
+      u.affixes = (u.affixes ?? []).map((x) => ({ k: x.k, v: Math.round(rollAffixValue(this.rng, x.k, q) * starMul) }));
+      return `${name}：词条数值已洗练`;
+    }
+    if (kind === 'reset') {
+      u.affixes = rollAffixes(this.rng, q).map((x) => ({ k: x.k, v: Math.round(x.v * starMul) }));
+      return `${name}：词条已重铸`;
+    }
+    const nq = (q + 1) as Quality;
+    u.qual = nq;
+    // 原有词条按新品质重新取值，再加一条新词条
+    const kinds = (u.affixes ?? []).map((x) => x.k);
+    const fresh = this.rng.sample(AFFIX_KINDS.filter((k) => !kinds.includes(k)), 1);
+    u.affixes = [...kinds, ...fresh].map((k) => ({ k, v: Math.round(rollAffixValue(this.rng, k, nq) * starMul) }));
+    // 品质变了，可能和另一张同名同品质同星的合成
+    const twin = this.allUnits().find((x) => x.uid !== u.uid && x.defId === u.defId && x.star === u.star && (x.qual ?? 0) === nq);
+    if (twin && u.star < 3) {
+      this.removeUnit(u.uid);
+      this.mergeTower(u, twin);
+      return `${name}提升到${['普通', '精良', '史诗', '传说'][nq]}，并和另一张合成升星！`;
+    }
+    return `${name}提升到${['普通', '精良', '史诗', '传说'][nq]}`;
   }
 
   /** 失去最弱的一个伙伴（至少留一个在阵上），返回名字 */

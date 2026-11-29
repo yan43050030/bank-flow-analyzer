@@ -128,6 +128,9 @@ export interface Unit {
   enchant?: EnchantKind;
   enchantLv?: 1 | 2 | 3;
   perm?: Partial<Record<Stat, number>>; // 局内永久成长
+  /** 爬塔模式：品质（0 普通 / 1 精良 / 2 史诗 / 3 传说）和随机词条 */
+  qual?: number;
+  affixes?: { k: import('./affix').AffixKind; v: number }[];
 }
 
 export interface Placed extends Unit {

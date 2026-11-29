@@ -86,7 +86,10 @@ export class Battle {
 
   private makeHero(l: Loadout): HeroState {
     const fx = mergeEffects(l.effects);
-    const maxHp = l.maxHp + (fx.hpPlus ?? 0);
+    // 爬塔词条：活力（最大生命）、守护（开战护甲）
+    const aff = (k: string) => l.board.reduce((n, p) => n + (p.affixes ?? []).filter((a) => a.k === k).reduce((m, a) => m + a.v, 0), 0);
+    fx.startShield = (fx.startShield ?? 0) + aff('guard');
+    const maxHp = l.maxHp + (fx.hpPlus ?? 0) + aff('vigor');
     return { name: l.name, icon: l.icon, maxHp, hp: maxHp, shield: 0, poison: 0, burn: 0, regen: 0, fx };
   }
 
@@ -99,7 +102,8 @@ export class Battle {
       const fx = this.heroes[side].fx;
       const def = partnerDef(p.defId);
       const racePct: Partial<Record<Race, number>> = { dragon: fx.dragonPct, plant: fx.plantPct, spirit: fx.spiritPct, mech: fx.mechPct, beast: fx.beastPct };
-      const extra = (def.cd === undefined ? fx.triggerPct ?? 0 : 0) + (def.size === 'l' ? fx.bigValuePct ?? 0 : 0) + (racePct[def.race] ?? 0);
+      const affPower = (p.affixes ?? []).filter((a) => a.k === 'power').reduce((n, a) => n + a.v, 0);
+      const extra = (def.cd === undefined ? fx.triggerPct ?? 0 : 0) + (def.size === 'l' ? fx.bigValuePct ?? 0 : 0) + (racePct[def.race] ?? 0) + affPower;
       return {
         uid: p.uid,
         side,
@@ -132,6 +136,16 @@ export class Battle {
   private initBonus(def: PartnerDef, p: Placed, fx: RelicEffect): Partial<Record<Stat, number>> {
     const b: Partial<Record<Stat, number>> = { crit: (def.crit ?? 0) + (def.race === 'beast' ? fx.beastCrit ?? 0 : 0), critDmg: def.critDmg ?? 0 };
     for (const [k, v] of Object.entries(p.perm ?? {})) b[k as Stat] = (b[k as Stat] ?? 0) + (v as number);
+    // 爬塔词条
+    for (const a of p.affixes ?? []) {
+      if (a.k === 'haste') b.cdPct = (b.cdPct ?? 0) + a.v;
+      else if (a.k === 'crit') b.crit = (b.crit ?? 0) + a.v;
+      else if (a.k === 'critDmg') b.critDmg = (b.critDmg ?? 0) + a.v;
+      else if (a.k === 'flat') {
+        const main = def.actions.find((x) => !isTimeKind(x.kind)) ?? def.triggers?.flatMap((t) => t.actions ?? []).find((x) => !isTimeKind(x.kind));
+        if (main) b[main.kind] = (b[main.kind] ?? 0) + a.v;
+      }
+    }
     return b;
   }
 

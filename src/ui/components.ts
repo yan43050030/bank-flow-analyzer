@@ -3,6 +3,7 @@ import { RACE_INFO, partnerDef } from '../data/partners';
 import { RELIC_MAP } from '../data/relics';
 import { COLS, ROWS, cellKey, defSpan } from '../core/grid';
 import { isTimeKind, mainKind, scaleAction, scaledCd } from '../core/stats';
+import { AFFIX_CFG, QUALITY_NAME, affixRoll, affixText, type Affix, type Quality } from '../core/affix';
 import { ENCHANT_BASE, enchantDesc, enchantName, enchantSlots, enchantsOf, type Ench } from '../core/enchant';
 import { KIND_CLASS, describe, sizeLabel, typeLabel } from './describe';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
@@ -88,7 +89,7 @@ export function tileHTML(u: Unit, opts: { selected?: boolean; battle?: boolean; 
   const top = es[0];
   const ench = top ? ` ench ench-${top.k} elv-${top.lv}${es.length > 1 ? ' multi' : ''}` : '';
   const vars = es.map((e, i) => `--ench${i ? i + 1 : ''}:${ENCHANT_BASE[e.k].color};`).join('');
-  return `<div class="tile r-${def.race} sz-${def.size} or-${def.orient} t${def.tier} s${u.star}${opts.selected ? ' sel' : ''}${ench}" style="${vars}${pos}" data-uid="${u.uid}" data-def="${def.id}" data-side="${opts.side ?? 0}">
+  return `<div class="tile r-${def.race} sz-${def.size} or-${def.orient} t${def.tier} s${u.star}${opts.selected ? ' sel' : ''}${ench}${u.qual !== undefined ? ' qual-' + u.qual : ''}" style="${vars}${pos}" data-uid="${u.uid}" data-def="${def.id}" data-side="${opts.side ?? 0}">
     ${artOrIcon(def.id, def.art, 't-art', def.icon)}<i class="t-frame"></i>
     <span class="t-name">${esc(def.name)}</span>
     ${u.star > 1 ? `<span class="t-star">${stars(u.star)}</span>` : ''}
@@ -220,17 +221,26 @@ export function bgStyle(name: string) {
 }
 
 /** 紧凑伙伴卡（商店 / 奖励并排显示），点图看详情 */
-export function miniCardHTML(defId: string, star: Star = 1, footer = '', owned = 0) {
+export function miniCardHTML(defId: string, star: Star = 1, footer = '', owned = 0, aff?: { qual?: number; affixes?: Affix[] }) {
   const def = partnerDef(defId);
   const d = describe(def, star);
   const merge = owned > 0 ? `<span class="mc-merge">已有 ${owned}/3${owned >= 2 ? ' · 再买升★2' : ''}</span>` : '';
-  return `<div class="mcard t${def.tier} r-${def.race}${owned >= 2 ? ' will-merge' : ''}" data-act="detail" data-def="${defId}" data-star="${star}">
+  const q = aff?.qual;
+  return `<div class="mcard t${def.tier} r-${def.race}${owned >= 2 ? ' will-merge' : ''}${q !== undefined ? ' qual-' + q : ''}" data-act="detail" data-def="${defId}" data-star="${star}">
     <button class="mc-art" data-act="detail" data-def="${defId}" data-star="${star}" aria-label="查看${esc(def.name)}详情">${artOrIcon(def.id, def.art, '', def.icon)}${sizeBadgeHTML(def)}${cdGem(def, star)}${statChips(def, star, 3)}${merge}</button>
     <b class="mc-name">${esc(def.name)}${star > 1 ? ` <span class="pc-star">${stars(star)}</span>` : ''}</b>
     <span class="mc-tags">${RACE_INFO[def.race].name} · ${sizeLabel(def)}${d.cd !== undefined ? ` · ${d.cd}s` : ''}</span>
     <span class="mc-text">${richText(d.lines.join('；'))}</span>
     ${footer}
+    ${q !== undefined ? `<span class="mc-affix"><b class="qn">${QUALITY_NAME[q]}</b>${(aff?.affixes ?? []).map((a) => `<i>${esc(AFFIX_CFG[a.k].fmt(a.v))}</i>`).join('') || '<i class="none">无词条</i>'}</span>` : ''}
   </div>`;
+}
+
+/** 伙伴身上的词条（爬塔），详情页用 */
+export function affixLinesHTML(u: { qual?: number; affixes?: Affix[]; star: number }): string {
+  if (u.qual === undefined) return '';
+  const q = u.qual as Quality;
+  return `<div class="dt-affix qual-${q}"><b>${QUALITY_NAME[q]}品质</b>${(u.affixes ?? []).map((a) => `<div class="af-line"><span>${esc(affixText(a))}</span><i class="af-roll" style="--r:${Math.round(affixRoll(a, q) * 100)}%"></i></div>`).join('') || '<div class="muted small">没有词条（在词条工坊提升品质可获得）</div>'}</div>`;
 }
 
 export function miniRelicHTML(id: string, footer = '') {

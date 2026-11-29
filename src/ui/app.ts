@@ -33,8 +33,9 @@ function dailyInfo() {
   for (const ch of 'hdqx-daily-' + date) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
   return { date, seed: h, heroId: HEROES[h % HEROES.length].id };
 }
-import { avatarHTML, enchantLinesHTML, richText, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
+import { affixLinesHTML, avatarHTML, enchantLinesHTML, richText, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
 import { mountBattle } from './battleView';
+import { QUALITY_NAME } from '../core/affix';
 import { uiK } from './scale';
 import { RULES_HTML, CREDITS_HTML } from './rules';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
@@ -61,6 +62,8 @@ interface UiState {
   llmRound?: number;
   llmLog?: string;
   voiceScene?: string;
+  /** 词条工坊选中的伙伴 */
+  forgeUid?: number;
   newAch?: Achievement[];
   lastChampion?: Champion;
 }
@@ -201,9 +204,10 @@ export class App {
       ${IMAGES.ui_logo ? `<img class="logo-img" src="${IMAGES.ui_logo}" alt="荒灯棋匣">` : '<div class="logo"><span>荒灯</span><span>棋匣</span></div>'}
       <p class="sub">点亮荒原的灯 · 格子编队 · 自动对决</p>
       <nav class="home-menu">
-        ${canContinue ? `<button class="btn pri big menu-continue" data-act="continue">继续冒险 <small>${g!.hero.name} · ${g!.s.vs ? `对战 · 灯火 ${g!.s.vs.lamp[0]}:${g!.s.vs.lamp[1]}` : g!.isStory ? g!.chapter.name : '奖杯 ' + g!.s.trophies + '/' + TROPHIES_TO_WIN}</small></button>` : ''}
+        ${canContinue ? `<button class="btn pri big menu-continue" data-act="continue">继续冒险 <small>${g!.hero.name} · ${g!.s.vs ? `对战 · 灯火 ${g!.s.vs.lamp[0]}:${g!.s.vs.lamp[1]}` : g!.isTower ? `爬塔 · 第 ${g!.floor} 层` : g!.isStory ? g!.chapter.name : '奖杯 ' + g!.s.trophies + '/' + TROPHIES_TO_WIN}</small></button>` : ''}
         ${item('pick-mode', UI_ICON.arena, '经典模式', '每段旅程尽头是擂台，集齐 7 座奖杯', ' data-mode="classic"')}
         ${item('pick-mode', UI_ICON.boss, '故事模式', `5 章剧情，章末挑战首领${this.meta.storyWins ? ` · 已通关 ${this.meta.storyWins} 次` : ''}`, ' data-mode="story"')}
+        ${item('pick-mode', UI_ICON.tower, '爬塔模式', `无尽高塔 · 品质与随机词条 · 2 合 1 升星${this.meta.towerBest ? ` · 最高第 ${this.meta.towerBest} 层` : ''}`, ' data-mode="tower"')}
         ${item('pick-mode', UI_ICON.duel, '对战模式', '灯火对决 / 竞速对决 · 和电脑一决高下', ' data-mode="versus"')}
         ${item('daily', UI_ICON.treasure, '每日挑战', `今日主角 ${HERO_MAP[d.heroId].name}${dr ? (dr.won ? ' · 已通关' : ` · 最佳 ${dr.trophies} 杯`) : ''}`)}
         <div class="menu-row">
@@ -233,7 +237,7 @@ export class App {
     const chip = (k: string, v: string, on: boolean, label: string) => `<button class="chip-opt${on ? ' on' : ''}" data-act="setup" data-k="${k}" data-v="${v}">${label}</button>`;
     const full = IMAGES['hero_' + h.id + '_full'];
     this.root.innerHTML = `<div class="hero-select"${bgStyle(st.mode === 'story' ? 'ch1' : 'title')}>
-      <div class="hs-top"><button class="btn ghost sm" data-act="to-title">‹ 返回</button><b>${st.mode === 'story' ? '故事模式' : st.mode === 'versus' ? '对战模式' : '经典模式'} · 选择主角</b><span></span></div>
+      <div class="hs-top"><button class="btn ghost sm" data-act="to-title">‹ 返回</button><b>${st.mode === 'story' ? '故事模式' : st.mode === 'versus' ? '对战模式' : st.mode === 'tower' ? '爬塔模式' : '经典模式'} · 选择主角</b><span></span></div>
       <div class="hs-stage" data-swipe="hero">
         ${full ? `<img class="hs-art" src="${full}" alt="${esc(h.name)}" draggable="false">` : `<div class="hs-art-ava">${avatarHTML(h.art, h.icon, 'hero-big', 'hero_' + h.id)}</div>`}
         <button class="hs-nav prev" data-act="hero-nav" data-d="-1" aria-label="上一个">‹</button>
@@ -307,7 +311,7 @@ export class App {
             <div class="hud-stats">
               <span class="hs-gold" title="金币">${svgIcon(UI_ICON.coin, 'ui-ic gold')}${s.gold}</span>
               ${s.vs?.kind === 'arena' ? '' : `<span class="hs-conf" title="信心（输一场扣 1）">${'♥'.repeat(Math.max(0, s.confidence))}<s>${'♥'.repeat(Math.max(0, g.maxConf - s.confidence))}</s></span>`}
-              ${s.vs?.kind === 'arena' ? `<span class="hs-cup" title="回合">${svgIcon(UI_ICON.duel, 'ui-ic gold')}第 ${s.vs.round} 回合</span>` : g.isStory ? `<span class="hs-cup" title="章节">${svgIcon(UI_ICON.boss, 'ui-ic gold')}${CHAPTERS.indexOf(g.chapter) + 1}/${CHAPTERS.length}</span>` : `<span class="hs-cup" title="奖杯">${svgIcon(UI_ICON.arena, 'ui-ic gold')}${s.trophies}/${TROPHIES_TO_WIN}</span>`}
+              ${g.isTower ? `<span class="hs-cup" title="楼层">${svgIcon(UI_ICON.tower, 'ui-ic gold')}第 ${g.floor} 层</span>` : s.vs?.kind === 'arena' ? `<span class="hs-cup" title="回合">${svgIcon(UI_ICON.duel, 'ui-ic gold')}第 ${s.vs.round} 回合</span>` : g.isStory ? `<span class="hs-cup" title="章节">${svgIcon(UI_ICON.boss, 'ui-ic gold')}${CHAPTERS.indexOf(g.chapter) + 1}/${CHAPTERS.length}</span>` : `<span class="hs-cup" title="奖杯">${svgIcon(UI_ICON.arena, 'ui-ic gold')}${s.trophies}/${TROPHIES_TO_WIN}</span>`}
             </div>
             <div class="hud-exp" title="经验"><i style="width:${expPct}%"></i><span>Lv${s.level} · ${s.level >= MAX_LEVEL ? '满级' : `${s.exp}/${expToNext(s.level)}`}</span></div>
             <div class="hud-bottom">
@@ -453,6 +457,36 @@ export class App {
     if (!this.vsTimer) this.vsTimer = window.setInterval(tick, 250);
   }
 
+  /** 词条工坊（爬塔）：选一个伙伴，洗练 / 重铸 / 升品 */
+  private forgeHTML(): string {
+    const g = this.game!;
+    const ph = g.s.phase;
+    if (ph.kind !== 'forge') return '';
+    const units = g.allUnits();
+    const sel = units.find((u) => u.uid === this.ui.forgeUid) ?? units[0];
+    const row = (u: Placed) => {
+      const d = partnerDef(u.defId);
+      const q = u.qual ?? 0;
+      return `<button class="fg-unit qual-${q}${sel && u.uid === sel.uid ? ' on' : ''}" data-act="forge-pick" data-uid="${u.uid}">${artOrIcon(d.id, d.art, 'fg-ava', d.icon)}<span><b>${esc(d.name)}${'★'.repeat(u.star)}</b><small>${QUALITY_NAME[q]} · ${(u.affixes ?? []).length} 条词条</small></span></button>`;
+    };
+    const btn = (kind: 'reroll' | 'reset' | 'upgrade', label: string, hint: string, off: boolean) => {
+      const cost = sel ? g.forgeCost(kind, sel) : 0;
+      return `<button class="btn ev-opt${off ? '' : ' pri'}" data-act="forge-do" data-kind="${kind}" ${off || g.s.gold < cost ? 'disabled' : ''}><b>${label}${off ? '' : ` · ${cost} 金`}</b><small>${hint}</small></button>`;
+    };
+    const q = sel?.qual ?? 0;
+    return `<div class="forge">
+      <div class="st-head"><b>${svgIcon(UI_ICON.forge, 'ui-ic gold')} 词条工坊</b><button class="btn sm pri" data-act="leave">离开</button></div>
+      <div class="fg-list">${units.map(row).join('')}</div>
+      ${sel ? `<div class="fg-detail">${affixLinesHTML(sel)}</div>
+      <div class="ev-opts fg-opts">
+        ${btn('reroll', '洗练', '词条种类不变，数值重新随机', q === 0)}
+        ${btn('reset', '重铸', '词条种类和数值都重新随机', q === 0)}
+        ${btn('upgrade', '提升品质', q >= 3 ? '已经是传说品质' : `升到${QUALITY_NAME[q + 1]}，词条按新品质重算并多一条`, q >= 3)}
+      </div>` : '<p class="muted">没有伙伴</p>'}
+      <p class="muted small center">每次使用后，这个工坊的价格 +2（随楼层上涨）</p>
+    </div>`;
+  }
+
   /** 对决结算 */
   private vsResultHTML(): string {
     const g = this.game!;
@@ -469,6 +503,11 @@ export class App {
       ${ph.note ? `<p class="muted">${esc(ph.note)}</p>` : ''}
       <button class="btn pri big wide" data-act="leave">${ended ? '查看结果' : vs.kind === 'arena' ? '下一回合' : '继续冒险'}</button>
     </div>`;
+  }
+
+  /** 爬塔：已有同名同品质 ★1 → 再买一张就合成（显示成"已有 2/3"一样的高亮） */
+  private ownedTwin(defId: string, q: number) {
+    return this.game!.allUnits().some((u) => u.defId === defId && u.star === 1 && (u.qual ?? 0) === q) ? 2 : 0;
   }
 
   /** 已拥有的同名 ★1 数量（用于提示合成进度） */
@@ -493,8 +532,8 @@ export class App {
       case 'map': {
         const N = g.steps;
         const isBoss = g.goal === 'boss';
-        const goalName = isBoss ? `首领「${g.chapter.boss.name}」` : '奖杯擂台';
-        const head = g.isStory ? `第 ${CHAPTERS.indexOf(g.chapter) + 1} 章 · ${g.chapter.name} <small>${(s.segment % SEGMENTS_PER_CHAPTER) + 1}/${SEGMENTS_PER_CHAPTER}</small>` : `第 ${s.segment + 1} 段旅程`;
+        const goalName = isBoss ? `首领「${g.chapter.boss.name}」` : g.isTower ? `第 ${g.floor} 层守层者` : '奖杯擂台';
+        const head = g.isTower ? `爬塔 · 第 ${g.floor} 层 <small>${(this.meta.towerBest ?? 0) ? `最高 ${this.meta.towerBest}` : ''}</small>` : g.isStory ? `第 ${CHAPTERS.indexOf(g.chapter) + 1} 章 · ${g.chapter.name} <small>${(s.segment % SEGMENTS_PER_CHAPTER) + 1}/${SEGMENTS_PER_CHAPTER}</small>` : `第 ${s.segment + 1} 段旅程`;
         const atGoal = s.step >= N && !s.detour;
         const trail = (s.trail ?? []).slice(0, s.step);
         // 坐标（百分比）：足迹在底部，从左往右；选项在中间；终点在顶部
@@ -519,7 +558,7 @@ export class App {
           `<button class="map-node n-${t}${cls}" data-act="node" data-node="${t}" style="left:${x}%;top:${y}%"><span class="mn-ic">${artOrIcon('node_' + t, UI_ICON[t], 'node-ic')}</span><b>${NODE_INFO[t].name}</b><small>${NODE_INFO[t].desc}</small></button>`;
         const goalHtml = atGoal
           ? node(g.goal, 50, goalY, ' goal big')
-          : `<div class="map-node goal n-${g.goal}" style="left:50%;top:${goalY}%"><span class="mn-ic">${artOrIcon('node_' + g.goal, UI_ICON[g.goal], 'node-ic')}</span><b>${isBoss ? g.chapter.boss.name : '奖杯擂台'}</b></div>`;
+          : `<div class="map-node goal n-${g.goal}" style="left:50%;top:${goalY}%"><span class="mn-ic">${artOrIcon('node_' + g.goal, UI_ICON[g.goal], 'node-ic')}</span><b>${isBoss ? g.chapter.boss.name : g.isTower ? '守层者' : '奖杯擂台'}</b></div>`;
         return `<div class="map scroll-map${IMAGES.map_scroll ? ' has-art' : ''}"${IMAGES.map_scroll ? ` style="--scroll:url('${new URL(IMAGES.map_scroll, location.href).href}')"` : ''}>
           <div class="sm-roll top"></div>
           <div class="sm-head"><span>${head}</span><small>${s.detour ? `整顿发育：还有 ${s.detour} 步回到${goalName}面前（首领已被削弱 ${(s.bossLosses ?? 0) * 10}%）` : atGoal ? `前方就是${goalName}，赢下它！` : `还有 ${N - s.step} 步到达${goalName}`}</small></div>
@@ -542,6 +581,8 @@ export class App {
       }
       case 'vsResult':
         return this.vsResultHTML();
+      case 'forge':
+        return this.forgeHTML();
       case 'shop':
         return `<div class="shop">
           <div class="st-head"><b>${s.vs?.kind === 'arena' ? `${svgIcon(UI_ICON.duel, 'ui-ic gold')} 第 ${s.vs.round} 回合 · 备战 <span class="vs-timer">${VS_PREP_SECONDS}s</span>` : ph.variant === 'enchanter' ? `${svgIcon(UI_ICON.enchanter, 'ui-ic gold')} 附魔工坊` : `${svgIcon(UI_ICON.shop, 'ui-ic gold')} 旅行商人`}</b><span><button class="btn sm" data-act="refresh">刷新 ${(s.freeRefresh ?? 0) > 0 ? `（免费 ×${s.freeRefresh}）` : g.refreshCost() ? g.refreshCost() + '金' : '（免费）'}</button> <button class="btn sm pri" data-act="leave">${s.vs?.kind === 'arena' ? '开战 ▶' : '离开'}</button></span></div>
@@ -550,7 +591,7 @@ export class App {
             const p = g.priceOf(it);
             const capped = ((it.type === 'enchant' || it.type === 'mystery') && g.enchantBuysLeft() <= 0) || (it.type === 'potion' && g.potionsLeft() <= 0);
             const buy = it.sold ? '<div class="sold">已售出</div>' : capped ? '<div class="sold">已达限购</div>' : `<button class="btn sm pri buy" data-act="buy" data-i="${i}" ${s.gold < p ? 'disabled' : ''}>${p !== it.price ? `<s>${it.price}</s> ` : ''}${p} 金</button>`;
-            if (it.type === 'partner') return miniCardHTML(it.id, it.star ?? 1, buy, (it.star ?? 1) === 1 ? this.owned1(it.id) : 0);
+            if (it.type === 'partner') return miniCardHTML(it.id, it.star ?? 1, buy, (it.star ?? 1) === 1 ? (g.isTower ? this.ownedTwin(it.id, it.qual ?? 0) : this.owned1(it.id)) : 0, g.isTower ? { qual: it.qual, affixes: it.affixes } : undefined);
             if (it.type === 'relic') return miniRelicHTML(it.id, buy.replace('金</button>', `金${g.s.relics.includes(it.id) ? ' · 升级' : ''}</button>`));
             if (it.type === 'enchant') { const k = it.id as keyof typeof ENCHANTS; return miniItemHTML(UI_ICON.enchant, enchantName(k, it.lv), `${enchantDesc(k, it.lv)}。买下后点一个伙伴施加；每个伙伴的附魔槽数 = 星级（★1 一个、★2 两个、★3 三个），施加时在区间内随机（10% 几率完美、10% 几率最低）；同种附魔可以叠加，合成升星时附魔都会保留。`, buy, 'enchant_' + it.id, `ench-card elv-${it.lv ?? 3}`, ENCHANT_BASE[k].color); }
             if (it.type === 'item') { const d = ITEM_MAP[it.id as ItemId]; return miniItemHTML(UI_ICON[('item_' + d.id) as keyof typeof UI_ICON], d.name, `${d.desc}。买下后放进背包，需要时使用（背包最多 ${BAG_SIZE} 个）。`, buy, 'item_' + d.id, 'bag-card'); }
@@ -642,7 +683,7 @@ export class App {
     const f = g.findUnit(uid);
     if (!f) return;
     const u = f.unit;
-    const ench = enchantLinesHTML(u, u.star) + this.livePreviewHTML(uid, f.where === 'board');
+    const ench = affixLinesHTML(u) + enchantLinesHTML(u, u.star) + this.livePreviewHTML(uid, f.where === 'board');
     const actions = `<div class="info-btns">
       ${f.where === 'board' ? `<button class="btn" data-act="to-bench" data-uid="${uid}">放回仓库</button>` : `<button class="btn" data-act="auto-place" data-uid="${uid}">上阵</button>`}
       <button class="btn warn" data-act="sell" data-uid="${uid}">出售 +${sellPrice(u)} 金</button></div>`;
@@ -891,11 +932,11 @@ export class App {
     this.root.innerHTML = `<div class="over ${ph.won ? 'win' : 'lose'}"${bgStyle(g.isStory ? this.mapBg() : 'title')}>
       ${full ? `<img class="ov-hero" src="${full}" alt="" draggable="false">` : `<div class="ov-ava">${avatarHTML(g.hero.art, g.hero.icon, 'hero-big', 'hero_' + g.hero.id)}</div>`}
       <div class="ov-body">
-      <h1 class="ov-title">${g.s.vs ? (ph.won ? '对战胜利' : '对战失败') : ph.won ? '冒险成功' : '旅途终结'}</h1>
+      <h1 class="ov-title">${g.isTower ? '高塔之旅结束' : g.s.vs ? (ph.won ? '对战胜利' : '对战失败') : ph.won ? '冒险成功' : '旅途终结'}</h1>
       <p class="ov-sub">${ph.note ? esc(ph.note) : ph.won ? (g.isStory ? '荒原的灯，全部重新亮起。' : '你集齐了 7 座奖杯！') : '信心耗尽，这次就到这里。'}</p>
       <div class="ov-chips">
         ${chip(g.hero.name, `Lv${g.s.level} · ${CONFIG.difficulty[g.s.difficulty].name}`)}
-        ${g.s.vs ? chip(`${g.s.vs.lamp[0]} : ${g.s.vs.lamp[1]}`, '灯火') + chip(g.s.vs.history.length, '对决场次') : g.isStory ? chip(`${g.s.bosses ?? 0}/${CHAPTERS.length}`, '击败首领') : chip(`${g.s.trophies}/${TROPHIES_TO_WIN}`, '奖杯')}
+        ${g.isTower ? chip(`第 ${g.floor} 层`, `通过 ${g.s.trophies} 层 · 最高 ${Math.max(this.meta.towerBest ?? 0, g.floor)}`) : g.s.vs ? chip(`${g.s.vs.lamp[0]} : ${g.s.vs.lamp[1]}`, '灯火') + chip(g.s.vs.history.length, '对决场次') : g.isStory ? chip(`${g.s.bosses ?? 0}/${CHAPTERS.length}`, '击败首领') : chip(`${g.s.trophies}/${TROPHIES_TO_WIN}`, '奖杯')}
         ${chip(`${g.s.stats.wins}/${g.s.stats.battles}`, '战斗胜场')}
         ${chip(g.s.stats.merges, '合成升星')}
       </div>
@@ -1160,7 +1201,7 @@ export class App {
       case 'pick-mode':
       case 'new': {
         this.meta.setup ??= { mode: 'classic', difficulty: 'normal', races: [...ALL_RACES] };
-        if (el.dataset.mode) this.meta.setup.mode = el.dataset.mode as 'classic' | 'story' | 'versus';
+        if (el.dataset.mode) this.meta.setup.mode = el.dataset.mode as 'classic' | 'story' | 'versus' | 'tower';
         if (el.dataset.hero) this.ui.newHero = el.dataset.hero;
         this.ui.newHero ??= HEROES[0].id;
         saveMeta(this.meta);
@@ -1182,7 +1223,7 @@ export class App {
       case 'setup': {
         const st = this.meta.setup!;
         const k = el.dataset.k!, v = el.dataset.v!;
-        if (k === 'mode') st.mode = v as 'classic' | 'story' | 'versus';
+        if (k === 'mode') st.mode = v as 'classic' | 'story' | 'versus' | 'tower';
         else if (k === 'vskind') st.vsKind = v as 'arena' | 'race';
         else if (k === 'vsai') st.vsAi = Number(v) as 0 | 1 | 2 | 3;
         else if (k === 'diff') st.difficulty = v as Difficulty;
@@ -1209,7 +1250,7 @@ export class App {
         const useLlm = st.mode === 'versus' && st.vsAi === 3;
         if (useLlm && !this.meta.deepseekKey) return this.act('deepseek', el);
         const versus = st.mode === 'versus' ? { kind: vsKind, aiLevel: (useLlm ? 2 : Math.min(2, st.vsAi ?? 1)) as 0 | 1 | 2, llm: useLlm } : undefined;
-        this.game = Game.newRun(this.ui.newHero!, undefined, { mode: versus ? (vsKind === 'arena' ? 'versus' : 'classic') : st.mode, difficulty: versus && vsKind === 'arena' ? 'normal' : st.difficulty, races, versus, championFight: !versus && this.meta.championFight !== false, blessing: st.blessing && BLESSINGS.some((b) => b.id === st.blessing && (this.meta.ach ?? []).includes(b.ach)) ? st.blessing : undefined });
+        this.game = Game.newRun(this.ui.newHero!, undefined, { mode: versus ? (vsKind === 'arena' ? 'versus' : 'classic') : st.mode, difficulty: versus && vsKind === 'arena' ? 'normal' : st.difficulty, races, versus, championFight: !versus && st.mode === 'classic' && this.meta.championFight !== false, blessing: st.blessing && BLESSINGS.some((b) => b.id === st.blessing && (this.meta.ach ?? []).includes(b.ach)) ? st.blessing : undefined });
         if (rm === 'rand3' || rm === 'rand4') setTimeout(() => this.toast('本局种族：' + races.map((r) => RACE_INFO[r].name).join('、')), 300);
         this.meta.runs++;
         saveMeta(this.meta);
@@ -1694,6 +1735,21 @@ export class App {
         this.toast(msg);
         break;
       }
+      case 'forge-pick':
+        this.ui.forgeUid = Number(el.dataset.uid);
+        break;
+      case 'forge-do': {
+        const uid = this.ui.forgeUid ?? g.allUnits()[0]?.uid;
+        if (uid === undefined) return;
+        const msg = g.forge(el.dataset.kind as 'reroll' | 'reset' | 'upgrade', uid);
+        if (msg) {
+          const ok = !/不足|没有|已经/.test(msg);
+          this.toast(msg, !ok);
+          if (ok) this.sfx(msg.includes('合成') ? 'merge' : 'levelup');
+          if (!g.findUnit(uid)) this.ui.forgeUid = undefined;
+        }
+        break;
+      }
       case 'auto-place':
         if (!g.autoPlace(Number(el.dataset.uid))) this.toast('阵上没有足够的空位', true);
         else this.sfx('place');
@@ -1806,8 +1862,9 @@ export class App {
     const g = this.game!;
     const won = g.s.phase.kind === 'over' && g.s.phase.won;
     if (won) { this.meta.wins++; if (g.isStory) this.meta.storyWins = (this.meta.storyWins ?? 0) + 1; }
+    if (g.isTower) this.meta.towerBest = Math.max(this.meta.towerBest ?? 0, g.floor);
     this.ui.lastChampion = undefined;
-    if (won && g.s.board.length && !g.isVersus) {
+    if (won && g.s.board.length && !g.isVersus && !g.isTower) {
       this.ui.lastChampion = g.championSnapshot();
       saveChampion(this.ui.lastChampion);
     }
