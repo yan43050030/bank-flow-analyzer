@@ -117,7 +117,12 @@ export class App {
     root.addEventListener('pointerdown', (e) => this.onPointerDown(e));
     window.addEventListener('pointermove', (e) => this.onPointerMove(e), { passive: false });
     window.addEventListener('pointerup', (e) => this.onPointerUp(e));
-    window.addEventListener('pointercancel', () => this.endDrag());
+    window.addEventListener('pointercancel', () => {
+      this.endDrag();
+      this.capDrag?.ghost?.remove();
+      this.capDrag = null;
+      this.root.querySelector('.game')?.classList.remove('dragging');
+    });
     document.addEventListener('pointerdown', () => audio.unlock(), { once: true });
     // 切到后台 / 退出时再存一次（平时每一步操作都会自动存档）
     // 切到后台 / 锁屏：暂停音乐和音效（安卓 WebView 不会自动暂停）
@@ -195,6 +200,9 @@ export class App {
 
   // ───────── 标题 / 选主角 ─────────
   title() {
+    this.drag = null;
+    this.capDrag = null;
+    this.clearGhosts();
     this.stopBattle?.();
     audio.music('town');
     const g = this.game;
@@ -286,7 +294,14 @@ export class App {
   }
 
   // ───────── 主界面 ─────────
+  /** 清掉拖动残留的影子（拖到一半界面切换时会留在屏幕上） */
+  private clearGhosts() {
+    if (this.drag?.started || this.capDrag?.started) return;
+    document.querySelectorAll('.drag-ghost').forEach((n) => n.remove());
+  }
+
   render() {
+    this.clearGhosts();
     const g = this.game;
     if (!g) return this.title();
     const s = g.s;
@@ -562,8 +577,8 @@ export class App {
   }
 
   /** 爬塔：已有同名同品质 ★1 → 再买一张就合成（显示成"已有 2/3"一样的高亮） */
-  private ownedTwin(defId: string, q: number) {
-    return this.game!.allUnits().some((u) => u.defId === defId && u.star === 1 && (u.qual ?? 0) === q) ? 2 : 0;
+  private ownedTwin(defId: string, q: number, star = 1) {
+    return this.game!.allUnits().some((u) => u.defId === defId && u.star === star && (u.qual ?? 0) === q) ? 2 : 0;
   }
 
   /** 已拥有的同名 ★1 数量（用于提示合成进度） */
@@ -648,7 +663,7 @@ export class App {
             const p = g.priceOf(it);
             const capped = ((it.type === 'enchant' || it.type === 'mystery') && g.enchantBuysLeft() <= 0) || (it.type === 'potion' && g.potionsLeft() <= 0);
             const buy = it.sold ? '<div class="sold">已售出</div>' : capped ? '<div class="sold">已达限购</div>' : `<button class="btn sm pri buy" data-act="buy" data-i="${i}" ${s.gold < p ? 'disabled' : ''}>${p !== it.price ? `<s>${it.price}</s> ` : ''}${p} 金</button>`;
-            if (it.type === 'partner') return miniCardHTML(it.id, it.star ?? 1, buy, (it.star ?? 1) === 1 ? (g.isTower ? this.ownedTwin(it.id, it.qual ?? 0) : this.owned1(it.id)) : 0, g.isTower ? { qual: it.qual, affixes: it.affixes } : undefined);
+            if (it.type === 'partner') { const html = miniCardHTML(it.id, it.star ?? 1, buy, g.isTower ? this.ownedTwin(it.id, it.qual ?? 0, it.star ?? 1) : (it.star ?? 1) === 1 ? this.owned1(it.id) : 0, g.isTower ? { qual: it.qual, affixes: it.affixes } : undefined); return g.isTower ? html.replace(/data-act="detail"/g, `data-act="shop-detail" data-i="${i}"`) : html; }
             if (it.type === 'relic') return miniRelicHTML(it.id, buy.replace('金</button>', `金${g.s.relics.includes(it.id) ? ' · 升级' : ''}</button>`));
             if (it.type === 'enchant') { const k = it.id as keyof typeof ENCHANTS; return miniItemHTML(UI_ICON.enchant, enchantName(k, it.lv), `${enchantDesc(k, it.lv)}。买下后点一个伙伴施加；每个伙伴的附魔槽数 = 星级（★1 一个、★2 两个、★3 三个），施加时在区间内随机（10% 几率完美、10% 几率最低）；同种附魔可以叠加，合成升星时附魔都会保留。`, buy, 'enchant_' + it.id, `ench-card elv-${it.lv ?? 3}`, ENCHANT_BASE[k].color); }
             if (it.type === 'item') { const d = ITEM_MAP[it.id as ItemId]; return miniItemHTML(UI_ICON[('item_' + d.id) as keyof typeof UI_ICON], d.name, `${d.desc}。买下后放进背包，需要时使用（背包最多 ${BAG_SIZE} 个）。`, buy, 'item_' + d.id, 'bag-card'); }
@@ -1638,6 +1653,14 @@ export class App {
           this.endRun();
         }
         return;
+      case 'shop-detail': {
+        // 爬塔商店：详情里带上品质和词条
+        const ph = g?.s.phase;
+        const it = ph?.kind === 'shop' ? ph.items[Number(el.dataset.i)] : undefined;
+        if (!it || it.type !== 'partner') return;
+        const star = (it.star ?? 1) as Star;
+        return this.modal(detailHTML(it.id, star, { enchant: affixLinesHTML({ qual: it.qual, affixes: it.affixes, star }) }));
+      }
       case 'detail': {
         const star = Number(el.dataset.star ?? 1) as Star;
         return this.modal(detailHTML(el.dataset.def!, star));

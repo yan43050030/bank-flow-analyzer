@@ -253,4 +253,4 @@ export type BattleEvent =
   | { t: number; type: 'destroy'; side: Side; uid: number; reason: 'durability' | 'expire' }
   | { t: number; type: 'spawn'; side: Side; uid: number; defId: string; star: Star; r: number; c: number }
   | { t: number; type: 'phase'; side: Side; name: string }
-  | { t: number; type: 'end'; winner: Side };
+  | { t: number; type: 'end'; winner: Side; draw?: boolean };

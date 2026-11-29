@@ -713,8 +713,8 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       res.hidden = false;
       res.innerHTML = `<div class="br-card ${won ? 'win' : 'lose'}"${bgStyle('battle')}>
         <div class="br-rays"></div>
-        <h2 class="br-title">${won ? '胜 利' : '失 败'}</h2>
-        <p class="br-sub">用时 ${b.t.toFixed(1)} 秒</p>
+        <h2 class="br-title">${won ? '胜 利' : b.draw ? '平 局' : '失 败'}</h2>
+        <p class="br-sub">用时 ${b.t.toFixed(1)} 秒${b.draw ? ' · 双方同归于尽，算作失败' : ''}</p>
         <div class="br-vs">${side(o.player, b.heroes[0], 'me')}<span class="br-x">VS</span>${side(o.enemy, b.heroes[1], 'foe')}</div>
         <div class="stats"><div class="st-head"><span class="st-tabs"><button class="st-tab on" data-sd="0">我方</button><button class="st-tab" data-sd="1">敌方</button></span><small>伤害 / 治疗 / 护甲 · 激活次数</small></div><div class="st-rows">${rowsOf(0)}</div></div>
         <div class="br-btns">${o.onReplay ? '<button class="btn" id="b-replay">回放</button>' : ''}<button class="btn pri" id="b-continue">${o.replay ? '返回' : '继续'}</button></div>

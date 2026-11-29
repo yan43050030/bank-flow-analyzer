@@ -66,6 +66,8 @@ export class Battle {
   events: BattleEvent[] = [];
   over = false;
   winner: Side | null = null;
+  /** 双方同时倒下（同归于尽）：算防守方（敌方）获胜 */
+  draw = false;
   private rng: Rng;
   private timers = [
     { poison: 0, burn: 0, regen: 0 },
@@ -395,7 +397,7 @@ export class Battle {
     }
     let winner: Side | null = null;
     if (a.hp <= 0 || b.hp <= 0) {
-      if (a.hp <= 0 && b.hp <= 0) winner = a.hp > b.hp ? 0 : 1;
+      if (a.hp <= 0 && b.hp <= 0) { winner = 1; this.draw = true; } // 同归于尽：不算胜利
       else winner = a.hp <= 0 ? 1 : 0;
     } else if (this.t - this.phaseT >= MAX_TIME) {
       winner = a.hp / a.maxHp > b.hp / b.maxHp ? 0 : 1;
@@ -403,7 +405,7 @@ export class Battle {
     if (winner !== null) {
       this.over = true;
       this.winner = winner;
-      this.emit({ t: this.t, type: 'end', winner });
+      this.emit({ t: this.t, type: 'end', winner, ...(this.draw ? { draw: true } : {}) });
     }
   }
 

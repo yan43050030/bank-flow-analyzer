@@ -226,7 +226,7 @@ export function bgStyle(name: string) {
 export function miniCardHTML(defId: string, star: Star = 1, footer = '', owned = 0, aff?: { qual?: number; affixes?: Affix[] }) {
   const def = partnerDef(defId);
   const d = describe(def, star);
-  const merge = owned > 0 ? `<span class="mc-merge">已有 ${owned}/3${owned >= 2 ? ' · 再买升★2' : ''}</span>` : '';
+  const merge = aff ? (owned > 0 ? `<span class="mc-merge">有同品质 · 买下合成★${star + 1}</span>` : '') : owned > 0 ? `<span class="mc-merge">已有 ${owned}/3${owned >= 2 ? ' · 再买升★2' : ''}</span>` : '';
   const q = aff?.qual;
   return `<div class="mcard t${def.tier} r-${def.race}${owned >= 2 ? ' will-merge' : ''}${q !== undefined ? ' qual-' + q : ''}" data-act="detail" data-def="${defId}" data-star="${star}">
     <button class="mc-art" data-act="detail" data-def="${defId}" data-star="${star}" aria-label="查看${esc(def.name)}详情">${artOrIcon(def.id, def.art, '', def.icon)}${sizeBadgeHTML(def)}${cdGem(def, star)}${statChips(def, star, 3)}${merge}${star > 1 ? `<span class="t-star st${star}">${'★'.repeat(star)}</span>` : ''}</button>

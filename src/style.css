@@ -1998,3 +1998,8 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .th-note { margin: -2px 0 0; font-size: 10.5px; color: #cdbfa6; text-align: center; }
 .tb-affix { font-size: 11.5px; line-height: 1.5; margin-top: 4px; }
 .tb-affix b { color: var(--gold); }
+
+/* v0.18.4 爬塔商店：词条一行显示，合成提示挪到图片上方，不挡角标 */
+.stage .shop .mc-affix { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; font-size: 9.5px; padding: 0 6px 4px; }
+.stage .shop .mc-affix i { margin-left: 5px; }
+.stage .shop .mc-art .mc-merge { top: 22px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); font-size: 9.5px; white-space: nowrap; z-index: 6; }
