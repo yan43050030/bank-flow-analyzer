@@ -201,6 +201,8 @@ export interface RunState {
   vs?: VsState;
   /** 爬塔：本层已经打了几场（怪物被惊动，越打越强、金币越少） */
   floorFights?: number;
+  /** 爬塔：本层塔主（提前生成，可以查看） */
+  floorBoss?: { floor: number; enemy: Loadout; level: number };
   /** 爬塔：本层逛过几次商店 */
   floorShops?: number;
   /** 爬塔：本层训练场用过了 */
@@ -946,8 +948,44 @@ export class Game {
       this.s.phase = { kind: 'battle', node, enemy, enemyLevel: g.level, seed: this.rng.int(2 ** 31), ghost: true };
       return;
     }
-    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias, hpMul: this.isTower ? Math.pow(1.08, Math.max(0, this.s.segment - 6)) : undefined });
+    // 爬塔：塔主在进入本层时就定好了（可以提前查看），其他敌人现生成
     if (this.isTower) {
+      const spec = node === 'arena' ? this.towerBoss() : this.genTowerEnemy(node, power, bias);
+      this.s.phase = { kind: 'battle', node, enemy: JSON.parse(JSON.stringify(spec.loadout)), enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
+      return;
+    }
+    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias });
+    this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
+  }
+
+  /** 本层塔主（进入本层时生成一次，打赢之前一直是同一个，方便提前查看） */
+  towerBoss(): { loadout: Loadout; level: number } {
+    const fb = this.s.floorBoss;
+    if (fb && fb.floor === this.floor) return { loadout: fb.enemy, level: fb.level };
+    const spec = this.genTowerEnemy('arena', this.segPower(this.s.segment) + 0.7, undefined);
+    this.s.floorBoss = { floor: this.floor, enemy: spec.loadout, level: spec.level };
+    return spec;
+  }
+
+  /** 用当前阵容和本层塔主模拟几场，估算胜率（只是参考，实际战斗的随机数不同） */
+  towerOdds(n = 16): { win: number; avgLeftPct: number } {
+    const boss = this.towerBoss().loadout;
+    const me = this.playerLoadout();
+    let win = 0, left = 0;
+    for (let i = 0; i < n; i++) {
+      const b = new Battle(me, boss, 7919 * (i + 1));
+      if (b.runToEnd() === 0) {
+        win++;
+        left += Math.max(0, b.heroes[0].hp) / b.heroes[0].maxHp;
+      }
+    }
+    return { win: win / n, avgLeftPct: win ? Math.round((left / win) * 100) : 0 };
+  }
+
+  /** 生成塔里的敌人：带品质词条，高层有威压；塔主在高难度有第二形态 */
+  private genTowerEnemy(node: NodeType, power: number, bias: Race | undefined): { loadout: Loadout; level: number } {
+    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias, hpMul: Math.pow(1.08, Math.max(0, this.s.segment - 6)) });
+    {
       // 塔里的敌人也带品质和词条，越往上越好；守层者额外加一档
       const boost = node === 'arena' ? 3 : node === 'elite' ? 1 : -2;
       // 高塔威压：第 8 层以上，敌人所有效果越来越强（越往上涨得越快）
@@ -974,7 +1012,7 @@ export class Game {
         }
       }
     }
-    this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
+    return { loadout: spec.loadout, level: spec.level };
   }
 
   /** 战斗结束后结算 */

@@ -5,7 +5,7 @@ import { ENCHANT_BASE, enchantDesc, enchantName, enchantSlots, enchantsOf } from
 import { RACE_INFO } from '../data/partners';
 import type { Race } from '../core/types';
 import { Game, ALL_RACES, NODE_INFO, ENCHANTS, BENCH_SIZE, BENCH_CELLS, TROPHIES_TO_WIN, expToNext, sellPrice, MAX_LEVEL, VS_LAMP, VS_LEVEL_NAME, VS_MAX_ROUNDS, VS_PREP_SECONDS, type NodeType } from '../core/run';
-import type { Placed, Star } from '../core/types';
+import type { Loadout, Placed, Star } from '../core/types';
 import { canPlace, cellsAt, ROWS, COLS, cellKey, defSpan } from '../core/grid';
 import { partnerDef } from '../data/partners';
 import { HEROES, HERO_MAP, RELIC_MAP } from '../data/relics';
@@ -35,7 +35,7 @@ function dailyInfo() {
 }
 import { affixLinesHTML, avatarHTML, enchantLinesHTML, richText, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
 import { mountBattle } from './battleView';
-import { QUALITY_NAME } from '../core/affix';
+import { AFFIX_CFG, QUALITY_NAME } from '../core/affix';
 import { uiK } from './scale';
 import { RULES_HTML, CREDITS_HTML } from './rules';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
@@ -64,6 +64,8 @@ interface UiState {
   voiceScene?: string;
   /** 词条工坊选中的伙伴 */
   forgeUid?: number;
+  /** 爬塔胜率估算缓存 */
+  odds?: { key: string; win: number; left: number };
   /** 词条转移：先选的来源伙伴 */
   forgeMove?: number;
   /** 传承卷轴：先选的来源伙伴 */
@@ -461,6 +463,26 @@ export class App {
     if (!this.vsTimer) this.vsTimer = window.setInterval(tick, 250);
   }
 
+  /** 塔主信息 + 胜率估算 */
+  private towerBossPanel(): string {
+    const g = this.game!;
+    const boss = g.towerBoss().loadout;
+    const key = g.floor + '|' + JSON.stringify(g.playerLoadout());
+    if (this.ui.odds?.key !== key) {
+      const o = g.towerOdds();
+      this.ui.odds = { key, win: o.win, left: o.avgLeftPct };
+    }
+    const { win, left } = this.ui.odds;
+    const pct = Math.round(win * 100);
+    const tone = pct >= 70 ? 'good' : pct >= 40 ? 'mid' : 'bad';
+    const p2 = boss.phase2;
+    return `<div class="th-bosspanel">
+      <button class="tb-top" data-act="tower-boss">${avatarHTML(boss.art, boss.icon, 'tb-ava', boss.img)}<span><b>第 ${g.floor} 层塔主</b><small>生命 ${boss.maxHp} · ${boss.board.length} 个伙伴 · ${boss.relicIds.length} 个秘宝${p2 ? ' · <i class="tb-p2">有第二形态</i>' : ''}</small><small class="tb-link">点这里查看塔主阵容 ›</small></span></button>
+      <div class="tb-odds ${tone}"><span>预估胜率 <b>${pct}%</b>${win > 0 ? `<small>（赢时平均剩 ${left}% 生命）</small>` : ''}</span><i style="--p:${pct}%"></i></div>
+      <button class="btn big wide ${tone === 'bad' ? 'warn' : 'pri'} tb-go" data-act="node" data-node="arena">${tone === 'bad' ? '硬闯塔主' : '挑战塔主'}</button>
+    </div>`;
+  }
+
   /** 爬塔：本层大厅。想打多少场都行，够强了再挑战塔主 */
   private towerHubHTML(): string {
     const g = this.game!;
@@ -484,7 +506,8 @@ export class App {
     return `<div class="tower-hub">
       <div class="th-head"><b>${svgIcon(UI_ICON.tower, 'ui-ic gold')} 高塔 · 第 ${g.floor} 层</b><small>${this.meta.towerBest ? `最高第 ${this.meta.towerBest} 层 · ` : ''}已通过 ${s.trophies} 层</small></div>
       <p class="th-alert">${n ? `本层已战斗 ${n} 场：怪物被惊动 <b>强度 +${Math.round(al.power * 100)}%</b>，金币 <b>×${al.gold.toFixed(2)}</b>（经验不减）` : '本层的怪物还在沉睡。在这一层打怪、逛商店、培养伙伴，够强了再挑战塔主。'}</p>
-      <button class="th-boss" data-act="node" data-node="arena"><span class="th-ic big">${artOrIcon('node_arena', UI_ICON.arena, 'node-ic')}</span><span><b>挑战第 ${g.floor} 层塔主</b><small>胜利：上楼、三选一秘宝、伙伴经验 +${5 + fl * 2}；失败：信心 -1，回到本层继续练</small></span></button>
+      ${this.towerBossPanel()}
+      <p class="th-note">胜利：上楼、三选一秘宝、伙伴经验 +${5 + fl * 2}；失败：信心 -1，回到本层继续练</p>
       <div class="th-grid">${acts.map(card).join('')}</div>
     </div>`;
   }
@@ -1789,6 +1812,23 @@ export class App {
         this.sfx('levelup');
         this.toast(msg);
         break;
+      }
+      case 'tower-boss': {
+        if (!g?.isTower) return;
+        const boss = g.towerBoss().loadout;
+        const form = (lo: Loadout, title: string) => {
+          const relics = lo.relicIds.map((id) => RELIC_MAP[id]).filter(Boolean);
+          const affixed = lo.board.filter((u) => (u.affixes ?? []).length);
+          return `<h4>${title}</h4>
+            <p class="small">生命 <b>${lo.maxHp}</b> · 秘宝：${relics.length ? relics.map((r) => esc(r.name)).join('、') : '无'}</p>
+            ${gridHTML(lo.board, lo.cells ? new Set(lo.cells) : new Set(lo.board.flatMap((u) => cellsAt(partnerDef(u.defId), u.r, u.c).map(([r, c]) => cellKey(r, c)))))}
+            ${affixed.length ? `<div class="tb-affix">${affixed.map((u) => `<div><b>${esc(partnerDef(u.defId).name)}${'★'.repeat(u.star)}</b> ${(u.affixes ?? []).map((a) => esc(AFFIX_CFG[a.k].fmt(a.v))).join(' · ')}</div>`).join('')}</div>` : ''}`;
+        };
+        const o = this.ui.odds;
+        return this.modal(`<div class="foe-info"><div class="fi-head">${avatarHTML(boss.art, boss.icon, 'fi-ava', boss.img)}<div><h2>${esc(boss.name)}</h2><small>${o ? `用你现在的阵容模拟 16 场，赢 ${Math.round(o.win * 16)} 场` : ''}</small></div></div>
+          ${form(boss, '第一形态')}
+          ${boss.phase2 ? form(boss.phase2, '第二形态（第一管血打空后满血复活）') : ''}
+          <p class="muted small">塔主在你打赢之前不会变；胜率只是参考，实际战斗的随机结果会不同。</p></div>`);
       }
       case 'forge-pick': {
         const uid = Number(el.dataset.uid);

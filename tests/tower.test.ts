@@ -118,3 +118,25 @@ describe('tower growth', () => {
     void Battle;
   });
 });
+
+describe('tower boss preview', () => {
+  it('previewed boss is the one you fight, stays the same after a loss, odds are computed', () => {
+    const g = Game.newRun('keeper', 71, { mode: 'tower' });
+    const preview = JSON.stringify(g.towerBoss().loadout);
+    const t0 = Date.now();
+    const o = g.towerOdds();
+    expect(Date.now() - t0).toBeLessThan(2000);
+    expect(o.win).toBeGreaterThanOrEqual(0);
+    g.chooseNode('arena');
+    const ph = g.s.phase as Extract<typeof g.s.phase, { kind: 'battle' }>;
+    expect(JSON.stringify(ph.enemy)).toBe(preview);
+    g.finishBattle(false);
+    g.advance();
+    expect(JSON.stringify(g.towerBoss().loadout)).toBe(preview);
+    g.chooseNode('arena');
+    g.finishBattle(true);
+    g.advance();
+    expect(g.floor).toBe(2);
+    expect(JSON.stringify(g.towerBoss().loadout)).not.toBe(preview);
+  });
+});
