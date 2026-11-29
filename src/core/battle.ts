@@ -1,6 +1,7 @@
 import { ENCHANT_CFG, EFFECT_VALUE, enchantValue, enchantsOf, type Ench } from './enchant';
 import type { Action, ActionKind, BattleEvent, Buff, Dir, EnchantKind, Loadout, PartnerDef, Placed, Race, RelicEffect, Side, Star, Stat, Trigger } from './types';
 import { partnerDef } from '../data/partners';
+import { BONDS } from '../data/bonds';
 import { buildAdjacency, emptyAdj, cellsOf, cellKey, unlockedSet, ROWS, COLS } from './grid';
 import { Rng } from './rng';
 import { isDamageDef, isTimeKind, round1, scaleAction, scaledCd, scaleTrigger } from './stats';
@@ -285,11 +286,30 @@ export class Battle {
       for (const u of this.units[side]) {
         for (const tr of u.triggers) if (tr.on === 'battleStart' && tr.buffs) this.applyBuffs(u, tr.buffs);
       }
+      this.applyBonds(side);
       this.traitStart(side);
     }
     for (const side of [0, 1] as Side[]) {
       const secs = this.heroes[side].fx.startFreezeAll;
       if (secs) for (const t of this.units[(1 - side) as Side]) if (t.baseCd !== undefined) t.frozen = Math.max(t.frozen, secs * this.controlScale(t));
+    }
+  }
+
+  /** 伙伴羁绊：特定两个伙伴相邻时，双方主效果 +20%，开战喊一句 */
+  private applyBonds(side: Side) {
+    const list = this.units[side].filter((x) => !x.dead);
+    for (const bd of BONDS) {
+      const a = list.find((x) => x.def.id === bd.a);
+      const b = a && list.find((x) => x.def.id === bd.b && a.adj.adjacent.includes(x.uid));
+      if (!a || !b) continue;
+      for (const u of [a, b]) {
+        const act = u.def.actions[0];
+        if (!act) continue;
+        const add = Math.max(1, Math.round(scaleAction(act, u.star).value * 0.2));
+        u.bonus[act.kind as Stat] = round1((u.bonus[act.kind as Stat] ?? 0) + add);
+      }
+      this.emit({ t: this.t, type: 'note', side, uid: a.uid, text: `羁绊·${bd.name}：${bd.line}` });
+      this.emit({ t: this.t, type: 'note', side, uid: b.uid, text: `羁绊·${bd.name}` });
     }
   }
 

@@ -10,6 +10,8 @@ export interface EventDef {
   icon: string;
   text: string;
   options: EventOption[];
+  /** 特殊事件：不进随机池（比如爬塔每 5 层的岔路） */
+  special?: boolean;
 }
 
 // 效果在 core/run.ts 的 resolveEvent 中实现
@@ -109,6 +111,39 @@ export const EVENTS: EventDef[] = [
     options: [
       { id: 'offer', label: '献上一个伙伴', hint: '失去阵上最弱的一个伙伴，石像给你 1 个随机秘宝' },
       { id: 'refuse', label: '拒绝', hint: '信心 -1' },
+    ],
+  },
+  // ── 抉择：有得有失 ──
+  {
+    id: 'blackmarket', title: '黑市商人', icon: '🎭',
+    text: '一个戴面具的商人打量着你的伙伴：“我只收最好的货。拿你最强的那个来，换我压箱底的宝贝。”',
+    options: [
+      { id: 'trade', label: '成交', hint: '交出品质最高的一个伙伴，换一件秘宝（交出史诗换传说秘宝，精良换稀有）' },
+      { id: 'leave', label: '不卖', hint: '什么也不发生' },
+    ],
+  },
+  {
+    id: 'pact', title: '血之契约', icon: '🩸',
+    text: '路边的石碑上刻着一行字：“以险换财。签下名字，前路更凶，收获更丰。”',
+    options: [
+      { id: 'sign', label: '签下契约', hint: '接下来 3 场战斗：敌人生命 +25%，金币翻倍' },
+      { id: 'leave', label: '绕过石碑', hint: '什么也不发生' },
+    ],
+  },
+  {
+    id: 'fusion', title: '融合祭坛', icon: '⚗️',
+    text: '祭坛中央有两个凹槽，刻着古老的铭文：“二者合一，强者更强。”',
+    options: [
+      { id: 'fuse', label: '献上伙伴', hint: '最弱的一个伙伴献祭，随机另一个伙伴品质 +1 并继承它的附魔' },
+      { id: 'leave', label: '离开', hint: '什么也不发生' },
+    ],
+  },
+  {
+    id: 'towerfork', title: '塔中岔路', icon: '🪜', special: true,
+    text: '楼梯在这里分成两条：一条透出刺眼的红光和金币的叮当声，另一条通向一间安静的歇脚屋。',
+    options: [
+      { id: 'elite', label: '走红光那条（精英层）', hint: '下一层的敌人强度 +30%，但这一层所有战斗金币 ×1.6' },
+      { id: 'rest', label: '去歇脚屋（休整层）', hint: '信心 +1，再捡一块洗练石' },
     ],
   },
 ];

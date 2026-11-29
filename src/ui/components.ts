@@ -1,3 +1,4 @@
+import { bondsOf } from '../data/bonds';
 import type { Placed, Star, Unit } from '../core/types';
 import { RACE_INFO, partnerDef } from '../data/partners';
 import { RELIC_MAP } from '../data/relics';
@@ -177,6 +178,7 @@ export function detailHTML(defId: string, star: Star, opts: { enchant?: string; 
         <div class="dt-shape">${sizeBadgeHTML(def)}</div>
         ${def.flavor ? `<p class="flavor">“${esc(def.flavor)}”</p>` : ''}
         <p class="race-note">${RACE_INFO[def.race].name}：${RACE_INFO[def.race].desc}</p>
+        ${bondsOf(defId).map(({ bond, partner }) => `<p class="bond-note">🔗 羁绊·${esc(bond.name)}：和<b>${esc(partnerDef(partner).name)}</b>相邻时，双方主效果 +20%</p>`).join('')}
       </div>
     </div>
     ${opts.enchant ?? ''}

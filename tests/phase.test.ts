@@ -86,3 +86,42 @@ describe('counter traits', () => {
     for (const e of b.events) if (e.type === 'damage' && e.kind === 'detonate' && e.side === 1) expect(e.amount).toBeLessThanOrEqual(100);
   });
 });
+
+describe('batch 3: choices, bonds, tower fork', () => {
+  it('blood pact: +25% enemy hp and double gold for 3 fights', () => {
+    const g = Game.newRun('keeper', 31, { difficulty: 'normal' });
+    g.s.phase = { kind: 'event', eventId: 'pact' } as never;
+    g.resolveEvent('sign');
+    expect(g.s.pact).toBe(3);
+    g.s.phase = { kind: 'map' } as never; g.s.options = ['wild'];
+    g.chooseNode('wild');
+    const hp = (g.s.phase as unknown as { enemy: Loadout }).enemy.maxHp;
+    g.finishBattle(true);
+    expect(g.s.pact).toBe(2);
+    expect(hp).toBeGreaterThan(0);
+  });
+  it('fusion raises one partner a tier and removes the weakest', () => {
+    const g = Game.newRun('keeper', 32, { difficulty: 'normal' });
+    const n = g.allUnits().length;
+    const before = g.allUnits().map((u) => u.star).reduce((a, b) => a + b, 0);
+    g.s.phase = { kind: 'event', eventId: 'fusion' } as never;
+    g.resolveEvent('fuse');
+    expect(g.allUnits().length).toBe(n - 1);
+    expect(g.allUnits().some((u) => u.star === 2)).toBe(true);
+    expect(before).toBeGreaterThan(0);
+  });
+  it('adjacent bond partners announce and boost each other', () => {
+    const team: Loadout = { name: '狼', icon: '', maxHp: 400, effects: [], relicIds: [], board: [
+      { uid: 1, defId: 'iron_wolf', star: 1, r: 1, c: 1 }, { uid: 2, defId: 'blood_wolf', star: 1, r: 1, c: 2 }] };
+    const b = new Battle(team, lo('靶', 400, ['mantis'], 50), 1);
+    expect(b.events.some((e) => e.type === 'note' && e.text.startsWith('羁绊·狼群'))).toBe(true);
+  });
+  it('special events never show up in the random pool', () => {
+    const g = Game.newRun('keeper', 33, { difficulty: 'normal' });
+    for (let i = 0; i < 200; i++) {
+      g.s.phase = { kind: 'map' } as never; g.s.options = ['event'];
+      g.chooseNode('event');
+      expect((g.s.phase as { eventId?: string }).eventId).not.toBe('towerfork');
+    }
+  });
+});

@@ -177,6 +177,8 @@ export interface RunState {
   pendingEnchant?: EnchantKind;
   pendingEnchantLv?: EnchantLv;
   bonusHp?: number; // 生命药剂累计
+  /** 血之契约：接下来还剩几场战斗（敌人生命 +25%、金币翻倍） */
+  pact?: number;
   potions?: number; // 已买药剂数（涨价用）
   pendingRelic?: string; // 秘宝栏满时等待替换
   /** 秘宝等级（没有记录 = 1 级） */
@@ -229,6 +231,8 @@ export interface RunState {
   floorShops?: number;
   /** 爬塔：本层训练场用过了 */
   floorTrained?: boolean;
+  /** 爬塔：本层选了精英层（敌人更强、金币更多） */
+  floorElite?: boolean;
   /** 招募令：接下来几次商店只出某个种族 */
   recruit?: { race: Race; left: number };
 }
@@ -586,7 +590,7 @@ export class Game {
         this.s.phase = { kind: 'shop', items: this.genEnchanter(), refreshes: 0, variant: 'enchanter' };
         break;
       case 'event':
-        this.s.phase = { kind: 'event', eventId: this.rng.pick(EVENTS).id };
+        this.s.phase = { kind: 'event', eventId: this.rng.pick(EVENTS.filter((e) => !e.special)).id };
         break;
       case 'training':
         this.s.phase = { kind: 'training' };
@@ -666,6 +670,13 @@ export class Game {
       this.s.floorTrained = false;
       this.s.floorShops = 0;
       this.s.trail = [];
+      this.s.floorElite = false;
+      // 每 5 层一个岔路：选下一层是精英层还是休整层
+      if ((this.floor - 1) % 5 === 0 && this.floor > 1) {
+        this.s.step = 0;
+        this.s.phase = { kind: 'event', eventId: 'towerfork' };
+        return;
+      }
     } else if (ph.kind === 'reward') this.s.floorFights = (this.s.floorFights ?? 0) + 1;
     if (ph.kind === 'training') this.s.floorTrained = true;
     if (ph.kind === 'shop') this.s.floorShops = (this.s.floorShops ?? 0) + 1;
@@ -952,7 +963,13 @@ export class Game {
   private startBattle(node: NodeType, ghosts: Ghost[], champions: Champion[] = []) {
     this.startBattleRaw(node, ghosts, champions);
     const ph = this.s.phase;
-    if (ph.kind === 'battle' && ph.node !== 'duel') this.applyAdjust(ph.enemy);
+    if (ph.kind === 'battle' && ph.node !== 'duel') {
+      this.applyAdjust(ph.enemy);
+      if (this.s.pact) {
+        ph.enemy.maxHp = Math.round(ph.enemy.maxHp * 1.25);
+        if (ph.enemy.phase2) ph.enemy.phase2.maxHp = Math.round(ph.enemy.phase2.maxHp * 1.25);
+      }
+    }
   }
 
   /** 故事模式金币倍率（路程长、金币容易过剩；困难以上本来就紧，不打折） */
@@ -988,6 +1005,7 @@ export class Game {
       const base = this.segPower(this.s.segment);
       const T = CONFIG.tower;
       power = node === 'arena' ? base + T.bossPower : (node === 'elite' ? base + T.elitePower : base + T.wildPower) + this.floorAlert.power;
+      if (this.s.floorElite) power += 0.3;
     }
     if (node === 'boss') power = end + 0.8 - 0.3 * Math.min(3, this.s.bossLosses ?? 0);
     // 连败保护：连输时下一个对手变弱（最多两档）
@@ -1211,8 +1229,13 @@ export class Game {
       if (won) { gold = R.wildGold + segBonus; exp = R.wildExp; capture = captureOptions(this.rng, ph.enemy, 3, this.pool); }
       else { confLost = true; this.s.confidence--; exp = 1; partial = this.partialGold(R.wildGold + segBonus); gold = partial.gold; }
     }
-    if (this.isTower) gold = Math.round(gold * (1 + CONFIG.tower.goldPerFloor * this.s.segment) * (node === 'arena' ? 1 : this.floorAlert.gold));
+    if (this.isTower) gold = Math.round(gold * (1 + CONFIG.tower.goldPerFloor * this.s.segment) * (node === 'arena' ? 1 : this.floorAlert.gold) * (this.s.floorElite ? 1.6 : 1));
     gold = Math.round(gold * this.diff.gold * (this.s.custom?.rules.goldMul ?? 1) * this.storyGoldMul);
+    // 血之契约：这几场金币翻倍（输了也算一场）
+    if (this.s.pact) {
+      gold *= 2;
+      this.s.pact--;
+    }
     this.s.nextFx = undefined; // 技能加成只对这一场有效
     this.s.gold += gold;
     const levelUps = this.gainExp(exp);
@@ -2041,6 +2064,54 @@ export class Game {
         const r = this.relicChoices(1)[0];
         if (r) { const res = this.addRelic(r); msg = `${lost ?? '没有伙伴可献'}化作了石头……获得秘宝「${RELIC_MAP[r].name}」${res === 'full' ? '（秘宝栏满了，没拿到）' : ''}。`; }
         else msg = `${lost ?? '没有伙伴'}化作了石头……`;
+        break;
+      }
+      // ── 抉择 ──
+      case 'blackmarket:trade': {
+        const all = this.allUnits();
+        if (!all.length) { msg = '你身边没有伙伴可以交易。'; break; }
+        const q = (u: Placed) => (this.isTower ? (u.qual ?? 0) : u.star - 1); // 品质：0 普通 / 1 精良 / 2 史诗以上
+        const best = [...all].sort((a, b) => q(b) * 10 + partnerDef(b.defId).tier - (q(a) * 10 + partnerDef(a.defId).tier))[0];
+        const tier = q(best) >= 2 ? 3 : q(best) === 1 ? 2 : 1;
+        const pool = RELICS.filter((r) => r.tier === tier && (!this.s.relics.includes(r.id) || this.relicLevel(r.id) < 3));
+        const r = pool.length ? this.rng.pick(pool).id : this.relicChoices(1)[0];
+        const name = partnerDef(best.defId).name;
+        this.removeUnit(best.uid);
+        if (r) { const res = this.addRelic(r); msg = `${name}被带走了。你得到了${['', '普通', '稀有', '传说'][RELIC_MAP[r].tier]}秘宝「${RELIC_MAP[r].name}」${res === 'full' ? '（秘宝栏满了，没拿到）' : ''}。`; }
+        else msg = `${name}被带走了，商人却两手空空地溜了……`;
+        break;
+      }
+      case 'pact:sign': this.s.pact = 3; msg = '契约生效：接下来 3 场战斗，敌人生命 +25%，金币翻倍。'; break;
+      case 'fusion:fuse': {
+        const all = this.allUnits();
+        if (all.length < 2) { msg = '至少要有两个伙伴才能融合。'; break; }
+        const w = (u: Placed) => partnerDef(u.defId).tier * 2 + u.star * 3;
+        const weak = [...all].sort((a, b) => w(a) - w(b))[0];
+        const cands = all.filter((u) => u.uid !== weak.uid && (this.isTower ? (u.qual ?? 0) < 3 : u.star < 3));
+        if (!cands.length) { msg = '其他伙伴都已经是最高品质了，祭坛没有反应。'; break; }
+        const up = this.rng.pick(cands);
+        if (this.isTower) {
+          // 爬塔：品质 +1，重新随机词条
+          up.qual = Math.min(3, (up.qual ?? 0) + 1) as Quality;
+          up.affixes = rollAffixes(this.rng, up.qual as Quality);
+          const wn0 = partnerDef(weak.defId).name;
+          this.removeUnit(weak.uid);
+          msg = `${wn0}化作光点，融进了${partnerDef(up.defId).name}——它升到了${['普通', '精良', '史诗', '传说'][up.qual ?? 0]}品质！`;
+          break;
+        }
+        up.star = (up.star + 1) as Star;
+        up.enchants = [...(up.enchants ?? []), ...(weak.enchants ?? [])].slice(0, up.star);
+        const wn = partnerDef(weak.defId).name;
+        this.removeUnit(weak.uid);
+        msg = `${wn}化作光点，融进了${partnerDef(up.defId).name}——它升到了${['', '普通', '精良', '史诗'][up.star]}品质${(weak.enchants ?? []).length ? '，还带上了附魔' : ''}！`;
+        break;
+      }
+      case 'towerfork:elite': this.s.floorElite = true; msg = '你踏进了精英层：这一层的敌人更强，金币 ×1.6。'; break;
+      case 'towerfork:rest': {
+        this.s.confidence = Math.min(this.maxConf, this.s.confidence + 1);
+        const bag = this.s.items ?? [];
+        if (bag.length < BAG_SIZE) this.s.items = [...bag, 'reforge'];
+        msg = `你在休整层歇了口气：信心 +1${bag.length < BAG_SIZE ? '，还捡到一块洗练石' : ''}。`;
         break;
       }
       case 'cursed:refuse': this.s.confidence--; msg = '石像的目光让你心底发寒。信心 -1。'; break;
