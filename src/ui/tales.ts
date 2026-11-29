@@ -6,6 +6,43 @@ import { IMAGES } from '../data/images';
 import { AMBIENT_KINDS, AMBIENT_NAMES, Ambient } from './ambient';
 import { esc } from './components';
 import { setKeepAwake } from './lifecycle';
+import { askDeepseekChat } from './deepseek';
+import { PARTNER_MAP } from '../data/partners';
+
+// ───────── AI 现写的睡前故事（DeepSeek 写文字，手机自带朗读） ─────────
+const AI_KEY = 'hdqx-ai-tales';
+function loadAiTales(): Tale[] {
+  try {
+    return (JSON.parse(localStorage.getItem(AI_KEY) || '[]') as Tale[]).filter((t) => t && Array.isArray(t.scenes));
+  } catch {
+    return [];
+  }
+}
+function saveAiTales(list: Tale[]) {
+  try {
+    localStorage.setItem(AI_KEY, JSON.stringify(list.slice(0, 12)));
+  } catch {
+    /* 存不了就算了 */
+  }
+}
+/** 给 AI 选的插画：章节背景、奇遇、伙伴 / 首领 / 主角全身像 */
+function artChoices(): { key: string; name: string }[] {
+  const out: { key: string; name: string }[] = [];
+  for (const k of Object.keys(IMAGES)) {
+    if (/^bg_(ch\d|map|title|event|shop)\d?$/.test(k)) out.push({ key: k, name: '场景' });
+    else if (k.startsWith('event_')) out.push({ key: k, name: '奇遇插画' });
+    else if (k.endsWith('_full')) {
+      const id = k.replace(/_full$/, '');
+      const name = PARTNER_MAP[id]?.name ?? (id.startsWith('boss_') ? '首领' : id.startsWith('hero_') ? '主角' : '');
+      if (name) out.push({ key: k, name });
+    }
+  }
+  return out;
+}
+const AI_TALE_PROMPT = (arts: { key: string; name: string }[]) => `你是《荒灯棋匣》的睡前故事作者。荒灯世界：荒原上曾经到处是灯，点灯人照看它们；有迷雾森林（灰鬃狼王）、熔岩峡谷（炎母赤焰）、齿轮废都（机械总督）、枯萎花园（腐根女王）、星陨高塔（熄灯者）；伙伴有野兽、龙族、机械、植物、灵族。
+写一篇助眠故事：节奏极慢，语气温柔，多写声音、温度、光线、呼吸这类安静的感官细节，没有紧张冲突，结尾引导听众放松入睡、说晚安。用口语短句，适合朗读，不要用括号、表情符号、英文。
+只返回 JSON：{"title":"4~8 字","sub":"一句简介","ambient":{"rain":0~1,"wind":0~1,"fire":0~1,"night":0~1,"stream":0~1},"scenes":[{"img":"插画 key","text":"这一幕的段落，每段一行，用\n分隔"}]}
+插画 key 只能从这里选（key=内容）：${arts.map((a) => `${a.key}=${a.name}`).join('，')}`;
 
 const DUR = DURATIONS as Record<string, number>;
 const GAP = 2.2; // 段与段之间的停顿（秒）
@@ -39,7 +76,7 @@ function timeline(t: Tale): Item[] {
   t.scenes.forEach((s, si) => {
     paras(s).forEach((text, pi) => {
       const key = paraKey(t, text);
-      const dur = DUR[key] ?? text.length / 3.5;
+      const dur = DUR[key] ?? text.length / (t.engine === 'device' ? 3.2 : 3.5);
       if (pi === 0 && si > 0) at += SCENE_GAP;
       out.push({ key, text, scene: si, img: s.img, ambient: pi === 0 ? s.ambient : undefined, dur, start: at });
       at += dur + GAP;
@@ -49,7 +86,7 @@ function timeline(t: Tale): Item[] {
 }
 const totalOf = (it: Item[]) => (it.length ? it[it.length - 1].start + it[it.length - 1].dur : 0);
 /** 所有段落都有配音才显示 */
-const ready = (t: Tale) => t.scenes.every((s) => paras(s).every((p) => DUR[paraKey(t, p)] !== undefined));
+const ready = (t: Tale) => t.engine === 'device' || t.scenes.every((s) => paras(s).every((p) => DUR[paraKey(t, p)] !== undefined));
 const imgUrl = (k: string) => new URL(IMAGES[k] ?? IMAGES.bg_title ?? '', location.href).href;
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -57,6 +94,8 @@ export interface TalesOpts {
   onBack: () => void;
   /** 退出时恢复设置里的屏幕常亮 */
   awakeDefault: boolean;
+  deepseekKey?: string;
+  onNeedKey?: () => void;
 }
 
 export function mountTales(root: HTMLElement, opts: TalesOpts) {
@@ -64,22 +103,61 @@ export function mountTales(root: HTMLElement, opts: TalesOpts) {
   let amb: Ambient | null = null;
   let player: Player | null = null;
 
+  let ai = loadAiTales();
+  let busy = false;
+  const card = (t: Tale, del = false) => {
+    const it = timeline(t);
+    const pos = prefs.pos[t.id];
+    return `<div class="tl-card-wrap"><button class="tl-card" data-t="open" data-id="${t.id}" style="--cover:url('${imgUrl(t.cover)}')">
+      <span class="tl-cover"></span>
+      <span class="tl-info"><b>${esc(t.title)}</b><small>${esc(t.sub)}</small>
+      <em>约 ${Math.round(totalOf(it) / 60)} 分钟${t.engine === 'cosy' ? ' · <i class="tl-hq">精品配音</i>' : t.engine === 'device' ? ' · 手机朗读' : ''}${pos ? ` · 上次听到 ${Math.round((pos / it.length) * 100)}%` : ''}</em></span>
+    </button>${del ? `<button class="tl-del" data-t="ai-del" data-id="${t.id}" aria-label="删除">✕</button>` : ''}</div>`;
+  };
   const list = () => {
     player?.destroy();
     player = null;
     root.innerHTML = `<div class="tales-page">
       <div class="tl-top"><button class="btn ghost sm" data-t="back">‹ 返回</button><b>睡前故事</b><span></span></div>
       <p class="tl-intro">荒灯世界的背景故事。慢慢地讲，配着雨声、风声和篝火声，适合睡前听。可以定时关闭。</p>
-      <div class="tl-list">${TALES.filter((t) => ready(t)).map((t) => {
-        const it = timeline(t);
-        const pos = prefs.pos[t.id];
-        return `<button class="tl-card" data-t="open" data-id="${t.id}" style="--cover:url('${imgUrl(t.cover)}')">
-          <span class="tl-cover"></span>
-          <span class="tl-info"><b>${esc(t.title)}</b><small>${esc(t.sub)}</small>
-          <em>约 ${Math.round(totalOf(it) / 60)} 分钟${t.engine === 'cosy' ? ' · <i class="tl-hq">精品配音</i>' : ''}${pos ? ` · 上次听到 ${Math.round((pos / it.length) * 100)}%` : ''}</em></span>
-        </button>`;
-      }).join('')}</div>
+      <div class="tl-list">${TALES.filter((t) => ready(t)).map((t) => card(t)).join('')}</div>
+      <h3 class="tl-h">AI 写的故事</h3>
+      <div class="tl-ai">
+        <textarea class="tl-wish" rows="2" placeholder="想听什么？例如：守灯人和小狐狸在雪夜里守着一盏灯（可以留空）"></textarea>
+        <div class="tl-row"><select class="tl-len"><option value="8">约 8 分钟</option><option value="15" selected>约 15 分钟</option><option value="25">约 25 分钟</option></select>
+        <button class="btn pri" data-t="ai-new"${busy ? ' disabled' : ''}>${busy ? 'DeepSeek 正在写…' : '让 DeepSeek 写一篇'}</button></div>
+        <small class="muted">需要在设置里填 DeepSeek API Key。用手机自带的朗读声音播放（没有精品配音），图片从游戏插画里挑。</small>
+      </div>
+      <div class="tl-list">${ai.map((t) => card(t, true)).join('') || '<p class="muted small">还没有。</p>'}</div>
     </div>`;
+  };
+  const writeTale = async () => {
+    if (!opts.deepseekKey) return opts.onNeedKey?.();
+    const wish = (root.querySelector('.tl-wish') as HTMLTextAreaElement | null)?.value.trim() ?? '';
+    const mins = Number((root.querySelector('.tl-len') as HTMLSelectElement | null)?.value ?? 15);
+    busy = true;
+    list();
+    try {
+      const arts = artChoices();
+      const txt = await askDeepseekChat(opts.deepseekKey, [
+        { role: 'system', content: AI_TALE_PROMPT(arts) },
+        { role: 'user', content: `${wish ? '题材：' + wish + '。' : '题材你来定，和荒灯世界有关。'}长度：约 ${mins * 190} 个汉字，分成 ${Math.max(6, Math.round(mins * 0.9))} 幕左右。` },
+      ], 180000, 8000);
+      const j = JSON.parse(txt) as Partial<Tale>;
+      const keys = new Set(arts.map((a) => a.key));
+      const scenes = (j.scenes ?? []).filter((s) => s && typeof s.text === 'string' && s.text.trim()).map((s) => ({ img: keys.has(s.img) ? s.img : 'bg_title', text: String(s.text).replace(/\\n/g, '\n') }));
+      if (!scenes.length) throw new Error('没写出内容');
+      const amb: AmbientMix = {};
+      for (const k of AMBIENT_KINDS) { const v = Number((j.ambient as AmbientMix | undefined)?.[k] ?? 0); if (v > 0) amb[k] = Math.min(1, v); }
+      const t: Tale = { id: 'ai-' + Date.now().toString(36), title: String(j.title ?? '无名的故事').slice(0, 16), sub: String(j.sub ?? '').slice(0, 40), engine: 'device', voice: '', rate: '', ambient: Object.keys(amb).length ? amb : { wind: 0.3, night: 0.3 }, cover: scenes[0].img, scenes };
+      ai = [t, ...ai];
+      saveAiTales(ai);
+    } catch (err) {
+      alert('写故事失败：' + (err instanceof Error ? err.message : String(err)));
+    } finally {
+      busy = false;
+      list();
+    }
   };
 
   root.onclick = (e) => {
@@ -93,8 +171,15 @@ export function mountTales(root: HTMLElement, opts: TalesOpts) {
       setKeepAwake(opts.awakeDefault);
       root.onclick = null;
       opts.onBack();
+    } else if (a === 'ai-new') {
+      if (!busy) void writeTale();
+    } else if (a === 'ai-del') {
+      if (!confirm('删除这篇 AI 故事？')) return;
+      ai = ai.filter((x) => x.id !== el.dataset.id);
+      saveAiTales(ai);
+      list();
     } else if (a === 'open') {
-      const t = TALES.find((x) => x.id === el.dataset.id);
+      const t = TALES.find((x) => x.id === el.dataset.id) ?? ai.find((x) => x.id === el.dataset.id);
       if (!t) return;
       if (!amb) amb = new Ambient();
       amb.resume();
@@ -212,15 +297,47 @@ class Player {
       void sub.offsetWidth;
       sub.classList.add('in');
     }
+    if (this.t.engine === 'device') {
+      this.speak(it.text);
+    } else {
     this.audio.src = `tales/${it.key}.mp3`;
     this.audio.play().catch(() => {
       // 没有配音文件（或浏览器拦截）：按估计时长显示字幕
       clearTimeout(this.gapTimer);
       this.gapTimer = window.setTimeout(() => this.afterPara(), it.dur * 1000);
     });
+    }
     this.prefs.pos[this.t.id] = this.idx;
     savePrefs(this.prefs);
     this.syncBtn();
+  }
+
+  /** 手机 / 浏览器自带朗读（AI 故事）；没有中文声音时按估计时长只显示字幕 */
+  private speakStart = 0;
+  private speak(text: string) {
+    const ss = window.speechSynthesis;
+    const it = this.items[this.idx];
+    this.speakStart = Date.now();
+    if (!ss) { this.gapTimer = window.setTimeout(() => this.afterPara(), it.dur * 1000); return; }
+    ss.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'zh-CN';
+    u.rate = 0.82;
+    u.pitch = 0.95;
+    u.volume = Math.min(1, this.prefs.voice);
+    const zh = ss.getVoices().filter((v) => /^zh/i.test(v.lang));
+    u.voice = zh.find((v) => /CN|Mandarin|普通话/i.test(v.lang + v.name)) ?? zh[0] ?? null;
+    const idx = this.idx;
+    // 没有中文声音的设备会瞬间"读完"：太快结束时按估计时长等一等，字幕才看得完
+    const done = () => {
+      if (this.idx !== idx || !this.playing) return;
+      const el = Date.now() - this.speakStart;
+      if (el < it.dur * 300) this.gapTimer = window.setTimeout(() => this.afterPara(), it.dur * 1000 - el);
+      else this.afterPara();
+    };
+    u.onend = done;
+    u.onerror = done;
+    ss.speak(u);
   }
 
   private afterPara() {
@@ -251,6 +368,7 @@ class Player {
     this.playing = false;
     clearTimeout(this.gapTimer);
     this.audio.pause();
+    if (this.t.engine === 'device') window.speechSynthesis?.cancel();
     this.syncBtn();
   }
 
@@ -267,14 +385,15 @@ class Player {
       return this.play();
     }
     this.playing = true;
-    if (this.audio.src && !this.audio.ended && this.audio.currentTime > 0) this.audio.play().catch(() => this.afterPara());
-    else this.play();
+    if (this.t.engine !== 'device' && this.audio.src && !this.audio.ended && this.audio.currentTime > 0) this.audio.play().catch(() => this.afterPara());
+    else this.play(); // 自带朗读不能续读，从本段开头重读
     this.syncBtn();
   }
 
   private jump(i: number) {
     clearTimeout(this.gapTimer);
     this.audio.pause();
+    if (this.t.engine === 'device') window.speechSynthesis?.cancel();
     this.idx = Math.max(0, Math.min(this.items.length - 1, i));
     this.play();
   }
@@ -295,7 +414,8 @@ class Player {
   /** 每半秒：进度条、定时关闭 */
   private update() {
     const it = this.items[this.idx];
-    const now = it ? it.start + Math.min(this.audio.currentTime || 0, it.dur) : 0;
+    const played = this.t.engine === 'device' ? (this.playing ? (Date.now() - this.speakStart) / 1000 : 0) : this.audio.currentTime || 0;
+    const now = it ? it.start + Math.min(played, it.dur) : 0;
     const total = totalOf(this.items);
     const bar = this.q<HTMLElement>('.tl-prog i');
     if (bar) bar.style.width = `${(this.ended ? 1 : now / total) * 100}%`;
@@ -413,6 +533,7 @@ class Player {
     this.fading = false;
     this.audio.pause();
     this.audio.src = '';
+    if (this.t.engine === 'device') window.speechSynthesis?.cancel();
     this.amb.mix({}, 1.5);
   }
 }

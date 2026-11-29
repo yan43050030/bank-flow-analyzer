@@ -15,8 +15,8 @@ export interface Tale {
   id: string;
   title: string;
   sub: string;
-  /** 配音：edge = 微软 edge-tts（voice 声音名、rate 语速）；cosy = CosyVoice2（voice 参考音色、rate 语气指令） */
-  engine: 'edge' | 'cosy';
+  /** 配音：edge = 微软 edge-tts（voice 声音名、rate 语速）；cosy = CosyVoice2（voice 参考音色、rate 语气指令）；device = 手机 / 浏览器自带朗读（AI 现写的故事） */
+  engine: 'edge' | 'cosy' | 'device';
   voice: string;
   rate: string;
   ambient: AmbientMix;

@@ -38,3 +38,12 @@ python -c "from huggingface_hub import snapshot_download; snapshot_download('Fun
 
 参考音色放在 `/root/tts/ref/<声音名>.wav`（16kHz 单声道，6～10 秒），用 edge-tts 读一句中性的话生成即可；
 `voice` 字段填这个文件名，`rate` 字段填语气指令（例如"用温柔、轻缓、像在睡前给人讲故事一样的语气，慢慢地说"）。
+
+## 换配音的流程（不影响正在用的旧版）
+
+把新版本放进 `src/data/tales/index.ts` 的 `PENDING_TALES`（同一个 id、换 engine / voice / rate），`tale-list.ts` 会把它也列出来生成。
+生成完后把它挪进 `TALES`、删掉旧版，再跑一次 `tale-durations.py`（会顺手删掉旧配音文件）。
+
+## AI 现写的故事
+
+睡前故事页里「让 DeepSeek 写一篇」：DeepSeek 只写文字和挑插画，保存在本机，用手机 / 浏览器自带的中文朗读播放（engine: 'device'）。

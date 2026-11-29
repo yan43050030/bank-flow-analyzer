@@ -1537,7 +1537,7 @@ export class App {
       case 'tales':
         this.stopBattle?.();
         audio.music(null);
-        mountTales(this.root, { onBack: () => this.title(), awakeDefault: this.meta.awake !== false });
+        mountTales(this.root, { onBack: () => this.title(), awakeDefault: this.meta.awake !== false, deepseekKey: this.meta.deepseekKey, onNeedKey: () => { this.title(); this.act('deepseek', document.body); } });
         return;
       case 'ai-studio':
         return this.openAiStudio((el.dataset.tab as 'story' | undefined) ?? 'challenge');

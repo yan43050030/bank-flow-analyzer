@@ -2185,3 +2185,11 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 @keyframes lamp-on { 0% { background: #3a3020; box-shadow: none; } 60% { background: #fff3c0; box-shadow: 0 0 30px 12px rgba(255,210,110,.9); } 100% { background: #ffd977; box-shadow: 0 0 22px 8px rgba(255,200,90,.7); } }
 @keyframes lamp-text { to { opacity: 1; } }
 .over { position: relative; }
+.tl-h { max-width: 640px; margin: 18px auto 6px; color: var(--gold); font-size: 15px; letter-spacing: 1px; }
+.tl-ai { max-width: 640px; margin: 0 auto 10px; display: flex; flex-direction: column; gap: 6px; }
+.tl-wish { width: 100%; box-sizing: border-box; border-radius: 8px; border: 1px solid #39406a; background: #151a30; color: inherit; padding: 8px; font: inherit; resize: vertical; }
+.tl-ai .tl-row { display: flex; gap: 8px; align-items: center; }
+.tl-len { border-radius: 8px; border: 1px solid #39406a; background: #151a30; color: inherit; padding: 6px; font: inherit; }
+.tl-card-wrap { position: relative; }
+.tl-card-wrap .tl-card { width: 100%; }
+.tl-del { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: #00000088; color: #fff; cursor: pointer; }
