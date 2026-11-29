@@ -52,6 +52,8 @@ export type GameMode = 'classic' | 'story' | 'versus' | 'tower';
 
 /** 对战：arena = 灯火对决（每回合备战 + 对战），race = 竞速对决（各自走经典模式，每到奖杯擂台后对决一场） */
 export type VsKind = 'arena' | 'race';
+/** 爬塔：本层怪物被惊动的强度上限（精英 +0.1 + 0.45 仍低于塔主的 +0.7） */
+export const FLOOR_ALERT_CAP = 0.45;
 export const VS_LAMP = 30;
 export const VS_PREP_SECONDS = 60;
 export const VS_MAX_ROUNDS = 25;
@@ -617,10 +619,10 @@ export class Game {
     this.genOptions();
   }
 
-  /** 本层被惊动的程度：怪物强度 +6% / 场，金币 -8% / 场（最多减半） */
+  /** 本层被惊动的程度：怪物强度 +6% / 场（最多 +45%，精英也始终比塔主弱），金币 -8% / 场（最多减半） */
   get floorAlert() {
     const n = this.s.floorFights ?? 0;
-    return { power: 0.06 * n, gold: Math.max(0.5, 1 - 0.08 * n) };
+    return { power: Math.min(FLOOR_ALERT_CAP, 0.06 * n), gold: Math.max(0.5, 1 - 0.08 * n), capped: 0.06 * n >= FLOOR_ALERT_CAP };
   }
 
   checkOver(): boolean {

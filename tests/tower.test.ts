@@ -140,3 +140,16 @@ describe('tower boss preview', () => {
     expect(JSON.stringify(g.towerBoss().loadout)).not.toBe(preview);
   });
 });
+
+describe('floor alert cap', () => {
+  it('monsters never get stronger than the floor boss no matter how much you farm', async () => {
+    const { FLOOR_ALERT_CAP } = await import('../src/core/run');
+    const g = Game.newRun('keeper', 81, { mode: 'tower' });
+    g.s.floorFights = 50;
+    expect(g.floorAlert.power).toBe(FLOOR_ALERT_CAP);
+    expect(g.floorAlert.capped).toBe(true);
+    expect(g.floorAlert.gold).toBe(0.5);
+    // 精英：本层基准 +0.1 + 上限，仍低于塔主的 +0.7
+    expect(0.1 + FLOOR_ALERT_CAP).toBeLessThan(0.7);
+  });
+});
