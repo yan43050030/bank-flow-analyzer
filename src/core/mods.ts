@@ -48,6 +48,28 @@ export function sanitizePartner(p: PartnerDef): PartnerDef | null {
   if (q.crit !== undefined) q.crit = num(q.crit, 0, 100, 0);
   if (q.durability !== undefined) q.durability = num(q.durability, 1, 50, 5);
   if (q.flavor) q.flavor = String(q.flavor).slice(0, 200);
+  // 触发效果：只保留认得的字段（AI 设计的伙伴也能安全使用）
+  if (q.triggers !== undefined) {
+    const ons = ['battleStart', 'allyActivate', 'enemyFrozen', 'selfHasted', 'enemyHealed', 'selfActivate', 'allyDestroyed', 'allyHasted', 'battleWin', 'buy', 'sell', 'starUp', 'arenaWin'];
+    const dirs = ['adjacent', 'left', 'right', 'up', 'down', 'row', 'col', 'other'];
+    const stats = [...kinds, 'crit', 'critDmg', 'cdPct'];
+    const targets = ['self', 'adjacent', 'up-down', 'left-right', 'row', 'col', 'allAllies', 'kindAllies', 'raceAllies'];
+    q.triggers = (Array.isArray(q.triggers) ? q.triggers : []).filter((t) => t && ons.includes(t.on)).slice(0, 3).map((t) => {
+      const out: NonNullable<PartnerDef['triggers']>[number] = { on: t.on };
+      if (t.from && dirs.includes(t.from)) out.from = t.from;
+      if (t.fromGroup === 'damage' || t.fromGroup === 'support') out.fromGroup = t.fromGroup;
+      if (t.fromKind && kinds.includes(t.fromKind)) out.fromKind = t.fromKind;
+      if (t.fromRace && races.includes(t.fromRace)) out.fromRace = t.fromRace;
+      if (Array.isArray(t.actions)) out.actions = t.actions.filter((a) => kinds.includes(a?.kind)).slice(0, 3).map((a) => ({ kind: a.kind, value: num(a.value, 0, 999, 1), ...(a.hits ? { hits: num(a.hits, 1, 10, 1) } : {}), ...(a.sel ? { sel: a.sel } : {}), ...(a.count ? { count: num(a.count, 1, 10, 1) } : {}) }));
+      if (Array.isArray(t.buffs)) out.buffs = t.buffs.filter((b) => b && stats.includes(b.stat) && targets.includes(b.target)).slice(0, 3).map((b) => ({ stat: b.stat, amount: num(b.amount, -100, 300, 1), target: b.target, ...(b.permanent ? { permanent: true } : {}) }));
+      if (t.nth) out.nth = num(t.nth, 2, 10, 2);
+      if (t.recast) out.recast = true;
+      if (t.gold) out.gold = num(t.gold, 0, 5, 0);
+      return out;
+    }).filter((t) => t.actions?.length || t.buffs?.length || t.recast || t.gold);
+    if (!q.triggers.length) delete q.triggers;
+  }
+  if (!q.actions.length && !q.triggers?.length) return null;
   return q;
 }
 
@@ -101,7 +123,7 @@ export function applyMods(m: ModPack | null | undefined) {
     }
   }
   for (const [k, v] of Object.entries(m.images ?? {})) {
-    if (typeof v !== 'string' || !v.startsWith('data:image/')) continue;
+    if (typeof v !== 'string' || !(v.startsWith('data:image/') || /^art\/[a-z0-9_]+\.webp$/.test(v))) continue; // 自己上传的图片，或游戏自带图片（AI 复用素材）
     if (!(k in modImages)) modImages[k] = IMAGES[k];
     IMAGES[k] = v;
   }

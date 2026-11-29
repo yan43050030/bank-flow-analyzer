@@ -19,6 +19,8 @@ import { decodeChampion, encodeChampion, type Champion } from '../core/champion'
 import { BUILTIN_CHAMPIONS } from '../data/champions';
 import { loadTune, mountTuner } from './tuner';
 import { applyAllContent, mountModEditor } from './modEditor';
+import { addMemo, mountAiStudio } from './aiStudio';
+import type { AiChallenge } from '../core/aiChallenge';
 import { applyTuning } from '../core/tuning';
 import { ACHIEVEMENTS, checkAchievements, type Achievement } from '../data/achievements';
 
@@ -223,6 +225,7 @@ export class App {
         ${item('pick-mode', UI_ICON.boss, '故事模式', `5 章剧情，章末挑战首领${this.meta.storyWins ? ` · 已通关 ${this.meta.storyWins} 次` : ''}`, ' data-mode="story"')}
         ${item('pick-mode', UI_ICON.tower, '爬塔模式', `无尽高塔 · 品质与随机词条 · 2 合 1 升星${this.meta.towerBest ? ` · 最高第 ${this.meta.towerBest} 层` : ''}`, ' data-mode="tower"')}
         ${item('pick-mode', UI_ICON.duel, '对战模式', '灯火对决 / 竞速对决 · 和电脑一决高下', ' data-mode="versus"')}
+        ${item('ai-studio', UI_ICON.enchant, 'AI 挑战 · 工坊', 'DeepSeek 设计关卡、按你的反馈调难度，还能对话修改伙伴和秘宝')}
         ${item('daily', UI_ICON.treasure, '每日挑战', `今日主角 ${HERO_MAP[d.heroId].name}${dr ? (dr.won ? ' · 已通关' : ` · 最佳 ${dr.trophies} 杯`) : ''}`)}
         <div class="menu-row">
           ${item('champions', UI_ICON.elite, '冠军阵容', `${loadChampions().length} 本机 · ${BUILTIN_CHAMPIONS.length} 内置`)}
@@ -478,6 +481,28 @@ export class App {
     if (!this.vsTimer) this.vsTimer = window.setInterval(tick, 250);
   }
 
+  /** AI 工坊（DeepSeek 设计挑战 / 对话改内容） */
+  private openAiStudio(tab: 'challenge' | 'chat' = 'challenge') {
+    this.stopBattle?.();
+    mountAiStudio(this.root, {
+      key: this.meta.deepseekKey,
+      onBack: () => this.title(),
+      onNeedKey: () => { this.title(); this.act('deepseek', document.body); },
+      toast: (m, bad) => this.toast(m, bad),
+      onStart: (spec: AiChallenge) => this.startAiChallenge(spec),
+    }, tab);
+  }
+
+  private startAiChallenge(spec: AiChallenge) {
+    this.game = Game.newRun(spec.heroId, undefined, { mode: 'classic', difficulty: 'normal', races: spec.rules.races, championFight: false, custom: spec });
+    this.meta.runs++;
+    saveMeta(this.meta);
+    this.ui = { mode: 'normal', toast: '', benchOpen: false };
+    this.save();
+    this.render();
+    setTimeout(() => this.modal(`<h3>${esc(spec.title)}</h3><p>${esc(spec.story)}</p>${spec.notes ? `<p class="muted small">${esc(spec.notes)}</p>` : ''}<p class="muted small">7 座擂台的对手由 DeepSeek 设计，野怪和商店照常。</p>`), 200);
+  }
+
   /** 塔主信息 + 胜率估算 */
   private towerBossPanel(): string {
     const g = this.game!;
@@ -605,7 +630,7 @@ export class App {
         const N = g.steps;
         const isBoss = g.goal === 'boss';
         const goalName = isBoss ? `首领「${g.chapter.boss.name}」` : g.isTower ? `第 ${g.floor} 层守层者` : '奖杯擂台';
-        const head = g.isTower ? `爬塔 · 第 ${g.floor} 层 <small>${(this.meta.towerBest ?? 0) ? `最高 ${this.meta.towerBest}` : ''}</small>` : g.isStory ? `第 ${CHAPTERS.indexOf(g.chapter) + 1} 章 · ${g.chapter.name} <small>${(s.segment % SEGMENTS_PER_CHAPTER) + 1}/${SEGMENTS_PER_CHAPTER}</small>` : `第 ${s.segment + 1} 段旅程`;
+        const head = g.s.custom ? `${esc(g.s.custom.title)} · 第 ${s.segment + 1} 段` : g.isTower ? `爬塔 · 第 ${g.floor} 层 <small>${(this.meta.towerBest ?? 0) ? `最高 ${this.meta.towerBest}` : ''}</small>` : g.isStory ? `第 ${CHAPTERS.indexOf(g.chapter) + 1} 章 · ${g.chapter.name} <small>${(s.segment % SEGMENTS_PER_CHAPTER) + 1}/${SEGMENTS_PER_CHAPTER}</small>` : `第 ${s.segment + 1} 段旅程`;
         const atGoal = s.step >= N && !s.detour;
         const trail = (s.trail ?? []).slice(0, s.step);
         // 坐标（百分比）：足迹在底部，从左往右；选项在中间；终点在顶部
@@ -1019,6 +1044,7 @@ export class App {
       ${this.ui.newAch?.length ? `<div class="ach-new"><b>解锁成就</b>${this.ui.newAch.map((a) => `<span>★ ${esc(a.name)}</span>`).join('')}</div>` : ''}
       <div class="over-board">${gridHTML(g.s.board, g.unlocked)}</div>
       ${ph.won && this.ui.lastChampion ? `<p class="muted small">这套阵容已存为冠军阵容，之后的冒险会在最后一座擂台遇到它。</p><button class="btn" data-act="champ-share">分享 / 上传这套阵容</button>` : ''}
+      ${g.s.custom ? `<div class="ai-over"><p class="small">告诉 DeepSeek 这个挑战（${esc(g.s.custom.title)}）怎么样，下次生成会参考：</p><div class="sv-btns"><button class="btn sm" data-act="ai-fb" data-v="「${esc(g.s.custom.title)}」${ph.won ? '通关了' : `打到第 ${g.s.trophies + 1} 座擂台失败`}，太难了">太难了</button><button class="btn sm" data-act="ai-fb" data-v="「${esc(g.s.custom.title)}」${ph.won ? '通关了' : '没通关'}，难度刚好">刚好</button><button class="btn sm" data-act="ai-fb" data-v="「${esc(g.s.custom.title)}」${ph.won ? '轻松通关' : '没通关'}，太简单了">太简单了</button></div><button class="btn" data-act="ai-studio">回 AI 工坊再来一个</button></div>` : ''}
       <button class="btn pri big" data-act="to-title">再来一局</button>
       </div>
     </div>`;
@@ -1354,6 +1380,13 @@ export class App {
       }
       case 'continue':
         return this.render();
+      case 'ai-studio':
+        return this.openAiStudio();
+      case 'ai-fb': {
+        addMemo(el.dataset.v!);
+        el.closest('.ai-over')?.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = true));
+        return this.toast('已记下，下次生成挑战时 DeepSeek 会参考');
+      }
       case 'daily': {
         const d = dailyInfo();
         const r = this.meta.daily?.date === d.date ? this.meta.daily : { date: d.date, trophies: 0, won: false, tries: 0 };

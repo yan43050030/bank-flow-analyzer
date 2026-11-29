@@ -20,7 +20,7 @@ export function loadMod(): ModPack {
   }
 }
 
-function saveMod(m: ModPack): boolean {
+export function saveMod(m: ModPack): boolean {
   try {
     localStorage.setItem(MOD_KEY, JSON.stringify(m));
     return true;

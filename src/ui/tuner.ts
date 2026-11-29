@@ -17,7 +17,7 @@ export function loadTune(): Tuning {
   }
 }
 
-function saveTune(t: Tuning) {
+export function saveTune(t: Tuning) {
   try {
     localStorage.setItem(TUNE_KEY, JSON.stringify(t));
   } catch {

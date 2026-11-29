@@ -15,6 +15,7 @@ import { CHAPTERS, STORY_STEPS, chapterOf, isBossSegment } from '../data/story';
 import { Battle } from './battle';
 import { BUILTIN_CHAMPIONS } from '../data/champions';
 import { botArrange, botShop, botStep, type BotSkill } from './bot';
+import { arenaLoadout, type AiChallenge } from './aiChallenge';
 import { AFFIX_KINDS, QUALITY_PRICE, UNIT_MAX_LV, unitXpNeed, affixScore, rollAffixValue, rollAffixes, rollQuality as rollQual, type Affix, type Quality } from './affix';
 
 export type NodeType = 'wild' | 'elite' | 'shop' | 'enchanter' | 'event' | 'training' | 'treasure' | 'arena' | 'boss' | 'duel' | 'forge';
@@ -108,6 +109,8 @@ export interface RunOptions {
   difficulty?: Difficulty;
   races?: Race[];
   versus?: { kind: VsKind; aiLevel: BotSkill; aiHero?: string; llm?: boolean };
+  /** AI 挑战：DeepSeek 设计的 7 座擂台 */
+  custom?: AiChallenge;
 }
 
 export interface ShopItem {
@@ -203,6 +206,8 @@ export interface RunState {
   vs?: VsState;
   /** 爬塔：本层已经打了几场（怪物被惊动，越打越强、金币越少） */
   floorFights?: number;
+  /** AI 挑战（DeepSeek 设计的擂台对手和规则） */
+  custom?: AiChallenge;
   /** 爬塔：本层塔主（提前生成，可以查看） */
   floorBoss?: { floor: number; enemy: Loadout; level: number };
   /** 爬塔：本层逛过几次商店 */
@@ -289,6 +294,13 @@ export class Game {
     g.genOptions();
     if (opts.blessing) BLESSING_MAP[opts.blessing]?.apply(g);
     if (s.mode === 'story') s.phase = { kind: 'story', scenes: [CHAPTERS[0].id + ':intro'], idx: 0, next: 'map' };
+    if (opts.custom) {
+      // AI 挑战：套用开局规则，擂台对手用设计好的阵容
+      s.custom = opts.custom;
+      s.championFight = false;
+      if (opts.custom.rules.startGold !== undefined) s.gold = opts.custom.rules.startGold;
+      if (opts.custom.rules.lives !== undefined) s.confidence = opts.custom.rules.lives;
+    }
     if (opts.versus) {
       const v = opts.versus;
       const others = Object.keys(HERO_MAP).filter((id) => id !== heroId);
@@ -303,6 +315,7 @@ export class Game {
 
   /** 信心上限（随难度） */
   get maxConf() {
+    if (this.s.custom?.rules.lives !== undefined) return this.s.custom.rules.lives + (this.s.bonusLives ?? 0);
     return (this.diff.lives ?? MAX_CONF) + (this.s.bonusLives ?? 0);
   }
 
@@ -926,6 +939,11 @@ export class Game {
       this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
       return;
     }
+    if (node === 'arena' && this.s.custom) {
+      const spec = arenaLoadout(this.s.custom.arenas[Math.min(this.s.arenas, this.s.custom.arenas.length - 1)], this.s.arenas);
+      this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
+      return;
+    }
     if (node === 'arena' && this.championNext && champions.length) {
       // 优先挑同难度通关的冠军阵容，没有再从全部里挑
       const same = champions.filter((x) => x.difficulty === this.s.difficulty);
@@ -1061,7 +1079,7 @@ export class Game {
       else { confLost = true; this.s.confidence--; exp = 1; partial = this.partialGold(R.wildGold + segBonus); gold = partial.gold; }
     }
     if (this.isTower) gold = Math.round(gold * (1 + 0.08 * this.s.segment) * (node === 'arena' ? 1 : this.floorAlert.gold));
-    gold = Math.round(gold * this.diff.gold);
+    gold = Math.round(gold * this.diff.gold * (this.s.custom?.rules.goldMul ?? 1));
     this.s.nextFx = undefined; // 技能加成只对这一场有效
     this.s.gold += gold;
     const levelUps = this.gainExp(exp);

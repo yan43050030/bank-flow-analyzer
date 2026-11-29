@@ -139,6 +139,11 @@ export async function askDeepseek(key: string, user: string, timeoutMs = 45000):
 }
 
 async function askDeepseekRaw(key: string, system: string, user: string, timeoutMs: number): Promise<string> {
+  return askDeepseekChat(key, [{ role: 'system', content: system }, { role: 'user', content: user }], timeoutMs, 600);
+}
+
+/** 多轮对话（工坊 / AI 挑战用，回复可以更长） */
+export async function askDeepseekChat(key: string, messages: { role: 'system' | 'user' | 'assistant'; content: string }[], timeoutMs = 90000, maxTokens = 3000): Promise<string> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
@@ -148,10 +153,10 @@ async function askDeepseekRaw(key: string, system: string, user: string, timeout
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
       body: JSON.stringify({
         model: DEEPSEEK_MODEL,
-        messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+        messages,
         response_format: { type: 'json_object' },
         temperature: 0.7,
-        max_tokens: 600,
+        max_tokens: maxTokens,
       }),
     });
     if (r.status === 401) throw new Error('API Key 不对（401）');
