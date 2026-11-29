@@ -5,7 +5,8 @@ import { ENCHANT_BASE, enchantDesc, enchantName, enchantSlots, enchantsOf } from
 import { RACE_INFO } from '../data/partners';
 import type { Race } from '../core/types';
 import { Game, ALL_RACES, NODE_INFO, ENCHANTS, BENCH_SIZE, BENCH_CELLS, TROPHIES_TO_WIN, expToNext, sellPrice, MAX_LEVEL, VS_LAMP, VS_LEVEL_NAME, VS_MAX_ROUNDS, VS_PREP_SECONDS, type NodeType } from '../core/run';
-import type { Loadout, Placed, Star } from '../core/types';
+import type { Loadout, Placed, Star, Unit } from '../core/types';
+import { describe } from './describe';
 import { canPlace, cellsAt, ROWS, COLS, cellKey, defSpan } from '../core/grid';
 import { partnerDef } from '../data/partners';
 import { HEROES, HERO_MAP, RELIC_MAP } from '../data/relics';
@@ -79,6 +80,9 @@ interface UiState {
 
 interface DragState {
   uid: number;
+  /** 长按显示了简要说明 */
+  tip?: boolean;
+  tipTimer?: number;
   startX: number;
   startY: number;
   started: boolean;
@@ -692,7 +696,7 @@ export class App {
             const buy = it.sold ? '<div class="sold">已售出</div>' : capped ? '<div class="sold">已达限购</div>' : `<button class="btn sm pri buy" data-act="buy" data-i="${i}" ${s.gold < p ? 'disabled' : ''}>${p !== it.price ? `<s>${it.price}</s> ` : ''}${p} 金</button>`;
             if (it.type === 'partner') { const html = miniCardHTML(it.id, it.star ?? 1, buy, g.isTower ? this.ownedTwin(it.id, it.qual ?? 0, it.star ?? 1) : (it.star ?? 1) < 3 ? this.owned1(it.id, it.star ?? 1) : 0, g.isTower ? { qual: it.qual, affixes: it.affixes } : undefined); return g.isTower ? html.replace(/data-act="detail"/g, `data-act="shop-detail" data-i="${i}"`) : html; }
             if (it.type === 'relic') return miniRelicHTML(it.id, buy.replace('金</button>', `金${g.s.relics.includes(it.id) ? ' · 升级' : ''}</button>`));
-            if (it.type === 'enchant') { const k = it.id as keyof typeof ENCHANTS; return miniItemHTML(UI_ICON.enchant, enchantName(k, it.lv), `${enchantDesc(k, it.lv)}。买下后点一个伙伴施加；每个伙伴的附魔槽数 = 星级（★1 一个、★2 两个、★3 三个），施加时在区间内随机（10% 几率完美、10% 几率最低）；同种附魔可以叠加，合成升星时附魔都会保留。`, buy, 'enchant_' + it.id, `ench-card elv-${it.lv ?? 3}`, ENCHANT_BASE[k].color); }
+            if (it.type === 'enchant') { const k = it.id as keyof typeof ENCHANTS; return miniItemHTML(UI_ICON.enchant, enchantName(k, it.lv), `${enchantDesc(k, it.lv)}。买下后点一个伙伴施加；每个伙伴的附魔槽数 = 星级（★1 一个、★2 两个、★3 三个；爬塔按品质：普通 / 精良 1 个、史诗 2 个、传说 3 个），施加时在区间内随机（10% 几率完美、10% 几率最低）；同种附魔可以叠加，合成时附魔都会保留。`, buy, 'enchant_' + it.id, `ench-card elv-${it.lv ?? 3}`, ENCHANT_BASE[k].color); }
             if (it.type === 'item') { const d = ITEM_MAP[it.id as ItemId]; return miniItemHTML(UI_ICON[('item_' + d.id) as keyof typeof UI_ICON], d.name, `${d.desc}。买下后放进背包，需要时使用（背包最多 ${BAG_SIZE} 个）。`, buy, 'item_' + d.id, 'bag-card'); }
             if (it.type === 'mystery') return miniItemHTML(UI_ICON.mystery, '神秘附魔', '随机效果、随机档次（小 45% / 中 35% / 大 20%）。买下后才揭晓，点一个伙伴施加。', buy, 'item_mystery', 'ench-card mystery', '#d6a6ff');
             if (it.type === 'potion') return miniItemHTML(UI_ICON.potion, '生命药剂', `最大生命永久 +${CONFIG.potionHp}（已喝 ${s.potions ?? 0} 瓶，每瓶涨价 ${CONFIG.potionStep} 金）`, buy, 'item_potion');
@@ -1077,7 +1081,41 @@ export class App {
     const gap = 4 * uiK();
     const grabC = Math.max(0, Math.min(w - 1, Math.floor((e.clientX - tr.left) / (cr.width + gap))));
     const grabR = Math.max(0, Math.min(h - 1, Math.floor((e.clientY - tr.top) / (cr.height + gap))));
-    this.drag = { uid, startX: e.clientX, startY: e.clientY, started: false, w, h, cellW: cr.width, cellH: cr.height, pointerId: e.pointerId, grabR, grabC };
+    const dd: DragState = { uid, startX: e.clientX, startY: e.clientY, started: false, w, h, cellW: cr.width, cellH: cr.height, pointerId: e.pointerId, grabR, grabC };
+    this.drag = dd;
+    // 长按：显示简要说明（不用点进详情）
+    dd.tipTimer = window.setTimeout(() => {
+      if (this.drag === dd && !dd.started) {
+        dd.tip = true;
+        this.showQuickTip(f.unit, tile);
+      }
+    }, 420);
+  }
+
+  private showQuickTip(u: Unit, anchor: HTMLElement) {
+    this.hideQuickTip();
+    const def = partnerDef(u.defId);
+    const d = describe(def, u.star);
+    const q = u.qual;
+    const tip = document.createElement('div');
+    tip.className = 'quick-tip';
+    if (q !== undefined) tip.style.setProperty('--qc', QUALITY_COLOR[q]);
+    const es = enchantsOf(u);
+    tip.innerHTML = `<b>${esc(def.name)}</b> ${u.star > 1 ? '★'.repeat(u.star) : ''}${q !== undefined ? ` <span style="color:${QUALITY_COLOR[q]}">${QUALITY_NAME[q]}</span>` : ''}${(u.lv ?? 1) > 1 ? ` Lv${u.lv}` : ''}
+      <div class="qt-sub">${RACE_INFO[def.race].name} · ${d.cd !== undefined ? `冷却 ${d.cd}s` : '触发 / 被动'}</div>
+      <ul>${d.lines.map((l) => `<li>${richText(l)}</li>`).join('')}${(u.affixes ?? []).map((a) => `<li style="color:#d8ccff">${esc(AFFIX_CFG[a.k].fmt(a.v))}</li>`).join('')}${es.map((e) => `<li>${ENCHANT_BASE[e.k].icon} ${esc(enchantName(e.k, e.lv))}</li>`).join('')}</ul>
+      <div class="qt-sub">松手关闭 · 点一下看完整详情</div>`;
+    document.body.appendChild(tip);
+    const r = anchor.getBoundingClientRect();
+    const tr = tip.getBoundingClientRect();
+    const x = Math.max(6, Math.min(innerWidth - tr.width - 6, r.left + r.width / 2 - tr.width / 2));
+    const y = r.top - tr.height - 8 > 6 ? r.top - tr.height - 8 : Math.min(innerHeight - tr.height - 6, r.bottom + 8);
+    tip.style.left = x + 'px';
+    tip.style.top = y + 'px';
+  }
+
+  private hideQuickTip() {
+    document.querySelectorAll('.quick-tip').forEach((x) => x.remove());
   }
 
   private onPointerMove(e: PointerEvent) {
@@ -1205,9 +1243,11 @@ export class App {
     }
     const d = this.drag;
     if (!d || e.pointerId !== d.pointerId) return;
+    clearTimeout(d.tipTimer);
+    if (d.tip) this.hideQuickTip();
     if (!d.started) {
       this.drag = null;
-      this.tapUnit(d.uid);
+      if (!d.tip) this.tapUnit(d.uid);
       return;
     }
     const g = this.game!;

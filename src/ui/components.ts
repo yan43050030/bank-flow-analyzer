@@ -94,12 +94,12 @@ export function tileHTML(u: Unit, opts: { selected?: boolean; battle?: boolean; 
     ${artOrIcon(def.id, def.art, 't-art', def.icon)}<i class="t-frame"></i>
     <span class="t-name">${esc(def.name)}</span>
     ${u.star > 1 ? `<span class="t-star st${u.star}">${def.size === 's' ? `★<b>${u.star}</b>` : '★'.repeat(u.star)}</span>` : ''}
-    ${u.qual ? `<span class="t-qual">${['', '精良', '史诗', '传说'][u.qual]}</span>` : ''}
-    ${(u.lv ?? 1) > 1 ? `<span class="t-lv${u.qual ? ' below' : ''}">Lv${u.lv}</span>` : ''}
-    ${es.length ? `<span class="t-ench">${es.map((e) => `<span title="${enchantName(e.k, e.lv)}">${ENCHANT_BASE[e.k].icon}<i>${'小中大'[e.lv - 1]}</i></span>`).join('')}</span>` : ''}
+    ${u.qual ? `<span class="t-qc" title="${['', '精良', '史诗', '传说'][u.qual]}"></span>` : ''}
+    ${(u.lv ?? 1) > 1 ? `<span class="t-lv2"><small>Lv</small>${u.lv}</span>` : ''}
+    ${es.length ? `<span class="t-ench2">${es.map((e) => `<span title="${enchantName(e.k, e.lv)}" class="elv${e.lv}">${ENCHANT_BASE[e.k].icon}</span>`).join('')}</span>` : ''}
     <span class="t-kind ${k}"></span>
     ${cdGem(def, u.star, opts.live)}
-    ${statChips(def, u.star, def.size === 's' ? 2 : 3, opts.live)}
+    ${statChips(def, u.star, def.size === 's' ? 1 : 2, opts.live)}
     ${opts.battle ? '<i class="cdtrack"></i><i class="cdbar"></i><i class="frost"></i>' : ''}
   </div>`;
 }
