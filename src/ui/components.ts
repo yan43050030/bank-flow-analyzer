@@ -35,7 +35,10 @@ export function richText(s: string): string {
   return out;
 }
 
-export const stars = (n: number) => '★'.repeat(n);
+/** 普通模式的品质（内部 star 1/2/3）：普通 / 精良 / 史诗，颜色和爬塔品质一致 */
+export const TIER_NAME = ['', '普通', '精良', '史诗'];
+export const TIER_COLOR = ['', '#c9b89a', '#5aa8ff', '#c06bff'];
+export const stars = (n: number) => `<span class="tier-name" style="color:${TIER_COLOR[n]}">${TIER_NAME[n]}</span>`;
 
 /** 伙伴头像（种族底色 + 图标） */
 export function artHTML(defId: string, cls = '') {
@@ -92,10 +95,10 @@ export function tileHTML(u: Unit, opts: { selected?: boolean; battle?: boolean; 
   const top = es[0];
   const ench = top ? ` ench ench-${top.k} elv-${top.lv}${es.length > 1 ? ' multi' : ''}` : '';
   const vars = es.map((e, i) => `--ench${i ? i + 1 : ''}:${ENCHANT_BASE[e.k].color};`).join('');
-  return `<div class="tile r-${def.race} sz-${def.size} or-${def.orient} t${def.tier} s${u.star}${opts.selected ? ' sel' : ''}${ench}${u.qual !== undefined ? ' qual-' + u.qual : ''}" style="${vars}${pos}" data-uid="${u.uid}" data-def="${def.id}" data-side="${opts.side ?? 0}">
+  return `<div class="tile r-${def.race} sz-${def.size} or-${def.orient} t${def.tier} s${u.star}${opts.selected ? ' sel' : ''}${ench}${u.qual !== undefined ? ' qual-' + u.qual : u.star > 1 ? ' qual-' + (u.star - 1) : ''}" style="${vars}${pos}" data-uid="${u.uid}" data-def="${def.id}" data-side="${opts.side ?? 0}">
     ${artOrIcon(def.id, def.art, 't-art', def.icon)}<i class="t-frame"></i>
     <span class="t-name">${esc(def.name)}</span>
-    ${u.star > 1 ? `<span class="t-star st${u.star}">${def.size === 's' ? `★<b>${u.star}</b>` : '★'.repeat(u.star)}</span>` : ''}
+    ${u.qual === undefined && u.star > 1 ? `<span class="t-qc" title="${TIER_NAME[u.star]}"></span>` : ''}
     ${u.qual ? `<span class="t-qc" title="${['', '精良', '史诗', '传说'][u.qual]}"></span>` : ''}
     ${(u.lv ?? 1) > 1 ? `<span class="t-lv2"><small>Lv</small>${u.lv}</span>` : ''}
     ${es.length ? `<span class="t-ench2">${es.map((e) => `<span title="${enchantName(e.k, e.lv)}" class="elv${e.lv}">${ENCHANT_BASE[e.k].icon}</span>`).join('')}</span>` : ''}
@@ -178,7 +181,7 @@ export function detailHTML(defId: string, star: Star, opts: { enchant?: string; 
     </div>
     ${opts.enchant ?? ''}
     <div class="dt-tabs">${radios}<div class="dt-tabbar">${tabs}</div><div class="dt-panels">${panels}</div></div>
-    <p class="muted small">2 个同名 ★1 合成 ★2，3 个同名 ★2 合成 ★3（爬塔模式没有星级，同名同品质合成升品质）。</p>
+    <p class="muted small">2 个同名同品质的伙伴合成高一档品质：普通 → 精良 → 史诗（一共 4 张）。爬塔另有传说品质和随机词条。</p>
     ${opts.actions ?? ''}
   </div>`;
 }
@@ -248,12 +251,12 @@ export function miniCardHTML(defId: string, star: Star = 1, footer = '', owned =
   // 普通模式：2 个 ★1 → ★2，3 个 ★2 → ★3
   const need = star === 1 ? 2 : 3;
   const ready = owned >= need - 1;
-  const merge = aff ? '' : owned > 0 && star < 3 ? `<span class="mc-merge">${ready ? `已有 ${owned} 个 · 买下升★${star + 1}` : `已有 ${owned}/${need} 个★${star}`}</span>` : '';
+  const merge = aff ? '' : owned > 0 && star < 3 ? `<span class="mc-merge">${ready ? `已有${TIER_NAME[star]} · 买下合成${TIER_NAME[star + 1]}` : `已有 ${owned}/${need} 个${TIER_NAME[star]}`}</span>` : '';
   const q = aff?.qual;
   // 爬塔：角标按品质和词条显示实际数值
   const live = aff ? liveStatsOf({ name: '', icon: '', maxHp: 100, effects: [], relicIds: [], board: [{ uid: 1, defId, star, r: 0, c: 0, qual: aff.qual, affixes: aff.affixes }] }).get(1) : undefined;
-  return `<div class="mcard t${def.tier} r-${def.race}${(star < 3 && owned >= (star === 1 ? 1 : 2)) || towerMerge ? ' will-merge' : ''}${q !== undefined ? ' qual-' + q : ''}" data-act="detail" data-def="${defId}" data-star="${star}">
-    <button class="mc-art" data-act="detail" data-def="${defId}" data-star="${star}" aria-label="查看${esc(def.name)}详情">${artOrIcon(def.id, def.art, '', def.icon)}${sizeBadgeHTML(def)}${cdGem(def, star, live)}${statChips(def, star, 3, live)}${merge}${star > 1 ? `<span class="t-star st${star}">${'★'.repeat(star)}</span>` : ''}</button>
+  return `<div class="mcard t${def.tier} r-${def.race}${(star < 3 && owned >= (star === 1 ? 1 : 2)) || towerMerge ? ' will-merge' : ''}${q !== undefined ? ' qual-' + q : star > 1 ? ' qual-' + (star - 1) : ''}" data-act="detail" data-def="${defId}" data-star="${star}">
+    <button class="mc-art" data-act="detail" data-def="${defId}" data-star="${star}" aria-label="查看${esc(def.name)}详情">${artOrIcon(def.id, def.art, '', def.icon)}${sizeBadgeHTML(def)}${cdGem(def, star, live)}${statChips(def, star, 3, live)}${merge}</button>
     <b class="mc-name">${esc(def.name)}${star > 1 ? ` <span class="pc-star">${stars(star)}</span>` : ''}</b>
     <span class="mc-tags">${RACE_INFO[def.race].name} · ${sizeLabel(def)}${d.cd !== undefined ? ` · ${d.cd}s` : ''}</span>
     <span class="mc-text">${richText(d.lines.join('；'))}</span>

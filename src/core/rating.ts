@@ -162,7 +162,7 @@ export function rate(id: string, star: Star = 1): Rating {
     for (const t of def.triggers ?? []) if ((t.on === 'battleWin' || t.on === 'arenaWin') && t.buffs) for (const b of t.buffs) if (b.permanent && b.target === 'self') perm[b.stat] = (perm[b.stat] ?? 0) + b.amount * (t.on === 'arenaWin' ? 2 : 4);
     peak = Math.round((Object.keys(perm).length ? simScore({ ...p, perm }, STD_SECONDS) : simScore(p, 38)) * syn * 100) / 100;
   }
-  const price = basePrice(def) * (star === 1 ? 1 : star === 2 ? 2 : 6);
+  const price = basePrice(def) * (star === 1 ? 1 : star === 2 ? 2 : 4);
   const perGold = Math.round((score / price) * 100) / 100;
   const target = Math.round(PER_GOLD_TARGET[def.tier] * TYPE_INFO[type].mul * 100) / 100;
   const ratio = Math.round((perGold / target) * 100) / 100;

@@ -137,7 +137,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         <h4>秘宝（${l.relicIds.length}）</h4>
         ${l.relicIds.length ? `<ul class="fi-relics">${l.relicIds.map((id) => { const r = RELIC_MAP[id]; return r ? `<li>${relicSlotsHTML([id], 1, 'mini')}<span><b>${esc(r.name)}</b><small>${esc(relicDescAt(r, l.relicLv?.[id] ?? 1))}${(l.relicLv?.[id] ?? 1) > 1 ? ` <b>Lv${l.relicLv?.[id]}</b>` : ''}</small></span></li>` : ''; }).join('')}</ul>` : '<p class="muted small">没有秘宝</p>'}
         <h4>阵容（${units.length}）</h4>
-        <ul class="fi-units">${units.map((u) => `<li>${artOrIcon(u.def.id, u.def.art, 'fi-u', u.def.icon)}<span><b>${esc(u.def.name)}${u.star > 1 ? ' ' + '★'.repeat(u.star) : ''}</b><small>已出手 ${u.activations} 次 · 伤害 ${Math.round(u.dmg)}${u.sup ? ` · 治疗/护甲 ${Math.round(u.sup)}` : ''}</small></span></li>`).join('')}</ul>
+        <ul class="fi-units">${units.map((u) => `<li>${artOrIcon(u.def.id, u.def.art, 'fi-u', u.def.icon)}<span><b>${esc(u.def.name)}${u.star > 1 ? ' · ' + ['', '普通', '精良', '史诗'][u.star] : ''}</b><small>已出手 ${u.activations} 次 · 伤害 ${Math.round(u.dmg)}${u.sup ? ` · 治疗/护甲 ${Math.round(u.sup)}` : ''}</small></span></li>`).join('')}</ul>
         <p class="muted small">点阵上的伙伴可以看每个伙伴的详细数值。</p>
       </div><button class="btn pri wide" data-close-inspect>继续战斗</button></div>`;
       return;
@@ -737,7 +737,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       const d = partnerDef(u.def.id);
       const k = d.actions[0]?.kind ?? 'passive';
       const sup = rnd(u.sup);
-      return `<div class="st-row sk-${k}${u.dead ? ' dead' : ''}" style="animation-delay:${0.35 + Math.min(i, 8) * 0.06}s"><span class="st-ava">${artOrIcon(d.id, d.art, '', d.icon)}</span><span class="st-name">${esc(d.name)}${u.star > 1 ? ` <small>${'★'.repeat(u.star)}</small>` : ''}${u.dead || sup ? `<em>${u.dead ? '阵亡 ' : ''}${sup ? '治疗/护甲 ' + sup : ''}</em>` : ''}</span><span class="st-bar"><i style="width:${(u.dmg / maxDealt) * 100}%"></i></span><span class="st-num">${rnd(u.dmg)}</span><span class="st-act">×${u.activations}</span></div>`;
+      return `<div class="st-row sk-${k}${u.dead ? ' dead' : ''}" style="animation-delay:${0.35 + Math.min(i, 8) * 0.06}s"><span class="st-ava">${artOrIcon(d.id, d.art, '', d.icon)}</span><span class="st-name">${esc(d.name)}${u.star > 1 ? ` <small>${['', '普通', '精良', '史诗'][u.star]}</small>` : ''}${u.dead || sup ? `<em>${u.dead ? '阵亡 ' : ''}${sup ? '治疗/护甲 ' + sup : ''}</em>` : ''}</span><span class="st-bar"><i style="width:${(u.dmg / maxDealt) * 100}%"></i></span><span class="st-num">${rnd(u.dmg)}</span><span class="st-act">×${u.activations}</span></div>`;
     };
     const rowsOf = (sd: Side) => {
       const list = tops[sd];

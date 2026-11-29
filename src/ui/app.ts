@@ -348,7 +348,7 @@ export class App {
         ${s.pendingUnlocks > 0 ? `<div class="pending unlock">🔓 升级了！点任意一个带锁的格子解锁（还可解锁 ${s.pendingUnlocks} 个）</div>` : ''}
         ${s.pendingEnchant ? `<div class="pending">✨ 点一个伙伴施加「${enchantName(s.pendingEnchant, s.pendingEnchantLv)}」（${enchantDesc(s.pendingEnchant, s.pendingEnchantLv)}） <button class="btn sm ghost" data-act="drop-enchant">放弃</button></div>` : ''}
         ${this.ui.mode === 'item' ? `<div class="pending">🎒 ${s.items?.[this.ui.itemIdx ?? -1] === 'inherit' ? (this.ui.inheritFrom === undefined ? '先点要<b>交出</b>培养的伙伴' : '再点<b>接收</b>培养的伙伴') : '点一个伙伴使用'}「${ITEM_MAP[s.items?.[this.ui.itemIdx ?? -1] ?? 'whet'].name}」 <button class="btn sm ghost" data-act="train-cancel">取消</button></div>` : ''}
-        ${this.ui.mode === 'train' ? `<div class="pending">🏋️ 点一个 ★1 伙伴升到 ★2 <button class="btn sm ghost" data-act="train-cancel">取消</button></div>` : ''}
+        ${this.ui.mode === 'train' ? `<div class="pending">🏋️ 点一个普通品质的伙伴升到精良 <button class="btn sm ghost" data-act="train-cancel">取消</button></div>` : ''}
         ${gridHTML(s.board, unl, { id: 'myboard', unlockable: s.pendingUnlocks > 0, live: liveStatsOf(g.playerLoadout()) })}
         <div class="hud hud2">
           <div class="hud-left">
@@ -781,7 +781,7 @@ export class App {
       case 'training':
         return `<div class="event"><h2>${svgIcon(UI_ICON.training, 'ui-ic gold')} 训练场</h2><p>教官愿意帮你训练一次。</p>
           ${ph.done ? '<p class="ev-result">训练完成。</p><button class="btn pri wide" data-act="leave">继续</button>' : `<div class="ev-opts">
-          <button class="btn ev-opt" data-act="train-star"><b>专项训练</b><small>${g.isTower ? '选择一个伙伴，品质提升一档（多一条词条）' : '选择一个 ★1 伙伴，直接升到 ★2'}</small></button>
+          <button class="btn ev-opt" data-act="train-star"><b>专项训练</b><small>${g.isTower ? '选择一个伙伴，品质提升一档（多一条词条）' : '选择一个普通品质的伙伴，直接升到精良'}</small></button>
           <button class="btn ev-opt" data-act="train-exp"><b>体能训练</b><small>获得 5 点经验</small></button></div>`}</div>`;
       case 'treasure': {
         const fresh = ph.relics.length && this.ui.chestFor !== `${s.segment}-${s.step}`;
@@ -957,8 +957,8 @@ export class App {
       <div class="mf-burst"></div>
       <div class="mf-final t${def.tier}"><div class="mf-face">${art}<i class="t-frame"></i></div><b>${esc(def.name)}</b>
         ${qual !== undefined ? `<div class="mf-stars mf-qual" style="color:${QUALITY_COLOR[qual]}"><span style="animation-delay:1.15s">${QUALITY_NAME[qual]}</span></div>
-        <small>品质提升为「${QUALITY_NAME[qual]}」！${qual >= 3 ? '传说已满：等级 +2、词条 +10%' : '多一条词条，所有效果更强'}</small></div>` : `<div class="mf-stars">${Array.from({ length: star }, (_, i) => `<span style="animation-delay:${1.15 + i * 0.18}s">★</span>`).join('')}</div>
-        <small>升到 ★${star}！${star === 2 ? '数值约 ×1.7' : '满星：数值约 ×3.4、冷却大幅缩短'}</small></div>`}`;
+        <small>品质提升为「${QUALITY_NAME[qual]}」！${qual >= 3 ? '传说已满：等级 +2、词条 +10%' : '多一条词条，所有效果更强'}</small></div>` : `<div class="mf-stars mf-qual" style="color:${['', '#c9b89a', '#5aa8ff', '#c06bff'][star]}"><span style="animation-delay:1.15s">${['', '普通', '精良', '史诗'][star]}</span></div>
+        <small>品质提升为「${['', '普通', '精良', '史诗'][star]}」！${star === 2 ? '数值约 ×1.7' : '数值约 ×3.2、冷却缩短 20%'}</small></div>`}`;
     host.appendChild(d);
     const close = () => d.remove();
     d.addEventListener('click', close);
@@ -1151,7 +1151,7 @@ export class App {
     tip.className = 'quick-tip';
     if (q !== undefined) tip.style.setProperty('--qc', QUALITY_COLOR[q]);
     const es = enchantsOf(u);
-    tip.innerHTML = `<b>${esc(def.name)}</b> ${u.star > 1 ? '★'.repeat(u.star) : ''}${q !== undefined ? ` <span style="color:${QUALITY_COLOR[q]}">${QUALITY_NAME[q]}</span>` : ''}${(u.lv ?? 1) > 1 ? ` Lv${u.lv}` : ''}
+    tip.innerHTML = `<b>${esc(def.name)}</b> ${u.star > 1 && q === undefined ? ['', '普通', '精良', '史诗'][u.star] : ''}${q !== undefined ? ` <span style="color:${QUALITY_COLOR[q]}">${QUALITY_NAME[q]}</span>` : ''}${(u.lv ?? 1) > 1 ? ` Lv${u.lv}` : ''}
       <div class="qt-sub">${RACE_INFO[def.race].name} · ${d.cd !== undefined ? `冷却 ${d.cd}s` : '触发 / 被动'}</div>
       <ul>${d.lines.map((l) => `<li>${richText(l)}</li>`).join('')}${(u.affixes ?? []).map((a) => `<li style="color:#d8ccff">${esc(AFFIX_CFG[a.k].fmt(a.v))}</li>`).join('')}${es.map((e) => `<li>${ENCHANT_BASE[e.k].icon} ${esc(enchantName(e.k, e.lv))}</li>`).join('')}</ul>
       <div class="qt-sub">松手关闭 · 点一下看完整详情</div>`;
@@ -1397,9 +1397,9 @@ export class App {
       if (ok) {
         this.ui.mode = 'normal';
         this.sfx('merge');
-        this.toast(g.isTower ? '训练完成，品质提升！' : '训练完成，升到 ★2！');
+        this.toast(g.isTower ? '训练完成，品质提升！' : '训练完成，提升为精良！');
         this.save();
-      } else this.toast(g.isTower ? '已经是传说品质' : '只能选择 ★1 伙伴', true);
+      } else this.toast(g.isTower ? '已经是传说品质' : '只能选择普通品质的伙伴', true);
       return this.render();
     }
     this.sfx('click');
@@ -1968,7 +1968,7 @@ export class App {
         this.track(() => g.resolveEvent(el.dataset.id!));
         break;
       case 'train-star':
-        if (!g.allUnits().some((u) => u.star === 1)) return this.toast('没有 ★1 伙伴', true);
+        if (!g.allUnits().some((u) => u.star === 1)) return this.toast('没有普通品质的伙伴', true);
         this.ui.mode = 'train';
         break;
       case 'train-cancel':

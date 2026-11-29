@@ -97,9 +97,9 @@ export type AiAction =
   | { do: 'relic'; pick: number };
 
 export const ALL_RACES: Race[] = ['beast', 'dragon', 'mech', 'plant', 'spirit'];
-const STAR_COPIES: Record<Star, number> = { 1: 1, 2: 2, 3: 6 }; // ★2 = 2 张 ★1，★3 = 3 张 ★2 = 6 张
-/** 普通模式合成：N 个同名同星合成高一星（2 个 ★1 → ★2，3 个 ★2 → ★3） */
-export const MERGE_NEED: Record<number, number> = { 1: 2, 2: 3 };
+const STAR_COPIES: Record<Star, number> = { 1: 1, 2: 2, 3: 4 }; // 品质：精良 = 2 张普通，史诗 = 2 张精良 = 4 张
+/** 普通模式合成：2 个同名同品质合成高一档（普通 → 精良 → 史诗；内部仍用 star 1/2/3 表示） */
+export const MERGE_NEED: Record<number, number> = { 1: 2, 2: 2 };
 
 export interface RunOptions {
   mode?: GameMode;
@@ -261,7 +261,7 @@ export const starPrice = (def: PartnerDef, star: Star) =>
 /** 商品名（日志 / 提示词用） */
 export function shopItemName(it?: ShopItem): string {
   if (!it) return '?';
-  if (it.type === 'partner') return partnerDef(it.id).name + (it.star && it.star > 1 ? `★${it.star}` : '');
+  if (it.type === 'partner') return partnerDef(it.id).name + (it.star && it.star > 1 ? `（${['', '普通', '精良', '史诗'][it.star]}）` : '');
   if (it.type === 'relic') return RELIC_MAP[it.id]?.name ?? it.id;
   if (it.type === 'enchant') return enchantName(it.id as EnchantKind, it.lv);
   if (it.type === 'item') return ITEM_MAP[it.id as ItemId]?.name ?? it.id;
