@@ -1,4 +1,5 @@
-import { CHAPTERS, SEGMENTS_PER_CHAPTER, type StoryLine } from '../data/story';
+import { CHAPTERS, SEGMENTS_PER_CHAPTER, bossImg, type StoryLine } from '../data/story';
+import type { AiStory } from '../core/aiStory';
 import { BARKS, speakerOf, voiceKey, type BarkKind } from '../data/barks';
 import { CONFIG, type Difficulty } from '../core/config';
 import { ENCHANT_BASE, enchantDesc, enchantName, enchantSlots, enchantsOf } from '../core/enchant';
@@ -231,6 +232,7 @@ export class App {
         ${item('pick-mode', UI_ICON.tower, '爬塔模式', `无尽高塔 · 品质与随机词条 · 2 合 1 升品质${this.meta.towerBest ? ` · 最高第 ${this.meta.towerBest} 层` : ''}`, ' data-mode="tower"')}
         ${item('pick-mode', UI_ICON.duel, '对战模式', '灯火对决 / 竞速对决 · 和电脑一决高下', ' data-mode="versus"')}
         ${item('ai-studio', UI_ICON.enchant, 'AI 挑战 · 工坊', 'DeepSeek 设计关卡、按你的反馈调难度，还能对话修改伙伴和秘宝')}
+        ${item('ai-studio', UI_ICON.boss, 'AI 故事', 'DeepSeek 写一个全新的故事来玩：章节、对话、首领和首领技能', ' data-tab="story"')}
         ${item('daily', UI_ICON.treasure, '每日挑战', `今日主角 ${HERO_MAP[d.heroId].name}${dr ? (dr.won ? ' · 已通关' : ` · 最佳 ${dr.trophies} 杯`) : ''}`)}
         <div class="menu-row">
           ${item('champions', UI_ICON.elite, '冠军阵容', `${loadChampions().length} 本机 · ${BUILTIN_CHAMPIONS.length} 内置`)}
@@ -340,7 +342,7 @@ export class App {
             <div class="hud-stats">
               <span class="hs-gold" title="金币">${svgIcon(UI_ICON.coin, 'ui-ic gold')}${s.gold}</span>
               ${s.vs?.kind === 'arena' ? '' : `<span class="hs-conf" title="信心（输一场扣 1）">${'♥'.repeat(Math.max(0, s.confidence))}<s>${'♥'.repeat(Math.max(0, g.maxConf - s.confidence))}</s></span>`}
-              ${g.isTower ? `<span class="hs-cup" title="楼层">${svgIcon(UI_ICON.tower, 'ui-ic gold')}第 ${g.floor} 层</span>` : s.vs?.kind === 'arena' ? `<span class="hs-cup" title="回合">${svgIcon(UI_ICON.duel, 'ui-ic gold')}第 ${s.vs.round} 回合</span>` : g.isStory ? `<span class="hs-cup" title="章节">${svgIcon(UI_ICON.boss, 'ui-ic gold')}${CHAPTERS.indexOf(g.chapter) + 1}/${CHAPTERS.length}</span>` : `<span class="hs-cup" title="奖杯">${svgIcon(UI_ICON.arena, 'ui-ic gold')}${s.trophies}/${TROPHIES_TO_WIN}</span>`}
+              ${g.isTower ? `<span class="hs-cup" title="楼层">${svgIcon(UI_ICON.tower, 'ui-ic gold')}第 ${g.floor} 层</span>` : s.vs?.kind === 'arena' ? `<span class="hs-cup" title="回合">${svgIcon(UI_ICON.duel, 'ui-ic gold')}第 ${s.vs.round} 回合</span>` : g.isStory ? `<span class="hs-cup" title="章节">${svgIcon(UI_ICON.boss, 'ui-ic gold')}${g.chapters.indexOf(g.chapter) + 1}/${g.chapters.length}</span>` : `<span class="hs-cup" title="奖杯">${svgIcon(UI_ICON.arena, 'ui-ic gold')}${s.trophies}/${TROPHIES_TO_WIN}</span>`}
             </div>
             <div class="hud-exp" title="经验"><i style="width:${expPct}%"></i><span>Lv${s.level} · ${s.level >= MAX_LEVEL ? '满级' : `${s.exp}/${expToNext(s.level)}`}</span></div>
             <div class="hud-bottom">
@@ -487,7 +489,7 @@ export class App {
   }
 
   /** AI 工坊（DeepSeek 设计挑战 / 对话改内容） */
-  private openAiStudio(tab: 'challenge' | 'chat' = 'challenge') {
+  private openAiStudio(tab: 'challenge' | 'chat' | 'story' = 'challenge') {
     this.stopBattle?.();
     mountAiStudio(this.root, {
       key: this.meta.deepseekKey,
@@ -495,7 +497,17 @@ export class App {
       onNeedKey: () => { this.title(); this.act('deepseek', document.body); },
       toast: (m, bad) => this.toast(m, bad),
       onStart: (spec: AiChallenge) => this.startAiChallenge(spec),
+      onStartStory: (story, heroId, diff) => this.startAiStory(story, heroId, diff as Difficulty),
     }, tab);
+  }
+
+  private startAiStory(story: AiStory, heroId: string, difficulty: Difficulty) {
+    this.game = Game.newRun(heroId, undefined, { mode: 'story', difficulty, story: story.chapters });
+    this.meta.runs++;
+    saveMeta(this.meta);
+    this.ui = { mode: 'normal', toast: '', benchOpen: false };
+    this.save();
+    this.render();
   }
 
   private startAiChallenge(spec: AiChallenge) {
@@ -636,7 +648,7 @@ export class App {
         const N = g.steps;
         const isBoss = g.goal === 'boss';
         const goalName = isBoss ? `首领「${g.chapter.boss.name}」` : g.isTower ? `第 ${g.floor} 层守层者` : '奖杯擂台';
-        const head = g.s.custom ? `${esc(g.s.custom.title)} · 第 ${s.segment + 1} 段` : g.isTower ? `爬塔 · 第 ${g.floor} 层 <small>${(this.meta.towerBest ?? 0) ? `最高 ${this.meta.towerBest}` : ''}</small>` : g.isStory ? `第 ${CHAPTERS.indexOf(g.chapter) + 1} 章 · ${g.chapter.name} <small>${(s.segment % SEGMENTS_PER_CHAPTER) + 1}/${SEGMENTS_PER_CHAPTER}</small>` : `第 ${s.segment + 1} 段旅程`;
+        const head = g.s.custom ? `${esc(g.s.custom.title)} · 第 ${s.segment + 1} 段` : g.isTower ? `爬塔 · 第 ${g.floor} 层 <small>${(this.meta.towerBest ?? 0) ? `最高 ${this.meta.towerBest}` : ''}</small>` : g.isStory ? `第 ${g.chapters.indexOf(g.chapter) + 1} 章 · ${g.chapter.name} <small>${(s.segment % SEGMENTS_PER_CHAPTER) + 1}/${SEGMENTS_PER_CHAPTER}</small>` : `第 ${s.segment + 1} 段旅程`;
         const atGoal = s.step >= N && !s.detour;
         const trail = (s.trail ?? []).slice(0, s.step);
         // 坐标（百分比）：足迹在底部，从左往右；选项在中间；终点在顶部
@@ -1002,17 +1014,17 @@ export class App {
     if (ph.kind !== 'story') return;
     audio.music('town');
     const [chId, part] = ph.scenes[ph.idx].split(':');
-    const ch = CHAPTERS.find((c) => c.id === chId)!;
+    const ch = g.chapters.find((c) => c.id === chId) ?? g.chapter;
     const lines: StoryLine[] = part === 'intro' ? ch.intro : part === 'boss' ? ch.bossIntro : ch.outro;
-    const n = CHAPTERS.indexOf(ch) + 1;
+    const n = g.chapters.indexOf(ch) + 1;
     const title = part === 'intro' ? `第 ${n} 章 · ${ch.name}` : part === 'boss' ? `${ch.boss.title} · ${ch.boss.name}` : `第 ${n} 章 · 终`;
     const face = (who: string) => who === 'hero' ? avatarHTML(g.hero.art, g.hero.icon, 'st-ava', 'hero_' + g.hero.id)
-      : who === 'boss' || who === ch.boss.name ? avatarHTML(ch.boss.art, ch.boss.icon, 'st-ava boss', 'boss_' + ch.boss.id) : '';
+      : who === 'boss' || who === ch.boss.name ? avatarHTML(ch.boss.art, ch.boss.icon, 'st-ava boss', bossImg(ch.boss)) : '';
     const name = (who: string) => who === 'hero' ? g.hero.name : who === 'boss' ? ch.boss.name : who === 'narrator' ? '' : who;
-    const bg = IMAGES['bg_' + ch.id] ? ch.id : 'map';
+    const bg = IMAGES['bg_' + ch.id] ? ch.id : IMAGES[ch.bg] ? ch.bg.replace(/^bg_/, '') : 'map';
     this.root.innerHTML = `<div class="story-screen"${bgStyle(bg)}>
       <h2 class="st-title">${esc(title)}</h2>
-      ${part === 'boss' ? `<div class="st-boss">${avatarHTML(ch.boss.art, ch.boss.icon, 'hero-big', 'boss_' + ch.boss.id)}</div>${(ch.boss.traits ?? []).length ? `<div class="st-traits">${(g.s.difficulty === 'easy' ? (ch.boss.traits ?? []).slice(0, 1) : ch.boss.traits ?? []).filter(isTrait).map((id) => `<span class="h-trait" title="${esc(TRAITS[id].desc)}">${TRAITS[id].icon}${esc(TRAITS[id].name)}：${esc(TRAITS[id].desc)}</span>`).join('')}${g.s.difficulty === 'hard' || g.s.difficulty === 'nightmare' ? '<span class="h-trait">❓另有一个随机技能</span>' : ''}</div>` : ''}` : ''}
+      ${part === 'boss' ? `<div class="st-boss">${avatarHTML(ch.boss.art, ch.boss.icon, 'hero-big', bossImg(ch.boss))}</div>${(ch.boss.traits ?? []).length ? `<div class="st-traits">${(g.s.difficulty === 'easy' ? (ch.boss.traits ?? []).slice(0, 1) : ch.boss.traits ?? []).filter(isTrait).map((id) => `<span class="h-trait" title="${esc(TRAITS[id].desc)}">${TRAITS[id].icon}${esc(TRAITS[id].name)}：${esc(TRAITS[id].desc)}</span>`).join('')}${g.s.difficulty === 'hard' || g.s.difficulty === 'nightmare' ? '<span class="h-trait">❓另有一个随机技能</span>' : ''}</div>` : ''}` : ''}
       <div class="st-lines">${lines.map((l, i) => `<div class="st-line${l.who === 'narrator' ? ' narr' : l.who === 'hero' ? ' me' : ''}" style="animation-delay:${i * 0.5}s">${face(l.who)}<div>${name(l.who) ? `<b>${esc(name(l.who))}</b>` : ''}<p>${esc(l.text)}</p></div></div>`).join('')}</div>
       <button class="btn pri big st-next" data-act="story-next" style="animation-delay:${lines.length * 0.5}s">${ph.idx < ph.scenes.length - 1 ? '继续' : ph.next === 'boss' ? '迎战！' : ph.next === 'win' ? '完成冒险' : '出发'}</button>
       <div class="toast${this.ui.toast ? ' show' : ''}">${esc(this.ui.toast)}</div>
@@ -1044,7 +1056,7 @@ export class App {
       <p class="ov-sub">${ph.note ? esc(ph.note) : ph.won ? (g.isStory ? '荒原的灯，全部重新亮起。' : '你集齐了 7 座奖杯！') : '信心耗尽，这次就到这里。'}</p>
       <div class="ov-chips">
         ${chip(g.hero.name, `Lv${g.s.level} · ${CONFIG.difficulty[g.s.difficulty].name}`)}
-        ${g.isTower ? chip(`第 ${g.floor} 层`, `通过 ${g.s.trophies} 层 · 最高 ${Math.max(this.meta.towerBest ?? 0, g.floor)}`) : g.s.vs ? chip(`${g.s.vs.lamp[0]} : ${g.s.vs.lamp[1]}`, '灯火') + chip(g.s.vs.history.length, '对决场次') : g.isStory ? chip(`${g.s.bosses ?? 0}/${CHAPTERS.length}`, '击败首领') : chip(`${g.s.trophies}/${TROPHIES_TO_WIN}`, '奖杯')}
+        ${g.isTower ? chip(`第 ${g.floor} 层`, `通过 ${g.s.trophies} 层 · 最高 ${Math.max(this.meta.towerBest ?? 0, g.floor)}`) : g.s.vs ? chip(`${g.s.vs.lamp[0]} : ${g.s.vs.lamp[1]}`, '灯火') + chip(g.s.vs.history.length, '对决场次') : g.isStory ? chip(`${g.s.bosses ?? 0}/${g.chapters.length}`, '击败首领') : chip(`${g.s.trophies}/${TROPHIES_TO_WIN}`, '奖杯')}
         ${chip(`${g.s.stats.wins}/${g.s.stats.battles}`, '战斗胜场')}
         ${chip(g.s.stats.merges, '合成升星')}
       </div>
@@ -1424,7 +1436,7 @@ export class App {
       case 'continue':
         return this.render();
       case 'ai-studio':
-        return this.openAiStudio();
+        return this.openAiStudio((el.dataset.tab as 'story' | undefined) ?? 'challenge');
       case 'ai-fb': {
         addMemo(el.dataset.v!);
         el.closest('.ai-over')?.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = true));

@@ -21,6 +21,8 @@ export interface BossDef {
   hpMul: number;
   /** 首领自带的被动（秘宝 id） */
   relics: string[];
+  /** 头像图片 id（AI 故事借用已有图片；缺省 boss_<id>） */
+  img?: string;
   /** 首领技能（第一个是招牌技能，简单难度只有它） */
   traits?: string[];
 }
@@ -167,3 +169,6 @@ export const CHAPTERS: Chapter[] = [
 
 export const chapterOf = (segment: number) => CHAPTERS[Math.min(CHAPTERS.length - 1, Math.floor(segment / SEGMENTS_PER_CHAPTER))];
 export const isBossSegment = (segment: number) => segment % SEGMENTS_PER_CHAPTER === SEGMENTS_PER_CHAPTER - 1;
+
+/** 首领头像图片 id */
+export const bossImg = (b: BossDef) => b.img ?? 'boss_' + b.id;

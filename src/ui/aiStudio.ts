@@ -19,6 +19,8 @@ import { clearData } from './storage';
 import { getPath, numericLeaves, setPath } from '../core/tuning';
 import { ENCHANT_CFG } from '../core/enchant';
 import { avatarHTML, esc } from './components';
+import { sanitizeStory, STORY_BGS, type AiStory } from '../core/aiStory';
+import { CHAPTERS } from '../data/story';
 import { artOrIcon } from './icons';
 
 // ───────── 预设 ─────────
@@ -147,6 +149,43 @@ export async function generateChallenge(key: string, preset: string, level: stri
   return spec;
 }
 
+// ───────── AI 故事 ─────────
+export function storyPrompt(): string {
+  const portraits = [...SPARE_PORTRAITS, ...CHAPTERS.map((c) => 'boss_' + c.boss.id)].filter((id) => IMAGES[id]);
+  return `${GAME_BRIEF}
+故事模式：玩家选一个主角，按章节冒险，每章 3 段旅程（野怪、商店、奇遇等），章末和首领决战。内置故事是 5 章（迷雾森林 → 熔岩峡谷 → 齿轮废都 → 枯萎花园 → 星陨高塔），首领依次是灰鬃狼王、炎母赤焰、机械总督、腐根女王、熄灯者。
+
+你是剧情设计师，要写一个全新的故事，替换内置故事来玩。要求：
+- 章节数按玩家要求（默认 5 章，最少 1 章）；每章有主题种族 race（beast 野兽 / dragon 龙 / mech 机械 / plant 植物 / spirit 灵族，这一章的野怪和首领多用这个种族），背景 bg 从这里选：${STORY_BGS.join('、')}。
+- intro（开场对话 3~6 句）、bossIntro（首领登场 2~4 句）、outro（打赢后 2~4 句），每句 {"who","text"}：who 用 "hero"（玩家主角）、"boss"（本章首领）、"narrator"（旁白）或其他配角的名字（10 字内）；text 每句 60 字以内，口语、有画面感，章节之间剧情连贯，最后一章收尾。
+- 首领 boss：name（10 字内）、title（称号）、icon（一个 emoji）、img（头像，从这里选：${portraits.join('、')}，也可以用伙伴 id）、fixed（招牌伙伴 2~4 个 [id, 星级]，越往后星级越高）、hpMul（0.9~1.5，越往后越高）、relics（0~3 个秘宝 id）、traits（首领技能 1~3 个，越往后越多，第一个是招牌技能）。
+- 首领技能 id：${TRAIT_IDS.map((t) => `${t}=${TRAITS[t].name}（${TRAITS[t].desc}）`).join('；')}。
+- 只能用下面表里的伙伴 id 和秘宝 id。
+
+已有伙伴（id|名字|种族|体型|品质|冷却|效果）：
+${partnerCatalog()}
+
+已有秘宝（id|名字|品质|效果）：
+${relicCatalog()}
+
+只回复一个 JSON（不要别的文字）：
+{"title":"故事名","summary":"一两句简介","chapters":[{"name":"章名","race":"beast","bg":"bg_ch1","intro":[{"who":"narrator","text":"..."}],"bossIntro":[{"who":"boss","text":"..."}],"outro":[{"who":"hero","text":"..."}],"boss":{"name":"...","title":"...","icon":"🐺","img":"enemy_troll","fixed":[["iron_wolf",2]],"hpMul":1,"relics":[],"traits":["enrage"]}}]}`;
+}
+
+export async function generateStory(key: string, wish: string, chapters: number, prev?: AiStory, feedback?: string): Promise<AiStory> {
+  const ask = `章节数：${chapters}${wish.trim() ? `\n玩家想要的故事：${wish.trim()}` : ''}`;
+  const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [{ role: 'system', content: storyPrompt() }, { role: 'user', content: ask }];
+  if (prev && feedback) {
+    messages.push({ role: 'assistant', content: JSON.stringify({ title: prev.title, summary: prev.summary, chapters: prev.chapters.map((c) => ({ name: c.name, race: c.race, bg: c.bg, intro: c.intro, bossIntro: c.bossIntro, outro: c.outro, boss: { name: c.boss.name, title: c.boss.title, icon: c.boss.icon, img: c.boss.img, fixed: c.boss.fixed, hpMul: c.boss.hpMul, relics: c.boss.relics, traits: c.boss.traits } })) }) });
+    messages.push({ role: 'user', content: `玩家的意见：${feedback}。请在这个故事的基础上修改，回复完整的新 JSON。` });
+  }
+  const text = await askDeepseekChat(key, messages, 180000, 6000);
+  const m = text.replace(/```(?:json)?/g, '').match(/\{[\s\S]*\}/);
+  const story = m ? sanitizeStory(JSON.parse(m[0]), (id) => !!IMAGES[id] || !!PARTNER_MAP[id]) : null;
+  if (!story) throw new Error('DeepSeek 给的故事格式不对，再试一次');
+  return story;
+}
+
 // ───────── 工坊对话：把模型给的模组合并进本机模组 ─────────
 export interface ChatMsg {
   role: 'user' | 'assistant';
@@ -206,6 +245,7 @@ export function applyWorkshopMod(mod: NonNullable<ChatMsg['mod']>): string {
 // ───────── 本机记录 ─────────
 const CHAT_KEY = 'hdqx-ai-chat-v1';
 const CH_KEY = 'hdqx-ai-challenge-v1';
+const STORY_KEY = 'hdqx-ai-story-v1';
 const MEMO_KEY = 'hdqx-ai-memo-v1';
 const read = <T>(k: string, d: T): T => {
   try {
@@ -228,12 +268,13 @@ export const addMemo = (t: string) => write(MEMO_KEY, [...loadMemo(), t].slice(-
 export interface StudioHooks {
   key?: string;
   onStart: (spec: AiChallenge) => void;
+  onStartStory: (story: AiStory, heroId: string, difficulty: string) => void;
   onBack: () => void;
   onNeedKey: () => void;
   toast: (msg: string, bad?: boolean) => void;
 }
 
-export function mountAiStudio(root: HTMLElement, h: StudioHooks, tab: 'challenge' | 'chat' = 'challenge') {
+export function mountAiStudio(root: HTMLElement, h: StudioHooks, tab: 'challenge' | 'chat' | 'story' = 'challenge') {
   let cur = tab;
   let preset = 'free';
   let level = 'normal';
@@ -241,6 +282,10 @@ export function mountAiStudio(root: HTMLElement, h: StudioHooks, tab: 'challenge
   let spec: AiChallenge | null = read<AiChallenge | null>(CH_KEY, null);
   let strength: number[] | null = null;
   let chat: ChatMsg[] = read<ChatMsg[]>(CHAT_KEY, []);
+  let story: AiStory | null = read<AiStory | null>(STORY_KEY, null);
+  let storyN = 5;
+  let storyHero = 'keeper';
+  let storyDiff = 'normal';
 
   const levelName = (lv: string) => LEVELS.find((x) => x[0] === lv)?.[1] ?? '';
   const arenaHTML = (a: AiChallenge['arenas'][number], i: number) => {
@@ -268,6 +313,39 @@ export function mountAiStudio(root: HTMLElement, h: StudioHooks, tab: 'challenge
       </div>` : ''}`;
   }
 
+  function storyHTML(): string {
+    const RN: Record<string, string> = { beast: '野兽', dragon: '龙', mech: '机械', plant: '植物', spirit: '灵族' };
+    return `
+      <p class="muted small">让 DeepSeek 写一个全新的故事：章节、对话、首领和首领技能都由它设计，玩法和故事模式一样。不满意可以提意见让它改。</p>
+      <textarea class="ai-wish" rows="2" placeholder="想要什么样的故事？例如：海边渔村被深海怪物袭击，主角一路追查真相"></textarea>
+      <div class="ai-chips">${[1, 3, 5].map((n) => `<button class="chip-opt${storyN === n ? ' on' : ''}" data-ai-sn="${n}">${n} 章</button>`).join('')}</div>
+      <button class="btn pri wide" data-ai-sgen ${busy ? 'disabled' : ''}>${busy ? 'DeepSeek 写作中…（约 30~90 秒）' : story ? '重新写一个' : '生成故事'}</button>
+      ${story ? `<div class="ai-spec">
+        <h3>${esc(story.title)}</h3>
+        <p class="small">${esc(story.summary)}</p>
+        <div class="ai-arenas">${story.chapters.map((c, i) => `<div class="ai-arena"><span class="ai-n">${i + 1}</span>${c.boss.img && IMAGES[c.boss.img] ? `<img class="ai-ava" src="${IMAGES[c.boss.img]}" alt="">` : c.boss.img && PARTNER_MAP[c.boss.img] ? artOrIcon(c.boss.img, PARTNER_MAP[c.boss.img].art, 'ai-ava', PARTNER_MAP[c.boss.img].icon) : avatarHTML('', c.boss.icon, 'ai-ava')}<div><b>${esc(c.name)} · ${esc(c.boss.title)}「${esc(c.boss.name)}」</b><small>${RN[c.race]} · 生命 ×${c.boss.hpMul.toFixed(2)} · ${c.boss.fixed.map(([id, st]) => `${esc(PARTNER_MAP[id]?.name ?? id)}${st > 1 ? '★' + st : ''}`).join('、') || '随机阵容'}${c.boss.traits?.length ? ` · 技能 ${c.boss.traits.map((t) => esc(TRAITS[t as keyof typeof TRAITS]?.name ?? t)).join('、')}` : ''}</small><small class="muted">${esc(c.intro[0]?.text ?? '')}</small></div></div>`).join('')}</div>
+        <p class="small">主角：</p><div class="ai-chips">${HEROES.map((x) => `<button class="chip-opt${storyHero === x.id ? ' on' : ''}" data-ai-shero="${x.id}">${esc(x.name)}</button>`).join('')}</div>
+        <p class="small">难度：</p><div class="ai-chips">${[['easy', '简单'], ['normal', '普通'], ['hard', '困难'], ['nightmare', '噩梦']].map(([id, n]) => `<button class="chip-opt${storyDiff === id ? ' on' : ''}" data-ai-sdiff="${id}">${n}</button>`).join('')}</div>
+        <div class="sv-btns"><button class="btn pri" data-ai-sstart>开始这个故事</button></div>
+        <div class="ai-row"><input class="ai-sfb" placeholder="意见，例如：第二章首领再强一点、对话更幽默"><button class="btn sm" data-ai-sfb>按意见修改</button></div>
+      </div>` : ''}`;
+  }
+
+  async function genStory(feedback?: string) {
+    if (!h.key) return h.onNeedKey();
+    const wish = (root.querySelector('.ai-wish') as HTMLTextAreaElement | null)?.value ?? '';
+    busy = true;
+    render();
+    try {
+      story = await generateStory(h.key, wish, storyN, feedback ? story ?? undefined : undefined, feedback);
+      write(STORY_KEY, story);
+    } catch (e) {
+      h.toast(`生成失败：${(e as Error).message}`, true);
+    }
+    busy = false;
+    render();
+  }
+
   function chatHTML(): string {
     return `
       <p class="muted small">和 DeepSeek 聊天：让它新增或修改伙伴、秘宝（例如"加一个会给相邻伙伴加速的植物"、"林间鹿太强了，削弱一点"），或设计挑战关卡。它给出的修改要你点"应用"才会生效，之后可在 设置 → 内容编辑器 里改回。</p>
@@ -290,8 +368,8 @@ export function mountAiStudio(root: HTMLElement, h: StudioHooks, tab: 'challenge
     root.innerHTML = `<div class="tuner ai-studio">
       <div class="tn-head"><b>AI 工坊 · DeepSeek</b><button class="btn sm" data-ai-back>‹ 返回</button></div>
       ${h.key ? '' : '<p class="me-msg">还没有设置 DeepSeek API Key。<button class="btn sm" data-ai-key>去设置</button></p>'}
-      <div class="ai-tabs"><button class="st-tab${cur === 'challenge' ? ' on' : ''}" data-ai-tab="challenge">AI 挑战</button><button class="st-tab${cur === 'chat' ? ' on' : ''}" data-ai-tab="chat">对话改内容</button></div>
-      ${cur === 'challenge' ? challengeHTML() : chatHTML()}
+      <div class="ai-tabs"><button class="st-tab${cur === 'challenge' ? ' on' : ''}" data-ai-tab="challenge">AI 挑战</button><button class="st-tab${cur === 'story' ? ' on' : ''}" data-ai-tab="story">AI 故事</button><button class="st-tab${cur === 'chat' ? ' on' : ''}" data-ai-tab="chat">对话改内容</button></div>
+      ${cur === 'challenge' ? challengeHTML() : cur === 'story' ? storyHTML() : chatHTML()}
       <div class="toast"></div>
     </div>`;
     const box = root.querySelector('.ai-chat');
@@ -342,7 +420,17 @@ export function mountAiStudio(root: HTMLElement, h: StudioHooks, tab: 'challenge
     const d = t.dataset;
     if (d.aiBack !== undefined) { root.onclick = null; return h.onBack(); }
     if (d.aiKey !== undefined) return h.onNeedKey();
-    if (d.aiTab) { cur = d.aiTab as 'challenge' | 'chat'; return render(); }
+    if (d.aiTab) { cur = d.aiTab as 'challenge' | 'chat' | 'story'; return render(); }
+    if (d.aiSn) { storyN = Number(d.aiSn); return render(); }
+    if (d.aiShero) { storyHero = d.aiShero; return render(); }
+    if (d.aiSdiff) { storyDiff = d.aiSdiff; return render(); }
+    if (d.aiSgen !== undefined && !busy) return void genStory();
+    if (d.aiSfb !== undefined && !busy) {
+      const v = (root.querySelector('.ai-sfb') as HTMLInputElement).value.trim();
+      if (v) return void genStory(v);
+      return;
+    }
+    if (d.aiSstart !== undefined && story) { root.onclick = null; return h.onStartStory(story, storyHero, storyDiff); }
     if (d.aiPreset) { preset = d.aiPreset; return render(); }
     if (d.aiLevel) { level = d.aiLevel; return render(); }
     if (d.aiGen !== undefined && !busy) return void gen();

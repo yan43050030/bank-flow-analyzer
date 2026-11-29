@@ -11,7 +11,7 @@ import { ENCHANT_BASE, ENCHANT_CFG, enchantDesc, enchantName, enchantSlots, ench
 import { championLoadout, type Champion } from './champion';
 import { BAG_SIZE, ITEM_MAP, type ItemId } from '../data/items';
 import { BLESSING_MAP } from '../data/blessings';
-import { CHAPTERS, STORY_STEPS, chapterOf, isBossSegment } from '../data/story';
+import { CHAPTERS, SEGMENTS_PER_CHAPTER, STORY_STEPS, bossImg, isBossSegment, type Chapter } from '../data/story';
 import { Battle } from './battle';
 import { BUILTIN_CHAMPIONS } from '../data/champions';
 import { botArrange, botShop, botStep, type BotSkill } from './bot';
@@ -112,6 +112,8 @@ export interface RunOptions {
   /** 种族是随机抽的（主角绑定种族替换其中一个，而不是追加） */
   raceRandom?: boolean;
   versus?: { kind: VsKind; aiLevel: BotSkill; aiHero?: string; llm?: boolean };
+  /** 故事模式：AI 生成的自定义故事 */
+  story?: Chapter[];
   /** AI 挑战：DeepSeek 设计的 7 座擂台 */
   custom?: AiChallenge;
 }
@@ -183,6 +185,8 @@ export interface RunState {
   skipNext?: boolean;
   difficulty: Difficulty;
   races: Race[]; // 本局可出现的种族
+  /** AI 生成的自定义故事（故事模式） */
+  story?: Chapter[];
   cells: number[]; // 已解锁的格子
   pendingUnlocks: number; // 升级后待玩家选择解锁的格子数
   skillCd: number; // 主角技能剩余冷却（步）
@@ -305,7 +309,8 @@ export class Game {
     for (const d of starters) g.acquire(d.id);
     g.genOptions();
     if (opts.blessing) BLESSING_MAP[opts.blessing]?.apply(g);
-    if (s.mode === 'story') s.phase = { kind: 'story', scenes: [CHAPTERS[0].id + ':intro'], idx: 0, next: 'map' };
+    if (s.mode === 'story' && opts.story?.length) s.story = opts.story;
+    if (s.mode === 'story') s.phase = { kind: 'story', scenes: [g.chapters[0].id + ':intro'], idx: 0, next: 'map' };
     if (opts.custom) {
       // AI 挑战：套用开局规则，擂台对手用设计好的阵容
       s.custom = opts.custom;
@@ -355,8 +360,14 @@ export class Game {
     return this.isTower ? 1 + CONFIG.tower.pricePerFloor * this.s.segment : 1;
   }
 
+  /** 故事章节：AI 生成的自定义故事，或内置 5 章 */
+  get chapters(): Chapter[] {
+    return this.s.story?.length ? this.s.story : CHAPTERS;
+  }
+
   get chapter() {
-    return chapterOf(this.s.segment);
+    const cs = this.chapters;
+    return cs[Math.min(cs.length - 1, Math.floor(this.s.segment / SEGMENTS_PER_CHAPTER))];
   }
 
   /** 本段终点：擂台或首领 */
@@ -607,7 +618,7 @@ export class Game {
       this.s.step = 0;
       this.s.trail = [];
       if (wasBoss) {
-        const last = CHAPTERS.indexOf(ch) === CHAPTERS.length - 1;
+        const last = this.chapters.indexOf(ch) === this.chapters.length - 1;
         this.s.confidence = Math.min(this.maxConf, this.s.confidence + 1);
         this.s.phase = last
           ? { kind: 'story', scenes: [ch.id + ':outro'], idx: 0, next: 'win' }
@@ -939,14 +950,14 @@ export class Game {
     if (node === 'boss') {
       const b = this.chapter.boss;
       const spec = genEnemy(this.rng, power, 'arena', this.diff, this.pool, {
-        bias, fixed: this.rng.pick([b.fixed, ...(b.alts ?? [])]), hpMul: b.hpMul * (1 - 0.1 * Math.min(3, this.s.bossLosses ?? 0)), relicIds: b.relics, look: { name: b.name, icon: b.icon, art: b.art, img: 'boss_' + b.id },
+        bias, fixed: this.rng.pick([b.fixed, ...(b.alts ?? [])]), hpMul: b.hpMul * (1 - 0.1 * Math.min(3, this.s.bossLosses ?? 0)), relicIds: b.relics, look: { name: b.name, icon: b.icon, art: b.art, img: bossImg(b) },
       });
       // 第二形态：噩梦难度每章首领都有，困难难度只有最终首领
-      const lastCh = CHAPTERS.indexOf(this.chapter) === CHAPTERS.length - 1;
+      const lastCh = this.chapters.indexOf(this.chapter) === this.chapters.length - 1;
       if (this.s.difficulty === 'nightmare' || (this.s.difficulty === 'hard' && lastCh)) {
         const nm = this.s.difficulty === 'nightmare';
         const p2 = genEnemy(this.rng, power + (nm ? 0.5 : 0.25), 'arena', this.diff, this.pool, {
-          bias, hpMul: b.hpMul * (nm ? 0.75 : 0.6), relicIds: [...b.relics, 'whetstone', 'hourglass'].filter((x, i, a) => a.indexOf(x) === i), look: { name: b.name + '·真身', icon: b.icon, art: b.art, img: 'boss_' + b.id },
+          bias, hpMul: b.hpMul * (nm ? 0.75 : 0.6), relicIds: [...b.relics, 'whetstone', 'hourglass'].filter((x, i, a) => a.indexOf(x) === i), look: { name: b.name + '·真身', icon: b.icon, art: b.art, img: bossImg(b) },
         });
         spec.loadout.phase2 = this.asPhase2(p2.loadout);
       }
