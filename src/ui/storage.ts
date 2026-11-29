@@ -116,7 +116,7 @@ export function deleteReplay(id: number | 'all') {
 }
 
 /** 可以单独清除的数据类别 */
-export type DataKind = 'replays' | 'champions' | 'run' | 'progress' | 'mods' | 'tune' | 'all';
+export type DataKind = 'replays' | 'champions' | 'run' | 'progress' | 'mods' | 'tune' | 'ai' | 'all';
 export const DATA_KINDS: { k: DataKind; name: string; desc: string }[] = [
   { k: 'replays', name: '战斗回放', desc: '最近 10 场战斗的回放' },
   { k: 'champions', name: '冠军阵容', desc: '自己保存 / 导入的冠军阵容（内置的不受影响）' },
@@ -124,6 +124,7 @@ export const DATA_KINDS: { k: DataKind; name: string; desc: string }[] = [
   { k: 'progress', name: '成就与图鉴', desc: '成就、图鉴、胜场统计、每日挑战记录（设置保留）' },
   { k: 'mods', name: '内容编辑器模组', desc: '自己新增 / 修改的伙伴和秘宝' },
   { k: 'tune', name: '数值调整', desc: '数值调整工具里改过的数值' },
+  { k: 'ai', name: 'AI 记忆与对话', desc: 'DeepSeek 的长期记忆、工坊对话记录、生成过的挑战和故事（API Key 保留）' },
   { k: 'all', name: '全部数据', desc: '恢复成刚安装的样子（包括设置）' },
 ];
 /** 清除一类数据 */
@@ -146,6 +147,7 @@ export function clearData(kind: DataKind) {
     saveMeta({ runs: 0, wins: 0, bestTrophies: 0, speed: m.speed, music: m.music, sfx: m.sfx, voice: m.voice, musicPrefs: m.musicPrefs, setup: m.setup, championFight: m.championFight });
   } else if (kind === 'mods') rm('hdqx-mod-v1');
   else if (kind === 'tune') rm('hdqx-tune-v1');
+  else if (kind === 'ai') ['hdqx-ai-memory-v1', 'hdqx-ai-memo-v1', 'hdqx-ai-chat-v1', 'hdqx-ai-challenge-v1', 'hdqx-ai-story-v1'].forEach(rm);
   else {
     const keys: string[] = [];
     for (let i = 0; i < localStorage.length; i++) if (localStorage.key(i)!.startsWith('hdqx-')) keys.push(localStorage.key(i)!);

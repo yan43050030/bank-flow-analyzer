@@ -1,4 +1,5 @@
 import { TRAITS, TRAIT_IDS } from '../data/bossTraits';
+import { absorbRemember, clearMemory, forget, memoryNotes, memoryOn, memoryPrompt, remember, setMemoryOn, MEMORY_MAX } from './aiMemory';
 // AI 工坊：DeepSeek 设计挑战关卡、对话修改游戏内容（伙伴 / 秘宝）
 import { PARTNERS, PARTNER_MAP, RACE_INFO } from '../data/partners';
 import { RELICS, RELIC_MAP, HEROES, HERO_MAP } from '../data/relics';
@@ -135,8 +136,8 @@ export async function generateChallenge(key: string, preset: string, level: stri
   const lv = LEVELS.find((x) => x[0] === level) ?? LEVELS[1];
   const ask = [`主题：${p.name}（${p.hint}）`, `难度：${lv[1]}（倍率 ×${lv[2]}）`];
   if (wish.trim()) ask.push(`玩家的要求：${wish.trim()}`);
-  if (memo.length) ask.push(`玩家之前的反馈（参考）：${memo.slice(-5).join('；')}`);
-  const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [{ role: 'system', content: challengePrompt() }];
+  void memo;
+  const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [{ role: 'system', content: challengePrompt() + memoryPrompt() }];
   if (prev && feedback) {
     messages.push({ role: 'user', content: ask.join('\n') });
     messages.push({ role: 'assistant', content: JSON.stringify(prev) });
@@ -144,7 +145,9 @@ export async function generateChallenge(key: string, preset: string, level: stri
   } else messages.push({ role: 'user', content: ask.join('\n') });
   const text = await askDeepseekChat(key, messages, 120000, 3500);
   const m = text.replace(/```(?:json)?/g, '').match(/\{[\s\S]*\}/);
-  const spec = m ? sanitizeChallenge(JSON.parse(m[0])) : null;
+  const parsed = m ? JSON.parse(m[0]) : null;
+  absorbRemember(parsed);
+  const spec = parsed ? sanitizeChallenge(parsed) : null;
   if (!spec) throw new Error('DeepSeek 给的挑战格式不对，再试一次');
   return spec;
 }
@@ -174,14 +177,16 @@ ${relicCatalog()}
 
 export async function generateStory(key: string, wish: string, chapters: number, prev?: AiStory, feedback?: string): Promise<AiStory> {
   const ask = `章节数：${chapters}${wish.trim() ? `\n玩家想要的故事：${wish.trim()}` : ''}`;
-  const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [{ role: 'system', content: storyPrompt() }, { role: 'user', content: ask }];
+  const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [{ role: 'system', content: storyPrompt() + memoryPrompt() }, { role: 'user', content: ask }];
   if (prev && feedback) {
     messages.push({ role: 'assistant', content: JSON.stringify({ title: prev.title, summary: prev.summary, chapters: prev.chapters.map((c) => ({ name: c.name, race: c.race, bg: c.bg, intro: c.intro, bossIntro: c.bossIntro, outro: c.outro, boss: { name: c.boss.name, title: c.boss.title, icon: c.boss.icon, img: c.boss.img, fixed: c.boss.fixed, hpMul: c.boss.hpMul, relics: c.boss.relics, traits: c.boss.traits } })) }) });
     messages.push({ role: 'user', content: `玩家的意见：${feedback}。请在这个故事的基础上修改，回复完整的新 JSON。` });
   }
   const text = await askDeepseekChat(key, messages, 180000, 6000);
   const m = text.replace(/```(?:json)?/g, '').match(/\{[\s\S]*\}/);
-  const story = m ? sanitizeStory(JSON.parse(m[0]), (id) => !!IMAGES[id] || !!PARTNER_MAP[id]) : null;
+  const parsedStory = m ? JSON.parse(m[0]) : null;
+  absorbRemember(parsedStory);
+  const story = parsedStory ? sanitizeStory(parsedStory, (id) => !!IMAGES[id] || !!PARTNER_MAP[id]) : null;
   if (!story) throw new Error('DeepSeek 给的故事格式不对，再试一次');
   return story;
 }
@@ -201,7 +206,9 @@ export function parseWorkshopReply(text: string): ChatMsg {
   const m = text.replace(/```(?:json)?/g, '').match(/\{[\s\S]*\}/);
   if (!m) return { role: 'assistant', text: text.slice(0, 800) };
   try {
-    const j = JSON.parse(m[0]) as { reply?: string; mod?: { partners?: unknown[]; relics?: unknown[] } | null; tune?: Record<string, unknown> | null; challenge?: unknown };
+    const j0 = JSON.parse(m[0]);
+    absorbRemember(j0);
+    const j = j0 as { reply?: string; mod?: { partners?: unknown[]; relics?: unknown[] } | null; tune?: Record<string, unknown> | null; challenge?: unknown };
     const images: Record<string, string> = {};
     const partners = (j.mod?.partners ?? []).map((raw) => {
       const r = raw as PartnerDef & { img?: string };
@@ -246,7 +253,6 @@ export function applyWorkshopMod(mod: NonNullable<ChatMsg['mod']>): string {
 const CHAT_KEY = 'hdqx-ai-chat-v1';
 const CH_KEY = 'hdqx-ai-challenge-v1';
 const STORY_KEY = 'hdqx-ai-story-v1';
-const MEMO_KEY = 'hdqx-ai-memo-v1';
 const read = <T>(k: string, d: T): T => {
   try {
     return (JSON.parse(localStorage.getItem(k) ?? 'null') as T) ?? d;
@@ -261,8 +267,8 @@ const write = (k: string, v: unknown) => {
     /* 存储不可用 */
   }
 };
-export const loadMemo = () => read<string[]>(MEMO_KEY, []);
-export const addMemo = (t: string) => write(MEMO_KEY, [...loadMemo(), t].slice(-10));
+/** 兼容旧调用：反馈记进 AI 记忆 */
+export const addMemo = (t: string) => remember(t, 'auto');
 
 // ───────── 页面 ─────────
 export interface StudioHooks {
@@ -274,8 +280,8 @@ export interface StudioHooks {
   toast: (msg: string, bad?: boolean) => void;
 }
 
-export function mountAiStudio(root: HTMLElement, h: StudioHooks, tab: 'challenge' | 'chat' | 'story' = 'challenge') {
-  let cur = tab;
+export function mountAiStudio(root: HTMLElement, h: StudioHooks, tab: 'challenge' | 'chat' | 'story' | 'memory' = 'challenge') {
+  let cur: 'challenge' | 'chat' | 'story' | 'memory' = tab;
   let preset = 'free';
   let level = 'normal';
   let busy = false;
@@ -338,12 +344,24 @@ export function mountAiStudio(root: HTMLElement, h: StudioHooks, tab: 'challenge
     render();
     try {
       story = await generateStory(h.key, wish, storyN, feedback ? story ?? undefined : undefined, feedback);
+      if (feedback) remember(`对 AI 故事的意见：${feedback}`);
+      else if (wish.trim()) remember(`想要的故事：${wish.trim()}`);
       write(STORY_KEY, story);
     } catch (e) {
       h.toast(`生成失败：${(e as Error).message}`, true);
     }
     busy = false;
     render();
+  }
+
+  function memoryHTML(): string {
+    const notes = memoryNotes();
+    const tag = { user: '我写的', auto: '自动', ai: 'AI 记的' } as const;
+    return `
+      <p class="muted small">DeepSeek 每次接入（设计挑战、写故事、对话改内容）都会读这份记忆，省得每次重复说。里面有你的反馈、应用过的修改，以及 AI 自己觉得值得记住的偏好。只保存在这台设备上，最多 ${MEMORY_MAX} 条，满了先丢最旧的自动记录。</p>
+      <div class="sv-btns"><button class="btn sm ${memoryOn() ? 'pri' : ''}" data-ai-memon>${memoryOn() ? '记忆：开启中' : '记忆：已关闭'}</button>${notes.length ? '<button class="btn sm warn" data-ai-memclear>清除全部记忆</button>' : ''}</div>
+      <div class="ai-row"><input class="ai-memadd" maxlength="120" placeholder="写一条让 AI 记住的，例如：我喜欢燃烧流，不喜欢冰冻"><button class="btn sm pri" data-ai-memadd>记住</button></div>
+      <div class="ai-mem">${notes.map((n, i) => `<div class="ai-memrow"><span class="ai-memtag ${n.src}">${tag[n.src]}</span><span class="ai-memt">${esc(n.t)}</span><button class="btn sm ghost" data-ai-memdel="${i}" aria-label="删除">✕</button></div>`).reverse().join('') || '<p class="muted small center">还没有记忆</p>'}</div>`;
   }
 
   function chatHTML(): string {
@@ -368,8 +386,8 @@ export function mountAiStudio(root: HTMLElement, h: StudioHooks, tab: 'challenge
     root.innerHTML = `<div class="tuner ai-studio">
       <div class="tn-head"><b>AI 工坊 · DeepSeek</b><button class="btn sm" data-ai-back>‹ 返回</button></div>
       ${h.key ? '' : '<p class="me-msg">还没有设置 DeepSeek API Key。<button class="btn sm" data-ai-key>去设置</button></p>'}
-      <div class="ai-tabs"><button class="st-tab${cur === 'challenge' ? ' on' : ''}" data-ai-tab="challenge">AI 挑战</button><button class="st-tab${cur === 'story' ? ' on' : ''}" data-ai-tab="story">AI 故事</button><button class="st-tab${cur === 'chat' ? ' on' : ''}" data-ai-tab="chat">对话改内容</button></div>
-      ${cur === 'challenge' ? challengeHTML() : cur === 'story' ? storyHTML() : chatHTML()}
+      <div class="ai-tabs"><button class="st-tab${cur === 'challenge' ? ' on' : ''}" data-ai-tab="challenge">AI 挑战</button><button class="st-tab${cur === 'story' ? ' on' : ''}" data-ai-tab="story">AI 故事</button><button class="st-tab${cur === 'chat' ? ' on' : ''}" data-ai-tab="chat">对话改内容</button><button class="st-tab${cur === 'memory' ? ' on' : ''}" data-ai-tab="memory">记忆 ${memoryNotes().length}</button></div>
+      ${cur === 'challenge' ? challengeHTML() : cur === 'story' ? storyHTML() : cur === 'memory' ? memoryHTML() : chatHTML()}
       <div class="toast"></div>
     </div>`;
     const box = root.querySelector('.ai-chat');
@@ -382,7 +400,7 @@ export function mountAiStudio(root: HTMLElement, h: StudioHooks, tab: 'challenge
     render();
     try {
       const wish = (root.querySelector('.ai-wish') as HTMLTextAreaElement | null)?.value ?? '';
-      spec = await generateChallenge(h.key, preset, level, wish, feedback ? spec ?? undefined : undefined, feedback, loadMemo());
+      spec = await generateChallenge(h.key, preset, level, wish, feedback ? spec ?? undefined : undefined, feedback);
       if (feedback) addMemo(`${levelName(level)}难度时说过：${feedback}`);
       strength = null;
       write(CH_KEY, spec);
@@ -403,7 +421,7 @@ export function mountAiStudio(root: HTMLElement, h: StudioHooks, tab: 'challenge
     render();
     try {
       const history = chat.slice(-10).map((m) => ({ role: m.role, content: m.role === 'user' ? m.text : JSON.stringify({ reply: m.text, mod: m.mod ? { partners: m.mod.partners, relics: m.mod.relics } : null }).slice(0, 4000) }));
-      const reply = await askDeepseekChat(h.key, [{ role: 'system', content: workshopPrompt() }, ...history], 120000, 3000);
+      const reply = await askDeepseekChat(h.key, [{ role: 'system', content: workshopPrompt() + memoryPrompt() }, ...history], 120000, 3000);
       chat.push(parseWorkshopReply(reply));
     } catch (e) {
       chat.push({ role: 'assistant', text: `（出错了：${(e as Error).message}）` });
@@ -420,7 +438,15 @@ export function mountAiStudio(root: HTMLElement, h: StudioHooks, tab: 'challenge
     const d = t.dataset;
     if (d.aiBack !== undefined) { root.onclick = null; return h.onBack(); }
     if (d.aiKey !== undefined) return h.onNeedKey();
-    if (d.aiTab) { cur = d.aiTab as 'challenge' | 'chat' | 'story'; return render(); }
+    if (d.aiTab) { cur = d.aiTab as 'challenge' | 'chat' | 'story' | 'memory'; return render(); }
+    if (d.aiMemon !== undefined) { setMemoryOn(!memoryOn()); return render(); }
+    if (d.aiMemclear !== undefined) { if (confirm('清除全部 AI 记忆？之后 DeepSeek 会像第一次见面一样。')) { clearMemory(); h.toast('记忆已清除'); } return render(); }
+    if (d.aiMemdel) { forget(Number(d.aiMemdel)); return render(); }
+    if (d.aiMemadd !== undefined) {
+      const v = (root.querySelector('.ai-memadd') as HTMLInputElement).value.trim();
+      if (v) { remember(v, 'user'); h.toast('记住了'); }
+      return render();
+    }
     if (d.aiSn) { storyN = Number(d.aiSn); return render(); }
     if (d.aiShero) { storyHero = d.aiShero; return render(); }
     if (d.aiSdiff) { storyDiff = d.aiSdiff; return render(); }
@@ -453,6 +479,7 @@ export function mountAiStudio(root: HTMLElement, h: StudioHooks, tab: 'challenge
       if (d.aiReset !== 'mods') clearData('tune');
       if (d.aiReset !== 'tune') clearData('mods');
       applyAllContent();
+      remember(`玩家把${what}恢复成了默认`);
       for (const m of chat) { if (d.aiReset !== 'tune') m.applied = false; if (d.aiReset !== 'mods') m.tuneApplied = false; }
       write(CHAT_KEY, chat);
       h.toast('已恢复默认');
@@ -462,6 +489,7 @@ export function mountAiStudio(root: HTMLElement, h: StudioHooks, tab: 'challenge
       const m = chat[Number(d.aiApply)];
       if (m?.mod) {
         h.toast(applyWorkshopMod(m.mod));
+        remember(`应用了修改：${[...m.mod.partners.map((p) => '伙伴' + p.name), ...m.mod.relics.map((r) => '秘宝' + r.name)].join('、')}`);
         m.applied = true;
         write(CHAT_KEY, chat);
         render();
@@ -472,6 +500,7 @@ export function mountAiStudio(root: HTMLElement, h: StudioHooks, tab: 'challenge
       const m = chat[Number(d.aiTune)];
       if (m?.tune) {
         h.toast(applyWorkshopTune(m.tune));
+        remember(`调整了数值：${Object.entries(m.tune).map(([k, v]) => `${k.replace(/^config\./, '')}=${v}`).join('，')}`);
         m.tuneApplied = true;
         write(CHAT_KEY, chat);
         render();

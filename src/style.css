@@ -2073,3 +2073,9 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .quick-tip .qt-sub { color: var(--muted); font-size: 11px; }
 .quick-tip ul { margin: 4px 0 0; padding-left: 1.1em; }
 .hs-cont { margin: 4px 16px 0; } .hs-cont small { display: block; font-weight: 400; opacity: .8; }
+/* AI 记忆 */
+.ai-mem { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; max-height: 50vh; overflow-y: auto; }
+.ai-memrow { display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-radius: 8px; background: rgba(255,255,255,.05); font-size: 13px; }
+.ai-memt { flex: 1; min-width: 0; }
+.ai-memtag { flex: none; font-size: 10px; padding: 1px 5px; border-radius: 6px; background: #444; color: #ddd; }
+.ai-memtag.user { background: #6a4a12; color: #ffd27a; } .ai-memtag.ai { background: #2c3f6e; color: #a9c8ff; }
