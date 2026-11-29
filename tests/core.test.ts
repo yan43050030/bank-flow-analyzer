@@ -280,14 +280,17 @@ describe('一局流程', () => {
     expect(star2).toBeGreaterThan(0);
   });
 
-  it('合成：3 个同名 ★1 → ★2', () => {
+  it('合成：2 个同名 ★1 → ★2，再 2 个 ★2 → ★3', () => {
     const g = Game.newRun('keeper', 3);
     g.s.board = []; g.s.bench = [];
-    g.acquire('toad'); g.acquire('toad');
-    expect(g.allUnits().length).toBe(2);
+    g.acquire('toad');
+    expect(g.allUnits().length).toBe(1);
     g.acquire('toad');
     expect(g.allUnits().length).toBe(1);
     expect(g.allUnits()[0].star).toBe(2);
+    g.acquire('toad'); g.acquire('toad');
+    expect(g.allUnits().length).toBe(1);
+    expect(g.allUnits()[0].star).toBe(3);
   });
 
   it('第 5 格时中间一列已全开，可以放竖排大型', () => {
@@ -484,10 +487,11 @@ describe('附魔分级 / 药剂 / 神秘附魔', () => {
     expect(run(2)).toBeGreaterThanOrEqual(run(1));
     const g = Game.newRun('keeper', 5);
     for (const u of [...g.allUnits()]) g.removeUnit(u.uid);
-    g.acquire('mantis'); g.acquire('mantis');
-    const [a, b2] = g.allUnits();
-    a.enchant = 'burn'; a.enchantLv = 1; b2.enchant = 'poison'; b2.enchantLv = 3;
     g.acquire('mantis');
+    const [a] = g.allUnits();
+    a.enchant = 'burn'; a.enchantLv = 1;
+    // 新的一张带高档剧毒附魔，和已有的合成
+    (g as unknown as { mergeInto(n: unknown, s: unknown[]): void }).mergeInto({ uid: 998, defId: 'mantis', star: 1, enchant: 'poison', enchantLv: 3 }, [a]);
     const m = g.allUnits().find((u) => u.defId === 'mantis')!;
     expect(m.star).toBe(2);
     // ★2 有 2 个附魔槽：两种附魔都保留，高档在前

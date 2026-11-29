@@ -2,10 +2,10 @@ import type { Action, ActionKind, Buff, PartnerDef, Star, Trigger } from './type
 
 const TIME_KINDS: ActionKind[] = ['haste', 'slow', 'freeze'];
 
-export const VALUE_MULT: Record<Star, number> = { 1: 1, 2: 1.8, 3: 3 };
-export const TIME_MULT: Record<Star, number> = { 1: 1, 2: 1.25, 3: 1.5 };
-export const CD_MULT: Record<Star, number> = { 1: 1, 2: 0.9, 3: 0.8 };
-export const BUFF_MULT: Record<Star, number> = { 1: 1, 2: 1.5, 3: 2 };
+export const VALUE_MULT: Record<Star, number> = { 1: 1, 2: 1.7, 3: 3.4 };
+export const TIME_MULT: Record<Star, number> = { 1: 1, 2: 1.2, 3: 1.6 };
+export const CD_MULT: Record<Star, number> = { 1: 1, 2: 0.92, 3: 0.75 };
+export const BUFF_MULT: Record<Star, number> = { 1: 1, 2: 1.5, 3: 2.4 };
 
 export const isTimeKind = (k: ActionKind) => TIME_KINDS.includes(k);
 

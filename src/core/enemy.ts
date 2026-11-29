@@ -88,8 +88,8 @@ export function genEnemy(
   const maxTier = p < 3 ? 1 : p < 6 ? 2 : 3;
   let pool = available.filter((d) => d.tier <= maxTier);
   if (pool.length < 3) pool = available.length ? available : PARTNERS;
-  const starChance = Math.max(0, Math.min(0.75, (p - 3) * 0.07 + (kind === 'elite' ? 0.1 : 0) + diff.star));
-  const star3Chance = Math.max(0, (p - 8) * 0.05 + diff.star / 2);
+  const starChance = Math.max(0, Math.min(0.75, (p - 2.5) * 0.1 + (kind === 'elite' ? 0.1 : 0) + diff.star));
+  const star3Chance = Math.max(0, (p - 6.5) * 0.06 + diff.star / 2);
   let uid = 1000;
   let attempts = 0;
   let used = 0;

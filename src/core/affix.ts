@@ -12,8 +12,11 @@ export interface Affix {
 
 export const QUALITY_NAME = ['普通', '精良', '史诗', '传说'];
 export const QUALITY_COLOR = ['#c9b89a', '#5aa8ff', '#c06bff', '#ffb43a'];
+/** 品质的基础加成（爬塔没有星级，品质就是成长）：所有效果 +%、冷却倍率 */
+export const QUALITY_POWER = [0, 30, 70, 130];
+export const QUALITY_CD = [1, 0.96, 0.9, 0.82];
 /** 价格倍率 */
-export const QUALITY_PRICE = [1, 1.4, 1.9, 2.6];
+export const QUALITY_PRICE = [1, 1.8, 3.2, 5.5];
 
 /** 每种词条在 蓝 / 紫 / 金 品质下的取值区间 */
 export const AFFIX_CFG: Record<AffixKind, { name: string; fmt: (v: number) => string; range: [number, number][] }> = {

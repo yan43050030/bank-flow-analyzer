@@ -37,7 +37,7 @@ function dailyInfo() {
 }
 import { affixLinesHTML, avatarHTML, enchantLinesHTML, richText, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
 import { mountBattle } from './battleView';
-import { AFFIX_CFG, QUALITY_NAME } from '../core/affix';
+import { AFFIX_CFG, QUALITY_COLOR, QUALITY_NAME } from '../core/affix';
 import { uiK } from './scale';
 import { RULES_HTML, CREDITS_HTML } from './rules';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
@@ -191,7 +191,7 @@ export class App {
     fn();
     if (g.s.stats.merges > before.merges) {
       this.sfx('merge');
-      if (g.lastMerge) setTimeout(() => this.mergeFx(g.lastMerge!.defId, g.lastMerge!.star), 30);
+      if (g.lastMerge) setTimeout(() => this.mergeFx(g.lastMerge!.defId, g.lastMerge!.star, g.lastMerge!.qual), 30);
       else this.toast('合成升星！');
     } else if (g.s.level > before.level) {
       this.sfx('levelup');
@@ -223,7 +223,7 @@ export class App {
         ${canContinue ? `<button class="btn pri big menu-continue" data-act="continue">继续冒险 <small>${g!.hero.name} · ${g!.s.vs ? `对战 · 灯火 ${g!.s.vs.lamp[0]}:${g!.s.vs.lamp[1]}` : g!.isTower ? `爬塔 · 第 ${g!.floor} 层` : g!.isStory ? g!.chapter.name : '奖杯 ' + g!.s.trophies + '/' + TROPHIES_TO_WIN}</small></button>` : ''}
         ${item('pick-mode', UI_ICON.arena, '经典模式', '每段旅程尽头是擂台，集齐 7 座奖杯', ' data-mode="classic"')}
         ${item('pick-mode', UI_ICON.boss, '故事模式', `5 章剧情，章末挑战首领${this.meta.storyWins ? ` · 已通关 ${this.meta.storyWins} 次` : ''}`, ' data-mode="story"')}
-        ${item('pick-mode', UI_ICON.tower, '爬塔模式', `无尽高塔 · 品质与随机词条 · 2 合 1 升星${this.meta.towerBest ? ` · 最高第 ${this.meta.towerBest} 层` : ''}`, ' data-mode="tower"')}
+        ${item('pick-mode', UI_ICON.tower, '爬塔模式', `无尽高塔 · 品质与随机词条 · 2 合 1 升品质${this.meta.towerBest ? ` · 最高第 ${this.meta.towerBest} 层` : ''}`, ' data-mode="tower"')}
         ${item('pick-mode', UI_ICON.duel, '对战模式', '灯火对决 / 竞速对决 · 和电脑一决高下', ' data-mode="versus"')}
         ${item('ai-studio', UI_ICON.enchant, 'AI 挑战 · 工坊', 'DeepSeek 设计关卡、按你的反馈调难度，还能对话修改伙伴和秘宝')}
         ${item('daily', UI_ICON.treasure, '每日挑战', `今日主角 ${HERO_MAP[d.heroId].name}${dr ? (dr.won ? ' · 已通关' : ` · 最佳 ${dr.trophies} 杯`) : ''}`)}
@@ -540,7 +540,7 @@ export class App {
       forge: ['词条工坊', '洗练 / 重铸 / 升品 / 转移词条'],
       enchanter: ['附魔工坊', '各档附魔、神秘附魔、药剂'],
       event: ['奇遇', '随机事件，有好有坏'],
-      training: ['训练场', '本层一次：免费升星一个伙伴，或获得经验'],
+      training: ['训练场', g.isTower ? '本层一次：免费提升一个伙伴的品质，或获得经验' : '免费升星一个伙伴，或获得经验'],
     };
     const card = (t: NodeType) => `<button class="th-card n-${t}" data-act="node" data-node="${t}"><span class="th-ic">${artOrIcon('node_' + t, UI_ICON[t as keyof typeof UI_ICON], 'node-ic')}</span><b>${info[t]?.[0] ?? NODE_INFO[t].name}</b><small>${info[t]?.[1] ?? NODE_INFO[t].desc}</small></button>`;
     const acts = s.options.filter((t) => t !== 'arena');
@@ -563,7 +563,7 @@ export class App {
     const row = (u: Placed) => {
       const d = partnerDef(u.defId);
       const q = u.qual ?? 0;
-      return `<button class="fg-unit qual-${q}${sel && u.uid === sel.uid ? ' on' : ''}" data-act="forge-pick" data-uid="${u.uid}">${artOrIcon(d.id, d.art, 'fg-ava', d.icon)}<span><b>${esc(d.name)}${'★'.repeat(u.star)}</b><small>${QUALITY_NAME[q]} · ${(u.affixes ?? []).length} 条词条</small></span></button>`;
+      return `<button class="fg-unit qual-${q}${sel && u.uid === sel.uid ? ' on' : ''}" data-act="forge-pick" data-uid="${u.uid}">${artOrIcon(d.id, d.art, 'fg-ava', d.icon)}<span><b>${esc(d.name)} Lv${u.lv ?? 1}</b><small>${QUALITY_NAME[q]} · ${(u.affixes ?? []).length} 条词条</small></span></button>`;
     };
     const btn = (kind: 'reroll' | 'reset' | 'upgrade' | 'move', label: string, hint: string, off: boolean) => {
       const cost = sel ? g.forgeCost(kind, sel) : 0;
@@ -602,14 +602,14 @@ export class App {
     </div>`;
   }
 
-  /** 爬塔：已有同名同品质 ★1 → 再买一张就合成（显示成"已有 2/3"一样的高亮） */
+  /** 爬塔：已有同名同品质 → 再买一张就合成升品质 */
   private ownedTwin(defId: string, q: number, star = 1) {
     return this.game!.allUnits().some((u) => u.defId === defId && u.star === star && (u.qual ?? 0) === q) ? 2 : 0;
   }
 
-  /** 已拥有的同名 ★1 数量（用于提示合成进度） */
-  private owned1(defId: string) {
-    return this.game!.allUnits().filter((u) => u.defId === defId && u.star === 1).length;
+  /** 已拥有的同名同星数量（有 1 个就能和新买的合成升星） */
+  private owned1(defId: string, star = 1) {
+    return this.game!.allUnits().filter((u) => u.defId === defId && u.star === star).length;
   }
 
   private benchHTML(): string {
@@ -689,7 +689,7 @@ export class App {
             const p = g.priceOf(it);
             const capped = ((it.type === 'enchant' || it.type === 'mystery') && g.enchantBuysLeft() <= 0) || (it.type === 'potion' && g.potionsLeft() <= 0);
             const buy = it.sold ? '<div class="sold">已售出</div>' : capped ? '<div class="sold">已达限购</div>' : `<button class="btn sm pri buy" data-act="buy" data-i="${i}" ${s.gold < p ? 'disabled' : ''}>${p !== it.price ? `<s>${it.price}</s> ` : ''}${p} 金</button>`;
-            if (it.type === 'partner') { const html = miniCardHTML(it.id, it.star ?? 1, buy, g.isTower ? this.ownedTwin(it.id, it.qual ?? 0, it.star ?? 1) : (it.star ?? 1) === 1 ? this.owned1(it.id) : 0, g.isTower ? { qual: it.qual, affixes: it.affixes } : undefined); return g.isTower ? html.replace(/data-act="detail"/g, `data-act="shop-detail" data-i="${i}"`) : html; }
+            if (it.type === 'partner') { const html = miniCardHTML(it.id, it.star ?? 1, buy, g.isTower ? this.ownedTwin(it.id, it.qual ?? 0, it.star ?? 1) : (it.star ?? 1) < 3 ? this.owned1(it.id, it.star ?? 1) : 0, g.isTower ? { qual: it.qual, affixes: it.affixes } : undefined); return g.isTower ? html.replace(/data-act="detail"/g, `data-act="shop-detail" data-i="${i}"`) : html; }
             if (it.type === 'relic') return miniRelicHTML(it.id, buy.replace('金</button>', `金${g.s.relics.includes(it.id) ? ' · 升级' : ''}</button>`));
             if (it.type === 'enchant') { const k = it.id as keyof typeof ENCHANTS; return miniItemHTML(UI_ICON.enchant, enchantName(k, it.lv), `${enchantDesc(k, it.lv)}。买下后点一个伙伴施加；每个伙伴的附魔槽数 = 星级（★1 一个、★2 两个、★3 三个），施加时在区间内随机（10% 几率完美、10% 几率最低）；同种附魔可以叠加，合成升星时附魔都会保留。`, buy, 'enchant_' + it.id, `ench-card elv-${it.lv ?? 3}`, ENCHANT_BASE[k].color); }
             if (it.type === 'item') { const d = ITEM_MAP[it.id as ItemId]; return miniItemHTML(UI_ICON[('item_' + d.id) as keyof typeof UI_ICON], d.name, `${d.desc}。买下后放进背包，需要时使用（背包最多 ${BAG_SIZE} 个）。`, buy, 'item_' + d.id, 'bag-card'); }
@@ -726,7 +726,7 @@ export class App {
       case 'training':
         return `<div class="event"><h2>${svgIcon(UI_ICON.training, 'ui-ic gold')} 训练场</h2><p>教官愿意帮你训练一次。</p>
           ${ph.done ? '<p class="ev-result">训练完成。</p><button class="btn pri wide" data-act="leave">继续</button>' : `<div class="ev-opts">
-          <button class="btn ev-opt" data-act="train-star"><b>专项训练</b><small>选择一个 ★1 伙伴，直接升到 ★2</small></button>
+          <button class="btn ev-opt" data-act="train-star"><b>专项训练</b><small>${g.isTower ? '选择一个伙伴，品质提升一档（多一条词条）' : '选择一个 ★1 伙伴，直接升到 ★2'}</small></button>
           <button class="btn ev-opt" data-act="train-exp"><b>体能训练</b><small>获得 5 点经验</small></button></div>`}</div>`;
       case 'treasure': {
         const fresh = ph.relics.length && this.ui.chestFor !== `${s.segment}-${s.step}`;
@@ -888,8 +888,8 @@ export class App {
     card?.insertAdjacentHTML('beforeend', '<button class="btn ghost wide" data-act="music-back">完成</button>');
   }
 
-  /** 升星仪式：三张卡飞到一起、金光爆开、翻面亮出新星级 */
-  private mergeFx(defId: string, star: number) {
+  /** 升星仪式：两张卡飞到一起、金光爆开、翻面亮出新星级 */
+  private mergeFx(defId: string, star: number, qual?: number) {
     const def = partnerDef(defId);
     const host = this.root.querySelector('.game, .title-screen') as HTMLElement | null;
     if (!host) return;
@@ -898,11 +898,12 @@ export class App {
     const d = document.createElement('div');
     d.className = 'merge-fx' + (reduced ? ' reduced' : '');
     d.innerHTML = `<div class="mf-rays"></div>
-      ${[0, 1, 2].map((i) => `<div class="mf-card c${i}">${art}</div>`).join('')}
+      ${[0, 2].map((i) => `<div class="mf-card c${i}">${art}</div>`).join('')}
       <div class="mf-burst"></div>
       <div class="mf-final t${def.tier}"><div class="mf-face">${art}<i class="t-frame"></i></div><b>${esc(def.name)}</b>
-        <div class="mf-stars">${Array.from({ length: star }, (_, i) => `<span style="animation-delay:${1.15 + i * 0.18}s">★</span>`).join('')}</div>
-        <small>升到 ★${star}！${star === 2 ? '附魔槽 +1' : '附魔槽 +1 · 满星'}</small></div>`;
+        ${qual !== undefined ? `<div class="mf-stars mf-qual" style="color:${QUALITY_COLOR[qual]}"><span style="animation-delay:1.15s">${QUALITY_NAME[qual]}</span></div>
+        <small>品质提升为「${QUALITY_NAME[qual]}」！${qual >= 3 ? '传说已满：等级 +2、词条 +10%' : '多一条词条，所有效果更强'}</small></div>` : `<div class="mf-stars">${Array.from({ length: star }, (_, i) => `<span style="animation-delay:${1.15 + i * 0.18}s">★</span>`).join('')}</div>
+        <small>升到 ★${star}！${star === 2 ? '附魔槽 +1，数值约 ×1.7' : '附魔槽 +1 · 满星，数值约 ×3.4、冷却大幅缩短'}</small></div>`}`;
     host.appendChild(d);
     const close = () => d.remove();
     d.addEventListener('click', close);
@@ -946,7 +947,7 @@ export class App {
     const es = enchantsOf(f.unit);
     const pk = g.s.pendingEnchant!, plv = g.s.pendingEnchantLv ?? 3;
     this.modal(`<h3>附魔槽已满</h3>
-      <p>${esc(partnerDef(f.unit.defId).name)} ★${f.unit.star} 只有 ${enchantSlots(f.unit.star)} 个附魔槽（升星可以增加）。要用「${enchantName(pk, plv)}」替换哪一个？</p>
+      <p>${esc(partnerDef(f.unit.defId).name)} 只有 ${enchantSlots(g.slotsOf(f.unit))} 个附魔槽（${g.isTower ? '提升品质' : '升星'}可以增加）。要用「${enchantName(pk, plv)}」替换哪一个？</p>
       <div class="ev-opts">${es.map((e, i) => `<button class="btn ev-opt" data-act="ench-replace" data-uid="${uid}" data-i="${i}" style="--ench:${ENCHANT_BASE[e.k].color}"><b>${ENCHANT_BASE[e.k].icon} 替换 ${enchantName(e.k, e.lv)}</b><small>${enchantDesc(e.k, e.lv, e.q ?? 0.5)}</small></button>`).join('')}</div>`, '先不附魔');
   }
 
@@ -1305,9 +1306,9 @@ export class App {
       if (ok) {
         this.ui.mode = 'normal';
         this.sfx('merge');
-        this.toast('训练完成，升到 ★2！');
+        this.toast(g.isTower ? '训练完成，品质提升！' : '训练完成，升到 ★2！');
         this.save();
-      } else this.toast('只能选择 ★1 伙伴', true);
+      } else this.toast(g.isTower ? '已经是传说品质' : '只能选择 ★1 伙伴', true);
       return this.render();
     }
     this.sfx('click');
@@ -1625,10 +1626,23 @@ export class App {
       }
       case 'save-download': {
         this.save();
+        const fname = `荒灯棋匣存档-${new Date().toISOString().slice(0, 10)}.txt`;
+        // 在 claude.ai 试玩页里：页面不能直接下载，要走平台的下载功能
+        const cl = (window as unknown as { claude?: { use(n: string): Promise<{ save(o: { filename: string; data: Blob }): Promise<unknown> } | null> } }).claude;
+        if (cl?.use) {
+          cl.use('downloads').then((dl) => {
+            if (!dl) return this.toast('这里不能下载文件，请用"复制存档"', true);
+            dl.save({ filename: fname, data: new Blob([exportSave()], { type: 'text/plain' }) }).then(
+              () => this.toast('已保存存档文件'),
+              (e: { code?: string }) => this.toast(e?.code === 'declined' ? '已取消下载' : '下载失败，请用"复制存档"', true),
+            );
+          });
+          return;
+        }
         const blob = new Blob([exportSave()], { type: 'text/plain' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = `荒灯棋匣存档-${new Date().toISOString().slice(0, 10)}.txt`;
+        a.download = fname;
         document.body.appendChild(a);
         a.click();
         a.remove();

@@ -8,6 +8,7 @@ import { ENCHANT_BASE, enchantDesc, enchantName, enchantSlots, enchantsOf, type 
 import { KIND_CLASS, describe, sizeLabel, typeLabel } from './describe';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
 import { IMAGES } from '../data/images';
+import { liveStatsOf } from '../core/preview';
 
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -175,7 +176,7 @@ export function detailHTML(defId: string, star: Star, opts: { enchant?: string; 
     </div>
     ${opts.enchant ?? ''}
     <div class="dt-tabs">${radios}<div class="dt-tabbar">${tabs}</div><div class="dt-panels">${panels}</div></div>
-    <p class="muted small">集齐 3 个同名同星伙伴自动合成更高一星。</p>
+    <p class="muted small">2 个同名同星伙伴自动合成更高一星（爬塔模式没有星级，同名同品质合成升品质）。</p>
     ${opts.actions ?? ''}
   </div>`;
 }
@@ -227,11 +228,13 @@ export function miniCardHTML(defId: string, star: Star = 1, footer = '', owned =
   const def = partnerDef(defId);
   const d = describe(def, star);
   // 爬塔：合成提示放在卡片下方的词条行里，不再盖住图片
-  const towerMerge = aff && owned > 0 ? `<b class="mc-tmerge">可合成★${star + 1}</b>` : '';
-  const merge = aff ? '' : owned > 0 ? `<span class="mc-merge">已有 ${owned}/3${owned >= 2 ? ' · 再买升★2' : ''}</span>` : '';
+  const towerMerge = aff && owned > 0 ? `<b class="mc-tmerge">${(aff.qual ?? 0) >= 3 ? '可合成 +2级' : '可合成升品质'}</b>` : '';
+  const merge = aff ? '' : owned > 0 && star < 3 ? `<span class="mc-merge">已有 1 个 · 买下升★${star + 1}</span>` : '';
   const q = aff?.qual;
-  return `<div class="mcard t${def.tier} r-${def.race}${owned >= 2 || towerMerge ? ' will-merge' : ''}${q !== undefined ? ' qual-' + q : ''}" data-act="detail" data-def="${defId}" data-star="${star}">
-    <button class="mc-art" data-act="detail" data-def="${defId}" data-star="${star}" aria-label="查看${esc(def.name)}详情">${artOrIcon(def.id, def.art, '', def.icon)}${sizeBadgeHTML(def)}${cdGem(def, star)}${statChips(def, star, 3)}${merge}${star > 1 ? `<span class="t-star st${star}">${'★'.repeat(star)}</span>` : ''}</button>
+  // 爬塔：角标按品质和词条显示实际数值
+  const live = aff ? liveStatsOf({ name: '', icon: '', maxHp: 100, effects: [], relicIds: [], board: [{ uid: 1, defId, star, r: 0, c: 0, qual: aff.qual, affixes: aff.affixes }] }).get(1) : undefined;
+  return `<div class="mcard t${def.tier} r-${def.race}${(owned > 0 && star < 3) || towerMerge ? ' will-merge' : ''}${q !== undefined ? ' qual-' + q : ''}" data-act="detail" data-def="${defId}" data-star="${star}">
+    <button class="mc-art" data-act="detail" data-def="${defId}" data-star="${star}" aria-label="查看${esc(def.name)}详情">${artOrIcon(def.id, def.art, '', def.icon)}${sizeBadgeHTML(def)}${cdGem(def, star, live)}${statChips(def, star, 3, live)}${merge}${star > 1 ? `<span class="t-star st${star}">${'★'.repeat(star)}</span>` : ''}</button>
     <b class="mc-name">${esc(def.name)}${star > 1 ? ` <span class="pc-star">${stars(star)}</span>` : ''}</b>
     <span class="mc-tags">${RACE_INFO[def.race].name} · ${sizeLabel(def)}${d.cd !== undefined ? ` · ${d.cd}s` : ''}</span>
     <span class="mc-text">${richText(d.lines.join('；'))}</span>

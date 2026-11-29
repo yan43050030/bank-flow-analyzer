@@ -3,7 +3,7 @@ import { Game, sellPrice } from '../src/core/run';
 import { botStep } from '../src/core/bot';
 
 describe('tower mode', () => {
-  it('2 same name + quality + star merge; different quality does not', () => {
+  it('no stars in tower: 2 same name + quality merge into the next quality; different quality does not', () => {
     const g = Game.newRun('keeper', 41, { mode: 'tower' });
     g.s.board = []; g.s.bench = [];
     g.acquire('mantis', 1, { qual: 2, affixes: [{ k: 'power', v: 15 }, { k: 'crit', v: 12 }] });
@@ -12,11 +12,15 @@ describe('tower mode', () => {
     g.acquire('mantis', 1, { qual: 2, affixes: [{ k: 'power', v: 20 }, { k: 'crit', v: 18 }] });
     const units = g.allUnits();
     expect(units.length).toBe(2);
-    const merged = units.find((u) => u.star === 2)!;
-    expect(merged.qual).toBe(2);
-    // 保留更好的一组（20 / 18），再 +15%
-    expect(merged.affixes!.find((a) => a.k === 'power')!.v).toBe(23);
-    expect(sellPrice(merged)).toBeGreaterThan(sellPrice(units.find((u) => u.star === 1)!));
+    expect(units.every((u) => u.star === 1)).toBe(true);
+    const merged = units.find((u) => u.qual === 3)!;
+    // 保留更好的一组（不低于 20 / 18），再多一条词条
+    expect(merged.affixes!.length).toBe(3);
+    expect(merged.affixes!.find((a) => a.k === 'power')!.v).toBeGreaterThanOrEqual(20);
+    expect(sellPrice(merged)).toBeGreaterThan(sellPrice(units.find((u) => u.qual === 1)!));
+    // 带星的奖励在塔里换算成品质
+    g.acquire('toad', 2);
+    expect(g.allUnits().find((u) => u.defId === 'toad')!.qual).toBe(1);
   });
 
   it('shop items carry quality and affixes; prices rise with floor', () => {

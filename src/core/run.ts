@@ -96,7 +96,7 @@ export type AiAction =
   | { do: 'relic'; pick: number };
 
 export const ALL_RACES: Race[] = ['beast', 'dragon', 'mech', 'plant', 'spirit'];
-const STAR_COPIES: Record<Star, number> = { 1: 1, 2: 3, 3: 9 };
+const STAR_COPIES: Record<Star, number> = { 1: 1, 2: 2, 3: 4 }; // 2 合 1：★2 = 2 张，★3 = 4 张
 
 export interface RunOptions {
   mode?: GameMode;
@@ -229,6 +229,9 @@ export const sellPrice = (u: Unit) =>
     ? Math.max(1, Math.round(basePrice(partnerDef(u.defId)) * QUALITY_PRICE[u.qual] * 2 ** (u.star - 1) * CONFIG.sellRate)) // 爬塔：2 合 1
     : Math.max(1, Math.round(basePrice(partnerDef(u.defId)) * STAR_COPIES[u.star] * CONFIG.sellRate));
 
+/** 爬塔附魔槽：普通 / 精良 1 个，史诗 2 个，传说 3 个 */
+export const towerSlots = (u: Unit): Star => ((u.qual ?? 0) >= 3 ? 3 : (u.qual ?? 0) >= 2 ? 2 : 1);
+
 /** 商店里 ★N 伙伴的价格 */
 export const starPrice = (def: PartnerDef, star: Star) =>
   star === 1 ? basePrice(def) : Math.round(basePrice(def) * STAR_COPIES[star] * (star === 2 ? CONFIG.shop.starDiscount : CONFIG.shop.star3Discount));
@@ -247,7 +250,7 @@ export class Game {
   s: RunState;
   rng: Rng;
   /** 最近一次合成升星（给界面播动画，不存档） */
-  lastMerge?: { defId: string; star: Star };
+  lastMerge?: { defId: string; star: Star; qual?: number };
 
   constructor(state: RunState) {
     this.s = state;
@@ -1014,7 +1017,9 @@ export class Game {
       const over = Math.max(0, this.s.segment - (CONFIG.tower.pressFrom - 1));
       const press = Math.round(over * CONFIG.tower.pressLinear + over * over * CONFIG.tower.pressQuad);
       for (const u of spec.loadout.board) {
-        const q = rollQual(this.rng, this.s.segment, boost);
+        // 爬塔没有星级：敌人的星级换算成品质
+        const q = Math.min(3, rollQual(this.rng, this.s.segment, boost) + (u.star - 1)) as Quality;
+        u.star = 1;
         if (q > 0) { u.qual = q; u.affixes = rollAffixes(this.rng, q); }
         if (press) u.affixes = [...(u.affixes ?? []), { k: 'power', v: press }];
       }
@@ -1025,7 +1030,8 @@ export class Game {
           const nm = this.s.difficulty === 'nightmare';
           const p2 = genEnemy(this.rng, power + (nm ? 0.5 : 0.3), 'arena', this.diff, this.pool, { bias, hpMul: Math.pow(CONFIG.tower.hpGrowth, Math.max(0, this.s.segment - (CONFIG.tower.hpFrom - 1))) * (nm ? 0.75 : 0.6) });
           for (const u of p2.loadout.board) {
-            const q = rollQual(this.rng, this.s.segment, 5);
+            const q = Math.min(3, rollQual(this.rng, this.s.segment, 5) + (u.star - 1)) as Quality;
+            u.star = 1;
             u.qual = q; u.affixes = rollAffixes(this.rng, q);
             if (press) u.affixes.push({ k: 'power', v: press });
           }
@@ -1191,6 +1197,7 @@ export class Game {
       let star: Star = 1;
       if (this.s.segment >= S.star3FromSegment && this.rng.chance(S.star3Chance)) star = 3;
       else if (this.s.segment >= S.star2FromSegment && this.rng.chance(S.star2Chance)) star = 2;
+      if (this.isTower) star = 1;
       if (this.isTower) {
         // 爬塔：同一个伙伴随机品质和词条，楼层越高好品质越多；价格看品质并随楼层上涨
         const q = rollQual(this.rng, this.s.segment);
@@ -1502,15 +1509,20 @@ export class Game {
   acquire(defId: string, star: Star = 1, extra?: { qual: Quality; affixes: Affix[] }): boolean {
     const u: Unit = { uid: this.s.nextUid++, defId, star, ...(extra ? { qual: extra.qual, affixes: extra.affixes.map((a) => ({ ...a })) } : this.isTower ? { qual: 0, affixes: [] } : {}) };
     if (this.isTower) {
-      // 爬塔：同名 + 同品质 + 同星级，2 个合成升一星
-      const twin = this.allUnits().find((x) => x.defId === defId && x.star === star && (x.qual ?? 0) === (u.qual ?? 0));
-      if (twin && star < 3) {
+      // 爬塔没有星级：带星的（奖励等）换算成品质；同名 + 同品质 2 个合成，品质升一档
+      if (u.star > 1) {
+        for (let i = 1; i < u.star; i++) this.qualUp(u);
+        u.star = 1;
+      }
+      const twin = this.towerTwin(u);
+      if (twin) {
         this.mergeTower(u, twin);
         return true;
       }
     } else {
+      // 普通模式：同名同星 2 个合成升一星
       const same = this.allUnits().filter((x) => x.defId === defId && x.star === star);
-      if (same.length >= 2 && star < 3) {
+      if (same.length >= 1 && star < 3) {
         this.mergeInto(u, same);
         return true;
       }
@@ -1571,54 +1583,72 @@ export class Game {
     for (const [k, v] of Object.entries(gone.perm)) keep.perm[k as Stat] = (keep.perm[k as Stat] ?? 0) + (v as number);
   }
 
-  /** 新单位 + 两个同名同星 → 升一星（保留在阵上的那个位置） */
-  /** 爬塔合成：两张同名同品质同星 → 升一星。保留更好的一组词条，数值再 +15% */
+  /** 附魔槽数：普通模式 = 星级，爬塔按品质 */
+  slotsOf(u: Unit): Star {
+    return this.isTower ? towerSlots(u) : u.star;
+  }
+
+  /** 爬塔：能和 u 合成的同名同品质伙伴 */
+  towerTwin(u: Unit): Placed | undefined {
+    return this.allUnits().find((x) => x.uid !== u.uid && x.defId === u.defId && (x.qual ?? 0) === (u.qual ?? 0));
+  }
+
+  /** 爬塔：品质 +1。原有词条按新品质重新取值，再加一条新词条（传说已满：改为 +2 级、词条 +10%） */
+  private qualUp(u: Unit, keepAffixes?: Affix[]) {
+    const q = (u.qual ?? 0) as Quality;
+    const base = keepAffixes ?? u.affixes ?? [];
+    if (q >= 3) {
+      u.affixes = base.map((a) => ({ k: a.k, v: Math.round(a.v * 1.1) }));
+      u.lv = Math.min(unitMaxLv(), (u.lv ?? 1) + 2);
+      return;
+    }
+    const nq = (q + 1) as Quality;
+    u.qual = nq;
+    const kinds = base.map((x) => x.k);
+    const fresh = this.rng.sample(AFFIX_KINDS.filter((k) => !kinds.includes(k)), Math.max(0, nq - kinds.length));
+    u.affixes = [...kinds, ...fresh].slice(0, Math.max(nq, kinds.length)).map((k) => {
+      const old = base.find((a) => a.k === k)?.v ?? 0;
+      return { k, v: Math.max(old, rollAffixValue(this.rng, k, nq)) };
+    });
+  }
+
+  /** 爬塔合成：两张同名同品质 → 品质升一档，保留更好的一组词条、较高的等级和两者的永久成长 */
   private mergeTower(newUnit: Unit, twin: Placed) {
     const q = (twin.qual ?? 0) as Quality;
     const best = affixScore(newUnit.affixes ?? [], q) > affixScore(twin.affixes ?? [], q) ? newUnit.affixes ?? [] : twin.affixes ?? [];
     const ench = [twin, newUnit].flatMap((x) => enchantsOf(x));
-    if (newUnit.perm) for (const [k, v] of Object.entries(newUnit.perm)) (twin.perm ??= {})[k as Stat] = ((twin.perm ?? {})[k as Stat] ?? 0) + (v as number);
-    twin.star = (twin.star + 1) as Star;
-    twin.affixes = best.map((a) => ({ k: a.k, v: Math.round(a.v * 1.15) }));
-    // 等级保留较高的一张
+    this.absorbPerm(twin, newUnit);
     if ((newUnit.lv ?? 1) > (twin.lv ?? 1) || ((newUnit.lv ?? 1) === (twin.lv ?? 1) && (newUnit.xp ?? 0) > (twin.xp ?? 0))) { twin.lv = newUnit.lv; twin.xp = newUnit.xp; }
-    setEnchants(twin, mergeEnchants(ench, enchantSlots(twin.star)));
+    this.qualUp(twin, best);
+    setEnchants(twin, mergeEnchants(ench, enchantSlots(towerSlots(twin))));
     this.s.stats.merges++;
-    this.lastMerge = { defId: twin.defId, star: twin.star };
+    this.lastMerge = { defId: twin.defId, star: 1, qual: twin.qual };
     this.runTriggers(twin, 'starUp');
-    // 升星后可能继续合成
-    const again = this.allUnits().find((x) => x.uid !== twin.uid && x.defId === twin.defId && x.star === twin.star && (x.qual ?? 0) === q);
-    if (again && twin.star < 3) {
+    // 升品后可能继续合成
+    const again = (twin.qual ?? 0) < 3 ? this.towerTwin(twin) : undefined;
+    if (again) {
       this.removeUnit(twin.uid);
       this.mergeTower(twin, again);
     }
   }
 
+  /** 普通模式合成：新单位 + 一个同名同星 → 升一星（保留在阵上的那个），升星后可能继续合成 */
   private mergeInto(newUnit: Unit, same: Placed[]) {
-    const onBoard = same.filter((x) => this.s.board.some((b) => b.uid === x.uid));
-    const keep = onBoard[0] ?? same[0];
-    const others = same.filter((x) => x.uid !== keep.uid);
-    const consume = others[0];
-    const ench = [keep, consume, newUnit].flatMap((x) => enchantsOf(x));
-    this.absorbPerm(keep, consume);
-    this.removeUnit(consume.uid);
+    const keep = same.find((x) => this.s.board.some((b) => b.uid === x.uid)) ?? same[0];
+    const ench = [keep, newUnit].flatMap((x) => enchantsOf(x));
+    this.absorbPerm(keep, newUnit);
     keep.star = (keep.star + 1) as Star;
     setEnchants(keep, mergeEnchants(ench, enchantSlots(keep.star)));
     this.s.stats.merges++;
     this.lastMerge = { defId: keep.defId, star: keep.star };
     this.runTriggers(keep, 'starUp');
-    // 升星后可能继续合成
     const again = this.allUnits().filter((x) => x.defId === keep.defId && x.star === keep.star && x.uid !== keep.uid);
-    if (again.length >= 2 && keep.star < 3) {
-      const trio = [keep, again[0], again[1]];
-      const keeper = trio.find((x) => this.s.board.some((b) => b.uid === x.uid)) ?? keep;
-      const ench2 = trio.flatMap((x) => enchantsOf(x));
-      for (const x of trio) if (x.uid !== keeper.uid) { this.absorbPerm(keeper, x); this.removeUnit(x.uid); }
-      keeper.star = (keeper.star + 1) as Star;
-      setEnchants(keeper, mergeEnchants(ench2, enchantSlots(keeper.star)));
-      this.s.stats.merges++;
-      this.lastMerge = { defId: keeper.defId, star: keeper.star };
-      this.runTriggers(keeper, 'starUp');
+    if (again.length && keep.star < 3) {
+      // 保留阵上的那个
+      const onBoard = this.s.board.some((b) => b.uid === keep.uid);
+      const [stay, gone] = onBoard ? [keep, again[0]] : [again[0], keep];
+      this.removeUnit(gone.uid);
+      this.mergeInto(gone, [stay as Placed]);
     }
   }
 
@@ -1745,7 +1775,7 @@ export class Game {
     // 施加时随机品质；同种附魔也可以叠加（各占一个槽）
     const add = { k: this.s.pendingEnchant, lv: (this.s.pendingEnchantLv ?? 3) as EnchantLv, q: rollQuality(() => this.rng.next()) };
     const list = [...enchantsOf(f.unit)];
-    if (list.length < enchantSlots(f.unit.star)) list.push(add);
+    if (list.length < enchantSlots(this.slotsOf(f.unit))) list.push(add);
     else if (replace !== undefined && list[replace]) list[replace] = add;
     else return 'full';
     setEnchants(f.unit, list);
@@ -1759,15 +1789,25 @@ export class Game {
     const ph = this.s.phase;
     if (ph.kind !== 'training' || ph.done) return false;
     const f = this.findUnit(uid);
-    if (!f || f.unit.star !== 1) return false;
+    if (!f) return false;
+    if (this.isTower) {
+      // 爬塔：专项训练 = 品质 +1
+      if ((f.unit.qual ?? 0) >= 3) return false;
+      this.qualUp(f.unit);
+      ph.done = true;
+      const twin = (f.unit.qual ?? 0) < 3 ? this.towerTwin(f.unit) : undefined;
+      if (twin) { this.removeUnit(f.unit.uid); this.mergeTower(f.unit, twin); }
+      return true;
+    }
+    if (f.unit.star !== 1) return false;
     f.unit.star = 2;
     ph.done = true;
     this.runTriggers(f.unit, 'starUp');
-    // 升星后若凑齐 3 个 ★2 则继续合成
-    const same = this.allUnits().filter((x) => x.defId === f.unit.defId && x.star === 2 && x.uid !== uid);
-    if (same.length >= 2) {
+    // 升星后若已有另一个 ★2 则继续合成（爬塔没有星级，不合成）
+    const same = this.isTower ? [] : this.allUnits().filter((x) => x.defId === f.unit.defId && x.star === 2 && x.uid !== uid);
+    if (same.length >= 1) {
       this.removeUnit(uid);
-      this.mergeInto({ uid: -1, defId: f.unit.defId, star: 2, enchants: enchantsOf(f.unit) }, same);
+      this.mergeInto(f.unit, same);
     }
     return true;
   }
@@ -1916,17 +1956,13 @@ export class Game {
       return `${name}：词条已重铸`;
     }
     const nq = (q + 1) as Quality;
-    u.qual = nq;
-    // 原有词条按新品质重新取值，再加一条新词条
-    const kinds = (u.affixes ?? []).map((x) => x.k);
-    const fresh = this.rng.sample(AFFIX_KINDS.filter((k) => !kinds.includes(k)), 1);
-    u.affixes = [...kinds, ...fresh].map((k) => ({ k, v: Math.round(rollAffixValue(this.rng, k, nq) * starMul) }));
-    // 品质变了，可能和另一张同名同品质同星的合成
-    const twin = this.allUnits().find((x) => x.uid !== u.uid && x.defId === u.defId && x.star === u.star && (x.qual ?? 0) === nq);
-    if (twin && u.star < 3) {
+    this.qualUp(u);
+    // 品质变了，可能和另一张同名同品质的合成
+    const twin = nq < 3 ? this.towerTwin(u) : undefined;
+    if (twin) {
       this.removeUnit(u.uid);
       this.mergeTower(u, twin);
-      return `${name}提升到${['普通', '精良', '史诗', '传说'][nq]}，并和另一张合成升星！`;
+      return `${name}提升到${['普通', '精良', '史诗', '传说'][nq]}，并和另一张合成，再升一档！`;
     }
     return `${name}提升到${['普通', '精良', '史诗', '传说'][nq]}`;
   }
