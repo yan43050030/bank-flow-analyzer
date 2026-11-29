@@ -611,11 +611,12 @@ export class Battle {
         break;
       case 'attack': {
         const dealt = this.damageHero(foe, v, 'attack', u, false, crit);
+        // 毒牙：直接攻击有 N% 几率附带 1 层剧毒
         const ap = this.heroes[me].fx.attackPoison;
-        if (ap && !this.over) {
+        if (ap && !this.over && this.rng.next() * 100 < ap) {
           this.syncDot(foe, 'poison');
-          this.heroes[foe].poison += ap;
-          this.dotSrc[foe].poison.set(u, (this.dotSrc[foe].poison.get(u) ?? 0) + ap);
+          this.heroes[foe].poison += 1;
+          this.dotSrc[foe].poison.set(u, (this.dotSrc[foe].poison.get(u) ?? 0) + 1);
         }
         const ls = this.heroes[me].fx.lifesteal ?? 0;
         if (ls > 0 && dealt > 0) {

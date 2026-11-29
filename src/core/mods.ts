@@ -140,7 +140,7 @@ function replaceObj(target: object, src: object) {
 
 function syncShop() {
   SHOP_PARTNERS.length = 0;
-  SHOP_PARTNERS.push(...PARTNERS.filter((p) => !p.token));
+  SHOP_PARTNERS.push(...PARTNERS.filter((p) => !p.token && !p.retired));
 }
 
 // ───────── 分享码 ─────────

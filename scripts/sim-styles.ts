@@ -11,7 +11,7 @@ const STYLES: Record<string, { hero: string; styles: string[] }> = {
   节奏: { hero: 'chronomancer', styles: ['tempo'] },
 };
 for (const [name, cfg] of Object.entries(STYLES)) {
-  const ids = PARTNERS.filter((p) => !p.token && (p.styles ?? []).some((s) => cfg.styles.includes(s))).map((p) => p.id);
+  const ids = PARTNERS.filter((p) => !p.token && !p.retired && (p.styles ?? []).some((s) => cfg.styles.includes(s))).map((p) => p.id);
   let wins = 0, prog = 0;
   for (let i = 0; i < runs; i++) {
     const g = Game.newRun(cfg.hero, 9000 + i * 77, { mode: 'classic', difficulty: 'normal', championFight: false });

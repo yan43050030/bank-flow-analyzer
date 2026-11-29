@@ -423,7 +423,8 @@ export class Game {
   get pool() {
     const races = new Set(this.s.races);
     // 中立伙伴不属于任何种族，任何种族组合都会出现
-    return PARTNERS.filter((p) => races.has(p.race) || p.race === 'neutral');
+    // 下架的伙伴（精简名单）不再出现
+    return PARTNERS.filter((p) => !p.retired && (races.has(p.race) || p.race === 'neutral'));
   }
 
   get diff() {

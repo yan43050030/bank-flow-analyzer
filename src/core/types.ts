@@ -86,6 +86,8 @@ export interface Trigger {
 }
 
 export interface PartnerDef {
+  /** 暂时下架：不出现在商店 / 敌人 / 奖励里（旧存档和冠军阵容里的照常能用） */
+  retired?: boolean;
   id: string;
   name: string;
   icon: string; // 备用 emoji
@@ -184,7 +186,7 @@ export interface RelicEffect {
   burnPierce?: number; // 燃烧无视护甲（1 = 开）
   detonatePct?: number; // 引爆伤害 +N%
   poisonPct?: number; // 剧毒伤害 +N%
-  attackPoison?: number; // 每次直接攻击附带 N 层剧毒
+  attackPoison?: number; // 直接攻击有 N% 几率附带 1 层剧毒
   startEnemyBurn?: number; // 开战给敌方施加 N 层燃烧
 }
 

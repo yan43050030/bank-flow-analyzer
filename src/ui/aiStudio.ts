@@ -39,7 +39,7 @@ export const LEVELS: [string, string, number][] = [['easy', '轻松', 0.8], ['no
 const SIZE = { s: '小', m: '中', l: '大' } as Record<string, string>;
 
 function partnerCatalog(): string {
-  return PARTNERS.filter((p) => !p.token)
+  return PARTNERS.filter((p) => !p.token && !p.retired)
     .map((p) => `${p.id}|${p.name}|${RACE_INFO[p.race].name}|${SIZE[p.size]}|T${p.tier}|${p.cd !== undefined ? p.cd + 's' : '触发'}|${describe(p, 1).lines.join('；').slice(0, 70)}`)
     .join('\n');
 }
@@ -57,7 +57,7 @@ function referenceTable(): string {
     const power = 1 + (k + 0.8) * 1.12 + 0.25;
     let units = 0, stars = 0, hp = 0;
     for (let i = 0; i < 4; i++) {
-      const e = genEnemy(new Rng(500 + k * 31 + i), power, 'arena', CONFIG.difficulty.normal, PARTNERS.filter((p) => !p.token), {});
+      const e = genEnemy(new Rng(500 + k * 31 + i), power, 'arena', CONFIG.difficulty.normal, PARTNERS.filter((p) => !p.token && !p.retired), {});
       units += e.loadout.board.length;
       stars += e.loadout.board.reduce((n, u) => n + u.star, 0);
       hp += e.loadout.maxHp / CONFIG.hpScale;
@@ -72,7 +72,7 @@ export function compareArena(spec: AiChallenge, k: number): number {
   const mine = arenaLoadout(spec.arenas[k], k).loadout;
   let wins = 0;
   for (let i = 0; i < 4; i++) {
-    const std = genEnemy(new Rng(900 + k * 17 + i), 1 + (k + 0.8) * 1.12 + 0.25, 'arena', CONFIG.difficulty.normal, PARTNERS.filter((p) => !p.token), {}).loadout;
+    const std = genEnemy(new Rng(900 + k * 17 + i), 1 + (k + 0.8) * 1.12 + 0.25, 'arena', CONFIG.difficulty.normal, PARTNERS.filter((p) => !p.token && !p.retired), {}).loadout;
     if (new Battle(mine, std, 77 + i).runToEnd() === 0) wins++;
   }
   return wins / 4;
