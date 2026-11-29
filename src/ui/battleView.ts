@@ -1,4 +1,4 @@
-import { Battle, FATIGUE_START, TICK, type UnitState } from '../core/battle';
+import { Battle, CONTROL_DR, FATIGUE_START, TICK, type UnitState } from '../core/battle';
 import type { BattleEvent, Loadout, Side } from '../core/types';
 import { unlockedSet } from '../core/grid';
 import { partnerDef } from '../data/partners';
@@ -617,7 +617,10 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         const src = tiles[srcSide].get(ev.from);
         const tgt = tiles[ev.side].get(ev.target);
         if (!tgt) break;
-        const label = { haste: `加速 ${ev.secs}s`, slow: `减速 ${ev.secs}s`, freeze: `冰冻 ${ev.secs}s` }[ev.kind];
+        // 控制递减：同一个伙伴被控越多次越短（100% → 75% → 50% → 25%），飘字里标出来
+        const tu = ev.kind === 'haste' ? undefined : b.roster[ev.side].find((x) => x.uid === ev.target);
+        const dr = tu ? CONTROL_DR[Math.min(Math.max(0, tu.ctrlHits - 1), CONTROL_DR.length - 1)] : 1;
+        const label = { haste: `加速 ${ev.secs}s`, slow: `减速 ${ev.secs}s`, freeze: `冰冻 ${ev.secs}s` }[ev.kind] + (dr < 1 ? ` (递减${Math.round(dr * 100)}%)` : '');
         const kind = ev.kind;
         const go = () => {
           audio.play(kind);

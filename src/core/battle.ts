@@ -197,7 +197,8 @@ export class Battle {
     const dr = CONTROL_DR[Math.min(u.ctrlHits, CONTROL_DR.length - 1)];
     u.ctrlHits++;
     const resist = Math.max(0, ...this.units[u.side].filter((x) => !x.dead).map((x) => x.def.controlResist ?? 0));
-    return size * dr * (1 - resist / 100);
+    const steady = this.heroes[u.side].traits.has('steadfast') ? 0.5 : 1;
+    return size * dr * (1 - resist / 100) * steady;
   }
 
   /** 在一侧找最近的空格（召唤物用） */
@@ -403,10 +404,11 @@ export class Battle {
         tm.regen -= 1;
         if (h.regen > 0) {
           const missing = h.maxHp - h.hp;
-          const amt = Math.min(h.regen, missing);
+          const heal = Math.round(h.regen * this.healMul(side));
+          const amt = Math.min(heal, missing);
           h.hp += amt;
-          this.overheal(side, h.regen - amt);
-          this.emit({ t: this.t, type: 'heal', side, amount: h.regen, regen: true });
+          this.overheal(side, heal - amt);
+          this.emit({ t: this.t, type: 'heal', side, amount: heal, regen: true });
           h.regen -= 1;
         }
       }
@@ -501,7 +503,9 @@ export class Battle {
     if (n <= 0) return;
     this.heroes[foe].burn -= n;
     const pct = this.heroes[u.side].fx.detonatePct ?? 0;
-    this.damageHero(foe, Math.round(n * per * (1 + pct / 100)), 'detonate', u, false, false, true);
+    // 单次引爆最多打掉目标最大生命的 25%（保留爽感，避免一下秒掉首领）
+    const dmg = Math.min(Math.round(n * per * (1 + pct / 100)), Math.round(this.heroes[foe].maxHp * 0.25));
+    this.damageHero(foe, dmg, 'detonate', u, false, false, true);
   }
 
   private afterActivate(u: UnitState, depth: number, chain: Set<number>) {
@@ -581,7 +585,7 @@ export class Battle {
       if (b.kindFilter && b.target !== 'kindAllies') targets = targets.filter((x) => x.actions.some((a) => a.kind === b.kindFilter) || x.triggers.some((t) => t.actions?.some((a) => a.kind === b.kindFilter)));
       if (b.raceFilter && b.target !== 'raceAllies') targets = targets.filter((x) => x.def.race === b.raceFilter);
       let amount = b.amount;
-      if (b.perRace) amount *= Math.min(b.perRaceMax ?? Infinity, allies.filter((x) => x.uid !== u.uid && x.def.race === b.perRace).length);
+      if (b.perRace) amount *= Math.min(b.perRaceMax ?? 4, allies.filter((x) => x.uid !== u.uid && x.def.race === b.perRace).length);
       if (b.perLine) amount *= byUids(u.adj[b.perLine]).length;
       if (!amount) continue;
       for (const t of targets) t.bonus[b.stat] = round1((t.bonus[b.stat] ?? 0) + amount);
@@ -637,7 +641,7 @@ export class Battle {
         const ls = (this.heroes[me].fx.lifesteal ?? 0) + (u.def.lifesteal ?? 0);
         if (ls > 0 && dealt > 0) {
           const h = this.heroes[me];
-          const amt = Math.round((dealt * ls) / 100);
+          const amt = Math.round(((dealt * ls) / 100) * this.healMul(me));
           if (amt > 0) {
             h.hp = Math.min(h.maxHp, h.hp + amt);
             this.emit({ t: this.t, type: 'heal', side: me, from: u.uid, amount: amt });
@@ -665,12 +669,14 @@ export class Battle {
         this.heroes[foe].poison += v;
         this.dotSrc[foe].poison.set(u, (this.dotSrc[foe].poison.get(u) ?? 0) + v);
         this.emit({ t: this.t, type: 'apply', side: foe, from: u.uid, kind: 'poison', amount: v });
+        this.cleanse(foe, 'poison');
         break;
       case 'burn':
         this.syncDot(foe, 'burn');
         this.heroes[foe].burn += v;
         this.dotSrc[foe].burn.set(u, (this.dotSrc[foe].burn.get(u) ?? 0) + v);
         this.emit({ t: this.t, type: 'apply', side: foe, from: u.uid, kind: 'burn', amount: v });
+        this.cleanse(foe, 'burn');
         break;
       case 'heal':
         this.healHero(me, v, u);
@@ -779,6 +785,19 @@ export class Battle {
     this.emit({ t: this.t, type: 'trait', side, id });
   }
 
+  /** 灭火 / 解毒：层数到阈值时全部清除，每场 2 次 */
+  private cleanse(side: Side, kind: 'burn' | 'poison') {
+    const h = this.heroes[side];
+    const id = kind === 'burn' ? 'quench' : 'antidote';
+    if (!h.traits.has(id) || h[kind] < (kind === 'burn' ? 30 : 25) || h.trUsed.has(id + '2')) return;
+    h.trUsed.add(h.trUsed.has(id + '1') ? id + '2' : id + '1');
+    if (h.trUsed.has(id + '2')) h.trUsed.add(id);
+    this.syncDot(side, kind);
+    h[kind] = 0;
+    this.dotSrc[side][kind].clear();
+    this.traitFire(side, id);
+  }
+
   private traitStart(side: Side) {
     const h = this.heroes[side];
     if (h.traits.has('warcry')) {
@@ -869,6 +888,7 @@ export class Battle {
       if (kind === 'burn' && tr.has('emberHide')) amount = Math.round(amount * 0.5);
       else if (kind === 'poison' && tr.has('venomHide')) amount = Math.round(amount * 0.5);
       else if (kind === 'attack' && tr.has('ironHide')) amount = Math.round(amount * 0.8);
+      if (kind === 'reflect' && tr.has('mirror')) amount = Math.round(amount * 0.4);
     }
     let blocked = 0;
     if (!ignoreShield && h.shield > 0) {
@@ -883,6 +903,11 @@ export class Battle {
       from.dmg += dealt;
     } else if (kind === 'reflect' || kind === 'attack') this.heroDmg[(1 - side) as Side] += dealt;
     this.emit({ t: this.t, type: 'damage', side, from: from?.uid, kind, amount: dealt, blocked, crit });
+    // 坚壁：大额单次伤害转一半为护甲
+    if ((kind === 'attack' || kind === 'detonate') && tr.has('bulwark') && dealt >= h.maxHp * 0.06 && h.hp > 0 && !this.over) {
+      this.addShield(side, Math.round(dealt * 0.5), -1);
+      this.traitFire(side, 'bulwark');
+    }
     // 荆棘：直接攻击反弹 25%
     if (kind === 'attack' && tr.has('thorns') && amount > 0 && !this.over) {
       const back = Math.round(amount * 0.25);
@@ -891,7 +916,13 @@ export class Battle {
     return dealt;
   }
 
+  /** 枯萎：对方带这个技能时，治疗和恢复 -40% */
+  private healMul(side: Side) {
+    return this.heroes[(1 - side) as Side].traits.has('wither') ? 0.6 : 1;
+  }
+
   private healHero(side: Side, amount: number, from: UnitState) {
+    amount = Math.round(amount * this.healMul(side));
     const h = this.heroes[side];
     const missing = h.maxHp - h.hp;
     h.hp = Math.min(h.maxHp, h.hp + amount);
@@ -921,6 +952,7 @@ export class Battle {
   }
 
   private addShield(side: Side, amount: number, from: number) {
+    if (this.heroes[(1 - side) as Side].traits.has('sunder')) amount = Math.round(amount * 0.7);
     if (amount <= 0) return;
     this.heroes[side].shield += amount;
     this.emit({ t: this.t, type: 'apply', side, from, kind: 'shield', amount });

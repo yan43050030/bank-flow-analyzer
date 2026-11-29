@@ -54,3 +54,35 @@ describe('partial gold on loss', () => {
     expect(r.gold % 1).toBe(0);
   });
 });
+
+describe('counter traits', () => {
+  const burnTeam = () => lo('火', 2000, ['ember_whelp', 'ember_whelp', 'ember_whelp', 'pyro_drake']);
+  it('quench puts out a big burn stack at most twice', () => {
+    const foe = { ...lo('靶', 5000, ['mantis'], 50), traits: ['quench'] };
+    const b = new Battle(burnTeam(), foe, 3);
+    b.runToEnd();
+    const fired = b.events.filter((e) => e.type === 'trait' && e.id === 'quench').length;
+    expect(fired).toBeGreaterThan(0);
+    expect(fired).toBeLessThanOrEqual(2);
+  });
+  it('wither cuts the other side healing by 40%', () => {
+    const heal = (traits: string[]) => {
+      const b = new Battle(lo('鹿', 400, ['forest_deer']), { ...lo('靶', 400, ['mantis'], 50), traits }, 5);
+      b.runToEnd();
+      return b.events.filter((e) => e.type === 'heal' && e.side === 0).reduce((n, e) => n + (e.type === 'heal' ? e.amount : 0), 0);
+    };
+    const plain = heal([]), wither = heal(['wither']);
+    expect(plain).toBeGreaterThan(0);
+    expect(wither).toBeLessThan(plain * 0.75);
+  });
+  it('hell bosses pick the counter to your main style', () => {
+    const g = Game.newRun('dragonborn', 77, { mode: 'story', difficulty: 'hell' });
+    g.s.board = [0, 1, 2, 3].map((i) => ({ uid: 900 + i, defId: 'ember_whelp', star: 3 as const, r: 1, c: i }));
+    expect(g.counterTrait([])).toBe('quench');
+  });
+  it('a single detonate deals at most 25% of max hp', () => {
+    const b = new Battle(burnTeam(), lo('靶', 400, ['mantis'], 50), 9);
+    b.runToEnd();
+    for (const e of b.events) if (e.type === 'damage' && e.kind === 'detonate' && e.side === 1) expect(e.amount).toBeLessThanOrEqual(100);
+  });
+});

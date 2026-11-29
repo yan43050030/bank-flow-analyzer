@@ -112,7 +112,7 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'forest_deer', name: '林间鹿', icon: '🦌', art: 'deer-head', race: 'beast', size: 's', orient: 'h', tier: 1, cd: 6, styles: ['regen'],
-    actions: [{ kind: 'heal', value: 11 }],
+    actions: [{ kind: 'heal', value: 9 }],
     triggers: [{ on: 'allyActivate', from: 'adjacent', buffs: [{ stat: 'heal', amount: 1, target: 'self' }] }],
     flavor: '鹿角上的露水能止血。身边越热闹，露水越多。',
   },
@@ -123,7 +123,7 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'moss_turtle', name: '苔藓巨龟', icon: '🐢', art: 'turtle', race: 'beast', size: 'l', orient: 'h', tier: 2, cd: 9, styles: ['regen'],
-    actions: [{ kind: 'shield', value: 144 }],
+    actions: [{ kind: 'shield', value: 125 }],
     flavor: '背上长着一整片森林，挡在前面像一堵墙。',
   },
   {

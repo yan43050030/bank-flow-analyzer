@@ -15,7 +15,7 @@ import { CHAPTERS, SEGMENTS_PER_CHAPTER, STORY_STEPS, bossImg, isBossSegment, ty
 import { Battle } from './battle';
 import { BUILTIN_CHAMPIONS } from '../data/champions';
 import { botArrange, botShop, botStep, type BotSkill } from './bot';
-import { TRAIT_IDS } from '../data/bossTraits';
+import { RANDOM_TRAITS, type TraitId } from '../data/bossTraits';
 import { arenaLoadout, type AiChallenge } from './aiChallenge';
 import { AFFIX_KINDS, QUALITY_PRICE, unitMaxLv, unitXpNeed, affixScore, rollAffixValue, rollAffixes, rollQuality as rollQual, type Affix, type Quality } from './affix';
 
@@ -1014,8 +1014,10 @@ export class Game {
       // 首领技能：简单难度只有招牌技能，困难以上额外一个随机技能
       const tr = [...(b.traits ?? [])];
       if (this.s.difficulty === 'easy') tr.splice(1);
-      if (this.s.difficulty === 'hard' || this.s.difficulty === 'nightmare') this.addTraits(tr, 1);
-      if (this.s.difficulty === 'hell') this.addTraits(tr, 1);
+      // 额外技能：困难随机；噩梦一半几率、地狱必定挑一个克制你主力打法的技能
+      const counter = d === 'hell' || (d === 'nightmare' && this.rng.chance(0.5)) ? this.counterTrait(tr) : null;
+      if (counter) tr.push(counter);
+      else if (d === 'hard' || d === 'nightmare' || d === 'hell') this.addTraits(tr, 1);
       spec.loadout.traits = tr;
       if (spec.loadout.phase2) spec.loadout.phase2.traits = [...tr];
       this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
@@ -1063,14 +1065,38 @@ export class Game {
       const k = this.s.trophies + (hard ? 1 : 0);
       // 第 6 座起 1 个技能、第 7 座 2 个（困难以上提前一座），避免第 5 座突然变难
       const n = k >= 6 ? 2 : k >= 5 ? 1 : 0;
-      if (n) spec.loadout.traits = this.addTraits([], n);
+      if (n) {
+        spec.loadout.traits = this.addTraits([], n - (this.s.difficulty === 'hell' ? 1 : 0));
+        if (this.s.difficulty === 'hell') { const c = this.counterTrait(spec.loadout.traits); spec.loadout.traits.push(c ?? this.addTraits(spec.loadout.traits, 1).pop()!); }
+      }
     }
     this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
   }
 
+  /** 克制技能：按你阵上伙伴的主要打法（品质加权）挑一个对应的克制技能；阵容太杂时返回 null */
+  counterTrait(have: string[]): TraitId | null {
+    const w: Record<string, number> = {};
+    for (const u of this.s.board) {
+      const d = partnerDef(u.defId);
+      const q = u.star === 3 ? 3.2 : u.star === 2 ? 1.7 : 1;
+      const add = (k: string, x = 1) => (w[k] = (w[k] ?? 0) + q * d.tier * x);
+      for (const a of d.actions) {
+        if (a.kind === 'burn' || a.kind === 'detonate') add('quench');
+        else if (a.kind === 'poison') add('antidote');
+        else if (a.kind === 'attack') add('bulwark', a.value >= 40 ? 1.5 : 1);
+        else if (a.kind === 'shield') add(d.reflectPer10Shield ? 'mirror' : 'sunder');
+        else if (a.kind === 'heal' || a.kind === 'regen') add('wither');
+        else if (a.kind === 'freeze' || a.kind === 'slow') add('steadfast');
+      }
+      if (d.reflectPer10Shield) add('mirror', 2);
+    }
+    const best = Object.entries(w).filter(([k]) => !have.includes(k)).sort((a, b) => b[1] - a[1])[0];
+    return best && best[1] >= 4 ? (best[0] as TraitId) : null;
+  }
+
   /** 随机补充 n 个首领技能（不重复） */
   addTraits(list: string[], n: number): string[] {
-    const left = TRAIT_IDS.filter((t) => !list.includes(t));
+    const left = RANDOM_TRAITS.filter((t) => !list.includes(t));
     list.push(...this.rng.sample(left, Math.min(n, left.length)));
     return list;
   }
@@ -1083,6 +1109,8 @@ export class Game {
     // 塔主技能：3 层起 1 个，8 层起 2 个，18 层起 3 个
     const f = this.floor;
     spec.loadout.traits = this.addTraits([], f >= 18 ? 3 : f >= 8 ? 2 : f >= 3 ? 1 : 0);
+    // 10 层起，塔主额外带一个克制你主力打法的技能
+    if (f >= 10) { const c = this.counterTrait(spec.loadout.traits); if (c) spec.loadout.traits.push(c); }
     if (spec.loadout.phase2) spec.loadout.phase2.traits = [...spec.loadout.traits];
     this.s.floorBoss = { floor: this.floor, enemy: spec.loadout, level: spec.level };
     return spec;
@@ -1393,7 +1421,7 @@ export class Game {
         const f = typeof target === 'number' ? this.findUnit(target) : null;
         const a = f ? partnerDef(f.unit.defId).actions[0] : undefined;
         if (!f || !a) return null;
-        const add = Math.max(2, Math.round(scaleAction(a, f.unit.star).value * 0.2));
+        const add = Math.max(2, Math.round(scaleAction(a, 1).value * 0.25)); // 按普通品质数值算，避免全堆给史诗大卡
         (f.unit.perm ??= {})[a.kind as Stat] = (f.unit.perm[a.kind as Stat] ?? 0) + add;
         msg = `${partnerDef(f.unit.defId).name}的主效果永久 +${add}`;
         break;
