@@ -955,6 +955,11 @@ export class Game {
     if (ph.kind === 'battle' && ph.node !== 'duel') this.applyAdjust(ph.enemy);
   }
 
+  /** 故事模式金币倍率（路程长、金币容易过剩；困难以上本来就紧，不打折） */
+  get storyGoldMul(): number {
+    return this.isStory && (this.s.difficulty === 'easy' || this.s.difficulty === 'normal') ? CONFIG.economy.storyGoldMul : 1;
+  }
+
   /** 局内难度微调：敌人生命 +hp%、所有效果 +atk%（之后的每场战斗都生效） */
   applyAdjust(lo: Loadout) {
     const a = this.s.adjust;
@@ -1174,7 +1179,7 @@ export class Game {
       else { confLost = true; this.s.confidence--; exp = 1; partial = this.partialGold(R.wildGold + segBonus); gold = partial.gold; }
     }
     if (this.isTower) gold = Math.round(gold * (1 + CONFIG.tower.goldPerFloor * this.s.segment) * (node === 'arena' ? 1 : this.floorAlert.gold));
-    gold = Math.round(gold * this.diff.gold * (this.s.custom?.rules.goldMul ?? 1) * (this.isStory ? CONFIG.economy.storyGoldMul : 1));
+    gold = Math.round(gold * this.diff.gold * (this.s.custom?.rules.goldMul ?? 1) * this.storyGoldMul);
     this.s.nextFx = undefined; // 技能加成只对这一场有效
     this.s.gold += gold;
     const levelUps = this.gainExp(exp);
@@ -2103,7 +2108,7 @@ export class Game {
     const R = CONFIG.reward;
     let gold = (ph.node === 'elite' ? R.eliteGold : R.wildGold) + Math.floor(this.s.segment * R.goldPerSegment);
     if (this.isTower) gold = Math.round(gold * (1 + CONFIG.tower.goldPerFloor * this.s.segment) * this.floorAlert.gold);
-    return Math.round(gold * this.diff.gold * (this.isStory ? CONFIG.economy.storyGoldMul : 1));
+    return Math.round(gold * this.diff.gold * this.storyGoldMul);
   }
 
   /** 第二形态的伙伴编号错开，免得和第一形态混在一起 */

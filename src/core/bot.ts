@@ -51,7 +51,8 @@ function itemScore(g: Game, it: ShopItem, skill: BotSkill, prefer?: BotPrefer): 
     case 'relic': return g.s.relics.length < g.relicSlots || g.s.relics.includes(it.id) ? 9 : -1;
     case 'enchant': return g.s.board.length ? 6 + (it.lv ?? 1) : -1;
     case 'mystery': return g.s.board.length ? 5 : -1;
-    case 'exp': return g.s.level < 8 ? 5 : 1;
+    // 修行（商店常驻）：只用多出来的钱买，别挤掉买伙伴的钱
+    case 'exp': return it.id === 'exp_service' ? -1 : g.s.level < 8 ? 5 : 1;
     case 'potion': return g.s.gold >= g.priceOf(it) + 6 ? 3 : -1;
     case 'item': return skill === 2 && it.id === 'whet' ? 6 : -1;
   }

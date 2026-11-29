@@ -116,7 +116,7 @@ export const DEFAULT_CONFIG = {
     star3Discount: 0.85,
   },
   /** 金币消耗：商店常驻的修行（主角经验）和秘宝精炼，伙伴随旅程涨价，故事模式金币收入 */
-  economy: { trainBase: 6, trainPerLevel: 1, trainStep: 3, refinePrice: 16, refineStep: 8, priceGrowth: 0.025, priceGrowthMax: 0.35, storyGoldMul: 0.8 },
+  economy: { trainBase: 6, trainPerLevel: 1, trainStep: 3, refinePrice: 16, refineStep: 8, priceGrowth: 0.015, priceGrowthMax: 0.25, storyGoldMul: 0.9 },
   /** 敌人强度曲线：基础 + 斜率 × 段数 − 弯曲 × 段数²（弯曲让后期涨得慢一点） */
   curve: { classicBase: 1.3, classicSlope: 1.2, classicBend: 0.03, storyBase: 1.15, storySlope: 0.92, storyBend: 0.008 },
   difficulty: {
