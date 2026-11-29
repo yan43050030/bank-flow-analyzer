@@ -125,3 +125,25 @@ describe('batch 3: choices, bonds, tower fork', () => {
     }
   });
 });
+
+describe('batch 4: talents and weekly', () => {
+  it('talents apply at run start and lamp oil scales with difficulty', async () => {
+    const { applyTalents, lampOilFor } = await import('../src/data/talents');
+    const g = Game.newRun('keeper', 41, { difficulty: 'normal' });
+    const gold = g.s.gold;
+    applyTalents(g, { purse: 2, vigor: 1 });
+    expect(g.s.gold).toBe(gold + 4);
+    expect(g.s.bonusHp).toBe(25);
+    g.s.trophies = 7;
+    const h = Game.newRun('keeper', 41, { difficulty: 'hell' });
+    h.s.trophies = 7;
+    expect(lampOilFor(h, true)).toBeGreaterThan(lampOilFor(g, true));
+  });
+  it('the weekly challenge is stable within a week', async () => {
+    const { weeklyInfo } = await import('../src/data/weekly');
+    const a = weeklyInfo(new Date(2026, 10, 23)), b = weeklyInfo(new Date(2026, 10, 29));
+    expect(a.week).toBe(b.week);
+    expect(a.seed).toBe(b.seed);
+    expect(weeklyInfo(new Date(2026, 10, 30)).week).not.toBe(a.week);
+  });
+});

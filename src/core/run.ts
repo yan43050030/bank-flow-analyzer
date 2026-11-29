@@ -39,7 +39,7 @@ export const NODE_INFO: Record<NodeType, { name: string; icon: string; desc: str
 export const ENCHANTS: Record<EnchantKind, { name: string; icon: string; desc: string }> = Object.fromEntries(
   (Object.keys(ENCHANT_BASE) as EnchantKind[]).map((k) => [k, { name: ENCHANT_BASE[k].name, icon: ENCHANT_BASE[k].icon, desc: enchantDesc(k, 3) }]),
 ) as Record<EnchantKind, { name: string; icon: string; desc: string }>;
-const ENCHANT_KINDS = Object.keys(ENCHANTS) as EnchantKind[];
+export const ENCHANT_KINDS = Object.keys(ENCHANTS) as EnchantKind[];
 
 export const TROPHIES_TO_WIN = 7;
 export const MAX_CONF = 5;
@@ -187,6 +187,10 @@ export interface RunState {
   items?: ItemId[];
   /** 起始祝福带来的额外信心上限 */
   bonusLives?: number;
+  /** 金币倍率（每周挑战等） */
+  goldMul?: number;
+  /** 每周挑战（ISO 周，例如 2026-W48） */
+  weekly?: string;
   /** 烟雾弹：跳过下一场野怪 / 精英 */
   skipNext?: boolean;
   difficulty: Difficulty;
@@ -1230,7 +1234,7 @@ export class Game {
       else { confLost = true; this.s.confidence--; exp = 1; partial = this.partialGold(R.wildGold + segBonus); gold = partial.gold; }
     }
     if (this.isTower) gold = Math.round(gold * (1 + CONFIG.tower.goldPerFloor * this.s.segment) * (node === 'arena' ? 1 : this.floorAlert.gold) * (this.s.floorElite ? 1.6 : 1));
-    gold = Math.round(gold * this.diff.gold * (this.s.custom?.rules.goldMul ?? 1) * this.storyGoldMul);
+    gold = Math.round(gold * this.diff.gold * (this.s.custom?.rules.goldMul ?? 1) * this.storyGoldMul * (this.s.goldMul ?? 1));
     // 血之契约：这几场金币翻倍（输了也算一场）
     if (this.s.pact) {
       gold *= 2;

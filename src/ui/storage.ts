@@ -80,6 +80,13 @@ export interface Meta {
   ach?: string[];
   /** 每日挑战记录 */
   daily?: { date: string; trophies: number; won: boolean; tries: number };
+  /** 每周挑战记录 */
+  weekly?: { week: string; trophies: number; won: boolean; tries: number };
+  /** 灯油（天赋货币）和已学天赋等级 */
+  lampOil?: number;
+  talents?: Record<string, number>;
+  /** 是否启用天赋加成（默认启用） */
+  useTalents?: boolean;
   championFight?: boolean;
   /** 背景音乐选曲：'shuffle' 或曲目 id */
   musicPrefs?: { calm: string; battle: string };

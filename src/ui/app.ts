@@ -24,6 +24,8 @@ import { applyAllContent, mountModEditor } from './modEditor';
 import { addMemo, mountAiStudio } from './aiStudio';
 import { mountTales } from './tales';
 import { installPeek } from './peek';
+import { TALENTS, applyTalents, lampOilFor } from '../data/talents';
+import { weeklyInfo } from '../data/weekly';
 import { remember } from './aiMemory';
 import { askAdjust } from './aiAdjust';
 import type { AiChallenge } from '../core/aiChallenge';
@@ -82,6 +84,8 @@ interface UiState {
   /** 传承卷轴：先选的来源伙伴 */
   inheritFrom?: number;
   newAch?: Achievement[];
+  /** 本局获得的灯油 */
+  oilGain?: number;
   lastChampion?: Champion;
 }
 
@@ -236,6 +240,8 @@ export class App {
     this.game = null;
     const d = dailyInfo();
     const dr = this.meta.daily?.date === d.date ? this.meta.daily : undefined;
+    const wk = weeklyInfo();
+    const wr = this.meta.weekly?.week === wk.week ? this.meta.weekly : undefined;
     const item = (act: string, icon: string, label: string, sub: string, extra = '') =>
       `<button class="menu-item" data-act="${act}"${extra}>${svgIcon(icon, 'mi-ic')}<span><b>${label}</b><small>${sub}</small></span></button>`;
     const lit = this.ui.lightsOff ? '' : ' lit';
@@ -252,6 +258,10 @@ export class App {
         ${item('ai-studio', UI_ICON.enchant, 'AI 挑战 · 工坊', 'DeepSeek 设计关卡、按你的反馈调难度，还能对话修改伙伴和秘宝')}
         ${item('ai-studio', UI_ICON.boss, 'AI 故事', 'DeepSeek 写一个全新的故事来玩：章节、对话、首领和首领技能', ' data-tab="story"')}
         ${item('tales', UI_ICON.moon, '睡前故事', '荒灯世界的背景故事 · 图片和语音慢慢讲 · 雨声风声助眠')}
+        <div class="menu-row">
+          ${item('weekly', UI_ICON.boss, '每周挑战', `${wk.mod.name} · ${HERO_MAP[wk.heroId].name}${wr ? (wr.won ? ' · 已通关' : ` · 最佳 ${wr.trophies} 杯`) : ''}`)}
+          ${item('talents', UI_ICON.relic, '灯油天赋', `灯油 ${this.meta.lampOil ?? 0}`)}
+        </div>
         ${item('daily', UI_ICON.treasure, '每日挑战', `今日主角 ${HERO_MAP[d.heroId].name}${dr ? (dr.won ? ' · 已通关' : ` · 最佳 ${dr.trophies} 杯`) : ''}`)}
         <div class="menu-row">
           ${item('champions', UI_ICON.elite, '冠军阵容', `${loadChampions().length} 本机 · ${BUILTIN_CHAMPIONS.length} 内置`)}
@@ -1104,6 +1114,7 @@ export class App {
         ${chip(`${g.s.stats.wins}/${g.s.stats.battles}`, '战斗胜场')}
         ${chip(g.s.stats.merges, '合成升星')}
       </div>
+      ${this.ui.oilGain ? `<div class="ach-new oil"><b>获得灯油 +${this.ui.oilGain}</b><span>共 ${this.meta.lampOil ?? 0} · 首页「灯油天赋」里学习开局加成</span></div>` : ''}
       ${this.ui.newAch?.length ? `<div class="ach-new"><b>解锁成就</b>${this.ui.newAch.map((a) => `<span>★ ${esc(a.name)}</span>`).join('')}</div>` : ''}
       <div class="over-board">${gridHTML(g.s.board, g.unlocked)}</div>
       ${ph.won && this.ui.lastChampion ? `<p class="muted small">这套阵容已存为冠军阵容，之后的冒险会在最后一座擂台遇到它。</p><button class="btn" data-act="champ-share">分享 / 上传这套阵容</button>` : ''}
@@ -1470,6 +1481,7 @@ export class App {
         if (useLlm && !this.meta.deepseekKey) return this.act('deepseek', el);
         const versus = st.mode === 'versus' ? { kind: vsKind, aiLevel: (useLlm ? 2 : Math.min(2, st.vsAi ?? 1)) as 0 | 1 | 2, llm: useLlm } : undefined;
         this.game = Game.newRun(this.ui.newHero!, undefined, { mode: versus ? (vsKind === 'arena' ? 'versus' : 'classic') : st.mode, difficulty: versus && vsKind === 'arena' ? 'normal' : st.difficulty, races, raceRandom: rm === 'rand3' || rm === 'rand4', versus, championFight: !versus && st.mode === 'classic' && this.meta.championFight !== false, blessing: st.blessing && BLESSINGS.some((b) => b.id === st.blessing && (this.meta.ach ?? []).includes(b.ach)) ? st.blessing : undefined });
+        if (!versus && this.meta.useTalents !== false && this.meta.talents) applyTalents(this.game, this.meta.talents);
         if (rm === 'rand3' || rm === 'rand4') setTimeout(() => this.toast('本局种族：' + this.game!.s.races.map((r) => RACE_INFO[r].name).join('、')), 300);
         this.meta.runs++;
         saveMeta(this.meta);
@@ -1497,6 +1509,60 @@ export class App {
         addMemo(el.dataset.v!);
         el.closest('.ai-over')?.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = true));
         return this.toast('已记下，下次生成挑战时 DeepSeek 会参考');
+      }
+      case 'talents': {
+        const lv = this.meta.talents ?? {};
+        const oil = this.meta.lampOil ?? 0;
+        return this.modal(`<h3>灯油天赋</h3>
+          <p class="muted small">每局结束都能得到灯油（经典按奖杯、故事按首领、爬塔按层数，通关额外 +10，难度越高越多），用来永久解锁开局加成。经典 / 故事 / 爬塔生效，每日 / 每周挑战和对战不生效。</p>
+          <p>现有灯油 <b class="gold">${oil}</b> · <button class="btn sm ghost" data-act="talents-toggle">${this.meta.useTalents === false ? '天赋：已关闭（点击开启）' : '天赋：已开启（点击关闭）'}</button></p>
+          <ul class="talent-list">${TALENTS.map((t) => {
+            const n = lv[t.id] ?? 0;
+            const max = n >= t.cost.length;
+            const price = t.cost[n];
+            return `<li class="${n ? 'on' : ''}"><span class="tl-ic">${svgIcon(UI_ICON[t.icon as keyof typeof UI_ICON] ?? UI_ICON.relic, 'bag-ic')}</span><span><b>${esc(t.name)} <small>${n}/${t.cost.length}</small></b><small>${n ? esc(t.desc(n)) : '未学'}${!max ? ` → ${esc(t.desc(n + 1))}` : ''}</small></span>${max ? '<span class="muted small">已满</span>' : `<button class="btn sm ${oil >= price ? 'pri' : ''}" data-act="talent-buy" data-id="${t.id}"${oil >= price ? '' : ' disabled'}>${price} 灯油</button>`}</li>`;
+          }).join('')}</ul>`);
+      }
+      case 'talent-buy': {
+        const t = TALENTS.find((x) => x.id === el.dataset.id);
+        const lv = (this.meta.talents ??= {});
+        const n = lv[t?.id ?? ''] ?? 0;
+        if (!t || n >= t.cost.length || (this.meta.lampOil ?? 0) < t.cost[n]) return;
+        this.meta.lampOil = (this.meta.lampOil ?? 0) - t.cost[n];
+        lv[t.id] = n + 1;
+        saveMeta(this.meta);
+        this.sfx('levelup');
+        return this.act('talents', el);
+      }
+      case 'talents-toggle':
+        this.meta.useTalents = this.meta.useTalents === false;
+        saveMeta(this.meta);
+        return this.act('talents', el);
+      case 'weekly': {
+        const w = weeklyInfo();
+        const r = this.meta.weekly?.week === w.week ? this.meta.weekly : { week: w.week, trophies: 0, won: false, tries: 0 };
+        return this.modal(`<h3>每周挑战 · ${w.week}</h3>
+          <p>这一周所有人用同一个随机种子和同一条特殊规则。</p>
+          <ul class="rw-lines"><li>规则：<b>${esc(w.mod.name)}</b>——${esc(w.mod.desc)}</li><li>主角：${HERO_MAP[w.heroId].name} · 经典模式 · 普通难度</li>
+          <li>本周记录：${r.won ? '已通关 🏆' : `最佳 ${r.trophies} 杯`}（尝试 ${r.tries} 次）</li></ul>
+          ${this.slotSummary('classic') ? '<p class="bad small">开始挑战会覆盖经典模式里没打完的存档。</p>' : ''}
+          <button class="btn pri wide big" data-act="weekly-start">开始挑战</button>`);
+      }
+      case 'weekly-start': {
+        const w = weeklyInfo();
+        const heroRace = HERO_MAP[w.heroId].race;
+        const races = w.mod.races ? (w.mod.id === 'mono' ? [heroRace ?? ALL_RACES[w.seed % ALL_RACES.length]] : w.mod.races(w.seed)) : undefined;
+        this.game = Game.newRun(w.heroId, w.seed, { mode: 'classic', difficulty: 'normal', championFight: true, races });
+        this.game.s.weekly = w.week;
+        w.mod.apply(this.game);
+        const r = this.meta.weekly?.week === w.week ? this.meta.weekly : { week: w.week, trophies: 0, won: false, tries: 0 };
+        r.tries++;
+        this.meta.weekly = r;
+        this.meta.runs++;
+        saveMeta(this.meta);
+        this.ui = { mode: 'normal', toast: '', benchOpen: false };
+        this.save();
+        return this.render();
       }
       case 'daily': {
         const d = dailyInfo();
@@ -2200,6 +2266,13 @@ export class App {
       this.ui.lastChampion = g.championSnapshot();
       saveChampion(this.ui.lastChampion);
     }
+    if (g.s.weekly && this.meta.weekly?.week === g.s.weekly) {
+      this.meta.weekly.trophies = Math.max(this.meta.weekly.trophies, g.s.trophies);
+      this.meta.weekly.won ||= won;
+    }
+    // 灯油：对战不给
+    this.ui.oilGain = g.isVersus ? 0 : lampOilFor(g, won);
+    this.meta.lampOil = (this.meta.lampOil ?? 0) + this.ui.oilGain;
     if (g.s.daily && this.meta.daily?.date === g.s.daily) {
       this.meta.daily.trophies = Math.max(this.meta.daily.trophies, g.s.trophies);
       this.meta.daily.won ||= won;
