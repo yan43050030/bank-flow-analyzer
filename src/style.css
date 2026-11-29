@@ -1905,3 +1905,34 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 @media (prefers-reduced-motion: reduce) { .tile.qual-3 { animation: none; } }
 .fg-opts .btn.pri small { color: #5a3410; opacity: .9; }
 .fg-opts .btn:not(.pri) small { color: #cdbfa6; }
+
+/* ════════ v0.16.1 星级、品质一眼看出 ════════ */
+/* 星级：顶部居中的星星徽章 + 外框粗细 */
+.tile .t-star, .mc-art .t-star { position: absolute; z-index: 6; top: -1px; bottom: auto; left: 50%; transform: translateX(-50%); padding: 0 6px 1px; border-radius: 0 0 8px 8px;
+  font-size: 12px; line-height: 15px; letter-spacing: 0; white-space: nowrap; pointer-events: none; }
+.t-star.st2 { color: #eaf4ff; background: linear-gradient(#7d9cc8, #3f5d8a); box-shadow: 0 2px 4px rgba(0,0,0,.6), inset 0 0 0 1px #cfe2ff; text-shadow: 0 0 4px #9fd0ff; }
+.t-star.st3 { color: #fff6c8; background: linear-gradient(#f5c64a, #b07812); box-shadow: 0 2px 6px rgba(0,0,0,.6), 0 0 8px rgba(255, 200, 60, .9), inset 0 0 0 1px #fff0b0; text-shadow: 0 0 5px #ffde6a; font-size: 13px; }
+.mc-art .t-star { top: 0; font-size: 13px; line-height: 17px; }
+.tile.s2 { outline: 2px solid #9cc0ee; outline-offset: -1px; }
+.tile.s3 { outline: 3px solid #ffcf4a; outline-offset: -2px; filter: drop-shadow(0 0 5px rgba(255, 200, 60, .75)); }
+.tile.s3:not(.ench)::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 5;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 240, 180, .35) 45%, transparent 60%) no-repeat; background-size: 250% 100%; animation: s3Sweep 2.6s linear infinite; }
+@keyframes s3Sweep { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+/* 品质（爬塔）：名字底板整条变成品质颜色 + 外发光 + 左上角品质小标 */
+.tile[class*="qual-"]:not(.qual-0) .t-name { background: linear-gradient(transparent, color-mix(in srgb, var(--qc) 80%, #000) 40%) !important; color: #fff !important; }
+.tile.qual-1, .tile.qual-2, .tile.qual-3 { box-shadow: inset 0 0 0 2px var(--qc), 0 0 12px color-mix(in srgb, var(--qc) 70%, transparent) !important; }
+.tile.qual-3 { box-shadow: inset 0 0 0 3px var(--qc), 0 0 18px var(--qc) !important; }
+.t-qual { position: absolute; z-index: 6; top: 2px; left: 2px; padding: 0 4px; border-radius: 4px; font-size: 9px; line-height: 13px; font-weight: 800; color: #fff;
+  background: var(--qc); box-shadow: 0 1px 3px rgba(0,0,0,.6); pointer-events: none; }
+.tile .t-qual ~ .t-kind { display: none; }
+.stage .shop .mcard.qual-1 .mc-name, .stage .shop .mcard.qual-2 .mc-name, .stage .shop .mcard.qual-3 .mc-name,
+.stage .reward .mcard.qual-1 .mc-name, .stage .reward .mcard.qual-2 .mc-name, .stage .reward .mcard.qual-3 .mc-name { color: #fff; }
+.mcard.qual-1, .mcard.qual-2, .mcard.qual-3 { background: linear-gradient(180deg, rgba(20, 14, 28, .9) 55%, color-mix(in srgb, var(--qc) 45%, #140e1c)) !important; }
+.mcard.qual-3 { animation: qualGlow 2.2s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .tile.s3::after, .mcard.qual-3 { animation: none; } }
+/* 星星挪到右下角（名字上方），不挡冷却宝石和品质标 */
+.tile .t-star { top: auto; left: auto; right: 2px; bottom: 17px; transform: none; border-radius: 8px; padding: 0 4px; }
+.in-battle .tile .t-star { bottom: 22px; }
+.mc-art .t-star { top: auto; left: auto; right: 4px; bottom: 4px; transform: none; border-radius: 8px; }
+.tile.sz-s .t-star { font-size: 11px; letter-spacing: 0; padding: 0 4px 0 3px; line-height: 14px; right: 1px; }
+.tile.sz-s .t-star b { font-size: 12px; margin-left: 1px; }

@@ -92,7 +92,8 @@ export function tileHTML(u: Unit, opts: { selected?: boolean; battle?: boolean; 
   return `<div class="tile r-${def.race} sz-${def.size} or-${def.orient} t${def.tier} s${u.star}${opts.selected ? ' sel' : ''}${ench}${u.qual !== undefined ? ' qual-' + u.qual : ''}" style="${vars}${pos}" data-uid="${u.uid}" data-def="${def.id}" data-side="${opts.side ?? 0}">
     ${artOrIcon(def.id, def.art, 't-art', def.icon)}<i class="t-frame"></i>
     <span class="t-name">${esc(def.name)}</span>
-    ${u.star > 1 ? `<span class="t-star">${stars(u.star)}</span>` : ''}
+    ${u.star > 1 ? `<span class="t-star st${u.star}">${def.size === 's' ? `★<b>${u.star}</b>` : '★'.repeat(u.star)}</span>` : ''}
+    ${u.qual ? `<span class="t-qual">${['', '精良', '史诗', '传说'][u.qual]}</span>` : ''}
     ${es.length ? `<span class="t-ench">${es.map((e) => `<span title="${enchantName(e.k, e.lv)}">${ENCHANT_BASE[e.k].icon}<i>${'小中大'[e.lv - 1]}</i></span>`).join('')}</span>` : ''}
     <span class="t-kind ${k}"></span>
     ${cdGem(def, u.star, opts.live)}
@@ -227,7 +228,7 @@ export function miniCardHTML(defId: string, star: Star = 1, footer = '', owned =
   const merge = owned > 0 ? `<span class="mc-merge">已有 ${owned}/3${owned >= 2 ? ' · 再买升★2' : ''}</span>` : '';
   const q = aff?.qual;
   return `<div class="mcard t${def.tier} r-${def.race}${owned >= 2 ? ' will-merge' : ''}${q !== undefined ? ' qual-' + q : ''}" data-act="detail" data-def="${defId}" data-star="${star}">
-    <button class="mc-art" data-act="detail" data-def="${defId}" data-star="${star}" aria-label="查看${esc(def.name)}详情">${artOrIcon(def.id, def.art, '', def.icon)}${sizeBadgeHTML(def)}${cdGem(def, star)}${statChips(def, star, 3)}${merge}</button>
+    <button class="mc-art" data-act="detail" data-def="${defId}" data-star="${star}" aria-label="查看${esc(def.name)}详情">${artOrIcon(def.id, def.art, '', def.icon)}${sizeBadgeHTML(def)}${cdGem(def, star)}${statChips(def, star, 3)}${merge}${star > 1 ? `<span class="t-star st${star}">${'★'.repeat(star)}</span>` : ''}</button>
     <b class="mc-name">${esc(def.name)}${star > 1 ? ` <span class="pc-star">${stars(star)}</span>` : ''}</b>
     <span class="mc-tags">${RACE_INFO[def.race].name} · ${sizeLabel(def)}${d.cd !== undefined ? ` · ${d.cd}s` : ''}</span>
     <span class="mc-text">${richText(d.lines.join('；'))}</span>
