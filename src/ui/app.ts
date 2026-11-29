@@ -23,6 +23,7 @@ import { loadTune, mountTuner } from './tuner';
 import { applyAllContent, mountModEditor } from './modEditor';
 import { addMemo, mountAiStudio } from './aiStudio';
 import { mountTales } from './tales';
+import { installPeek } from './peek';
 import { remember } from './aiMemory';
 import { askAdjust } from './aiAdjust';
 import type { AiChallenge } from '../core/aiChallenge';
@@ -116,6 +117,7 @@ export class App {
     if (this.meta.musicPrefs) audio.setPrefs(this.meta.musicPrefs);
     audio.setSfx(this.meta.sfx);
     audio.setVoice(this.meta.voice !== false);
+    installPeek(root);
     root.addEventListener('click', (e) => this.onClick(e));
     root.addEventListener('pointerdown', (e) => this.onPointerDown(e));
     window.addEventListener('pointermove', (e) => this.onPointerMove(e), { passive: false });

@@ -760,6 +760,30 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       }
       return head + (body.join('') || '<p>没有伙伴上阵</p>');
     };
+    // 一句话归因：首领技能挡掉了多少、谁是主力输出、输在哪里
+    const insights = (() => {
+      const out: string[] = [];
+      const TP: Record<string, (n: number) => string> = {
+        emberHide: (n) => `挡掉了你 ${n} 点燃烧伤害`, venomHide: (n) => `挡掉了你 ${n} 点剧毒伤害`, ironHide: (n) => `挡掉了你 ${n} 点攻击伤害`,
+        mirror: (n) => `挡掉了你 ${n} 点反伤`, quench: (n) => `熄灭了你 ${n} 层燃烧`, antidote: (n) => `解除了你 ${n} 层剧毒`,
+        purify: (n) => `清掉了你 ${n} 层燃烧 / 剧毒`, bulwark: (n) => `让对方多了 ${n} 点护甲`, lastStand: (n) => `让对方多了 ${n} 点护甲`,
+        wither: (n) => `削减了你 ${n} 点治疗`, sunder: (n) => `削减了你 ${n} 点护甲`, regrowth: (n) => `让对方恢复了 ${n} 生命`,
+      };
+      const ts = Object.entries(b.traitStats[1]).filter(([id]) => TP[id] && isTrait(id)).sort((x, y) => y[1] - x[1]);
+      if (ts.length && ts[0][1] >= Math.max(20, o.enemy.maxHp * 0.04)) out.push(`首领技能 ${TRAITS[ts[0][0] as keyof typeof TRAITS].icon}「${TRAITS[ts[0][0] as keyof typeof TRAITS].name}」${TP[ts[0][0]](Math.round(ts[0][1]))}`);
+      const mine = b.roster[0].filter((u) => u.dmg > 0).sort((x, y) => y.dmg - x.dmg);
+      const tot = mine.reduce((n, u) => n + u.dmg, 0) + b.heroDmg[0];
+      if (mine.length && tot > 0) {
+        const p = Math.round((mine[0].dmg / tot) * 100);
+        out.push(p >= 40 ? `你 ${p}% 的伤害来自${partnerDef(mine[0].def.id).name}` : `伤害比较分散，最高的是${partnerDef(mine[0].def.id).name}（${p}%）`);
+      }
+      if (!won) {
+        const foeTop = b.roster[1].filter((u) => u.dmg > 0).sort((x, y) => y.dmg - x.dmg)[0];
+        if (b.t >= FATIGUE_START) out.push('战斗拖进了疲劳阶段，输出不够快');
+        else if (foeTop) out.push(`对方主力是${partnerDef(foeTop.def.id).name}（${Math.round(foeTop.dmg)} 伤害）`);
+      }
+      return out.slice(0, 2);
+    })();
     // 战斗过程：大额伤害、形态变化、首领技能、伙伴毁灭，附带当时剩余血量
     const logHTML = () => {
       const nameOf = (sd: Side, uid?: number) => {
@@ -831,6 +855,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         <div class="br-rays"></div>
         <h2 class="br-title">${won ? '胜 利' : b.draw ? '平 局' : '失 败'}</h2>
         <p class="br-sub">用时 ${b.t.toFixed(1)} 秒${b.draw ? ' · 双方同归于尽，算作失败' : ''}</p>
+        ${insights.length ? `<ul class="br-why">${insights.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
         <div class="br-vs">${side(o.player, b.heroes[0], 'me')}<span class="br-x">VS</span>${side(o.enemy, b.heroes[1], 'foe')}</div>
         <div class="stats"><div class="st-head"><span class="st-tabs"><button class="st-tab on" data-sd="0">我方</button><button class="st-tab" data-sd="1">敌方</button><button class="st-tab" data-sd="log">过程</button></span><small>造成伤害（含燃烧/剧毒跳伤）· 激活次数</small></div><div class="st-rows">${rowsOf(0)}</div></div>
         <div class="br-btns">${o.onReplay ? '<button class="btn" id="b-replay">回放</button>' : ''}<button class="btn pri" id="b-continue">${o.replay ? '返回' : '继续'}</button></div>

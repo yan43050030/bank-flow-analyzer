@@ -428,6 +428,11 @@ export class Battle {
   /** 进入第二形态的时间（疲劳从这时重新计时） */
   phaseT = 0;
   phase2Used = false;
+  /** 首领技能的效果统计（结算页归因用）：[技能所属方][技能 id] = 挡掉 / 清掉 / 削弱的数值 */
+  traitStats: [Record<string, number>, Record<string, number>] = [{}, {}];
+  private stat(side: Side, id: string, v: number) {
+    if (v > 0) this.traitStats[side][id] = (this.traitStats[side][id] ?? 0) + v;
+  }
 
   /** 首领第二形态：满血复活，换上新阵容 */
   private enterPhase2() {
@@ -793,6 +798,7 @@ export class Battle {
     h.trUsed.add(h.trUsed.has(id + '1') ? id + '2' : id + '1');
     if (h.trUsed.has(id + '2')) h.trUsed.add(id);
     this.syncDot(side, kind);
+    this.stat(side, id, h[kind]);
     h[kind] = 0;
     this.dotSrc[side][kind].clear();
     this.traitFire(side, id);
@@ -820,6 +826,7 @@ export class Battle {
       if (h.traits.has('lastStand') && !h.trUsed.has('lastStand') && pct <= 0.3) {
         h.trUsed.add('lastStand');
         this.addShield(side, Math.round(h.maxHp * 0.25), -1);
+        this.stat(side, 'lastStand', Math.round(h.maxHp * 0.25));
         this.traitFire(side, 'lastStand');
       }
       if (h.traits.has('regrowth') && (tm.regrowth += dt) >= 4 - 1e-9) {
@@ -827,6 +834,7 @@ export class Battle {
         const amt = Math.min(Math.round(h.maxHp * 0.03), h.maxHp - h.hp);
         if (amt > 0) {
           h.hp += amt;
+          this.stat(side, 'regrowth', amt);
           this.emit({ t: this.t, type: 'heal', side, amount: amt });
         }
       }
@@ -845,6 +853,7 @@ export class Battle {
       if (h.traits.has('purify') && (tm.purify += dt) >= 5 - 1e-9) {
         tm.purify -= 5;
         if (h.burn > 0 || h.poison > 0) {
+          this.stat(side, 'purify', h.burn - Math.floor(h.burn * 0.6) + h.poison - Math.floor(h.poison * 0.6));
           h.burn = Math.floor(h.burn * 0.6);
           h.poison = Math.floor(h.poison * 0.6);
           this.traitFire(side, 'purify');
@@ -885,10 +894,13 @@ export class Battle {
     // 首领技能：减伤
     const tr = h.traits;
     if (tr.size) {
-      if (kind === 'burn' && tr.has('emberHide')) amount = Math.round(amount * 0.5);
-      else if (kind === 'poison' && tr.has('venomHide')) amount = Math.round(amount * 0.5);
-      else if (kind === 'attack' && tr.has('ironHide')) amount = Math.round(amount * 0.8);
-      if (kind === 'reflect' && tr.has('mirror')) amount = Math.round(amount * 0.4);
+      const raw = amount;
+      let id = '';
+      if (kind === 'burn' && tr.has('emberHide')) { amount = Math.round(amount * 0.5); id = 'emberHide'; }
+      else if (kind === 'poison' && tr.has('venomHide')) { amount = Math.round(amount * 0.5); id = 'venomHide'; }
+      else if (kind === 'attack' && tr.has('ironHide')) { amount = Math.round(amount * 0.8); id = 'ironHide'; }
+      if (kind === 'reflect' && tr.has('mirror')) { amount = Math.round(amount * 0.4); id = 'mirror'; }
+      if (id) this.stat(side, id, raw - amount);
     }
     let blocked = 0;
     if (!ignoreShield && h.shield > 0) {
@@ -906,6 +918,7 @@ export class Battle {
     // 坚壁：大额单次伤害转一半为护甲
     if ((kind === 'attack' || kind === 'detonate') && tr.has('bulwark') && dealt >= h.maxHp * 0.06 && h.hp > 0 && !this.over) {
       this.addShield(side, Math.round(dealt * 0.5), -1);
+      this.stat(side, 'bulwark', Math.round(dealt * 0.5));
       this.traitFire(side, 'bulwark');
     }
     // 荆棘：直接攻击反弹 25%
@@ -922,7 +935,9 @@ export class Battle {
   }
 
   private healHero(side: Side, amount: number, from: UnitState) {
+    const raw = amount;
     amount = Math.round(amount * this.healMul(side));
+    this.stat((1 - side) as Side, 'wither', raw - amount);
     const h = this.heroes[side];
     const missing = h.maxHp - h.hp;
     h.hp = Math.min(h.maxHp, h.hp + amount);
@@ -952,7 +967,11 @@ export class Battle {
   }
 
   private addShield(side: Side, amount: number, from: number) {
-    if (this.heroes[(1 - side) as Side].traits.has('sunder')) amount = Math.round(amount * 0.7);
+    if (this.heroes[(1 - side) as Side].traits.has('sunder')) {
+      const cut = amount - Math.round(amount * 0.7);
+      amount -= cut;
+      this.stat((1 - side) as Side, 'sunder', cut);
+    }
     if (amount <= 0) return;
     this.heroes[side].shield += amount;
     this.emit({ t: this.t, type: 'apply', side, from, kind: 'shield', amount });
