@@ -4,6 +4,7 @@ import { partnerDef } from '../data/partners';
 import { buildAdjacency, emptyAdj, cellsOf, cellKey, unlockedSet, ROWS, COLS } from './grid';
 import { Rng } from './rng';
 import { isDamageDef, isTimeKind, round1, scaleAction, scaledCd, scaleTrigger } from './stats';
+import { unitLevelPct } from './affix';
 
 export const TICK = 0.05;
 export const FATIGUE_START = 40;
@@ -102,7 +103,7 @@ export class Battle {
       const fx = this.heroes[side].fx;
       const def = partnerDef(p.defId);
       const racePct: Partial<Record<Race, number>> = { dragon: fx.dragonPct, plant: fx.plantPct, spirit: fx.spiritPct, mech: fx.mechPct, beast: fx.beastPct };
-      const affPower = (p.affixes ?? []).filter((a) => a.k === 'power').reduce((n, a) => n + a.v, 0);
+      const affPower = (p.affixes ?? []).filter((a) => a.k === 'power').reduce((n, a) => n + a.v, 0) + unitLevelPct(p.lv);
       const extra = (def.cd === undefined ? fx.triggerPct ?? 0 : 0) + (def.size === 'l' ? fx.bigValuePct ?? 0 : 0) + (racePct[def.race] ?? 0) + affPower;
       return {
         uid: p.uid,

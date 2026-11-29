@@ -36,6 +36,7 @@ export const UI_ICON = {
   item_refine: gi('crystal-shine'),
   item_scout: gi('compass'),
   item_reforge: gi('gem-chain'),
+  item_inherit: gi('scroll-quill'),
   tower: gi('stone-tower'),
   speaker: gi('speaker'),
   speakerOff: gi('speaker-off'),

@@ -64,6 +64,10 @@ interface UiState {
   voiceScene?: string;
   /** 词条工坊选中的伙伴 */
   forgeUid?: number;
+  /** 词条转移：先选的来源伙伴 */
+  forgeMove?: number;
+  /** 传承卷轴：先选的来源伙伴 */
+  inheritFrom?: number;
   newAch?: Achievement[];
   lastChampion?: Champion;
 }
@@ -297,7 +301,7 @@ export class App {
       <section class="board-panel">
         ${s.pendingUnlocks > 0 ? `<div class="pending unlock">🔓 升级了！点任意一个带锁的格子解锁（还可解锁 ${s.pendingUnlocks} 个）</div>` : ''}
         ${s.pendingEnchant ? `<div class="pending">✨ 点一个伙伴施加「${enchantName(s.pendingEnchant, s.pendingEnchantLv)}」（${enchantDesc(s.pendingEnchant, s.pendingEnchantLv)}） <button class="btn sm ghost" data-act="drop-enchant">放弃</button></div>` : ''}
-        ${this.ui.mode === 'item' ? `<div class="pending">🎒 点一个伙伴使用「${ITEM_MAP[s.items?.[this.ui.itemIdx ?? -1] ?? 'whet'].name}」 <button class="btn sm ghost" data-act="train-cancel">取消</button></div>` : ''}
+        ${this.ui.mode === 'item' ? `<div class="pending">🎒 ${s.items?.[this.ui.itemIdx ?? -1] === 'inherit' ? (this.ui.inheritFrom === undefined ? '先点要<b>交出</b>培养的伙伴' : '再点<b>接收</b>培养的伙伴') : '点一个伙伴使用'}「${ITEM_MAP[s.items?.[this.ui.itemIdx ?? -1] ?? 'whet'].name}」 <button class="btn sm ghost" data-act="train-cancel">取消</button></div>` : ''}
         ${this.ui.mode === 'train' ? `<div class="pending">🏋️ 点一个 ★1 伙伴升到 ★2 <button class="btn sm ghost" data-act="train-cancel">取消</button></div>` : ''}
         ${gridHTML(s.board, unl, { id: 'myboard', unlockable: s.pendingUnlocks > 0, live: liveStatsOf(g.playerLoadout()) })}
         <div class="hud hud2">
@@ -469,7 +473,7 @@ export class App {
       const q = u.qual ?? 0;
       return `<button class="fg-unit qual-${q}${sel && u.uid === sel.uid ? ' on' : ''}" data-act="forge-pick" data-uid="${u.uid}">${artOrIcon(d.id, d.art, 'fg-ava', d.icon)}<span><b>${esc(d.name)}${'★'.repeat(u.star)}</b><small>${QUALITY_NAME[q]} · ${(u.affixes ?? []).length} 条词条</small></span></button>`;
     };
-    const btn = (kind: 'reroll' | 'reset' | 'upgrade', label: string, hint: string, off: boolean) => {
+    const btn = (kind: 'reroll' | 'reset' | 'upgrade' | 'move', label: string, hint: string, off: boolean) => {
       const cost = sel ? g.forgeCost(kind, sel) : 0;
       return `<button class="btn ev-opt${off ? '' : ' pri'}" data-act="forge-do" data-kind="${kind}" ${off || g.s.gold < cost ? 'disabled' : ''}><b>${label}${off ? '' : ` · ${cost} 金`}</b><small>${hint}</small></button>`;
     };
@@ -482,6 +486,7 @@ export class App {
         ${btn('reroll', '洗练', '词条种类不变，数值重新随机', q === 0)}
         ${btn('reset', '重铸', '词条种类和数值都重新随机', q === 0)}
         ${btn('upgrade', '提升品质', q >= 3 ? '已经是传说品质' : `升到${QUALITY_NAME[q + 1]}，词条按新品质重算并多一条`, q >= 3)}
+        ${btn('move', this.ui.forgeMove !== undefined ? '转移中：点上面接收的伙伴' : '转移词条', '把这个伙伴的品质和全部词条转给另一个伙伴（换伙伴时用），原来的变回普通', q === 0)}
       </div>` : '<p class="muted">没有伙伴</p>'}
       <p class="muted small center">每次使用后，这个工坊的价格 +2（随楼层上涨）</p>
     </div>`;
@@ -606,6 +611,7 @@ export class App {
           ph.gold ? `<li>🪙 +${ph.gold} 金币</li>` : '',
           ph.exp ? `<li>📘 +${ph.exp} 经验</li>` : '',
           ph.levelUps ? `<li class="good">⬆ 升级到 Lv${s.level}，解锁新格子！</li>` : '',
+          ...(ph.unitUps ?? []).map((t) => `<li class="good">✦ ${esc(t)}</li>`),
         ].join('');
         return `<div class="reward">
           <h2 class="${ph.won ? 'good' : 'bad'}">${ph.won ? '胜利' : '失败'} · ${NODE_INFO[ph.node].name}</h2>
@@ -1170,6 +1176,22 @@ export class App {
       else this.toast('被动型伙伴不能附魔', true);
       return this.render();
     }
+    if (this.ui.mode === 'item' && g.s.items?.[this.ui.itemIdx ?? -1] === 'inherit') {
+      // 传承卷轴：先点给出培养的伙伴，再点接收的伙伴
+      if (this.ui.inheritFrom === undefined) {
+        const f = g.findUnit(uid)!.unit;
+        if ((f.lv ?? 1) <= 1 && !(f.xp ?? 0) && !f.perm) return this.toast('这个伙伴还没有可以传承的等级或成长', true);
+        this.ui.inheritFrom = uid;
+        this.toast(`已选 ${partnerDef(f.defId).name}（Lv${f.lv ?? 1}），再点接收的伙伴`);
+        return this.render();
+      }
+      if (this.ui.inheritFrom === uid) return this.toast('请点另一个伙伴', true);
+      const msg = g.useItem(this.ui.itemIdx ?? -1, this.ui.inheritFrom, uid);
+      this.ui.mode = 'normal';
+      this.ui.inheritFrom = undefined;
+      if (msg) { this.sfx('merge'); this.toast(msg); this.save(); } else this.toast('传承失败', true);
+      return this.render();
+    }
     if (this.ui.mode === 'item') {
       const msg = g.useItem(this.ui.itemIdx ?? -1, uid);
       this.ui.mode = 'normal';
@@ -1691,6 +1713,7 @@ export class App {
         this.ui.mode = 'train';
         break;
       case 'train-cancel':
+        this.ui.inheritFrom = undefined;
         this.ui.mode = 'normal';
         break;
       case 'train-exp':
@@ -1735,12 +1758,24 @@ export class App {
         this.toast(msg);
         break;
       }
-      case 'forge-pick':
-        this.ui.forgeUid = Number(el.dataset.uid);
+      case 'forge-pick': {
+        const uid = Number(el.dataset.uid);
+        if (this.ui.forgeMove !== undefined && this.ui.forgeMove !== uid) {
+          const msg = g.forgeMove(this.ui.forgeMove, uid);
+          this.ui.forgeMove = undefined;
+          if (msg) { const ok = !/不足|没有/.test(msg); this.toast(msg, !ok); if (ok) this.sfx('merge'); }
+        }
+        this.ui.forgeUid = uid;
         break;
+      }
       case 'forge-do': {
         const uid = this.ui.forgeUid ?? g.allUnits()[0]?.uid;
         if (uid === undefined) return;
+        if (el.dataset.kind === 'move') {
+          this.ui.forgeMove = this.ui.forgeMove === undefined ? uid : undefined;
+          if (this.ui.forgeMove !== undefined) this.toast('点上方列表里要接收词条的伙伴');
+          break;
+        }
         const msg = g.forge(el.dataset.kind as 'reroll' | 'reset' | 'upgrade', uid);
         if (msg) {
           const ok = !/不足|没有|已经/.test(msg);

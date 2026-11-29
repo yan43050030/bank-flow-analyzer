@@ -15,7 +15,7 @@ import { CHAPTERS, STORY_STEPS, chapterOf, isBossSegment } from '../data/story';
 import { Battle } from './battle';
 import { BUILTIN_CHAMPIONS } from '../data/champions';
 import { botArrange, botShop, botStep, type BotSkill } from './bot';
-import { AFFIX_KINDS, QUALITY_PRICE, affixScore, rollAffixValue, rollAffixes, rollQuality as rollQual, type Affix, type Quality } from './affix';
+import { AFFIX_KINDS, QUALITY_PRICE, UNIT_MAX_LV, unitXpNeed, affixScore, rollAffixValue, rollAffixes, rollQuality as rollQual, type Affix, type Quality } from './affix';
 
 export type NodeType = 'wild' | 'elite' | 'shop' | 'enchanter' | 'event' | 'training' | 'treasure' | 'arena' | 'boss' | 'duel' | 'forge';
 
@@ -124,7 +124,7 @@ export interface ShopItem {
 export type Phase =
   | { kind: 'map' }
   | { kind: 'battle'; node: NodeType; enemy: Loadout; enemyLevel: number; seed: number; ghost?: boolean; champion?: boolean }
-  | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number; skipped?: boolean }
+  | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number; skipped?: boolean; unitUps?: string[] }
   | { kind: 'shop'; items: ShopItem[]; refreshes: number; variant?: 'enchanter'; enchBought?: number }
   | { kind: 'event'; eventId: string; result?: string }
   | { kind: 'training'; done?: boolean }
@@ -443,6 +443,13 @@ export class Game {
 
   // ───────── 地图 ─────────
   genOptions() {
+    if (this.s.detour && this.isTower) {
+      // 爬塔整顿：每一步都有一场能赚金币和经验的战斗，再加一个花钱培养的地方
+      const fight: NodeType = this.s.segment >= 2 && this.rng.chance(0.5) ? 'elite' : 'wild';
+      const grow = this.rng.pick(['shop', 'shop', 'forge', 'training'] as NodeType[]);
+      this.s.options = [...new Set<NodeType>(['wild', fight, grow])];
+      return;
+    }
     if (this.s.detour) {
       // 整顿：保证有一个能发育的地方（商店 / 附魔 / 训练），再随机两个，不出精英
       const grow: NodeType[] = this.rng.sample(['shop', 'shop', 'training', 'enchanter', 'treasure'] as NodeType[], 1);
@@ -540,7 +547,7 @@ export class Game {
     if (this.s.bossRetry) {
       // 首领战失败：先整顿两步（商店 / 训练 / 野怪发育），再回来挑战，首领也会变弱
       this.s.bossRetry = false;
-      this.s.detour = 2;
+      this.s.detour = this.isTower ? 3 : 2;
       this.s.phase = { kind: 'map' };
       this.genOptions();
       return;
@@ -947,7 +954,9 @@ export class Game {
     this.s.nextFx = undefined; // 技能加成只对这一场有效
     this.s.gold += gold;
     const levelUps = this.gainExp(exp);
-    this.s.phase = { kind: 'reward', node, won, gold, exp, capture, relics, trophy, confLost, levelUps };
+    // 爬塔：阵上伙伴获得经验（赢：野怪 1、精英 2、守层者 3；输也有 1 点）
+    const unitUps = this.isTower ? this.grantUnitXp(!won ? 1 : node === 'arena' ? 3 : node === 'elite' ? 2 : 1) : undefined;
+    this.s.phase = { kind: 'reward', node, won, gold, exp, capture, relics, trophy, confLost, levelUps, unitUps };
   }
 
   gainExp(n: number): number {
@@ -1090,7 +1099,7 @@ export class Game {
 
   private itemItem(): ShopItem {
     // 灯火对决没有路线：不出只能在路线上用的道具
-    const pool = Object.values(ITEM_MAP).filter((x) => !(this.s.vs?.kind === 'arena' && x.where === 'map') && (x.id !== 'reforge' || this.isTower));
+    const pool = Object.values(ITEM_MAP).filter((x) => !(this.s.vs?.kind === 'arena' && x.where === 'map') && ((x.id !== 'reforge' && x.id !== 'inherit') || this.isTower));
     const d = this.rng.pick(pool);
     return { type: 'item', id: d.id, price: d.price };
   }
@@ -1111,7 +1120,7 @@ export class Game {
   }
 
   /** 使用背包第 index 个道具；需要目标的道具传 target（伙伴 uid 或秘宝 id）。返回提示文字，失败返回 null */
-  useItem(index: number, target?: number | string): string | null {
+  useItem(index: number, target?: number | string, target2?: number): string | null {
     const id = this.s.items?.[index];
     if (!id || this.itemBlock(id)) return null;
     let msg = '';
@@ -1151,6 +1160,19 @@ export class Game {
         if (!this.s.relics.includes(rid) || this.relicLevel(rid) >= 3) return null;
         (this.s.relicLv ??= {})[rid] = this.relicLevel(rid) + 1;
         msg = `${RELIC_MAP[rid].name}升到 Lv${this.relicLevel(rid)}`;
+        break;
+      }
+      case 'inherit': {
+        const from = typeof target === 'number' ? this.findUnit(target) : null;
+        const to = target2 !== undefined ? this.findUnit(target2) : null;
+        if (!from || !to || from.unit.uid === to.unit.uid) return null;
+        const a = from.unit, b = to.unit;
+        if ((a.lv ?? 1) <= 1 && !(a.xp ?? 0) && !a.perm) return null;
+        // 接收方取两者中较高的等级 / 经验，永久成长叠加
+        if ((a.lv ?? 1) > (b.lv ?? 1) || ((a.lv ?? 1) === (b.lv ?? 1) && (a.xp ?? 0) > (b.xp ?? 0))) { b.lv = a.lv; b.xp = a.xp; }
+        if (a.perm) for (const [k, v] of Object.entries(a.perm)) (b.perm ??= {})[k as Stat] = (b.perm?.[k as Stat] ?? 0) + (v as number);
+        a.lv = 1; a.xp = 0; a.perm = undefined;
+        msg = `${partnerDef(b.defId).name}继承了${partnerDef(a.defId).name}的培养（Lv${b.lv ?? 1}）`;
         break;
       }
       case 'reforge': {
@@ -1423,6 +1445,8 @@ export class Game {
     if (newUnit.perm) for (const [k, v] of Object.entries(newUnit.perm)) (twin.perm ??= {})[k as Stat] = ((twin.perm ?? {})[k as Stat] ?? 0) + (v as number);
     twin.star = (twin.star + 1) as Star;
     twin.affixes = best.map((a) => ({ k: a.k, v: Math.round(a.v * 1.15) }));
+    // 等级保留较高的一张
+    if ((newUnit.lv ?? 1) > (twin.lv ?? 1) || ((newUnit.lv ?? 1) === (twin.lv ?? 1) && (newUnit.xp ?? 0) > (twin.xp ?? 0))) { twin.lv = newUnit.lv; twin.xp = newUnit.xp; }
     setEnchants(twin, mergeEnchants(ench, enchantSlots(twin.star)));
     this.s.stats.merges++;
     this.lastMerge = { defId: twin.defId, star: twin.star };
@@ -1685,13 +1709,46 @@ export class Game {
     return msg;
   }
 
+  // ───────── 伙伴等级（爬塔） ─────────
+  /** 阵上伙伴获得经验，返回升级提示 */
+  grantUnitXp(n: number): string[] {
+    const ups: string[] = [];
+    for (const u of this.s.board) {
+      u.lv ??= 1;
+      u.xp = (u.xp ?? 0) + n;
+      let up = false;
+      while (u.lv < UNIT_MAX_LV && u.xp >= unitXpNeed(u.lv)) { u.xp -= unitXpNeed(u.lv); u.lv++; up = true; }
+      if (u.lv >= UNIT_MAX_LV) u.xp = 0;
+      if (up) ups.push(`${partnerDef(u.defId).name} 升到 Lv${u.lv}`);
+    }
+    return ups;
+  }
+
+  /** 词条转移：把一个伙伴的品质和词条整套转给另一个（原来的变回普通） */
+  forgeMove(fromUid: number, toUid: number): string | null {
+    const ph = this.s.phase;
+    const a = this.findUnit(fromUid)?.unit, b = this.findUnit(toUid)?.unit;
+    if (ph.kind !== 'forge' || !a || !b || a.uid === b.uid) return null;
+    if (!(a.qual ?? 0)) return '普通品质没有词条可以转移';
+    const cost = this.forgeCost('move', a);
+    if (this.s.gold < cost) return '金币不足';
+    this.s.gold -= cost;
+    ph.uses++;
+    const starMul = (s: number) => 1 + 0.15 * (s - 1);
+    b.qual = a.qual;
+    b.affixes = (a.affixes ?? []).map((x) => ({ k: x.k, v: Math.round((x.v / starMul(a.star)) * starMul(b.star)) }));
+    a.qual = 0;
+    a.affixes = [];
+    return `${partnerDef(b.defId).name}获得了${['', '精良', '史诗', '传说'][b.qual ?? 0]}品质和全部词条`;
+  }
+
   // ───────── 词条工坊（爬塔） ─────────
   /** 工坊三种服务的价格（随楼层上涨，同一个工坊用得越多越贵） */
-  forgeCost(kind: 'reroll' | 'reset' | 'upgrade', u: Unit): number {
+  forgeCost(kind: 'reroll' | 'reset' | 'upgrade' | 'move', u: Unit): number {
     const ph = this.s.phase;
     const uses = ph.kind === 'forge' ? ph.uses : 0;
     const q = u.qual ?? 0;
-    const base = kind === 'reroll' ? 3 : kind === 'reset' ? 5 : [8, 14, 22][q] ?? 99;
+    const base = kind === 'reroll' ? 3 : kind === 'reset' ? 5 : kind === 'move' ? [0, 4, 7, 11][q] : [8, 14, 22][q] ?? 99;
     return Math.round((base + uses * 2) * this.towerInflation);
   }
 

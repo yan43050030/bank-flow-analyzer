@@ -3,7 +3,7 @@ import { RACE_INFO, partnerDef } from '../data/partners';
 import { RELIC_MAP } from '../data/relics';
 import { COLS, ROWS, cellKey, defSpan } from '../core/grid';
 import { isTimeKind, mainKind, scaleAction, scaledCd } from '../core/stats';
-import { AFFIX_CFG, QUALITY_NAME, affixRoll, affixText, type Affix, type Quality } from '../core/affix';
+import { AFFIX_CFG, QUALITY_NAME, UNIT_MAX_LV, affixRoll, affixText, unitLevelPct, unitXpNeed, type Affix, type Quality } from '../core/affix';
 import { ENCHANT_BASE, enchantDesc, enchantName, enchantSlots, enchantsOf, type Ench } from '../core/enchant';
 import { KIND_CLASS, describe, sizeLabel, typeLabel } from './describe';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
@@ -94,6 +94,7 @@ export function tileHTML(u: Unit, opts: { selected?: boolean; battle?: boolean; 
     <span class="t-name">${esc(def.name)}</span>
     ${u.star > 1 ? `<span class="t-star st${u.star}">${def.size === 's' ? `★<b>${u.star}</b>` : '★'.repeat(u.star)}</span>` : ''}
     ${u.qual ? `<span class="t-qual">${['', '精良', '史诗', '传说'][u.qual]}</span>` : ''}
+    ${(u.lv ?? 1) > 1 ? `<span class="t-lv${u.qual ? ' below' : ''}">Lv${u.lv}</span>` : ''}
     ${es.length ? `<span class="t-ench">${es.map((e) => `<span title="${enchantName(e.k, e.lv)}">${ENCHANT_BASE[e.k].icon}<i>${'小中大'[e.lv - 1]}</i></span>`).join('')}</span>` : ''}
     <span class="t-kind ${k}"></span>
     ${cdGem(def, u.star, opts.live)}
@@ -238,10 +239,12 @@ export function miniCardHTML(defId: string, star: Star = 1, footer = '', owned =
 }
 
 /** 伙伴身上的词条（爬塔），详情页用 */
-export function affixLinesHTML(u: { qual?: number; affixes?: Affix[]; star: number }): string {
+export function affixLinesHTML(u: { qual?: number; affixes?: Affix[]; star: number; lv?: number; xp?: number }): string {
   if (u.qual === undefined) return '';
   const q = u.qual as Quality;
-  return `<div class="dt-affix qual-${q}"><b>${QUALITY_NAME[q]}品质</b>${(u.affixes ?? []).map((a) => `<div class="af-line"><span>${esc(affixText(a))}</span><i class="af-roll" style="--r:${Math.round(affixRoll(a, q) * 100)}%"></i></div>`).join('') || '<div class="muted small">没有词条（在词条工坊提升品质可获得）</div>'}</div>`;
+  const lv = u.lv ?? 1;
+  const lvLine = `<div class="af-lv"><b>Lv${lv}</b><span>所有效果 +${unitLevelPct(lv)}%</span>${lv < UNIT_MAX_LV ? `<i class="af-xp" style="--r:${Math.round(((u.xp ?? 0) / unitXpNeed(lv)) * 100)}%"></i><small>经验 ${u.xp ?? 0}/${unitXpNeed(lv)}</small>` : '<small>满级</small>'}</div>`;
+  return `<div class="dt-affix qual-${q}">${lvLine}<b>${QUALITY_NAME[q]}品质</b>${(u.affixes ?? []).map((a) => `<div class="af-line"><span>${esc(affixText(a))}</span><i class="af-roll" style="--r:${Math.round(affixRoll(a, q) * 100)}%"></i></div>`).join('') || '<div class="muted small">没有词条（在词条工坊提升品质可获得）</div>'}</div>`;
 }
 
 export function miniRelicHTML(id: string, footer = '') {

@@ -56,3 +56,44 @@ describe('tower mode', () => {
     expect(g.s.trophies).toBeGreaterThan(1);
   });
 });
+
+describe('tower growth', () => {
+  it('units gain xp and levels from battles; levels boost effect values', async () => {
+    const { Battle } = await import('../src/core/battle');
+    const g = Game.newRun('keeper', 51, { mode: 'tower' });
+    const u = g.s.board[0];
+    const ups = g.grantUnitXp(5); // Lv1 → 2 需 2，Lv2 → 3 需 3
+    expect(u.lv).toBe(3);
+    expect(ups.length).toBe(g.s.board.length);
+    const lo = (lv: number) => ({ name: 'x', icon: '', maxHp: 999, effects: [], relicIds: [], board: [{ uid: 1, defId: 'mantis', star: 1 as const, r: 0, c: 0, lv }] });
+    const v1 = new Battle(lo(1), lo(1), 1);
+    const v5 = new Battle(lo(5), lo(1), 1);
+    expect(v5.valueOf(v5.units[0][0], v5.units[0][0].actions[0])).toBeGreaterThan(v1.valueOf(v1.units[0][0], v1.units[0][0].actions[0]));
+  });
+
+  it('inherit scroll moves level; forge move transfers quality + affixes', () => {
+    const g = Game.newRun('keeper', 52, { mode: 'tower' });
+    const [a, b] = g.s.board;
+    a.lv = 6; a.xp = 2; a.qual = 3; a.affixes = [{ k: 'power', v: 25 }, { k: 'crit', v: 20 }, { k: 'guard', v: 50 }];
+    g.s.items = ['inherit'];
+    g.useItem(0, a.uid, b.uid);
+    expect(b.lv).toBe(6);
+    expect(a.lv).toBe(1);
+    g.s.gold = 99;
+    g.s.phase = { kind: 'forge', uses: 0 };
+    g.forgeMove(a.uid, b.uid);
+    expect(b.qual).toBe(3);
+    expect(b.affixes!.length).toBe(3);
+    expect(a.qual).toBe(0);
+  });
+
+  it('losing a floor guardian gives 3 detour steps that always include fights', () => {
+    const g = Game.newRun('keeper', 53, { mode: 'tower' });
+    g.s.segment = 3;
+    g.s.bossRetry = true;
+    g.s.phase = { kind: 'map' };
+    g.advance();
+    expect(g.s.detour).toBe(3);
+    expect(g.s.options).toContain('wild');
+  });
+});

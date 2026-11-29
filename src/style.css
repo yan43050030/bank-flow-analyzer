@@ -1936,3 +1936,12 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .mc-art .t-star { top: auto; left: auto; right: 4px; bottom: 4px; transform: none; border-radius: 8px; }
 .tile.sz-s .t-star { font-size: 11px; letter-spacing: 0; padding: 0 4px 0 3px; line-height: 14px; right: 1px; }
 .tile.sz-s .t-star b { font-size: 12px; margin-left: 1px; }
+/* 爬塔：伙伴等级 */
+.t-lv { position: absolute; z-index: 6; top: 2px; left: 2px; padding: 0 4px; border-radius: 4px; font-size: 9px; line-height: 13px; font-weight: 800; color: #1a1206;
+  background: linear-gradient(#bff59a, #6cc94a); box-shadow: 0 1px 3px rgba(0,0,0,.6); pointer-events: none; }
+.t-lv.below { top: 16px; }
+.af-lv { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px dashed rgba(255,255,255,.12); }
+.af-lv b { color: #9fe87a; }
+.af-lv small { color: var(--muted); font-size: 11px; }
+.af-xp { width: 60px; height: 6px; border-radius: 3px; background: rgba(0,0,0,.4); position: relative; overflow: hidden; }
+.af-xp::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--r); background: linear-gradient(90deg, #6cc94a, #bff59a); }
