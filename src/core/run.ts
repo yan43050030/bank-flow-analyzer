@@ -1859,7 +1859,7 @@ export class Game {
     return ups;
   }
 
-  /** 词条转移：把一个伙伴的品质和词条整套转给另一个（原来的变回普通） */
+  /** 词条转移：两个伙伴互换品质和全部词条 */
   forgeMove(fromUid: number, toUid: number): string | null {
     const ph = this.s.phase;
     const a = this.findUnit(fromUid)?.unit, b = this.findUnit(toUid)?.unit;
@@ -1870,11 +1870,16 @@ export class Game {
     this.s.gold -= cost;
     ph.uses++;
     const starMul = (s: number) => 1 + 0.15 * (s - 1);
-    b.qual = a.qual;
-    b.affixes = (a.affixes ?? []).map((x) => ({ k: x.k, v: Math.round((x.v / starMul(a.star)) * starMul(b.star)) }));
-    a.qual = 0;
-    a.affixes = [];
-    return `${partnerDef(b.defId).name}获得了${['', '精良', '史诗', '传说'][b.qual ?? 0]}品质和全部词条`;
+    // 交换：目标拿到来源的品质和词条，来源换成目标原来的（白板就变白板）
+    const conv = (list: Unit['affixes'], from: Unit, to: Unit) => (list ?? []).map((x) => ({ k: x.k, v: Math.round((x.v / starMul(from.star)) * starMul(to.star)) }));
+    const [qa, qb] = [a.qual ?? 0, b.qual ?? 0];
+    const [fa, fb] = [conv(a.affixes, a, b), conv(b.affixes, b, a)];
+    b.qual = qa;
+    b.affixes = fa;
+    a.qual = qb;
+    a.affixes = fb;
+    const QN = ['普通', '精良', '史诗', '传说'];
+    return `${partnerDef(b.defId).name}获得了${QN[qa]}品质和全部词条，${partnerDef(a.defId).name}换成了${QN[qb]}`;
   }
 
   // ───────── 词条工坊（爬塔） ─────────

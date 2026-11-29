@@ -2035,3 +2035,11 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .ai-reset { margin-top: 10px; }
 .ai-reset .btn { display: inline-flex; flex-direction: column; align-items: center; height: auto; padding: 5px 8px; }
 .ai-reset .btn small { font-size: 9.5px; font-weight: 400; opacity: .75; }
+/* 结算统计：伤害来源汇总、阵亡、辅助数值 */
+.br-card .st-rows { max-height: min(46vh, 330px); overflow-y: auto; }
+.br-card .st-sum { margin: 0 0 6px; font-size: .82em; color: var(--muted); line-height: 1.4; }
+.br-card .st-sum b { color: #ff8a6a; }
+.st-name em { display: block; font-style: normal; font-size: .72em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-row.dead .st-ava { filter: grayscale(1) brightness(.7); }
+.st-row.sk-hero .st-bar i { background: linear-gradient(90deg, #c08a3a, #ffd27a); }
+.mc-affix .mc-tmerge { color: #7dff9a; font-weight: 700; margin-right: 5px; }

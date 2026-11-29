@@ -226,15 +226,17 @@ export function bgStyle(name: string) {
 export function miniCardHTML(defId: string, star: Star = 1, footer = '', owned = 0, aff?: { qual?: number; affixes?: Affix[] }) {
   const def = partnerDef(defId);
   const d = describe(def, star);
-  const merge = aff ? (owned > 0 ? `<span class="mc-merge">有同品质 · 买下合成★${star + 1}</span>` : '') : owned > 0 ? `<span class="mc-merge">已有 ${owned}/3${owned >= 2 ? ' · 再买升★2' : ''}</span>` : '';
+  // 爬塔：合成提示放在卡片下方的词条行里，不再盖住图片
+  const towerMerge = aff && owned > 0 ? `<b class="mc-tmerge">可合成★${star + 1}</b>` : '';
+  const merge = aff ? '' : owned > 0 ? `<span class="mc-merge">已有 ${owned}/3${owned >= 2 ? ' · 再买升★2' : ''}</span>` : '';
   const q = aff?.qual;
-  return `<div class="mcard t${def.tier} r-${def.race}${owned >= 2 ? ' will-merge' : ''}${q !== undefined ? ' qual-' + q : ''}" data-act="detail" data-def="${defId}" data-star="${star}">
+  return `<div class="mcard t${def.tier} r-${def.race}${owned >= 2 || towerMerge ? ' will-merge' : ''}${q !== undefined ? ' qual-' + q : ''}" data-act="detail" data-def="${defId}" data-star="${star}">
     <button class="mc-art" data-act="detail" data-def="${defId}" data-star="${star}" aria-label="查看${esc(def.name)}详情">${artOrIcon(def.id, def.art, '', def.icon)}${sizeBadgeHTML(def)}${cdGem(def, star)}${statChips(def, star, 3)}${merge}${star > 1 ? `<span class="t-star st${star}">${'★'.repeat(star)}</span>` : ''}</button>
     <b class="mc-name">${esc(def.name)}${star > 1 ? ` <span class="pc-star">${stars(star)}</span>` : ''}</b>
     <span class="mc-tags">${RACE_INFO[def.race].name} · ${sizeLabel(def)}${d.cd !== undefined ? ` · ${d.cd}s` : ''}</span>
     <span class="mc-text">${richText(d.lines.join('；'))}</span>
     ${footer}
-    ${q !== undefined ? `<span class="mc-affix"><b class="qn">${QUALITY_NAME[q]}</b>${(aff?.affixes ?? []).map((a) => `<i>${esc(AFFIX_CFG[a.k].fmt(a.v))}</i>`).join('') || '<i class="none">无词条</i>'}</span>` : ''}
+    ${q !== undefined ? `<span class="mc-affix">${towerMerge}<b class="qn">${QUALITY_NAME[q]}</b>${(aff?.affixes ?? []).map((a) => `<i>${esc(AFFIX_CFG[a.k].fmt(a.v))}</i>`).join('') || '<i class="none">无词条</i>'}</span>` : ''}
   </div>`;
 }
 

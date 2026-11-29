@@ -33,6 +33,8 @@ export interface BattleViewOpts {
 }
 
 const SPEEDS = [1, 2, 4];
+/** 同时存在的特效元素上限：伙伴多、出手密集时自动省略多余的飘字 / 弹道，避免卡顿 */
+const FX_MAX = 40;
 
 function heroBarHTML(l: Loadout, side: Side, level: number) {
   return `<div class="hbar side${side}" data-side="${side}">
@@ -128,7 +130,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         <h4>秘宝（${l.relicIds.length}）</h4>
         ${l.relicIds.length ? `<ul class="fi-relics">${l.relicIds.map((id) => { const r = RELIC_MAP[id]; return r ? `<li>${relicSlotsHTML([id], 1, 'mini')}<span><b>${esc(r.name)}</b><small>${esc(r.desc)}</small></span></li>` : ''; }).join('')}</ul>` : '<p class="muted small">没有秘宝</p>'}
         <h4>阵容（${units.length}）</h4>
-        <ul class="fi-units">${units.map((u) => `<li>${artOrIcon(u.def.id, u.def.art, 'fi-u', u.def.icon)}<span><b>${esc(u.def.name)}${u.star > 1 ? ' ' + '★'.repeat(u.star) : ''}</b><small>已出手 ${u.activations} 次 · 累计 ${u.dealt}</small></span></li>`).join('')}</ul>
+        <ul class="fi-units">${units.map((u) => `<li>${artOrIcon(u.def.id, u.def.art, 'fi-u', u.def.icon)}<span><b>${esc(u.def.name)}${u.star > 1 ? ' ' + '★'.repeat(u.star) : ''}</b><small>已出手 ${u.activations} 次 · 伤害 ${Math.round(u.dmg)}${u.sup ? ` · 治疗/护甲 ${Math.round(u.sup)}` : ''}</small></span></li>`).join('')}</ul>
         <p class="muted small">点阵上的伙伴可以看每个伙伴的详细数值。</p>
       </div><button class="btn pri wide" data-close-inspect>继续战斗</button></div>`;
       return;
@@ -144,7 +146,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       .map(([k, v]) => (k === 'crit' ? `暴击率 ${v}%` : k === 'critDmg' ? `暴击伤害 +${v}%` : k === 'cdPct' ? `冷却 -${v}%` : `${KIND_NAME[k as keyof typeof KIND_NAME]} +${v}`));
     const live = `<div class="live"><b>${side === 0 ? '我方' : '敌方'} · 本场战斗</b><ul>
       <li>当前冷却 ${u.baseCd === undefined ? '无（触发 / 被动）' : b.cdOf(u) + ' 秒'}${u.frozen > 0 ? '，冰冻中' : ''}</li>
-      <li>已激活 ${u.activations} 次，累计 ${u.dealt}（伤害 / 治疗 / 护甲 / 层数）</li>
+      <li>已激活 ${u.activations} 次，造成伤害 ${Math.round(u.dmg)}（含燃烧/剧毒跳伤）${u.sup ? `，治疗/护甲 ${Math.round(u.sup)}` : ''}</li>
       ${bonus.length ? `<li>战斗中获得：${bonus.join('，')}</li>` : ''}
       ${u.durability !== undefined ? `<li>剩余耐久 ${u.durability}</li>` : ''}
       ${u.enchants.map((e) => `<li>${ENCHANT_BASE[e.k].icon} ${enchantName(e.k, e.lv)}：${enchantDesc(e.k, e.lv, e.q ?? 0.5)}</li>`).join('')}
@@ -180,7 +182,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   const heroAva = (side: Side) => bars[side].querySelector('.h-ava')!;
 
   function floatText(target: Element, text: string, cls: string) {
-    if (fx.childElementCount > 80) return;
+    if (fx.childElementCount > FX_MAX) return;
     const p = rel(target);
     const d = document.createElement('div');
     d.className = 'ftxt ' + cls;
@@ -194,7 +196,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   /** 飞行物：按种类有不同造型，朝飞行方向旋转，飞行途中留下拖尾粒子 */
   const TRAIL: Record<string, string> = { 'pj-burn': 'ember-trail', 'pj-poison': 'drip', 'pj-freeze': 'frost-trail', 'pj-slow': 'slow-trail', 'pj-haste': 'wind-trail', 'pj-attack': '', 'pj-crit': '' };
   function projectile(from: Element, to: Element, cls: string, then?: () => void) {
-    if (reduced || speed >= 4 || fx.childElementCount > 90) {
+    if (reduced || speed >= 4 || fx.childElementCount > FX_MAX) {
       then?.();
       return;
     }
@@ -223,13 +225,16 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       );
       // 拖尾：飞行中每隔一小段时间，在当前位置留下一颗粒子
       const tcls = TRAIL[cls];
-      if (tcls) {
-        const host = el.getBoundingClientRect();
+      // 拖尾只在特效不多时才画；位置按飞行进度计算（不读取布局，避免卡顿）
+      if (tcls && fx.childElementCount < FX_MAX / 3) {
+        const t0 = performance.now() + i * 60;
         const timer = setInterval(() => {
-          const r = d.getBoundingClientRect();
-          if (!r.width) return;
-          const k = uiK();
-          const x = (r.left - host.left + r.width / 2) / k, y = (r.top - host.top + r.height / 2) / k;
+          const q = (performance.now() - t0) / dur;
+          if (q <= 0 || q >= 1) return;
+          // 两段折线：起点 → 弧顶 → 终点
+          const mx = dx / 2, my = dy / 2 + arc;
+          const x = a.x + (q < 0.5 ? mx * q * 2 : mx + (dx - mx) * (q - 0.5) * 2);
+          const y = a.y + (q < 0.5 ? my * q * 2 : my + (dy - my) * (q - 0.5) * 2);
           const fall = cls === 'pj-poison' ? 26 : cls === 'pj-burn' ? -16 : 0;
           part(x + rnd(-4, 4), y + rnd(-4, 4), 'trail ' + tcls, [
             { transform: 'translate(-50%,-50%) scale(1)', opacity: 0.9 },
@@ -251,7 +256,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   }
 
   function burst(target: Element, cls: string) {
-    if (reduced || speed >= 4) return;
+    if (reduced || speed >= 4 || fx.childElementCount > FX_MAX) return;
     const p = rel(target);
     const d = document.createElement('div');
     d.className = 'burst ' + cls;
@@ -614,6 +619,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   }
 
   const lastStatus = ['', ''];
+  const tileParts = new WeakMap<Element, { bar: HTMLElement | null; gem: HTMLElement | null; chips: { i: number; b: HTMLElement | null }[] }>();
   function update() {
     timeEl.textContent = b.t.toFixed(1) + 's' + (b.t >= FATIGUE_START ? ' · 疲劳' : '');
     timeEl.classList.toggle('warn', b.t >= FATIGUE_START);
@@ -642,20 +648,23 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         const t = tiles[side].get(u.uid);
         if (!t) continue;
         const cd = b.cdOf(u);
-        const bar2 = t.querySelector('.cdbar') as HTMLElement | null;
+        let parts = tileParts.get(t);
+        if (!parts) {
+          parts = { bar: t.querySelector('.cdbar'), gem: t.querySelector('.t-gem:not(.txt)'), chips: [...t.querySelectorAll<HTMLElement>('.chip-st[data-i]')].map((c) => ({ i: Number(c.dataset.i), b: c.querySelector('b') as HTMLElement | null })) };
+          tileParts.set(t, parts);
+        }
+        const bar2 = parts.bar;
         if (bar2) bar2.style.width = `calc((100% - 12px) * ${u.baseCd === undefined ? 0 : Math.max(0, Math.min(1, u.prog / cd)).toFixed(3)})`;
         t.classList.toggle('frozen', u.frozen > 0);
         t.classList.toggle('slowed', u.slowedFx > 0);
         t.classList.toggle('hasted', u.hastedFx > 0);
         t.classList.toggle('ready', u.baseCd !== undefined && !u.dead && u.frozen <= 0 && u.prog / cd >= 0.85);
         // 实时数值：冷却、每个效果的数值
-        const gem = t.querySelector('.t-gem:not(.txt)') as HTMLElement | null;
-        if (gem && u.baseCd !== undefined) setText(gem, String(cd));
-        t.querySelectorAll<HTMLElement>('.chip-st[data-i]').forEach((chip) => {
-          const a = u.actions[Number(chip.dataset.i)];
-          const bEl = chip.querySelector('b') as HTMLElement | null;
-          if (a && bEl) setText(bEl, chipText(a.kind, b.valueOf(u, a), a.hits));
-        });
+        if (parts.gem && u.baseCd !== undefined) setText(parts.gem, String(cd));
+        for (const c of parts.chips) {
+          const a = u.actions[c.i];
+          if (a && c.b) setText(c.b, chipText(a.kind, b.valueOf(u, a), a.hits));
+        }
       }
     }
   }
@@ -693,17 +702,36 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     cancelAnimationFrame(raf);
     const won = b.winner === 0;
     const res = el.querySelector('.bresult') as HTMLElement;
-    const topOf = (sd: Side) => [...b.units[sd]].sort((x, y) => y.dealt - x.dealt).slice(0, 6);
-    const tops = [topOf(0), topOf(1)];
+    const rnd = Math.round;
+    // 统计：所有出场过的伙伴（含阵亡、第二形态前的阵容），按造成的伤害排序
+    const tops = ([0, 1] as Side[]).map((sd) => b.roster[sd].filter((u) => u.dmg >= 0.5 || u.sup > 0 || u.activations > 0).sort((x, y) => y.dmg - x.dmg || y.sup - x.sup));
+    // 每一方受到的伤害按来源分类（攻击 / 燃烧 / 剧毒 / 引爆 / 反伤 / 疲劳）
+    const taken = [{} as Record<string, number>, {} as Record<string, number>];
+    for (const ev of b.events) if (ev.type === 'damage') taken[ev.side][ev.kind] = (taken[ev.side][ev.kind] ?? 0) + ev.amount;
+    const KN: Record<string, string> = { attack: '⚔攻击', burn: '🔥燃烧', poison: '☠剧毒', detonate: '💥引爆', reflect: '↩反伤', fatigue: '⌛疲劳' };
     let maxDealt = 1;
     const row = (u: UnitState, i: number) => {
       const d = partnerDef(u.def.id);
       const k = d.actions[0]?.kind ?? 'passive';
-      return `<div class="st-row sk-${k}" style="animation-delay:${0.35 + i * 0.08}s"><span class="st-ava">${artOrIcon(d.id, d.art, '', d.icon)}</span><span class="st-name">${esc(d.name)}${u.star > 1 ? ` <small>${'★'.repeat(u.star)}</small>` : ''}</span><span class="st-bar"><i style="width:${(u.dealt / maxDealt) * 100}%"></i></span><span class="st-num">${u.dealt}</span><span class="st-act">×${u.activations}</span></div>`;
+      const sup = rnd(u.sup);
+      return `<div class="st-row sk-${k}${u.dead ? ' dead' : ''}" style="animation-delay:${0.35 + Math.min(i, 8) * 0.06}s"><span class="st-ava">${artOrIcon(d.id, d.art, '', d.icon)}</span><span class="st-name">${esc(d.name)}${u.star > 1 ? ` <small>${'★'.repeat(u.star)}</small>` : ''}${u.dead || sup ? `<em>${u.dead ? '阵亡 ' : ''}${sup ? '治疗/护甲 ' + sup : ''}</em>` : ''}</span><span class="st-bar"><i style="width:${(u.dmg / maxDealt) * 100}%"></i></span><span class="st-num">${rnd(u.dmg)}</span><span class="st-act">×${u.activations}</span></div>`;
     };
     const rowsOf = (sd: Side) => {
-      maxDealt = Math.max(1, ...tops[sd].map((u) => u.dealt));
-      return tops[sd].map(row).join('') || '<p>没有伙伴上阵</p>';
+      const list = tops[sd];
+      const hd = rnd(b.heroDmg[sd]);
+      maxDealt = Math.max(1, hd, ...list.map((u) => u.dmg));
+      const foe = (1 - sd) as Side;
+      const tk = Object.entries(taken[foe]).filter(([, v]) => v > 0).sort((x, y) => y[1] - x[1]);
+      const total = tk.reduce((n, [, v]) => n + v, 0);
+      const head = `<p class="st-sum">对${sd === 0 ? '敌方' : '我方'}共造成 <b>${total}</b> 伤害：${tk.map(([k, v]) => `${KN[k] ?? k} ${v}`).join(' · ') || '无'}</p>`;
+      const heroRow = hd > 0 ? `<div class="st-row sk-hero"><span class="st-ava">${avatarHTML((sd === 0 ? o.player : o.enemy).art, (sd === 0 ? o.player : o.enemy).icon, '', (sd === 0 ? o.player : o.enemy).img)}</span><span class="st-name">主角 · 秘宝<em>开局燃烧 / 剧毒、反伤等</em></span><span class="st-bar"><i style="width:${(hd / maxDealt) * 100}%"></i></span><span class="st-num">${hd}</span><span class="st-act"></span></div>` : '';
+      const body = list.map(row);
+      // 主角行按伤害插到对应位置
+      if (heroRow) {
+        const pos = list.findIndex((u) => u.dmg < hd);
+        body.splice(pos < 0 ? body.length : pos, 0, heroRow);
+      }
+      return head + (body.join('') || '<p>没有伙伴上阵</p>');
     };
     const side = (l: Loadout, h: { hp: number; maxHp: number }, cls: string) =>
       `<div class="br-side ${cls}${h.hp <= 0 ? ' dead' : ''}">${avatarHTML(l.art, l.icon, 'br-ava', l.img)}<b>${esc(l.name)}</b><span class="br-hp"><i style="width:${Math.max(0, h.hp / h.maxHp) * 100}%"></i></span><small>${Math.max(0, h.hp)} / ${h.maxHp}</small></div>`;
@@ -716,7 +744,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         <h2 class="br-title">${won ? '胜 利' : b.draw ? '平 局' : '失 败'}</h2>
         <p class="br-sub">用时 ${b.t.toFixed(1)} 秒${b.draw ? ' · 双方同归于尽，算作失败' : ''}</p>
         <div class="br-vs">${side(o.player, b.heroes[0], 'me')}<span class="br-x">VS</span>${side(o.enemy, b.heroes[1], 'foe')}</div>
-        <div class="stats"><div class="st-head"><span class="st-tabs"><button class="st-tab on" data-sd="0">我方</button><button class="st-tab" data-sd="1">敌方</button></span><small>伤害 / 治疗 / 护甲 · 激活次数</small></div><div class="st-rows">${rowsOf(0)}</div></div>
+        <div class="stats"><div class="st-head"><span class="st-tabs"><button class="st-tab on" data-sd="0">我方</button><button class="st-tab" data-sd="1">敌方</button></span><small>造成伤害（含燃烧/剧毒跳伤）· 激活次数</small></div><div class="st-rows">${rowsOf(0)}</div></div>
         <div class="br-btns">${o.onReplay ? '<button class="btn" id="b-replay">回放</button>' : ''}<button class="btn pri" id="b-continue">${o.replay ? '返回' : '继续'}</button></div>
       </div>`;
       res.querySelector('#b-continue')!.addEventListener('click', () => o.onDone(won));

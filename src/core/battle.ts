@@ -30,7 +30,13 @@ export interface UnitState {
   bonus: Partial<Record<Stat, number>>;
   isDamage: boolean;
   activations: number;
-  dealt: number; // 统计：造成的伤害 / 治疗 / 护甲
+  dealt: number; // 统计：伤害 + 治疗 + 护甲
+  /** 统计：对敌方主角造成的实际伤害（含它施加的燃烧 / 剧毒后续跳伤） */
+  dmg: number;
+  /** 统计：治疗 / 护甲 / 恢复 */
+  sup: number;
+  /** 上次激活的时间（加速连锁的最短间隔用） */
+  lastAct: number;
   adj: Record<Dir, number[]>;
   r: number;
   c: number;
@@ -59,6 +65,10 @@ function mergeEffects(list: RelicEffect[]): RelicEffect {
   return out as RelicEffect;
 }
 
+/** 同一伙伴两次自动激活的最短间隔 */
+export const MIN_GAP = 0.6;
+export const GAP_PCT = 0.3;
+
 export class Battle {
   t = 0;
   heroes: [HeroState, HeroState];
@@ -78,6 +88,15 @@ export class Battle {
   private nextUid = 90000;
   private cells: [Set<number>, Set<number>];
   private shieldAcc = [0, 0]; // 累计获得的护甲（反伤用）
+  /** 本场出现过的所有伙伴（含阵亡、第二形态前的阵容），结算统计用 */
+  roster: [UnitState[], UnitState[]] = [[], []];
+  /** 主角 / 秘宝 / 技能造成的伤害（不属于任何伙伴） */
+  heroDmg = [0, 0];
+  /** 燃烧 / 剧毒的来源：受害方 → 施加者 → 层数权重（null = 主角 / 秘宝） */
+  private dotSrc: [{ poison: Map<UnitState | null, number>; burn: Map<UnitState | null, number> }, { poison: Map<UnitState | null, number>; burn: Map<UnitState | null, number> }] = [
+    { poison: new Map(), burn: new Map() },
+    { poison: new Map(), burn: new Map() },
+  ];
 
   constructor(a: Loadout, b: Loadout, seed: number) {
     this.rng = new Rng(seed);
@@ -85,6 +104,7 @@ export class Battle {
     this.lo = [a, b];
     this.heroes = [this.makeHero(a), this.makeHero(b)];
     this.units = [this.makeUnits(a, 0), this.makeUnits(b, 1)];
+    this.roster = [[...this.units[0]], [...this.units[1]]];
     this.start();
   }
 
@@ -126,6 +146,9 @@ export class Battle {
         isDamage: isDamageDef(def),
         activations: 0,
         dealt: 0,
+        dmg: 0,
+        sup: 0,
+        lastAct: -99,
         adj,
         r: p.r,
         c: p.c,
@@ -211,6 +234,7 @@ export class Battle {
         const nu = this.makeUnit(p, u.side, emptyAdj());
         nu.spawned = true;
         this.units[u.side].push(nu);
+        this.roster[u.side].push(nu);
         this.emit({ t: this.t, type: 'spawn', side: u.side, uid: nu.uid, defId: p.defId, star: st, r: p.r, c: p.c });
       }
     }
@@ -304,6 +328,12 @@ export class Battle {
       if (u.dead) continue;
       const cd = this.cdOf(u);
       if (u.prog + 1e-6 < cd) continue;
+      // 加速连锁保护：同一伙伴两次激活至少间隔 冷却的 30%（且不少于 0.6 秒），多出的加速不会囤积
+      if (this.t - u.lastAct < Math.max(MIN_GAP, u.baseCd! * GAP_PCT) - 1e-6) {
+        u.prog = cd;
+        continue;
+      }
+      u.lastAct = this.t;
       u.prog = Math.max(0, Math.min(u.prog - cd, cd * 0.5));
       this.activate(u, 0, new Set());
     }
@@ -331,14 +361,16 @@ export class Battle {
           let dmg = h.poison;
           // 炼毒师 Lv5：毒层 ≥20 时额外按最大生命比例伤害
           if (foeFx.poisonHpPct && h.poison >= 20) dmg += Math.round((h.maxHp * foeFx.poisonHpPct) / 100);
-          this.damageHero(side, dmg, 'poison', undefined, true);
+          const real = this.damageHero(side, dmg, 'poison', undefined, true);
+          this.creditDot(side, 'poison', real);
         }
       }
       if (tm.burn >= 0.5 - 1e-9) {
         tm.burn -= 0.5;
         if (h.burn > 0) {
           const dmg = Math.round(h.burn * (1 + (foeFx.burnPct ?? 0) / 100));
-          this.damageHero(side, dmg, 'burn', undefined, false, false, true);
+          const real = this.damageHero(side, dmg, 'burn', undefined, false, false, true);
+          this.creditDot(side, 'burn', real);
           h.burn -= 1;
         }
       }
@@ -380,6 +412,9 @@ export class Battle {
     this.heroes[1] = this.makeHero(p2);
     this.cells[1] = p2.cells ? new Set(p2.cells) : unlockedSet(15);
     this.units[1] = this.makeUnits(p2, 1);
+    this.roster[1].push(...this.units[1]);
+    this.dotSrc[0].poison.clear();
+    this.dotSrc[0].burn.clear();
     // 我方的伙伴清掉对旧敌人的减益不变；新阵容执行开战效果
     const h = this.heroes[1];
     if (h.fx.startShield) this.addShield(1, Math.round(h.fx.startShield * (1 + (h.fx.shieldPct ?? 0) / 100)), -1);
@@ -574,13 +609,15 @@ export class Battle {
         break;
       }
       case 'poison':
+        this.syncDot(foe, 'poison');
         this.heroes[foe].poison += v;
-        u.dealt += v;
+        this.dotSrc[foe].poison.set(u, (this.dotSrc[foe].poison.get(u) ?? 0) + v);
         this.emit({ t: this.t, type: 'apply', side: foe, from: u.uid, kind: 'poison', amount: v });
         break;
       case 'burn':
+        this.syncDot(foe, 'burn');
         this.heroes[foe].burn += v;
-        u.dealt += v;
+        this.dotSrc[foe].burn.set(u, (this.dotSrc[foe].burn.get(u) ?? 0) + v);
         this.emit({ t: this.t, type: 'apply', side: foe, from: u.uid, kind: 'burn', amount: v });
         break;
       case 'heal':
@@ -589,10 +626,12 @@ export class Battle {
       case 'shield':
         this.addShield(me, v, u.uid);
         u.dealt += v;
+        u.sup += v;
         break;
       case 'regen':
         this.heroes[me].regen += v;
         u.dealt += v;
+        u.sup += v;
         this.emit({ t: this.t, type: 'apply', side: me, from: u.uid, kind: 'regen', amount: v });
         break;
       case 'haste': {
@@ -678,6 +717,32 @@ export class Battle {
     }
   }
 
+  // ───────── 燃烧 / 剧毒的伤害归属 ─────────
+  /** 让来源权重和实际层数一致：层数被消耗 / 减半就按比例缩小，多出来的（开局秘宝、技能）记在主角名下 */
+  private syncDot(side: Side, kind: 'poison' | 'burn') {
+    const m = this.dotSrc[side][kind];
+    const stacks = this.heroes[side][kind];
+    let sum = 0;
+    for (const w of m.values()) sum += w;
+    if (stacks <= 0) { m.clear(); return; }
+    if (sum > stacks + 1e-6) for (const [k, w] of m) m.set(k, (w * stacks) / sum);
+    else if (sum < stacks - 1e-6) m.set(null, (m.get(null) ?? 0) + stacks - sum);
+  }
+
+  private creditDot(side: Side, kind: 'poison' | 'burn', amount: number) {
+    if (amount <= 0) return;
+    this.syncDot(side, kind);
+    const m = this.dotSrc[side][kind];
+    let sum = 0;
+    for (const w of m.values()) sum += w;
+    if (sum <= 0) return;
+    for (const [src, w] of m) {
+      const part = (amount * w) / sum;
+      if (src) { src.dmg += part; src.dealt += part; }
+      else this.heroDmg[(1 - side) as Side] += part;
+    }
+  }
+
   // ───────── 主角结算 ─────────
   private damageHero(side: Side, amount: number, kind: 'attack' | 'poison' | 'burn' | 'fatigue' | 'reflect' | 'detonate', from?: UnitState, ignoreShield = false, crit = false, halfShield = false): number {
     const h = this.heroes[side];
@@ -689,7 +754,10 @@ export class Battle {
     }
     const dealt = amount - blocked;
     h.hp -= dealt;
-    if (from) from.dealt += amount;
+    if (from) {
+      from.dealt += dealt;
+      from.dmg += dealt;
+    } else if (kind === 'reflect' || kind === 'attack') this.heroDmg[(1 - side) as Side] += dealt;
     this.emit({ t: this.t, type: 'damage', side, from: from?.uid, kind, amount: dealt, blocked, crit });
     return dealt;
   }
@@ -700,6 +768,7 @@ export class Battle {
     h.hp = Math.min(h.maxHp, h.hp + amount);
     this.overheal(side, amount - Math.max(0, missing));
     from.dealt += amount;
+    from.sup += amount;
     if (h.poison > 0) h.poison = Math.floor(h.poison / 2);
     this.emit({ t: this.t, type: 'heal', side, from: from.uid, amount });
     // 通知对面"敌方主角被治疗"

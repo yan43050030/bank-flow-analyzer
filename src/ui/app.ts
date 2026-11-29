@@ -578,7 +578,7 @@ export class App {
         ${btn('reroll', '洗练', '词条种类不变，数值重新随机', q === 0)}
         ${btn('reset', '重铸', '词条种类和数值都重新随机', q === 0)}
         ${btn('upgrade', '提升品质', q >= 3 ? '已经是传说品质' : `升到${QUALITY_NAME[q + 1]}，词条按新品质重算并多一条`, q >= 3)}
-        ${btn('move', this.ui.forgeMove !== undefined ? '转移中：点上面接收的伙伴' : '转移词条', '把这个伙伴的品质和全部词条转给另一个伙伴（换伙伴时用），原来的变回普通', q === 0)}
+        ${btn('move', this.ui.forgeMove !== undefined ? '转移中：点上面接收的伙伴' : '转移词条', '和另一个伙伴互换品质和全部词条（换伙伴时用）：史诗换给白板，白板变史诗、原来的变白板', q === 0)}
       </div>` : '<p class="muted">没有伙伴</p>'}
       <p class="muted small center">每次使用后，这个工坊的价格 +2（随楼层上涨）</p>
     </div>`;
