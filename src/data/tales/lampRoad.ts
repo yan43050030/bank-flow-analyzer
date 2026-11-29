@@ -4,7 +4,7 @@ export const LAMP_ROAD: Tale = {
   id: 'lamp_road',
   title: '点灯人的长路',
   sub: '很久以前，最后一位点灯人走遍荒原的一年',
-  engine: 'edge', voice: 'zh-CN-XiaoxiaoNeural', rate: '-22%',
+  engine: 'cosy', voice: 'zh-CN-XiaoxiaoNeural', rate: '用温柔、轻缓、像在睡前给人讲故事一样的语气，慢慢地说',
   ambient: { wind: 0.4, fire: 0.25 },
   cover: 'bg_title',
   scenes: [
