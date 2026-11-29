@@ -531,10 +531,11 @@ export class App {
     const al = g.floorAlert;
     const R = CONFIG.reward;
     const fl = Math.floor(s.segment / 2);
-    const gold = (base: number) => Math.round(base * (1 + 0.08 * s.segment) * al.gold * g.diff.gold);
+    const T = CONFIG.tower;
+    const gold = (base: number) => Math.round(base * (1 + T.goldPerFloor * s.segment) * al.gold * g.diff.gold);
     const info: Partial<Record<NodeType, [string, string]>> = {
-      wild: ['野怪 · 练级', `约 ${gold(R.wildGold)} 金 · 伙伴经验 +${2 + fl} · 可俘获伙伴`],
-      elite: ['精英', `约 ${gold(R.eliteGold)} 金 · 伙伴经验 +${3 + fl} · 秘宝三选一`],
+      wild: ['野怪 · 练级', `约 ${gold(R.wildGold)} 金 · 伙伴经验 +${T.xpWild + fl} · 可俘获伙伴`],
+      elite: ['精英', `约 ${gold(R.eliteGold)} 金 · 伙伴经验 +${T.xpElite + fl} · 秘宝三选一`],
       shop: ['商人', '买伙伴、道具、秘宝（楼层越高品质越好）'],
       forge: ['词条工坊', '洗练 / 重铸 / 升品 / 转移词条'],
       enchanter: ['附魔工坊', '各档附魔、神秘附魔、药剂'],
@@ -547,7 +548,7 @@ export class App {
       <div class="th-head"><b>${svgIcon(UI_ICON.tower, 'ui-ic gold')} 高塔 · 第 ${g.floor} 层</b><small>${this.meta.towerBest ? `最高第 ${this.meta.towerBest} 层 · ` : ''}已通过 ${s.trophies} 层</small></div>
       <p class="th-alert">${n ? `本层已战斗 ${n} 场：怪物被惊动 <b>强度 +${Math.round(al.power * 100)}%</b>${al.capped ? '（已到上限，小怪和精英始终比塔主弱）' : ''}，金币 <b>×${al.gold.toFixed(2)}</b>（经验不减）` : '本层的怪物还在沉睡。在这一层打怪、逛商店、培养伙伴，够强了再挑战塔主。'}</p>
       ${this.towerBossPanel()}
-      <p class="th-note">胜利：上楼、三选一秘宝、伙伴经验 +${5 + fl * 2}；失败：信心 -1，回到本层继续练</p>
+      <p class="th-note">胜利：上楼、三选一秘宝、伙伴经验 +${T.xpBoss + fl * 2}；失败：信心 -1，回到本层继续练</p>
       <div class="th-grid">${acts.map(card).join('')}</div>
     </div>`;
   }

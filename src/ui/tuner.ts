@@ -32,7 +32,12 @@ const LABEL: Record<string, string> = {
   shop: '商店', star2FromSegment: '★2 出现段数', star2Chance: '★2 概率', star3FromSegment: '★3 出现段数', star3Chance: '★3 概率', starDiscount: '★2 折扣', star3Discount: '★3 折扣',
   power: '敌人强度', hp: '敌人血量', extraUnits: '额外格子', star: '升星加成', relics: '额外秘宝', gold: '金币倍率',
   share: '转化比例(小/中/大)', haste: '疾风[个数,秒]', slow: '迟缓秒数', freeze: '寒霜秒数', price: '价格(小/中/大)', mysteryPrice: '神秘附魔价格', mysteryWeights: '神秘附魔档次权重',
-  easy: '简单', normal: '普通', hard: '困难', nightmare: '噩梦', 1: '1', 2: '2', 3: '3', s: '小', m: '中', l: '大', 0: '个数',
+  easy: '简单', normal: '普通', hard: '困难', nightmare: '噩梦',
+  tower: '爬塔', floorSlope: '每层强度增长', wildPower: '野怪强度偏移', elitePower: '精英强度偏移', bossPower: '塔主强度偏移', alertPerFight: '惊动每场强度+', alertCap: '惊动强度上限',
+  goldDropPerFight: '惊动每场金币-', goldMin: '惊动金币最低倍率', goldPerFloor: '每层金币+', pricePerFloor: '每层价格+', xpWild: '野怪伙伴经验', xpElite: '精英伙伴经验', xpBoss: '塔主伙伴经验', xpLose: '失败伙伴经验',
+  levelPct: '伙伴每级效果+%', maxLevel: '伙伴最高等级', pressFrom: '威压起始层', pressLinear: '威压线性', pressQuad: '威压平方', hpGrowth: '敌人血量每层倍率', hpFrom: '血量增长起始层',
+  goldQualBase: '传说基础率', goldQualPer: '传说每层+', goldQualMax: '传说上限', purpleQualBase: '史诗基础率', purpleQualPer: '史诗每层+', purpleQualMax: '史诗上限', blueQualBase: '精良基础率', blueQualPer: '精良每层+', blueQualMax: '精良上限',
+  hpScale: '主角生命倍率', shopPartners: '商店伙伴数', shopOwnedChance: '商店出已有伙伴几率', 1: '1', 2: '2', 3: '3', s: '小', m: '中', l: '大', 0: '个数',
 };
 
 const labelOf = (path: string) => path.split('.').slice(1).map((k) => LABEL[k] ?? k).join(' · ');

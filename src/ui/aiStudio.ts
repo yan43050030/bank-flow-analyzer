@@ -14,6 +14,7 @@ import type { PartnerDef, RelicDef } from '../core/types';
 import { askDeepseekChat } from './deepseek';
 import { applyAllContent, loadMod, saveMod } from './modEditor';
 import { loadTune, saveTune } from './tuner';
+import { clearData } from './storage';
 import { getPath, numericLeaves, setPath } from '../core/tuning';
 import { ENCHANT_CFG } from '../core/enchant';
 import { avatarHTML, esc } from './components';
@@ -276,7 +277,11 @@ export function mountAiStudio(root: HTMLElement, h: StudioHooks, tab: 'challenge
         ${m.challenge ? `<div class="ai-mod"><span>🏆 ${esc(m.challenge.title)}</span><button class="btn sm pri" data-ai-chstart="${i}">用这个挑战开始</button></div>` : ''}</div>`).join('') || '<p class="muted small center">还没有对话</p>'}
         ${busy ? '<div class="ai-msg assistant"><p>DeepSeek 正在思考…</p></div>' : ''}</div>
       <div class="ai-row"><textarea class="ai-input" rows="2" placeholder="对 DeepSeek 说…"></textarea><button class="btn pri" data-ai-send ${busy ? 'disabled' : ''}>发送</button></div>
-      ${chat.length ? '<button class="btn sm ghost" data-ai-clear>清空对话</button>' : ''}`;
+      ${chat.length ? '<button class="btn sm ghost" data-ai-clear>清空对话</button>' : ''}
+      <details class="ai-reset"><summary>恢复默认</summary>
+        <p class="muted small">把 AI 或你自己做过的修改恢复成游戏原样（存档和进度不受影响）：</p>
+        <div class="sv-btns"><button class="btn sm" data-ai-reset="tune">恢复默认数值<small>经济、难度、附魔、爬塔等</small></button><button class="btn sm" data-ai-reset="mods">恢复默认伙伴和秘宝<small>删掉所有新增 / 修改</small></button><button class="btn sm warn" data-ai-reset="all">全部恢复默认</button></div>
+      </details>`;
   }
 
   function render() {
@@ -352,6 +357,17 @@ export function mountAiStudio(root: HTMLElement, h: StudioHooks, tab: 'challenge
     if (d.aiStart !== undefined && spec) { root.onclick = null; return h.onStart(spec); }
     if (d.aiSend !== undefined && !busy) return void send();
     if (d.aiClear !== undefined) { chat = []; write(CHAT_KEY, chat); return render(); }
+    if (d.aiReset) {
+      const what = d.aiReset === 'tune' ? '所有数值调整' : d.aiReset === 'mods' ? '所有新增 / 修改的伙伴和秘宝' : '所有数值调整和伙伴 / 秘宝修改';
+      if (!confirm(`恢复默认：清除${what}？`)) return;
+      if (d.aiReset !== 'mods') clearData('tune');
+      if (d.aiReset !== 'tune') clearData('mods');
+      applyAllContent();
+      for (const m of chat) { if (d.aiReset !== 'tune') m.applied = false; if (d.aiReset !== 'mods') m.tuneApplied = false; }
+      write(CHAT_KEY, chat);
+      h.toast('已恢复默认');
+      return render();
+    }
     if (d.aiApply) {
       const m = chat[Number(d.aiApply)];
       if (m?.mod) {

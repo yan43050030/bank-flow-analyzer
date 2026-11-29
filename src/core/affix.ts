@@ -1,5 +1,6 @@
 // 爬塔模式：伙伴品质（普通 / 蓝 / 紫 / 金）和随机词条
 import type { Rng } from './rng';
+import { CONFIG } from './config';
 import type { Unit } from './types';
 
 export type Quality = 0 | 1 | 2 | 3;
@@ -46,9 +47,10 @@ export function rollAffixes(rng: Rng, q: Quality): Affix[] {
 /** 楼层越高，出高品质的几率越大 */
 export function rollQuality(rng: Rng, floor: number, boost = 0): Quality {
   const f = floor + boost;
-  const gold = Math.min(0.22, 0.01 + 0.013 * f);
-  const purple = Math.min(0.32, 0.04 + 0.022 * f);
-  const blue = Math.min(0.42, 0.18 + 0.025 * f);
+  const T = CONFIG.tower;
+  const gold = Math.min(T.goldQualMax, T.goldQualBase + T.goldQualPer * f);
+  const purple = Math.min(T.purpleQualMax, T.purpleQualBase + T.purpleQualPer * f);
+  const blue = Math.min(T.blueQualMax, T.blueQualBase + T.blueQualPer * f);
   const x = rng.next();
   return x < gold ? 3 : x < gold + purple ? 2 : x < gold + purple + blue ? 1 : 0;
 }
@@ -64,8 +66,8 @@ export function affixText(a: Affix): string {
 export const affixScore = (list: Affix[], q: Quality) => list.reduce((n, a) => n + 0.5 + affixRoll(a, q), 0);
 
 // ───────── 伙伴等级（爬塔） ─────────
-export const UNIT_MAX_LV = 15;
-/** 每级所有效果 +6% */
-export const unitLevelPct = (lv?: number) => Math.max(0, ((lv ?? 1) - 1) * 6);
+export const unitMaxLv = () => CONFIG.tower.maxLevel;
+/** 每级所有效果 +N%（见 CONFIG.tower.levelPct） */
+export const unitLevelPct = (lv?: number) => Math.max(0, ((lv ?? 1) - 1) * CONFIG.tower.levelPct);
 /** 升到下一级需要的经验 */
 export const unitXpNeed = (lv: number) => 2 * (lv + 1);

@@ -16,7 +16,7 @@ import { Battle } from './battle';
 import { BUILTIN_CHAMPIONS } from '../data/champions';
 import { botArrange, botShop, botStep, type BotSkill } from './bot';
 import { arenaLoadout, type AiChallenge } from './aiChallenge';
-import { AFFIX_KINDS, QUALITY_PRICE, UNIT_MAX_LV, unitXpNeed, affixScore, rollAffixValue, rollAffixes, rollQuality as rollQual, type Affix, type Quality } from './affix';
+import { AFFIX_KINDS, QUALITY_PRICE, unitMaxLv, unitXpNeed, affixScore, rollAffixValue, rollAffixes, rollQuality as rollQual, type Affix, type Quality } from './affix';
 
 export type NodeType = 'wild' | 'elite' | 'shop' | 'enchanter' | 'event' | 'training' | 'treasure' | 'arena' | 'boss' | 'duel' | 'forge';
 
@@ -53,7 +53,7 @@ export type GameMode = 'classic' | 'story' | 'versus' | 'tower';
 
 /** 对战：arena = 灯火对决（每回合备战 + 对战），race = 竞速对决（各自走经典模式，每到奖杯擂台后对决一场） */
 export type VsKind = 'arena' | 'race';
-/** 爬塔：本层怪物被惊动的强度上限（精英 +0.1 + 0.45 仍低于塔主的 +0.7） */
+/** 爬塔：本层怪物被惊动的强度上限（默认值，实际用 CONFIG.tower.alertCap） */
 export const FLOOR_ALERT_CAP = 0.45;
 export const VS_LAMP = 30;
 export const VS_PREP_SECONDS = 60;
@@ -340,7 +340,7 @@ export class Game {
 
   /** 爬塔：价格随楼层上涨 */
   get towerInflation() {
-    return this.isTower ? 1 + 0.06 * this.s.segment : 1;
+    return this.isTower ? 1 + CONFIG.tower.pricePerFloor * this.s.segment : 1;
   }
 
   get chapter() {
@@ -354,7 +354,7 @@ export class Game {
 
   /** 某段旅程（可带小数）的基准敌人强度：经典每段 +1.12，故事每段 +0.78 */
   segPower(seg: number) {
-    if (this.isTower) return 1 + seg * 1.0 + Math.max(0, seg - 8) * 0.25; // 无尽：越往上涨得越快
+    if (this.isTower) return 1 + seg * CONFIG.tower.floorSlope + Math.max(0, seg - 8) * 0.25; // 无尽：越往上涨得越快
     return 1 + seg * (this.isStory ? 0.88 : 1.12);
   }
 
@@ -635,7 +635,8 @@ export class Game {
   /** 本层被惊动的程度：怪物强度 +6% / 场（最多 +45%，精英也始终比塔主弱），金币 -8% / 场（最多减半） */
   get floorAlert() {
     const n = this.s.floorFights ?? 0;
-    return { power: Math.min(FLOOR_ALERT_CAP, 0.06 * n), gold: Math.max(0.5, 1 - 0.08 * n), capped: 0.06 * n >= FLOOR_ALERT_CAP };
+    const T = CONFIG.tower;
+    return { power: Math.min(T.alertCap, T.alertPerFight * n), gold: Math.max(T.goldMin, 1 - T.goldDropPerFight * n), capped: T.alertPerFight * n >= T.alertCap };
   }
 
   checkOver(): boolean {
@@ -916,7 +917,8 @@ export class Game {
     if (this.isTower) {
       // 爬塔：野怪 < 精英 < 塔主；本层打得越多，怪物越强
       const base = this.segPower(this.s.segment);
-      power = node === 'arena' ? base + 0.7 : (node === 'elite' ? base + 0.1 : base - 0.55) + this.floorAlert.power;
+      const T = CONFIG.tower;
+      power = node === 'arena' ? base + T.bossPower : (node === 'elite' ? base + T.elitePower : base + T.wildPower) + this.floorAlert.power;
     }
     if (node === 'boss') power = end + 0.8 - 0.3 * Math.min(3, this.s.bossLosses ?? 0);
     // 连败保护：连输时下一个对手变弱（最多两档）
@@ -982,7 +984,7 @@ export class Game {
   towerBoss(): { loadout: Loadout; level: number } {
     const fb = this.s.floorBoss;
     if (fb && fb.floor === this.floor) return { loadout: fb.enemy, level: fb.level };
-    const spec = this.genTowerEnemy('arena', this.segPower(this.s.segment) + 0.7, undefined);
+    const spec = this.genTowerEnemy('arena', this.segPower(this.s.segment) + CONFIG.tower.bossPower, undefined);
     this.s.floorBoss = { floor: this.floor, enemy: spec.loadout, level: spec.level };
     return spec;
   }
@@ -1004,13 +1006,13 @@ export class Game {
 
   /** 生成塔里的敌人：带品质词条，高层有威压；塔主在高难度有第二形态 */
   private genTowerEnemy(node: NodeType, power: number, bias: Race | undefined): { loadout: Loadout; level: number } {
-    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias, hpMul: Math.pow(1.08, Math.max(0, this.s.segment - 6)) });
+    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias, hpMul: Math.pow(CONFIG.tower.hpGrowth, Math.max(0, this.s.segment - (CONFIG.tower.hpFrom - 1))) });
     {
       // 塔里的敌人也带品质和词条，越往上越好；守层者额外加一档
       const boost = node === 'arena' ? 3 : node === 'elite' ? 1 : -2;
       // 高塔威压：第 8 层以上，敌人所有效果越来越强（越往上涨得越快）
-      const over = Math.max(0, this.s.segment - 7);
-      const press = Math.round(over * 10 + over * over * 1.0);
+      const over = Math.max(0, this.s.segment - (CONFIG.tower.pressFrom - 1));
+      const press = Math.round(over * CONFIG.tower.pressLinear + over * over * CONFIG.tower.pressQuad);
       for (const u of spec.loadout.board) {
         const q = rollQual(this.rng, this.s.segment, boost);
         if (q > 0) { u.qual = q; u.affixes = rollAffixes(this.rng, q); }
@@ -1021,7 +1023,7 @@ export class Game {
         // 第二形态：噩梦难度每层塔主都有，困难难度每 5 层一次
         if (this.s.difficulty === 'nightmare' || (this.s.difficulty === 'hard' && this.floor % 5 === 0)) {
           const nm = this.s.difficulty === 'nightmare';
-          const p2 = genEnemy(this.rng, power + (nm ? 0.5 : 0.3), 'arena', this.diff, this.pool, { bias, hpMul: Math.pow(1.08, Math.max(0, this.s.segment - 6)) * (nm ? 0.75 : 0.6) });
+          const p2 = genEnemy(this.rng, power + (nm ? 0.5 : 0.3), 'arena', this.diff, this.pool, { bias, hpMul: Math.pow(CONFIG.tower.hpGrowth, Math.max(0, this.s.segment - (CONFIG.tower.hpFrom - 1))) * (nm ? 0.75 : 0.6) });
           for (const u of p2.loadout.board) {
             const q = rollQual(this.rng, this.s.segment, 5);
             u.qual = q; u.affixes = rollAffixes(this.rng, q);
@@ -1078,7 +1080,7 @@ export class Game {
       if (won) { gold = R.wildGold + segBonus; exp = R.wildExp; capture = captureOptions(this.rng, ph.enemy, 3, this.pool); }
       else { confLost = true; this.s.confidence--; exp = 1; partial = this.partialGold(R.wildGold + segBonus); gold = partial.gold; }
     }
-    if (this.isTower) gold = Math.round(gold * (1 + 0.08 * this.s.segment) * (node === 'arena' ? 1 : this.floorAlert.gold));
+    if (this.isTower) gold = Math.round(gold * (1 + CONFIG.tower.goldPerFloor * this.s.segment) * (node === 'arena' ? 1 : this.floorAlert.gold));
     gold = Math.round(gold * this.diff.gold * (this.s.custom?.rules.goldMul ?? 1));
     this.s.nextFx = undefined; // 技能加成只对这一场有效
     this.s.gold += gold;
@@ -1086,7 +1088,8 @@ export class Game {
     // 爬塔：阵上伙伴获得经验（赢：野怪 1、精英 2、守层者 3；输也有 1 点）
     // 楼层越高经验越多
     const fl = Math.floor(this.s.segment / 2);
-    const unitXp = this.isTower ? (!won ? 1 + fl : node === 'arena' ? 5 + fl * 2 : node === 'elite' ? 3 + fl : 2 + fl) : undefined;
+    const TX = CONFIG.tower;
+    const unitXp = this.isTower ? (!won ? TX.xpLose + fl : node === 'arena' ? TX.xpBoss + fl * 2 : node === 'elite' ? TX.xpElite + fl : TX.xpWild + fl) : undefined;
     const unitUps = unitXp ? this.grantUnitXp(unitXp) : undefined;
     this.s.phase = { kind: 'reward', node, won, gold, exp, capture, relics, trophy, confLost, levelUps, unitUps, unitXp, partialPct: partial?.pct };
   }
@@ -1849,8 +1852,8 @@ export class Game {
       u.lv ??= 1;
       u.xp = (u.xp ?? 0) + n;
       let up = false;
-      while (u.lv < UNIT_MAX_LV && u.xp >= unitXpNeed(u.lv)) { u.xp -= unitXpNeed(u.lv); u.lv++; up = true; }
-      if (u.lv >= UNIT_MAX_LV) u.xp = 0;
+      while (u.lv < unitMaxLv() && u.xp >= unitXpNeed(u.lv)) { u.xp -= unitXpNeed(u.lv); u.lv++; up = true; }
+      if (u.lv >= unitMaxLv()) u.xp = 0;
       if (up) ups.push(`${partnerDef(u.defId).name} 升到 Lv${u.lv}`);
     }
     return ups;
@@ -1929,7 +1932,7 @@ export class Game {
     if (ph.kind !== 'battle' || (ph.node !== 'wild' && ph.node !== 'elite')) return 0;
     const R = CONFIG.reward;
     let gold = (ph.node === 'elite' ? R.eliteGold : R.wildGold) + Math.floor(this.s.segment * R.goldPerSegment);
-    if (this.isTower) gold = Math.round(gold * (1 + 0.08 * this.s.segment) * this.floorAlert.gold);
+    if (this.isTower) gold = Math.round(gold * (1 + CONFIG.tower.goldPerFloor * this.s.segment) * this.floorAlert.gold);
     return Math.round(gold * this.diff.gold);
   }
 

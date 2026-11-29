@@ -56,6 +56,47 @@ export const DEFAULT_CONFIG = {
     arenaWinExp: 3,
     arenaLoseExp: 2,
   },
+  /** 爬塔模式 */
+  tower: {
+    /** 每层敌人强度增长（野怪 / 精英 / 塔主都按这个基准） */
+    floorSlope: 1.0,
+    wildPower: -0.55,
+    elitePower: 0.1,
+    bossPower: 0.7,
+    /** 本层每打一场，怪物强度 +，上限；金币 -，最低 */
+    alertPerFight: 0.06,
+    alertCap: 0.45,
+    goldDropPerFight: 0.08,
+    goldMin: 0.5,
+    /** 每层金币 +%、商品价格 +% */
+    goldPerFloor: 0.08,
+    pricePerFloor: 0.06,
+    /** 伙伴经验：野怪 / 精英 / 塔主 / 输了，每两层再 +1（塔主 +2） */
+    xpWild: 2,
+    xpElite: 3,
+    xpBoss: 5,
+    xpLose: 1,
+    /** 伙伴每级效果 +%、最高等级 */
+    levelPct: 6,
+    maxLevel: 15,
+    /** 高塔威压：从第几层后开始；效果加成 = 线性 × 超出层数 + 平方 × 超出层数² */
+    pressFrom: 8,
+    pressLinear: 10,
+    pressQuad: 1.0,
+    /** 敌人血量每层 ×，从第几层开始 */
+    hpGrowth: 1.08,
+    hpFrom: 7,
+    /** 好品质出现率：基础 + 每层，最高 */
+    goldQualBase: 0.01,
+    goldQualPer: 0.013,
+    goldQualMax: 0.22,
+    purpleQualBase: 0.04,
+    purpleQualPer: 0.022,
+    purpleQualMax: 0.32,
+    blueQualBase: 0.18,
+    blueQualPer: 0.025,
+    blueQualMax: 0.42,
+  },
   shop: {
     /** 从第几段旅程起，商店可能出售 ★2 / ★3 伙伴 */
     star2FromSegment: 2,

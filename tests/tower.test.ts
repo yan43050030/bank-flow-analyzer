@@ -147,6 +147,7 @@ describe('floor alert cap', () => {
     const g = Game.newRun('keeper', 81, { mode: 'tower' });
     g.s.floorFights = 50;
     expect(g.floorAlert.power).toBe(FLOOR_ALERT_CAP);
+    void FLOOR_ALERT_CAP;
     expect(g.floorAlert.capped).toBe(true);
     expect(g.floorAlert.gold).toBe(0.5);
     // 精英：本层基准 +0.1 + 上限，仍低于塔主的 +0.7

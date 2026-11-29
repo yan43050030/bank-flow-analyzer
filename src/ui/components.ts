@@ -3,7 +3,7 @@ import { RACE_INFO, partnerDef } from '../data/partners';
 import { RELIC_MAP } from '../data/relics';
 import { COLS, ROWS, cellKey, defSpan } from '../core/grid';
 import { isTimeKind, mainKind, scaleAction, scaledCd } from '../core/stats';
-import { AFFIX_CFG, QUALITY_NAME, UNIT_MAX_LV, affixRoll, affixText, unitLevelPct, unitXpNeed, type Affix, type Quality } from '../core/affix';
+import { AFFIX_CFG, QUALITY_NAME, unitMaxLv, affixRoll, affixText, unitLevelPct, unitXpNeed, type Affix, type Quality } from '../core/affix';
 import { ENCHANT_BASE, enchantDesc, enchantName, enchantSlots, enchantsOf, type Ench } from '../core/enchant';
 import { KIND_CLASS, describe, sizeLabel, typeLabel } from './describe';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
@@ -243,7 +243,7 @@ export function affixLinesHTML(u: { qual?: number; affixes?: Affix[]; star: numb
   if (u.qual === undefined) return '';
   const q = u.qual as Quality;
   const lv = u.lv ?? 1;
-  const lvLine = `<div class="af-lv"><b>Lv${lv}</b><span>所有效果 +${unitLevelPct(lv)}%</span>${lv < UNIT_MAX_LV ? `<i class="af-xp" style="--r:${Math.round(((u.xp ?? 0) / unitXpNeed(lv)) * 100)}%"></i><small>经验 ${u.xp ?? 0}/${unitXpNeed(lv)}</small>` : '<small>满级</small>'}</div>`;
+  const lvLine = `<div class="af-lv"><b>Lv${lv}</b><span>所有效果 +${unitLevelPct(lv)}%</span>${lv < unitMaxLv() ? `<i class="af-xp" style="--r:${Math.round(((u.xp ?? 0) / unitXpNeed(lv)) * 100)}%"></i><small>经验 ${u.xp ?? 0}/${unitXpNeed(lv)}</small>` : '<small>满级</small>'}</div>`;
   return `<div class="dt-affix qual-${q}">${lvLine}<b>${QUALITY_NAME[q]}品质</b>${(u.affixes ?? []).map((a) => `<div class="af-line"><span>${esc(affixText(a))}</span><i class="af-roll" style="--r:${Math.round(affixRoll(a, q) * 100)}%"></i></div>`).join('') || '<div class="muted small">没有词条（在词条工坊提升品质可获得）</div>'}</div>`;
 }
 

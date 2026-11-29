@@ -2032,3 +2032,6 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .ai-mod small { color: var(--gold); font-size: 10px; }
 .ai-mi { width: 18px; height: 18px; border-radius: 4px; object-fit: cover; }
 .ai-over { display: flex; flex-direction: column; gap: 4px; align-items: center; width: 100%; }
+.ai-reset { margin-top: 10px; }
+.ai-reset .btn { display: inline-flex; flex-direction: column; align-items: center; height: auto; padding: 5px 8px; }
+.ai-reset .btn small { font-size: 9.5px; font-weight: 400; opacity: .75; }
