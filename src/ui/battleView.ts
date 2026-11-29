@@ -28,6 +28,8 @@ export interface BattleViewOpts {
   onDone: (won: boolean) => void;
   /** 主角台词：start 开战 / win / lose */
   onVoice?: (kind: 'start' | 'win' | 'lose') => void;
+  /** 这场战斗的金币奖励：分 5 份挂在敌人血条上，打到就点亮（输了也能拿到） */
+  loot?: number;
 }
 
 const SPEEDS = [1, 2, 4];
@@ -63,6 +65,9 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     }
   };
   const enemyUnlocked = unlockedSet(2 + o.enemyLevel);
+  // 金币挂在敌人血条上：20% / 40% / 60% / 80% / 100%
+  const lootPer = o.loot ? Math.round(o.loot / 5) : 0;
+  let lootLit = 0;
   root.innerHTML = `<div class="battle"${bgStyle('battle')}>
     ${heroBarHTML(o.enemy, 1, o.enemyLevel)}
     ${gridHTML(o.enemy.board, enemyUnlocked, { battle: true, side: 1, id: 'g1', live: liveOf(1) })}
@@ -93,6 +98,10 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   let raf = 0;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const grids = [el.querySelector('#g0') as HTMLElement, el.querySelector('#g1') as HTMLElement];
+  if (lootPer) {
+    const hp = bars[1].querySelector('.hp') as HTMLElement;
+    hp.insertAdjacentHTML('beforeend', `<span class="loot-pips">${[80, 60, 40, 20, 0].map((x, i) => `<i class="lp" data-i="${i}" style="left:${x}%" title="打到这里拿 ${lootPer} 金"></i>`).join('')}</span>`);
+  }
   audio.music(o.boss ? 'boss' : 'battle');
 
   el.querySelectorAll<HTMLButtonElement>('.spd').forEach((btn) =>
@@ -469,6 +478,26 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
 
   function handle(ev: BattleEvent) {
     switch (ev.type) {
+      case 'phase': {
+        // 首领第二形态：换上新阵容
+        const p2 = o.enemy.phase2!;
+        const g1 = el.querySelector('#g1') as HTMLElement;
+        const tmp = document.createElement('div');
+        tmp.innerHTML = gridHTML(p2.board, p2.cells ? new Set(p2.cells) : unlockedSet(2 + o.enemyLevel + 2), { battle: true, side: 1, id: 'g1', live: liveOf(1) });
+        g1.replaceWith(tmp.firstElementChild as HTMLElement);
+        tiles[1].clear();
+        el.querySelectorAll<HTMLElement>('#g1 .tile').forEach((t) => tiles[1].set(Number(t.dataset.uid), t));
+        grids[1] = el.querySelector('#g1') as HTMLElement;
+        (bars[1].querySelector('.h-name') as HTMLElement).innerHTML = `${esc(p2.name)} <small>第二形态</small>`;
+        const bn = document.createElement('div');
+        bn.className = 'banner phase2';
+        bn.textContent = '第二形态！';
+        el.appendChild(bn);
+        setTimeout(() => bn.remove(), 1800);
+        audio.play('levelup');
+        if (!reduced) el.animate([{ transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'none' }], { duration: 300, iterations: 2 });
+        break;
+      }
       case 'activate':
         act(ev.side, ev.uid);
         if (ev.via) tag(tiles[ev.side].get(ev.uid), ev.via === 'chain' ? '联动' : '连发', ev.via === 'chain' ? 'chain' : 'recast');
@@ -592,6 +621,15 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       const h = b.heroes[side];
       const bar = bars[side];
       const pct = Math.max(0, h.hp) / h.maxHp;
+      if (side === 1 && lootPer && !b.phase2Used) {
+        const lit = Math.min(5, Math.floor((1 - pct) * 5 + 1e-9));
+        while (lootLit < lit) {
+          const pip = bar.querySelector(`.lp[data-i="${lootLit}"]`) as HTMLElement | null;
+          pip?.classList.add('on');
+          lootLit++;
+          audio.play('coin');
+        }
+      }
       (bar.querySelector('.hp-fill') as HTMLElement).style.width = pct * 100 + '%';
       (bar.querySelector('.hp-chip') as HTMLElement).style.width = pct * 100 + '%';
       (bar.querySelector('.hp-txt') as HTMLElement).textContent = `${Math.max(0, h.hp)} / ${h.maxHp}`;

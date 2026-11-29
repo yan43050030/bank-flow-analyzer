@@ -124,7 +124,7 @@ export interface ShopItem {
 export type Phase =
   | { kind: 'map' }
   | { kind: 'battle'; node: NodeType; enemy: Loadout; enemyLevel: number; seed: number; ghost?: boolean; champion?: boolean }
-  | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number; skipped?: boolean; unitUps?: string[]; unitXp?: number }
+  | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number; skipped?: boolean; unitUps?: string[]; unitXp?: number; partialPct?: number }
   | { kind: 'shop'; items: ShopItem[]; refreshes: number; variant?: 'enchanter'; enchBought?: number }
   | { kind: 'event'; eventId: string; result?: string }
   | { kind: 'training'; done?: boolean }
@@ -910,6 +910,15 @@ export class Game {
       const spec = genEnemy(this.rng, power, 'arena', this.diff, this.pool, {
         bias, fixed: this.rng.pick([b.fixed, ...(b.alts ?? [])]), hpMul: b.hpMul * (1 - 0.1 * Math.min(3, this.s.bossLosses ?? 0)), relicIds: b.relics, look: { name: b.name, icon: b.icon, art: b.art, img: 'boss_' + b.id },
       });
+      // 第二形态：噩梦难度每章首领都有，困难难度只有最终首领
+      const lastCh = CHAPTERS.indexOf(this.chapter) === CHAPTERS.length - 1;
+      if (this.s.difficulty === 'nightmare' || (this.s.difficulty === 'hard' && lastCh)) {
+        const nm = this.s.difficulty === 'nightmare';
+        const p2 = genEnemy(this.rng, power + (nm ? 0.5 : 0.25), 'arena', this.diff, this.pool, {
+          bias, hpMul: b.hpMul * (nm ? 0.75 : 0.6), relicIds: [...b.relics, 'whetstone', 'hourglass'].filter((x, i, a) => a.indexOf(x) === i), look: { name: b.name + '·真身', icon: b.icon, art: b.art, img: 'boss_' + b.id },
+        });
+        spec.loadout.phase2 = this.asPhase2(p2.loadout);
+      }
       this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
       return;
     }
@@ -949,7 +958,21 @@ export class Game {
         if (q > 0) { u.qual = q; u.affixes = rollAffixes(this.rng, q); }
         if (press) u.affixes = [...(u.affixes ?? []), { k: 'power', v: press }];
       }
-      if (node === 'arena') spec.loadout.name = `第 ${this.floor} 层塔主 · ${spec.loadout.name}`;
+      if (node === 'arena') {
+        spec.loadout.name = `第 ${this.floor} 层塔主 · ${spec.loadout.name}`;
+        // 第二形态：噩梦难度每层塔主都有，困难难度每 5 层一次
+        if (this.s.difficulty === 'nightmare' || (this.s.difficulty === 'hard' && this.floor % 5 === 0)) {
+          const nm = this.s.difficulty === 'nightmare';
+          const p2 = genEnemy(this.rng, power + (nm ? 0.5 : 0.3), 'arena', this.diff, this.pool, { bias, hpMul: Math.pow(1.08, Math.max(0, this.s.segment - 6)) * (nm ? 0.75 : 0.6) });
+          for (const u of p2.loadout.board) {
+            const q = rollQual(this.rng, this.s.segment, 5);
+            u.qual = q; u.affixes = rollAffixes(this.rng, q);
+            if (press) u.affixes.push({ k: 'power', v: press });
+          }
+          p2.loadout.name = `第 ${this.floor} 层塔主·真身`;
+          spec.loadout.phase2 = this.asPhase2(p2.loadout);
+        }
+      }
     }
     this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
   }
@@ -970,6 +993,7 @@ export class Game {
     let gold = 0, exp = 0, trophy = false, confLost = false;
     let capture: string[] = [];
     let relics: string[] = [];
+    let partial: { gold: number; pct: number } | undefined;
     if (node === 'boss') {
       if (won) {
         trophy = true; this.s.trophies++; this.s.bosses = (this.s.bosses ?? 0) + 1; this.s.bossLosses = 0;
@@ -991,10 +1015,10 @@ export class Game {
       else { confLost = true; this.s.confidence--; gold = R.arenaLoseGold + segBonus; exp = R.arenaLoseExp; }
     } else if (node === 'elite') {
       if (won) { gold = R.eliteGold + segBonus; exp = R.eliteExp; relics = this.relicChoices(this.diff.relicChoices ?? 3); capture = captureOptions(this.rng, ph.enemy, 3, this.pool); }
-      else { confLost = true; this.s.confidence--; exp = 1; }
+      else { confLost = true; this.s.confidence--; exp = 1; partial = this.partialGold(R.eliteGold + segBonus); gold = partial.gold; }
     } else {
       if (won) { gold = R.wildGold + segBonus; exp = R.wildExp; capture = captureOptions(this.rng, ph.enemy, 3, this.pool); }
-      else { confLost = true; this.s.confidence--; exp = 1; }
+      else { confLost = true; this.s.confidence--; exp = 1; partial = this.partialGold(R.wildGold + segBonus); gold = partial.gold; }
     }
     if (this.isTower) gold = Math.round(gold * (1 + 0.08 * this.s.segment) * (node === 'arena' ? 1 : this.floorAlert.gold));
     gold = Math.round(gold * this.diff.gold);
@@ -1006,7 +1030,7 @@ export class Game {
     const fl = Math.floor(this.s.segment / 2);
     const unitXp = this.isTower ? (!won ? 1 + fl : node === 'arena' ? 5 + fl * 2 : node === 'elite' ? 3 + fl : 2 + fl) : undefined;
     const unitUps = unitXp ? this.grantUnitXp(unitXp) : undefined;
-    this.s.phase = { kind: 'reward', node, won, gold, exp, capture, relics, trophy, confLost, levelUps, unitUps, unitXp };
+    this.s.phase = { kind: 'reward', node, won, gold, exp, capture, relics, trophy, confLost, levelUps, unitUps, unitXp, partialPct: partial?.pct };
   }
 
   gainExp(n: number): number {
@@ -1839,6 +1863,32 @@ export class Game {
       return `${name}提升到${['普通', '精良', '史诗', '传说'][nq]}，并和另一张合成升星！`;
     }
     return `${name}提升到${['普通', '精良', '史诗', '传说'][nq]}`;
+  }
+
+  /** 当前野怪 / 精英战的金币奖励（战斗画面把它分 5 份挂在敌人血条上） */
+  battleLoot(): number {
+    const ph = this.s.phase;
+    if (ph.kind !== 'battle' || (ph.node !== 'wild' && ph.node !== 'elite')) return 0;
+    const R = CONFIG.reward;
+    let gold = (ph.node === 'elite' ? R.eliteGold : R.wildGold) + Math.floor(this.s.segment * R.goldPerSegment);
+    if (this.isTower) gold = Math.round(gold * (1 + 0.08 * this.s.segment) * this.floorAlert.gold);
+    return Math.round(gold * this.diff.gold);
+  }
+
+  /** 第二形态的伙伴编号错开，免得和第一形态混在一起 */
+  private asPhase2(lo: Loadout): Loadout {
+    return { ...lo, board: lo.board.map((u) => ({ ...u, uid: u.uid + 500 })) };
+  }
+
+  /** 输了也有金币：金币分成 5 份放在敌人 20% / 40% / 60% / 80% / 100% 生命处，打到哪就拿到哪 */
+  private partialGold(full: number): { gold: number; pct: number } {
+    const ph = this.s.phase;
+    if (ph.kind !== 'battle') return { gold: 0, pct: 0 };
+    const b = new Battle(this.playerLoadout(), ph.enemy, ph.seed);
+    b.runToEnd();
+    const h = b.heroes[1];
+    const pct = Math.max(0, Math.min(1, 1 - Math.max(0, h.hp) / h.maxHp));
+    return { gold: Math.round((full * Math.floor(pct * 5)) / 5), pct: Math.round(pct * 100) };
   }
 
   /** 失去最弱的一个伙伴（至少留一个在阵上），返回名字 */

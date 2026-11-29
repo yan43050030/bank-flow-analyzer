@@ -637,7 +637,8 @@ export class App {
         const lines = [
           ph.trophy ? '<li class="good">🏆 获得一座奖杯！</li>' : '',
           ph.confLost ? '<li class="bad">💔 信心 -1</li>' : '',
-          ph.gold ? `<li>🪙 +${ph.gold} 金币</li>` : '',
+          ph.gold ? `<li>🪙 +${ph.gold} 金币${!ph.won && ph.partialPct !== undefined ? `（打掉了敌人 ${ph.partialPct}% 生命）` : ''}</li>` : '',
+          !ph.won && ph.partialPct !== undefined && !ph.gold ? `<li class="muted">只打掉敌人 ${ph.partialPct}% 生命，没拿到金币（每打掉 20% 拿 1 份）</li>` : '',
           ph.exp ? `<li>📘 +${ph.exp} 经验</li>` : '',
           ph.levelUps ? `<li class="good">⬆ 升级到 Lv${s.level}，解锁新格子！</li>` : '',
           ph.unitXp ? `<li>✦ 阵上伙伴经验 +${ph.unitXp}</li>` : '',
@@ -766,6 +767,7 @@ export class App {
     let result: boolean | null = null;
     this.stopBattle = mountBattle(this.root.querySelector('.battle-root') as HTMLElement, {
       boss: !!rec.enemy.img?.startsWith('boss_') || /冠军阵容|^传说·/.test(rec.enemy.name),
+      loot: replay ? 0 : this.game?.battleLoot() ?? 0,
       player: rec.player,
       enemy: rec.enemy,
       playerUnlocked: new Set(rec.playerCells),

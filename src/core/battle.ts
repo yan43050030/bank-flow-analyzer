@@ -80,6 +80,7 @@ export class Battle {
   constructor(a: Loadout, b: Loadout, seed: number) {
     this.rng = new Rng(seed);
     this.cells = [a.cells ? new Set(a.cells) : unlockedSet(15), b.cells ? new Set(b.cells) : unlockedSet(15)];
+    this.lo = [a, b];
     this.heroes = [this.makeHero(a), this.makeHero(b)];
     this.units = [this.makeUnits(a, 0), this.makeUnits(b, 1)];
     this.start();
@@ -351,7 +352,7 @@ export class Battle {
         }
       }
     }
-    if (this.t >= FATIGUE_START) {
+    if (this.t - this.phaseT >= FATIGUE_START) {
       this.fatigueTimer += dt;
       if (this.fatigueTimer >= 1 - 1e-9) {
         this.fatigueTimer -= 1;
@@ -361,14 +362,42 @@ export class Battle {
     }
   }
 
+  /** 双方的阵容（第二形态用） */
+  private lo: [Loadout, Loadout];
+  /** 进入第二形态的时间（疲劳从这时重新计时） */
+  phaseT = 0;
+  phase2Used = false;
+
+  /** 首领第二形态：满血复活，换上新阵容 */
+  private enterPhase2() {
+    const p2 = this.lo[1].phase2!;
+    this.phase2Used = true;
+    this.phaseT = this.t;
+    this.fatigueN = 0;
+    this.fatigueTimer = 0;
+    this.heroes[1] = this.makeHero(p2);
+    this.cells[1] = p2.cells ? new Set(p2.cells) : unlockedSet(15);
+    this.units[1] = this.makeUnits(p2, 1);
+    // 我方的伙伴清掉对旧敌人的减益不变；新阵容执行开战效果
+    const h = this.heroes[1];
+    if (h.fx.startShield) this.addShield(1, Math.round(h.fx.startShield * (1 + (h.fx.shieldPct ?? 0) / 100)), -1);
+    if (h.fx.startRegen) h.regen += h.fx.startRegen;
+    for (const u of this.units[1]) for (const tr of u.triggers) if (tr.on === 'battleStart' && tr.buffs) this.applyBuffs(u, tr.buffs);
+    this.emit({ t: this.t, type: 'phase', side: 1, name: p2.name });
+  }
+
   private checkEnd() {
     if (this.over) return;
     const [a, b] = this.heroes;
+    if (b.hp <= 0 && a.hp > 0 && this.lo[1].phase2 && !this.phase2Used) {
+      this.enterPhase2();
+      return;
+    }
     let winner: Side | null = null;
     if (a.hp <= 0 || b.hp <= 0) {
       if (a.hp <= 0 && b.hp <= 0) winner = a.hp > b.hp ? 0 : 1;
       else winner = a.hp <= 0 ? 1 : 0;
-    } else if (this.t >= MAX_TIME) {
+    } else if (this.t - this.phaseT >= MAX_TIME) {
       winner = a.hp / a.maxHp > b.hp / b.maxHp ? 0 : 1;
     }
     if (winner !== null) {
