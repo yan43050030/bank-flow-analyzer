@@ -9,6 +9,7 @@ import { KIND_CLASS, describe, sizeLabel, typeLabel } from './describe';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
 import { IMAGES } from '../data/images';
 import { liveStatsOf } from '../core/preview';
+import { rate, TYPE_INFO } from '../core/rating';
 
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -160,7 +161,7 @@ export function detailHTML(defId: string, star: Star, opts: { enchant?: string; 
   const tabs = ([1, 2, 3] as Star[]).map((s) => `<label for="dts${n}-${s}" class="t${s}">${stars(s)}${s === star && opts.owned ? '<small>当前</small>' : ''}</label>`).join('');
   const panels = ([1, 2, 3] as Star[]).map((s) => {
     const d = describe(def, s);
-    return `<div class="p${s}">${d.cd !== undefined ? `<div class="dt-cd">⏱ 冷却 ${d.cd} 秒</div>` : ''}<ul>${d.lines.map((l) => `<li>${richText(l)}</li>`).join('')}</ul></div>`;
+    return `<div class="p${s}">${d.cd !== undefined ? `<div class="dt-cd">⏱ 冷却 ${d.cd} 秒</div>` : ''}<ul>${d.lines.map((l) => `<li>${richText(l)}</li>`).join('')}</ul>${ratingHTML(defId, s)}</div>`;
   }).join('');
   return `<div class="detail compact">
     <div class="dt-top">
@@ -221,6 +222,20 @@ export function bgStyle(name: string) {
   const src = pickBg(name);
   // 用完整地址：CSS 变量里的相对路径会按样式表目录解析，导致找不到图
   return src ? ` style="--bg-img:url('${new URL(src, location.href).href}')" data-bg="1"` : '';
+}
+
+/** 强度分（1 = 每秒 1 点伤害）：详情页显示 */
+export function ratingHTML(defId: string, star: Star): string {
+  const def = partnerDef(defId);
+  if (def.token) return '';
+  try {
+    const r = rate(defId, star);
+    const T = TYPE_INFO[r.type];
+    const cls = r.verdict === '标准' ? 'ok' : r.verdict === '偏强' ? 'hi' : 'lo';
+    return `<div class="dt-rate"><b>强度 ${r.score}</b><small>（每秒伤害当量）</small> <span class="rt-type" title="${esc(T.note)}">${T.icon} ${T.name}</span>${r.peak !== undefined ? ` <span class="rt-peak">${r.type === 'cross' ? '成长后' : '长战斗'} ${r.peak}</span>` : ''}<div class="rt-sub">${r.price} 金 · 每金 ${r.perGold}（目标 ${r.target}）<span class="rt-v ${cls}">${r.verdict}</span></div></div>`;
+  } catch {
+    return '';
+  }
 }
 
 /** 紧凑伙伴卡（商店 / 奖励并排显示），点图看详情 */

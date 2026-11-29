@@ -2079,3 +2079,10 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .ai-memt { flex: 1; min-width: 0; }
 .ai-memtag { flex: none; font-size: 10px; padding: 1px 5px; border-radius: 6px; background: #444; color: #ddd; }
 .ai-memtag.user { background: #6a4a12; color: #ffd27a; } .ai-memtag.ai { background: #2c3f6e; color: #a9c8ff; }
+/* 强度分 */
+.dt-rate { margin-top: 6px; padding: 5px 8px; border-radius: 8px; background: rgba(255,255,255,.05); font-size: 12px; line-height: 1.5; }
+.dt-rate b { color: var(--gold); font-size: 13px; }
+.dt-rate small { color: var(--muted); }
+.rt-type, .rt-peak { display: inline-block; padding: 0 5px; border-radius: 6px; background: rgba(255,255,255,.08); font-size: 11px; }
+.rt-sub { color: var(--muted); font-size: 11px; }
+.rt-v { margin-left: 6px; font-weight: 700; } .rt-v.ok { color: #7dff9a; } .rt-v.hi { color: #ff9a6a; } .rt-v.lo { color: #8fb7ff; }

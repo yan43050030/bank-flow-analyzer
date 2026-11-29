@@ -3,7 +3,8 @@ import { CONFIG } from '../core/config';
 import { ENCHANT_CFG } from '../core/enchant';
 import { applyTuning, defaultPath, getPath, numericLeaves, partnerBase, setPath, type Tuning } from '../core/tuning';
 import { PARTNERS, PARTNER_MAP, RACE_INFO } from '../data/partners';
-import { allPartnerScores, budgetCheck, simulate } from '../core/balance';
+import { budgetCheck, simulate } from '../core/balance';
+import { rateAll, TYPE_INFO } from '../core/rating';
 import { KIND_NAME } from './describe';
 import { esc } from './components';
 
@@ -168,8 +169,8 @@ export function mountTuner(root: HTMLElement, onBack: () => void) {
         return render();
       case 'scores':
         return later('计算中……（每个伙伴各打几场标准测试）', () => {
-          const rows = allPartnerScores().sort((a, b) => b.perGold - a.perGold);
-          return `<table class="tn-table"><tr><th>伙伴</th><th>格</th><th>价</th><th>贡献</th><th>每格</th><th>每金</th></tr>${rows.map((r) => `<tr><td>${esc(r.name)} <small>${RACE_INFO[r.race].name}T${r.tier}</small></td><td>${r.cells}</td><td>${r.price}</td><td>${r.value}</td><td>${r.perCell}</td><td>${r.perGold}</td></tr>`).join('')}</table><p class="muted small">贡献 = 加入标准阵容后 30 秒内多打出的伤害 + 少承受的伤害。每金差距过大说明定价或数值需要调整。</p>`;
+          const rows = rateAll(1);
+          return `<table class="tn-table"><tr><th>伙伴</th><th>类型</th><th>强度</th><th>价</th><th>每金</th><th>目标</th><th></th></tr>${rows.map((r) => `<tr><td>${esc(r.name)} <small>T${r.tier}</small></td><td>${TYPE_INFO[r.type].icon}${TYPE_INFO[r.type].name}</td><td>${r.score}${r.peak !== undefined ? `<small>→${r.peak}</small>` : ''}</td><td>${r.price}</td><td>${r.perGold}</td><td>${r.target}</td><td class="${r.verdict === '标准' ? 'good' : 'bad'}">${r.verdict}</td></tr>`).join('')}</table><p class="muted small">强度 = 20 秒标准战斗里的等效每秒伤害（1 = 每秒 1 点伤害；剧毒、燃烧、护甲、治疗、加速、控制都换算成伤害）。每金强度在目标 ±20% 以内算标准；目标按品质和类型定（成长型、联动型、经济型打折）。箭头后面是长战斗 / 成长后的强度。详见 docs/balance-standard.md。</p>`;
         });
       case 'sim': {
         const d = (root.querySelector('[data-simdiff]') as HTMLSelectElement).value as 'easy' | 'normal' | 'hard' | 'nightmare';

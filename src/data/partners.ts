@@ -330,13 +330,13 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'cinder_wyrm', name: '灰烬飞龙', icon: '🐉', art: 'wyvern', race: 'dragon', size: 'm', orient: 'h', tier: 2, cd: 7, styles: ['burn'],
-    actions: [{ kind: 'burn', value: 7 }],
+    actions: [{ kind: 'burn', value: 8 }],
     triggers: [{ on: 'battleStart', buffs: [{ stat: 'burn', amount: 2, target: 'adjacent', raceFilter: 'dragon' }] }],
     flavor: '它掠过的地方灰烬不散，身边的龙吐息也更旺。',
   },
   {
     id: 'scale_guard', name: '炎鳞守卫', icon: '🛡️', art: 'hydra', race: 'dragon', size: 'm', orient: 'v', tier: 2, cd: 8, styles: ['burn', 'mixed'],
-    actions: [{ kind: 'shield', value: 18 }, { kind: 'burn', value: 5 }],
+    actions: [{ kind: 'shield', value: 22 }, { kind: 'burn', value: 6 }],
     flavor: '鳞片烧得发红，挡住刀剑的同时把热浪推回去。',
   },
   {
@@ -347,7 +347,7 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'flame_boar', name: '焰鬃野猪', icon: '🐗', art: 'bear-head', race: 'beast', size: 'm', orient: 'h', tier: 2, cd: 7, styles: ['attack', 'burn'],
-    actions: [{ kind: 'attack', value: 16 }, { kind: 'burn', value: 3 }],
+    actions: [{ kind: 'attack', value: 22 }, { kind: 'burn', value: 4 }],
     flavor: '鬃毛一抖就是一片火星，撞上来的时候连带着烧。',
   },
   {
@@ -357,27 +357,27 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'furnace_bot', name: '熔炉机甲', icon: '🏭', art: 'steam', race: 'mech', size: 'm', orient: 'v', tier: 2, cd: 8, styles: ['burn', 'mixed'],
-    actions: [{ kind: 'burn', value: 6 }, { kind: 'shield', value: 8 }],
+    actions: [{ kind: 'burn', value: 8 }, { kind: 'shield', value: 12 }],
     flavor: '胸口是一座小熔炉，敞开炉门就是一阵热浪。',
   },
   {
-    id: 'spore_cap', name: '孢子菇', icon: '🍄', art: 'mushroom-gills', race: 'plant', size: 's', orient: 'h', tier: 1, cd: 6, styles: ['poison'],
+    id: 'spore_cap', name: '孢子菇', icon: '🍄', art: 'mushroom-gills', race: 'plant', size: 's', orient: 'h', tier: 1, cd: 8, styles: ['poison'],
     actions: [{ kind: 'poison', value: 2 }],
     flavor: '轻轻一碰就喷出一团绿雾。',
   },
   {
     id: 'venom_lily', name: '毒百合', icon: '🌺', art: 'rose', race: 'plant', size: 'm', orient: 'v', tier: 2, cd: 7, styles: ['poison', 'regen'],
-    actions: [{ kind: 'poison', value: 3 }, { kind: 'regen', value: 2 }],
+    actions: [{ kind: 'poison', value: 4 }, { kind: 'regen', value: 2 }],
     flavor: '花香让同伴精神一振，也让敌人头晕目眩。',
   },
   {
-    id: 'viper', name: '蝮蛇', icon: '🐍', art: 'snake', race: 'beast', size: 's', orient: 'h', tier: 1, cd: 5, styles: ['attack', 'poison'],
-    actions: [{ kind: 'attack', value: 4 }, { kind: 'poison', value: 2 }],
+    id: 'viper', name: '蝮蛇', icon: '🐍', art: 'snake', race: 'beast', size: 's', orient: 'h', tier: 1, cd: 6, styles: ['attack', 'poison'],
+    actions: [{ kind: 'attack', value: 3 }, { kind: 'poison', value: 1 }],
     flavor: '咬一口不疼，疼的是之后。',
   },
   {
     id: 'blight_wisp', name: '瘴灵', icon: '👻', art: 'ghost', race: 'spirit', size: 's', orient: 'h', tier: 2, cd: 6, styles: ['poison', 'tempo'],
-    actions: [{ kind: 'poison', value: 4 }, { kind: 'slow', value: 0.6, sel: 'random' }],
+    actions: [{ kind: 'poison', value: 2 }, { kind: 'slow', value: 0.6, sel: 'random' }],
     flavor: '飘过之处空气发绿，连时间都变得黏稠。',
   },
   {
