@@ -90,7 +90,7 @@ export function mountTuner(root: HTMLElement, onBack: () => void) {
       <details open><summary>测试工具</summary>
         <div class="tn-tools">
           <button class="btn" data-tn="scores">伙伴强度榜</button>
-          <select data-simdiff><option value="easy">简单</option><option value="normal" selected>普通</option><option value="hard">困难</option><option value="nightmare">噩梦</option></select>
+          <select data-simdiff><option value="easy">简单</option><option value="normal" selected>普通</option><option value="hard">困难</option><option value="nightmare">噩梦</option><option value="hell">地狱</option></select>
           <select data-simmode><option value="classic">经典</option><option value="story">故事</option></select>
           <button class="btn" data-tn="sim">模拟 30 局</button>
           <button class="btn" data-tn="export">导出</button>
@@ -173,7 +173,7 @@ export function mountTuner(root: HTMLElement, onBack: () => void) {
           return `<table class="tn-table"><tr><th>伙伴</th><th>类型</th><th>强度</th><th>价</th><th>每金</th><th>目标</th><th></th></tr>${rows.map((r) => `<tr><td>${esc(r.name)} <small>T${r.tier}</small></td><td>${TYPE_INFO[r.type].icon}${TYPE_INFO[r.type].name}</td><td>${r.score}${r.peak !== undefined ? `<small>→${r.peak}</small>` : ''}</td><td>${r.price}</td><td>${r.perGold}</td><td>${r.target}</td><td class="${r.verdict === '标准' ? 'good' : 'bad'}">${r.verdict}</td></tr>`).join('')}</table><p class="muted small">强度 = 20 秒标准战斗里的等效每秒伤害（1 = 每秒 1 点伤害；剧毒、燃烧、护甲、治疗、加速、控制都换算成伤害）。每金强度在目标 ±20% 以内算标准；目标按品质和类型定（成长型、联动型、经济型打折）。箭头后面是长战斗 / 成长后的强度。详见 docs/balance-standard.md。</p>`;
         });
       case 'sim': {
-        const d = (root.querySelector('[data-simdiff]') as HTMLSelectElement).value as 'easy' | 'normal' | 'hard' | 'nightmare';
+        const d = (root.querySelector('[data-simdiff]') as HTMLSelectElement).value as 'easy' | 'normal' | 'hard' | 'nightmare' | 'hell';
         const m = (root.querySelector('[data-simmode]') as HTMLSelectElement).value as 'classic' | 'story';
         return later('机器人正在打 30 局……', () => {
           const r = simulate(30, d, undefined, 1, m);

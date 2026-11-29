@@ -19,8 +19,9 @@ export interface Achievement {
 export const ACHIEVEMENTS: Achievement[] = [
   { id: 'first_win', name: '初次凯旋', desc: '第一次通关（任意模式）', check: (c) => c.won },
   { id: 'story_clear', name: '点灯人', desc: '通关故事模式', check: (c) => c.won && c.g.isStory },
-  { id: 'hard_win', name: '迎难而上', desc: '在困难或噩梦难度通关', check: (c) => c.won && (c.g.s.difficulty === 'hard' || c.g.s.difficulty === 'nightmare') },
-  { id: 'nightmare_win', name: '噩梦行者', desc: '在噩梦难度通关', check: (c) => c.won && c.g.s.difficulty === 'nightmare' },
+  { id: 'hard_win', name: '迎难而上', desc: '在困难或更高难度通关', check: (c) => c.won && (c.g.s.difficulty === 'hell' || c.g.s.difficulty === 'hard' || c.g.s.difficulty === 'nightmare') },
+  { id: 'nightmare_win', name: '噩梦行者', desc: '在噩梦或地狱难度通关', check: (c) => c.won && (c.g.s.difficulty === 'nightmare' || c.g.s.difficulty === 'hell') },
+  { id: 'hell_win', name: '地狱归来', desc: '在地狱难度通关', check: (c) => c.won && c.g.s.difficulty === 'hell' },
   { id: 'champion', name: '弑冠者', desc: '击败一支冠军阵容', check: (c) => !!c.g.s.championBeaten },
   { id: 'daily', name: '今日事今日毕', desc: '通关一次每日挑战', check: (c) => c.won && !!c.g.s.daily },
   { id: 'flawless', name: '信心满满', desc: '以满信心通关', check: (c) => c.won && c.g.s.confidence >= 5 },

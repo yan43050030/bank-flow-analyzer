@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Battle } from '../src/core/battle';
 import { Game } from '../src/core/run';
 import type { Loadout } from '../src/core/types';
+import { SEGMENTS_PER_CHAPTER } from '../src/data/story';
 
 const lo = (name: string, hp: number, ids: string[], uid0 = 1): Loadout => ({
   name, icon: '', maxHp: hp, effects: [], relicIds: [],
@@ -24,16 +25,16 @@ describe('boss second form', () => {
     expect(b2.events.some((e) => e.type === 'phase')).toBe(false);
   });
 
-  it('nightmare chapter bosses and hard final boss get a second form', () => {
-    const g = Game.newRun('keeper', 61, { mode: 'story', difficulty: 'nightmare' });
-    g.s.segment = 2; g.s.step = 3; g.s.options = ['boss']; g.s.phase = { kind: 'map' };
+  it('hell bosses from chapter 3, nightmare/hard only from chapter 4', () => {
+    const g = Game.newRun('keeper', 61, { mode: 'story', difficulty: 'hell' });
+    g.s.segment = 3 * SEGMENTS_PER_CHAPTER - 1; g.s.step = 3; g.s.options = ['boss']; g.s.phase = { kind: 'map' };
     g.chooseNode('boss');
     g.continueStory();
     const ph = g.s.phase as unknown as { kind: string; enemy: { phase2?: unknown } };
     expect(ph.kind).toBe('battle');
     expect(ph.enemy.phase2).toBeTruthy();
-    const h = Game.newRun('keeper', 62, { mode: 'story', difficulty: 'hard' });
-    h.s.segment = 2; h.s.step = 3; h.s.options = ['boss']; h.s.phase = { kind: 'map' };
+    const h = Game.newRun('keeper', 62, { mode: 'story', difficulty: 'nightmare' });
+    h.s.segment = 3 * SEGMENTS_PER_CHAPTER - 1; h.s.step = 3; h.s.options = ['boss']; h.s.phase = { kind: 'map' };
     h.chooseNode('boss'); h.continueStory();
     expect((h.s.phase as unknown as { enemy: { phase2?: unknown } }).enemy.phase2).toBeUndefined();
   });

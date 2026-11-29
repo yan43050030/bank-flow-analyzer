@@ -297,7 +297,7 @@ export class App {
         <div class="hs-row"><span></span><small class="muted">${(st.vsKind ?? 'arena') === 'arena' ? `每回合 ${VS_PREP_SECONDS} 秒备战（买伙伴、布阵，金币每回合重发），然后和对手对战；输的一方扣灯火，先扣完 ${VS_LAMP} 点灯火的输。` : `双方各自走经典模式的路线，每到一次奖杯擂台后和对手对决一场，输的扣灯火；先拿到奖杯的一方多 3 金。灯火扣完、或信心耗尽就输。`}</small></div>
         <div class="hs-row"><span>对手</span>${VS_LEVEL_NAME.map((n, i) => chip('vsai', String(i), (st.vsAi ?? 1) === i, '电脑·' + n)).join('')}${chip('vsai', '3', st.vsAi === 3, 'DeepSeek')}</div>
         ${st.vsAi === 3 ? `<div class="hs-row"><span></span><small class="muted">大模型对手：${(st.vsKind ?? 'arena') === 'arena' ? '每回合把局面发给 DeepSeek，由它决定买卖和站位。' : '每段旅程 DeepSeek 在后台定发展方向（主力种族、想要的伙伴），电脑照着走，不用等它。'}${this.meta.deepseekKey ? '已设置 API Key。' : '<b class="bad">还没有设置 API Key</b>，'}<button class="btn sm" data-act="deepseek">${this.meta.deepseekKey ? '修改 Key' : '去设置'}</button></small></div>` : ''}` : ''}
-        ${st.mode === 'versus' && (st.vsKind ?? 'arena') === 'arena' ? '' : `<div class="hs-row"><span>难度</span>${(['easy', 'normal', 'hard', 'nightmare'] as Difficulty[]).map((dd) => chip('diff', dd, st.difficulty === dd, CONFIG.difficulty[dd].name)).join('')}</div>`}
+        ${st.mode === 'versus' && (st.vsKind ?? 'arena') === 'arena' ? '' : `<div class="hs-row"><span>难度</span>${(['easy', 'normal', 'hard', 'nightmare', 'hell'] as Difficulty[]).map((dd) => chip('diff', dd, st.difficulty === dd, CONFIG.difficulty[dd].name)).join('')}</div>`}
         <div class="hs-row"><span>种族</span>${chip('rmode', 'all', rm === 'all', '全部')}${chip('rmode', 'rand4', rm === 'rand4', '随机4')}${chip('rmode', 'rand3', rm === 'rand3', '随机3')}${chip('rmode', 'custom', rm === 'custom', '自选')}</div>
         ${rm === 'custom' ? `<div class="hs-row"><span></span>${ALL_RACES.map((r) => chip('race', r, st.races.includes(r), RACE_INFO[r].name)).join('')}</div>` : ''}
         <div class="hs-row"><span>祝福</span>${chip('bless', '', !st.blessing, '无')}${BLESSINGS.filter((b) => (this.meta.ach ?? []).includes(b.ach)).map((b) => chip('bless', b.id, st.blessing === b.id, b.name)).join('') || '<small class="muted">完成成就解锁开局祝福</small>'}</div>
@@ -1019,7 +1019,7 @@ export class App {
       <p class="muted small">通关的阵容会自动保存。开启"冠军擂台"时，经典模式的最后一座擂台会随机对阵其中一支。分享给朋友阵容码，或点"上传"发到云端，之后的版本会把它收录为内置冠军。</p>
       <h4>本机（${mine.length}）</h4><ul class="champ-list">${mine.map(row).join('') || '<li class="muted small">还没有，通关一次就有了</li>'}</ul>
       <h4>内置（${BUILTIN_CHAMPIONS.length}）</h4>
-      ${(['easy', 'normal', 'hard', 'nightmare'] as Difficulty[]).map((d) => { const l = BUILTIN_CHAMPIONS.filter((c) => c.difficulty === d); return l.length ? `<p class="small muted">${dn(d)}（${l.length}）</p><ul class="champ-list">${l.map(row).join('')}</ul>` : ''; }).join('')}
+      ${(['easy', 'normal', 'hard', 'nightmare', 'hell'] as Difficulty[]).map((d) => { const l = BUILTIN_CHAMPIONS.filter((c) => c.difficulty === d); return l.length ? `<p class="small muted">${dn(d)}（${l.length}）</p><ul class="champ-list">${l.map(row).join('')}</ul>` : ''; }).join('')}
       ${mine.length ? '<button class="btn wide" data-act="champ-export-all">复制全部本机阵容码</button>' : ''}
       <h4>导入阵容码</h4><textarea id="champ-code" rows="2" placeholder="粘贴 HDQX1: 开头的阵容码"></textarea>
       <button class="btn wide" data-act="champ-import">导入</button>`);

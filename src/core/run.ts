@@ -992,6 +992,7 @@ export class Game {
     if (node === 'boss') power = end + 0.8 - 0.3 * Math.min(3, this.s.bossLosses ?? 0);
     // 连败保护：连输时下一个对手变弱（最多两档）
     power -= 0.35 * Math.min(2, this.s.loseStreak ?? 0);
+    if (this.isStory) power -= this.diff.storyEase ?? 0;
     const bias = this.isStory ? this.chapter.race : undefined;
     if (node === 'boss') {
       const b = this.chapter.boss;
@@ -1000,10 +1001,13 @@ export class Game {
       });
       // 第二形态：噩梦难度每章首领都有，困难难度只有最终首领
       const lastCh = this.chapters.indexOf(this.chapter) === this.chapters.length - 1;
-      if (this.s.difficulty === 'nightmare' || (this.s.difficulty === 'hard' && lastCh)) {
-        const nm = this.s.difficulty === 'nightmare';
-        const p2 = genEnemy(this.rng, power + (nm ? 0.5 : 0.25), 'arena', this.diff, this.pool, {
-          bias, hpMul: b.hpMul * (nm ? 0.75 : 0.6), relicIds: [...b.relics, 'whetstone', 'hourglass'].filter((x, i, a) => a.indexOf(x) === i), look: { name: b.name + '·真身', icon: b.icon, art: b.art, img: bossImg(b) },
+      const d = this.s.difficulty;
+      const chIdx = this.chapters.indexOf(this.chapter);
+      // 首领第二形态：困难、噩梦从第 4 章起，地狱从第 3 章起（地狱的真身更强）
+      if ((d === 'hell' && chIdx >= 2) || (d === 'nightmare' && chIdx >= 3) || (d === 'hard' && chIdx >= 3)) {
+        const nm = d === 'hell';
+        const p2 = genEnemy(this.rng, power + (nm ? 0.4 : 0.25), 'arena', this.diff, this.pool, {
+          bias, hpMul: b.hpMul * (nm ? 0.7 : 0.6), relicIds: [...b.relics, 'whetstone', 'hourglass'].filter((x, i, a) => a.indexOf(x) === i), look: { name: b.name + '·真身', icon: b.icon, art: b.art, img: bossImg(b) },
         });
         spec.loadout.phase2 = this.asPhase2(p2.loadout);
       }
@@ -1011,6 +1015,7 @@ export class Game {
       const tr = [...(b.traits ?? [])];
       if (this.s.difficulty === 'easy') tr.splice(1);
       if (this.s.difficulty === 'hard' || this.s.difficulty === 'nightmare') this.addTraits(tr, 1);
+      if (this.s.difficulty === 'hell') this.addTraits(tr, 1);
       spec.loadout.traits = tr;
       if (spec.loadout.phase2) spec.loadout.phase2.traits = [...tr];
       this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
@@ -1054,7 +1059,7 @@ export class Game {
     const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias });
     // 经典模式后期擂台：对手带首领技能（第 5 座起 1 个，最后一座 2 个；困难以上提前一座）
     if (node === 'arena' && !this.isStory) {
-      const hard = this.s.difficulty === 'hard' || this.s.difficulty === 'nightmare';
+      const hard = this.s.difficulty === 'hard' || this.s.difficulty === 'nightmare' || this.s.difficulty === 'hell';
       const k = this.s.trophies + (hard ? 1 : 0);
       // 第 6 座起 1 个技能、第 7 座 2 个（困难以上提前一座），避免第 5 座突然变难
       const n = k >= 6 ? 2 : k >= 5 ? 1 : 0;
@@ -1118,8 +1123,8 @@ export class Game {
       if (node === 'arena') {
         spec.loadout.name = `第 ${this.floor} 层塔主 · ${spec.loadout.name}`;
         // 第二形态：噩梦难度每层塔主都有，困难难度第 10 层起每 5 层一次
-        if (this.s.difficulty === 'nightmare' || (this.s.difficulty === 'hard' && this.floor >= 10 && this.floor % 5 === 0)) {
-          const nm = this.s.difficulty === 'nightmare';
+        if (this.s.difficulty === 'hell' || (this.s.difficulty === 'nightmare' && this.floor % 3 === 0) || (this.s.difficulty === 'hard' && this.floor >= 10 && this.floor % 5 === 0)) {
+          const nm = this.s.difficulty === 'nightmare' || this.s.difficulty === 'hell';
           const p2 = genEnemy(this.rng, power + (nm ? 0.5 : 0.3), 'arena', this.diff, this.pool, { bias, hpMul: Math.pow(CONFIG.tower.hpGrowth, Math.max(0, this.s.segment - (CONFIG.tower.hpFrom - 1))) * (nm ? 0.75 : 0.6) });
           for (const u of p2.loadout.board) {
             const q = Math.min(3, rollQual(this.rng, this.s.segment, 5) + (u.star - 1)) as Quality;

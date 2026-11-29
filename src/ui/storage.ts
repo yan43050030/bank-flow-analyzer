@@ -70,7 +70,7 @@ export interface Meta {
   deepseekKey?: string;
   lastCheck?: number;
   /** 上次开局选择 */
-  setup?: { mode: 'classic' | 'story' | 'versus' | 'tower'; vsKind?: 'arena' | 'race'; vsAi?: 0 | 1 | 2 | 3; difficulty: 'easy' | 'normal' | 'hard' | 'nightmare'; races: string[]; raceMode?: 'all' | 'rand3' | 'rand4' | 'custom'; blessing?: string };
+  setup?: { mode: 'classic' | 'story' | 'versus' | 'tower'; vsKind?: 'arena' | 'race'; vsAi?: 0 | 1 | 2 | 3; difficulty: 'easy' | 'normal' | 'hard' | 'nightmare' | 'hell'; races: string[]; raceMode?: 'all' | 'rand3' | 'rand4' | 'custom'; blessing?: string };
   /** 图鉴：拥有过的伙伴 */
   seen?: string[];
   storyWins?: number;
