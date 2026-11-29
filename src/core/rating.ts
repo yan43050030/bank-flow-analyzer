@@ -13,7 +13,7 @@ export const STD_SECONDS = 20;
 /** 换算表（20 秒标准战斗） */
 export const CONVERT = { poison: 10, burn: 2.5, shield: 0.7, heal: 0.8, regen: 0.8, controlSec: 2, hasteSec: 2 };
 /** 每金目标强度（按品质） */
-export const PER_GOLD_TARGET: Record<number, number> = { 1: 0.62, 2: 0.6, 3: 0.65 };
+export const PER_GOLD_TARGET: Record<number, number> = { 1: 0.45, 2: 0.46, 3: 0.48 };
 /** 允许偏差 */
 export const BAND = 0.2;
 
@@ -67,8 +67,20 @@ export function formulaScore(def: PartnerDef, star: Star): number {
 }
 
 // ───────── 模拟强度 ─────────
+/** 单卡测试的中性队友 */
 const ALLIES = ['mantis', 'iron_wolf'];
-const FOES = ['mantis', 'fire_fox', 'iron_wolf', 'toad'];
+/**
+ * 流派协同系数：单卡在中性阵容里测不出同流派抱团的加成（燃烧叠层、互相加速、控制连锁），
+ * 用"等评分队伍互相对抗"校准（scripts/team-duel.ts），让评分相同的队伍胜率接近 50%
+ */
+export const SYNERGY: Record<string, number> = { attack: 0.5, burn: 1.4, poison: 0.8, regen: 0.75, tempo: 1.05, mixed: 0.8 };
+export const styleOf = (def: PartnerDef) => {
+  const s = (def.styles ?? [])[0] ?? 'attack';
+  return s in SYNERGY ? s : 'attack';
+};
+/** 标准对手：接近中期实战（5 个 ★2，有攻击、燃烧、剧毒），这样防御和控制的价值才能体现出来 */
+const FOES = ['mantis', 'fire_fox', 'iron_wolf', 'toad', 'battle_mech'];
+const FOE_STAR: Star = 2;
 function team(ids: string[], uid0: number, extra?: Placed): Placed[] {
   const unl = unlockedSet(15);
   const out: Placed[] = [];
@@ -79,7 +91,7 @@ function team(ids: string[], uid0: number, extra?: Placed): Placed[] {
   }
   for (const id of ids) {
     const sp = findSpot(out, unl, id);
-    if (sp) out.push({ uid: uid++, defId: id, star: 1, r: sp[0], c: sp[1] });
+    if (sp) out.push({ uid: uid++, defId: id, star: uid0 >= 500 ? FOE_STAR : 1, r: sp[0], c: sp[1] });
   }
   return out;
 }
@@ -92,9 +104,10 @@ function run(mine: Placed[], secs: number, seed: number) {
 /** 加入标准阵容后，secs 秒内的平均"每秒价值" */
 function simScore(p: Placed, secs: number, seeds = 3): number {
   let v = 0;
+  const allies = ALLIES.filter((id) => id !== p.defId);
   for (let s = 1; s <= seeds; s++) {
-    const base = run(team(ALLIES, 1), secs, s);
-    const w = run(team(ALLIES, 1, p), secs, s);
+    const base = run(team(allies, 1), secs, s);
+    const w = run(team(allies, 1, p), secs, s);
     v += w.dealt - base.dealt + (base.taken - w.taken);
   }
   return Math.round((v / seeds / secs) * 100) / 100;
@@ -108,8 +121,12 @@ export interface Rating {
   type: RatingType;
   price: number;
   cells: number;
-  /** 强度分：20 秒平均 */
+  /** 强度分：20 秒平均每秒伤害当量 × 流派协同系数 */
   score: number;
+  /** 每秒伤害当量（未乘协同系数） */
+  raw: number;
+  /** 流派协同系数 */
+  syn: number;
   /** 峰值：战斗内成长看 38 秒平均，跨战斗成长看成长 4 次后 */
   peak?: number;
   /** 面板强度（公式） */
@@ -126,19 +143,21 @@ const cache = new Map<string, Rating>();
 
 export function rate(id: string, star: Star = 1): Rating {
   const def = partnerDef(id);
-  const key = id + star + JSON.stringify([def.cd, def.actions, def.triggers, def.price, def.starMult]);
+  const key = id + star + JSON.stringify(SYNERGY) + JSON.stringify([def.cd, def.actions, def.triggers, def.price, def.starMult]);
   const hit = cache.get(key);
   if (hit) return hit;
   const type = ratingType(def);
   const p: Placed = { uid: 0, defId: id, star, r: 0, c: 0 };
-  const score = simScore(p, STD_SECONDS);
+  const syn = SYNERGY[styleOf(def)];
+  const raw = simScore(p, STD_SECONDS);
+  const score = Math.round(raw * syn * 100) / 100;
   let peak: number | undefined;
-  if (type === 'growth') peak = simScore(p, 38);
+  if (type === 'growth') peak = Math.round(simScore(p, 38, 6) * syn * 100) / 100;
   if (type === 'cross') {
     // 预计再赢 4 场（擂台 2 场）后的强度
     const perm: Partial<Record<Stat, number>> = {};
     for (const t of def.triggers ?? []) if ((t.on === 'battleWin' || t.on === 'arenaWin') && t.buffs) for (const b of t.buffs) if (b.permanent && b.target === 'self') perm[b.stat] = (perm[b.stat] ?? 0) + b.amount * (t.on === 'arenaWin' ? 2 : 4);
-    peak = Object.keys(perm).length ? simScore({ ...p, perm }, STD_SECONDS) : simScore(p, 38);
+    peak = Math.round((Object.keys(perm).length ? simScore({ ...p, perm }, STD_SECONDS) : simScore(p, 38)) * syn * 100) / 100;
   }
   const price = basePrice(def) * (star === 1 ? 1 : star === 2 ? 2 : 4);
   const perGold = Math.round((score / price) * 100) / 100;
@@ -148,7 +167,7 @@ export function rate(id: string, star: Star = 1): Rating {
   // 跨战斗成长：成长满后也不能太强
   if (type === 'cross' && peak !== undefined && peak / price > PER_GOLD_TARGET[def.tier] * 1.5) verdict = '偏强';
   const cells = def.size === 's' ? 1 : def.size === 'm' ? 2 : 3;
-  const r: Rating = { id, name: def.name, tier: def.tier, star, type, price, cells, score, peak, formula: formulaScore(def, star), perGold, target, ratio, verdict };
+  const r: Rating = { id, name: def.name, tier: def.tier, star, type, price, cells, score, raw, syn, peak, formula: formulaScore(def, star), perGold, target, ratio, verdict };
   cache.set(key, r);
   return r;
 }

@@ -380,7 +380,8 @@ export class Battle {
           const dmg = Math.round(h.burn * (1 + (foeFx.burnPct ?? 0) / 100));
           const real = this.damageHero(side, dmg, 'burn', undefined, !!foeFx.burnPierce, false, true);
           this.creditDot(side, 'burn', real);
-          if (!(foeFx.burnKeep && this.rng.next() * 100 < foeFx.burnKeep)) h.burn -= 1;
+          // 每跳掉 1 层；超过 10 层时每跳掉 10%（避免大量叠层后伤害按平方暴涨）
+          if (!(foeFx.burnKeep && this.rng.next() * 100 < foeFx.burnKeep)) h.burn -= Math.max(1, Math.floor(h.burn * 0.1));
         }
       }
       if (tm.regen >= 1 - 1e-9) {

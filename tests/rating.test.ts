@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { rate, ratingType, formulaScore } from '../src/core/rating';
+import { rate, ratingType, formulaScore, SYNERGY } from '../src/core/rating';
 import { partnerDef } from '../src/data/partners';
 
 describe('strength rating (1 = 1 damage per second)', () => {
   it('a plain attacker scores about its damage per second', () => {
-    // 双刃螳螂：每 4 秒 4×2 = 每秒 2 点
-    expect(formulaScore(partnerDef('mantis'), 1)).toBe(2);
+    // 双刃螳螂：每 cd 秒 value×hits 伤害
+    const d = partnerDef('mantis');
+    const dps = (d.actions[0].value * (d.actions[0].hits ?? 1)) / d.cd!;
+    expect(formulaScore(d, 1)).toBeCloseTo(dps, 1);
     const r = rate('mantis', 1);
-    expect(r.score).toBeGreaterThan(1.5);
-    expect(r.score).toBeLessThan(3);
+    // 强度分 = 每秒伤害当量 × 流派协同系数（攻击 0.5）
+    expect(r.score).toBeGreaterThan(dps * SYNERGY.attack * 0.6);
+    expect(r.score).toBeLessThan(dps * SYNERGY.attack * 1.6);
     expect(r.type).toBe('stable');
   });
   it('classifies growth, cross-battle growth, economy and combo partners', () => {
