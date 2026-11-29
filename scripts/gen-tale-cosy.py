@@ -18,6 +18,10 @@ def main(path, only=None):
     os.makedirs(OUT, exist_ok=True)
     items = [i for i in json.load(open(path, encoding='utf-8')) if i['engine'] == 'cosy' and (not only or i['tale'] == only)]
     todo = [i for i in items if not os.path.exists(os.path.join(OUT, i['key'] + '.mp3'))]
+    # 每次最多生成多少段（分批跑，避免一次跑太久）；COSY_MAX=0 表示不限
+    cap = int(os.environ.get('COSY_MAX', '0'))
+    if cap > 0:
+        todo = todo[:cap]
     print(f'{len(items)} 段，待生成 {len(todo)}', flush=True)
     if not todo:
         return
