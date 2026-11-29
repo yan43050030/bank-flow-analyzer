@@ -369,6 +369,7 @@ export class Battle {
           let dmg = h.poison;
           // 炼毒师 Lv5：毒层 ≥20 时额外按最大生命比例伤害
           if (foeFx.poisonHpPct && h.poison >= 20) dmg += Math.round((h.maxHp * foeFx.poisonHpPct) / 100);
+          if (foeFx.poisonPct) dmg = Math.round(dmg * (1 + foeFx.poisonPct / 100));
           const real = this.damageHero(side, dmg, 'poison', undefined, true);
           this.creditDot(side, 'poison', real);
         }
@@ -377,9 +378,9 @@ export class Battle {
         tm.burn -= 0.5;
         if (h.burn > 0) {
           const dmg = Math.round(h.burn * (1 + (foeFx.burnPct ?? 0) / 100));
-          const real = this.damageHero(side, dmg, 'burn', undefined, false, false, true);
+          const real = this.damageHero(side, dmg, 'burn', undefined, !!foeFx.burnPierce, false, true);
           this.creditDot(side, 'burn', real);
-          h.burn -= 1;
+          if (!(foeFx.burnKeep && this.rng.next() * 100 < foeFx.burnKeep)) h.burn -= 1;
         }
       }
       if (tm.regen >= 1 - 1e-9) {
@@ -483,7 +484,8 @@ export class Battle {
     const n = Math.min(stacks, this.heroes[foe].burn);
     if (n <= 0) return;
     this.heroes[foe].burn -= n;
-    this.damageHero(foe, n * per, 'detonate', u, false, false, true);
+    const pct = this.heroes[u.side].fx.detonatePct ?? 0;
+    this.damageHero(foe, Math.round(n * per * (1 + pct / 100)), 'detonate', u, false, false, true);
   }
 
   private afterActivate(u: UnitState, depth: number, chain: Set<number>) {
@@ -609,6 +611,12 @@ export class Battle {
         break;
       case 'attack': {
         const dealt = this.damageHero(foe, v, 'attack', u, false, crit);
+        const ap = this.heroes[me].fx.attackPoison;
+        if (ap && !this.over) {
+          this.syncDot(foe, 'poison');
+          this.heroes[foe].poison += ap;
+          this.dotSrc[foe].poison.set(u, (this.dotSrc[foe].poison.get(u) ?? 0) + ap);
+        }
         const ls = this.heroes[me].fx.lifesteal ?? 0;
         if (ls > 0 && dealt > 0) {
           const h = this.heroes[me];

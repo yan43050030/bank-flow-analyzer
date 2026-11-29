@@ -262,7 +262,7 @@ export class App {
         <button class="hs-nav next" data-act="hero-nav" data-d="1" aria-label="下一个">›</button>
         <div class="hs-info">
           <h2 class="hs-name">${esc(h.name)} <small>❤ ${h.hp}</small></h2>
-          <p class="hs-line">${richText(h.desc)}</p>
+          <p class="hs-line">${richText(h.desc)}${h.race ? `<br><small class="good">绑定种族：${RACE_INFO[h.race].name}（每局必定出现，商店里更常见）</small>` : ""}</p>
           <p class="hs-line lv5">${richText(h.lv5)}</p>
           ${h.skill ? `<p class="hs-line skill"><b>技能「${esc(h.skill.name)}」</b>${richText(h.skill.desc)}（冷却 ${h.skill.cd}）</p>` : ''}
         </div>
@@ -1371,8 +1371,8 @@ export class App {
         const useLlm = st.mode === 'versus' && st.vsAi === 3;
         if (useLlm && !this.meta.deepseekKey) return this.act('deepseek', el);
         const versus = st.mode === 'versus' ? { kind: vsKind, aiLevel: (useLlm ? 2 : Math.min(2, st.vsAi ?? 1)) as 0 | 1 | 2, llm: useLlm } : undefined;
-        this.game = Game.newRun(this.ui.newHero!, undefined, { mode: versus ? (vsKind === 'arena' ? 'versus' : 'classic') : st.mode, difficulty: versus && vsKind === 'arena' ? 'normal' : st.difficulty, races, versus, championFight: !versus && st.mode === 'classic' && this.meta.championFight !== false, blessing: st.blessing && BLESSINGS.some((b) => b.id === st.blessing && (this.meta.ach ?? []).includes(b.ach)) ? st.blessing : undefined });
-        if (rm === 'rand3' || rm === 'rand4') setTimeout(() => this.toast('本局种族：' + races.map((r) => RACE_INFO[r].name).join('、')), 300);
+        this.game = Game.newRun(this.ui.newHero!, undefined, { mode: versus ? (vsKind === 'arena' ? 'versus' : 'classic') : st.mode, difficulty: versus && vsKind === 'arena' ? 'normal' : st.difficulty, races, raceRandom: rm === 'rand3' || rm === 'rand4', versus, championFight: !versus && st.mode === 'classic' && this.meta.championFight !== false, blessing: st.blessing && BLESSINGS.some((b) => b.id === st.blessing && (this.meta.ach ?? []).includes(b.ach)) ? st.blessing : undefined });
+        if (rm === 'rand3' || rm === 'rand4') setTimeout(() => this.toast('本局种族：' + this.game!.s.races.map((r) => RACE_INFO[r].name).join('、')), 300);
         this.meta.runs++;
         saveMeta(this.meta);
         this.ui = { mode: 'normal', toast: '', benchOpen: false };

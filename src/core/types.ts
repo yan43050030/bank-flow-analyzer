@@ -180,6 +180,11 @@ export interface RelicEffect {
   hastePct?: number; // 加速效果 +N%
   startFreezeAll?: number; // 开战冻结敌方全部伙伴 N 秒
   burnPct?: number; // 燃烧伤害 +N%
+  burnKeep?: number; // 燃烧每跳有 N% 几率不减层
+  burnPierce?: number; // 燃烧无视护甲（1 = 开）
+  detonatePct?: number; // 引爆伤害 +N%
+  poisonPct?: number; // 剧毒伤害 +N%
+  attackPoison?: number; // 每次直接攻击附带 N 层剧毒
   startEnemyBurn?: number; // 开战给敌方施加 N 层燃烧
 }
 
@@ -220,6 +225,8 @@ export interface HeroDef {
   lv5: string;
   effect: RelicEffect; // 被动按秘宝效果实现
   lv5Effect: RelicEffect;
+  /** 绑定种族：每局必定出现，商店里更常见 */
+  race?: Race;
   extraCellAt5?: boolean;
   skill: HeroSkill;
 }

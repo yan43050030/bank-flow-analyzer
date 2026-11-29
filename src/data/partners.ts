@@ -322,6 +322,64 @@ export const PARTNERS: PartnerDef[] = [
     actions: [{ kind: 'freeze', value: 1, sel: 'all' }, { kind: 'attack', value: 55 }],
     flavor: '吐出的不是火，是凝固的时间。',
   },
+  // ───────── v0.20 补充：燃烧 / 剧毒流派 ─────────
+  {
+    id: 'ember_whelp', name: '余烬幼龙', icon: '🔥', art: 'dragon-head', race: 'dragon', size: 's', orient: 'h', tier: 1, cd: 5, styles: ['burn'],
+    actions: [{ kind: 'burn', value: 4 }],
+    flavor: '还喷不出火焰，只会吐一口带火星的烟，但很烫。',
+  },
+  {
+    id: 'cinder_wyrm', name: '灰烬飞龙', icon: '🐉', art: 'wyvern', race: 'dragon', size: 'm', orient: 'h', tier: 2, cd: 7, styles: ['burn'],
+    actions: [{ kind: 'burn', value: 7 }],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'burn', amount: 2, target: 'adjacent', raceFilter: 'dragon' }] }],
+    flavor: '它掠过的地方灰烬不散，身边的龙吐息也更旺。',
+  },
+  {
+    id: 'scale_guard', name: '炎鳞守卫', icon: '🛡️', art: 'hydra', race: 'dragon', size: 'm', orient: 'v', tier: 2, cd: 8, styles: ['burn', 'mixed'],
+    actions: [{ kind: 'shield', value: 14 }, { kind: 'burn', value: 4 }],
+    flavor: '鳞片烧得发红，挡住刀剑的同时把热浪推回去。',
+  },
+  {
+    id: 'pyre_drake', name: '焚天龙', icon: '🌋', art: 'volcano', race: 'dragon', size: 'l', orient: 'h', tier: 3, cd: 11, styles: ['burn', 'attack'],
+    actions: [{ kind: 'burn', value: 16 }, { kind: 'attack', value: 30 }],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'burn', amount: 1, target: 'raceAllies', raceFilter: 'dragon' }] }],
+    flavor: '天空被它点燃的那一夜，所有的龙都抬起了头。',
+  },
+  {
+    id: 'flame_boar', name: '焰鬃野猪', icon: '🐗', art: 'bear-head', race: 'beast', size: 'm', orient: 'h', tier: 2, cd: 7, styles: ['attack', 'burn'],
+    actions: [{ kind: 'attack', value: 16 }, { kind: 'burn', value: 3 }],
+    flavor: '鬃毛一抖就是一片火星，撞上来的时候连带着烧。',
+  },
+  {
+    id: 'spark_wisp', name: '火花灵', icon: '✨', art: 'fire-ring', race: 'spirit', size: 's', orient: 'h', tier: 1, cd: 4, styles: ['burn', 'tempo'],
+    actions: [{ kind: 'burn', value: 2, hits: 2 }],
+    flavor: '一闪一闪的小火苗，跳到哪里，哪里就冒烟。',
+  },
+  {
+    id: 'furnace_bot', name: '熔炉机甲', icon: '🏭', art: 'steam', race: 'mech', size: 'm', orient: 'v', tier: 2, cd: 8, styles: ['burn', 'mixed'],
+    actions: [{ kind: 'burn', value: 6 }, { kind: 'shield', value: 8 }],
+    flavor: '胸口是一座小熔炉，敞开炉门就是一阵热浪。',
+  },
+  {
+    id: 'spore_cap', name: '孢子菇', icon: '🍄', art: 'mushroom-gills', race: 'plant', size: 's', orient: 'h', tier: 1, cd: 5, styles: ['poison'],
+    actions: [{ kind: 'poison', value: 3 }],
+    flavor: '轻轻一碰就喷出一团绿雾。',
+  },
+  {
+    id: 'venom_lily', name: '毒百合', icon: '🌺', art: 'rose', race: 'plant', size: 'm', orient: 'v', tier: 2, cd: 7, styles: ['poison', 'regen'],
+    actions: [{ kind: 'poison', value: 5 }, { kind: 'regen', value: 2 }],
+    flavor: '花香让同伴精神一振，也让敌人头晕目眩。',
+  },
+  {
+    id: 'viper', name: '蝮蛇', icon: '🐍', art: 'snake', race: 'beast', size: 's', orient: 'h', tier: 1, cd: 5, styles: ['attack', 'poison'],
+    actions: [{ kind: 'attack', value: 4 }, { kind: 'poison', value: 2 }],
+    flavor: '咬一口不疼，疼的是之后。',
+  },
+  {
+    id: 'blight_wisp', name: '瘴灵', icon: '👻', art: 'ghost', race: 'spirit', size: 's', orient: 'h', tier: 2, cd: 6, styles: ['poison', 'tempo'],
+    actions: [{ kind: 'poison', value: 4 }, { kind: 'slow', value: 0.6, sel: 'random' }],
+    flavor: '飘过之处空气发绿，连时间都变得黏稠。',
+  },
   {
     id: 'gold_beetle', name: '金龟子', icon: '🪲', art: 'scarab-beetle', race: 'neutral', size: 's', orient: 'h', tier: 1, price: 2, cd: 6, styles: ['attack'],
     actions: [{ kind: 'attack', value: 4 }], triggers: [{ on: 'battleWin', gold: 1 }],

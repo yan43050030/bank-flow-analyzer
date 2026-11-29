@@ -16,7 +16,7 @@ export interface BotPrefer {
 /** 一个伙伴的粗略强度（品质 × 星级 × 体型） */
 const unitPower = (u: Placed) => {
   const d = partnerDef(u.defId);
-  return (1 + d.tier * 0.6) * (u.star === 1 ? 1 : u.star === 2 ? 2.4 : 5.5) * (d.size === 's' ? 1 : d.size === 'm' ? 1.7 : 2.6);
+  return (1 + d.tier * 0.6) * (u.star === 1 ? 1 : u.star === 2 ? 1.9 : 4) * (d.size === 's' ? 1 : d.size === 'm' ? 1.7 : 2.6);
 };
 
 function majorityRace(g: Game): string | null {

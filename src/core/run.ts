@@ -109,6 +109,8 @@ export interface RunOptions {
   daily?: string;
   difficulty?: Difficulty;
   races?: Race[];
+  /** 种族是随机抽的（主角绑定种族替换其中一个，而不是追加） */
+  raceRandom?: boolean;
   versus?: { kind: VsKind; aiLevel: BotSkill; aiHero?: string; llm?: boolean };
   /** AI 挑战：DeepSeek 设计的 7 座擂台 */
   custom?: AiChallenge;
@@ -279,7 +281,13 @@ export class Game {
   }
 
   static newRun(heroId: string, seed = newSeed(), opts: RunOptions = {}): Game {
-    const races = opts.races && opts.races.length ? opts.races : [...ALL_RACES];
+    const races = opts.races && opts.races.length ? [...opts.races] : [...ALL_RACES];
+    // 绑定种族的主角：本局必定有这个种族（随机种族时替换掉一个）
+    const hr = HERO_MAP[heroId]?.race;
+    if (hr && !races.includes(hr)) {
+      if (opts.raceRandom && races.length) races[Math.floor(((seed >>> 0) % 997) / 997 * races.length)] = hr;
+      else races.push(hr);
+    }
     const s: RunState = {
       v: 1, rng: seed, heroId, level: 1, exp: 0, gold: CONFIG.startGold, confidence: CONFIG.difficulty[opts.difficulty ?? 'normal'].lives ?? MAX_CONF, trophies: 0, arenas: 0,
       segment: 0, step: 0, board: [], bench: [], relics: [], nextUid: 1, options: [], phase: { kind: 'map' },
@@ -1217,7 +1225,9 @@ export class Game {
     // 已有的 ★1 伙伴（还差 1~2 个凑三连）
     const owned = [...new Set(this.allUnits().filter((u) => u.star === 1).map((u) => u.defId))].filter((id) => pool.some((p) => p.id === id));
     for (let i = 0; i < CONFIG.shopPartners; i++) {
-      const d = owned.length && this.rng.chance(CONFIG.shopOwnedChance) ? partnerDef(this.rng.pick(owned)) : this.rng.weighted(pool.length ? pool : this.pool, (p) => w(p.tier));
+      // 主角绑定的种族在商店里更常见（×1.6）
+      const hr = this.hero.race;
+      const d = owned.length && this.rng.chance(CONFIG.shopOwnedChance) ? partnerDef(this.rng.pick(owned)) : this.rng.weighted(pool.length ? pool : this.pool, (p) => w(p.tier) * (hr && p.race === hr ? 1.6 : 1));
       // 推进到后期，商店有几率直接出售 ★2 / ★3
       let star: Star = 1;
       if (this.s.segment >= S.star3FromSegment && this.rng.chance(S.star3Chance)) star = 3;
