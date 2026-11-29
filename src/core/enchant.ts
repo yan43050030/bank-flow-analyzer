@@ -9,12 +9,12 @@ export const EFFECT_VALUE: Record<string, number> = { attack: 1, shield: 0.8, he
 
 export const ENCHANT_CFG = {
   /** 剧毒 / 燃烧 / 治疗 / 护甲：把主效果威力的 [最低, 最高] 比例转成附魔效果（按价值折算），施加时随机 */
-  share: { 1: [0.2, 0.4], 2: [0.3, 0.5], 3: [0.4, 0.6] } as Record<EnchantLv, [number, number]>,
+  share: { 1: [0.2, 0.4], 2: [0.2, 0.6], 3: [0.4, 0.6] } as Record<EnchantLv, [number, number]>,
   /** 疾风：加速几个相邻伙伴；每个加速 [最低, 最高] 秒 */
   hasteCount: { 1: 1, 2: 2, 3: 3 } as Record<EnchantLv, number>,
   haste: { 1: [0.6, 1.4], 2: [0.6, 1.4], 3: [0.6, 1.4] } as Record<EnchantLv, [number, number]>,
-  slow: { 1: [0.6, 1.4], 2: [1, 2], 3: [1.4, 2.6] } as Record<EnchantLv, [number, number]>,
-  freeze: { 1: [0.3, 0.7], 2: [0.5, 1.1], 3: [0.7, 1.3] } as Record<EnchantLv, [number, number]>,
+  slow: { 1: [0.6, 1.4], 2: [0.6, 2.6], 3: [1.4, 2.6] } as Record<EnchantLv, [number, number]>,
+  freeze: { 1: [0.3, 0.7], 2: [0.3, 1.3], 3: [0.7, 1.3] } as Record<EnchantLv, [number, number]>,
   /** 掷出完美（区间最高）/ 最低的概率 */
   perfectChance: 0.1,
   worstChance: 0.1,
@@ -82,7 +82,14 @@ export function enchantDesc(kind: EnchantKind, lv: EnchantLv = 3, q?: number): s
   }
 }
 
-export const enchantName = (kind: EnchantKind, lv: EnchantLv = 3) => `${ENCHANT_LV_NAME[lv]}${ENCHANT_BASE[kind].name}`;
+/** 附魔不再分大小（旧存档里的小 / 大型照常生效，名字统一） */
+export const enchantName = (kind: EnchantKind, _lv?: EnchantLv) => ENCHANT_BASE[kind].name;
+/** 附魔品质百分比（统一区间里的位置） */
+export const enchantQualityPct = (e: { k: EnchantKind; lv: EnchantLv; q?: number }) => {
+  const [a, b] = enchantRange(e.k, 2);
+  const v = enchantValue(e);
+  return Math.round(Math.max(0, Math.min(1, (v - a) / Math.max(1e-9, b - a))) * 100);
+};
 
 export interface Ench {
   k: EnchantKind;

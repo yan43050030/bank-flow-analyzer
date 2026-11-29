@@ -591,7 +591,7 @@ export class App {
       elite: ['精英', `约 ${gold(R.eliteGold)} 金 · 伙伴经验 +${T.xpElite + fl} · 秘宝三选一`],
       shop: ['商人', '买伙伴、道具、秘宝（楼层越高品质越好）'],
       forge: ['词条工坊', '洗练 / 重铸 / 升品 / 转移词条'],
-      enchanter: ['附魔工坊', '随机附魔（可反复重随）、药剂'],
+      enchanter: ['附魔工坊', '附魔（随机效果和品质，可重随）、药剂'],
       event: ['奇遇', '随机事件，有好有坏'],
       training: ['训练场', g.isTower ? '本层一次：免费提升一个伙伴的品质，或获得经验' : '免费升星一个伙伴，或获得经验'],
     };
@@ -738,7 +738,7 @@ export class App {
       case 'shop':
         return `<div class="shop">
           <div class="st-head"><b>${s.vs?.kind === 'arena' ? `${svgIcon(UI_ICON.duel, 'ui-ic gold')} 第 ${s.vs.round} 回合 · 备战 <span class="vs-timer">${VS_PREP_SECONDS}s</span>` : ph.variant === 'enchanter' ? `${svgIcon(UI_ICON.enchanter, 'ui-ic gold')} 附魔工坊` : `${svgIcon(UI_ICON.shop, 'ui-ic gold')} 旅行商人`}</b><span><button class="btn sm" data-act="refresh">刷新 ${(s.freeRefresh ?? 0) > 0 ? `（免费 ×${s.freeRefresh}）` : g.refreshCost() ? g.refreshCost() + '金' : '（免费）'}</button> <button class="btn sm pri" data-act="leave">${s.vs?.kind === 'arena' ? '开战 ▶' : '离开'}</button></span></div>
-          <div class="shop-limits">附魔本次还能买 <b>${g.enchantBuysLeft()}</b> 个 · 药剂本局还能买 <b>${g.potionsLeft()}</b> 瓶 <small>（${CONFIG.difficulty[s.difficulty].name}难度）</small></div>
+          <div class="shop-limits">附魔本次还能 <b>${g.enchantBuysLeft()}</b> 次 · 药剂本局还能买 <b>${g.potionsLeft()}</b> 瓶 <small>（${CONFIG.difficulty[s.difficulty].name}难度）</small></div>
           <div class="mcards">${ph.items.map((it, i) => {
             const p = g.priceOf(it);
             const capped = ((it.type === 'enchant' || it.type === 'mystery') && g.enchantBuysLeft() <= 0) || (it.type === 'potion' && g.potionsLeft() <= 0);
@@ -747,9 +747,10 @@ export class App {
             if (it.type === 'relic') return miniRelicHTML(it.id, buy.replace('金</button>', `金${g.s.relics.includes(it.id) ? ' · 升级' : ''}</button>`));
             if (it.type === 'enchant') { const k = it.id as keyof typeof ENCHANTS; return miniItemHTML(UI_ICON.enchant, enchantName(k, it.lv), `${enchantDesc(k, it.lv)}。买下后点一个伙伴施加；每个伙伴的附魔槽数 = 星级（★1 一个、★2 两个、★3 三个；爬塔按品质：普通 / 精良 1 个、史诗 2 个、传说 3 个），施加时在区间内随机（10% 几率完美、10% 几率最低）；同种附魔可以叠加，合成时附魔都会保留。`, buy, 'enchant_' + it.id, `ench-card elv-${it.lv ?? 3}`, ENCHANT_BASE[k].color); }
             if (it.type === 'item') { const d = ITEM_MAP[it.id as ItemId]; return miniItemHTML(UI_ICON[('item_' + d.id) as keyof typeof UI_ICON], d.name, `${d.desc}。买下后放进背包，需要时使用（背包最多 ${BAG_SIZE} 个）。`, buy, 'item_' + d.id, 'bag-card'); }
-            if (it.type === 'mystery') return miniItemHTML(UI_ICON.mystery, it.id === 'mystery_fine' ? '精良随机附魔' : '随机附魔', `${it.id === 'mystery_fine' ? '随机效果，至少中档（中 65% / 大 35%）' : '随机效果、随机档次（小 45% / 中 35% / 大 20%）'}。买下后揭晓，点一个伙伴施加，覆盖它原来的附魔。${it.repeat ? '不满意可以再买一次重新随机（每次 +2 金）。' : ''}`, buy, 'item_mystery', 'ench-card mystery', '#d6a6ff');
+            if (it.type === 'mystery') return miniItemHTML(UI_ICON.mystery, '附魔', `随机效果（剧毒 / 烈焰 / 生命 / 坚盾 / 疾风 / 迟缓 / 寒霜）、随机品质。买下后揭晓，点一个伙伴施加，覆盖它原来的附魔。${it.repeat ? `不满意可以再买一次重新随机（每次 +2 金，本次还能 ${g.enchantBuysLeft()} 次，次数按难度：简单 4 / 普通 3 / 困难 2 / 噩梦 1）。` : ''}`, buy, 'item_mystery', 'ench-card mystery', '#d6a6ff');
             if (it.type === 'potion') return miniItemHTML(UI_ICON.potion, '生命药剂', `最大生命永久 +${CONFIG.potionHp}（已喝 ${s.potions ?? 0} 瓶，每瓶涨价 ${CONFIG.potionStep} 金）`, buy, 'item_potion');
-            return miniItemHTML(UI_ICON.book, '修行手册', '获得 4 点经验', buy, 'item_exp');
+            if (it.id === 'exp_service') return miniItemHTML(UI_ICON.book, '修行', `主角获得 ${CONFIG.expItemAmount} 点经验（升级解锁格子、加生命）。可以反复买，每次 +${CONFIG.economy.trainStep} 金。`, buy, 'item_exp');
+            return miniItemHTML(UI_ICON.book, '修行手册', `获得 ${CONFIG.expItemAmount} 点经验`, buy, 'item_exp');
           }).join('')}</div></div>`;
       case 'reward': {
         const lines = [

@@ -28,7 +28,7 @@ export function saveTune(t: Tuning) {
 
 const LABEL: Record<string, string> = {
   startGold: '开局金币', partnerPrice: '伙伴价格(按梯队)', sizePrice: '体型加价', relicPrice: '秘宝价格(按梯队)', potionPrice: '药剂起价', potionStep: '药剂每瓶涨价', potionHp: '药剂加血',
-  expPrice: '修行手册价格', expItemAmount: '修行手册经验', refreshStep: '刷新每次涨价', sellRate: '卖价比例', reward: '奖励', wildGold: '野怪金币', eliteGold: '精英金币',
+  expPrice: '修行手册价格', economy: '金币消耗', trainBase: '修行基础价', trainPerLevel: '修行每级加价', trainStep: '修行每次涨价', refinePrice: '精炼价格', refineStep: '精炼每次涨价', priceGrowth: '伙伴每段涨价', priceGrowthMax: '伙伴涨价上限', storyGoldMul: '故事模式金币倍率', expItemAmount: '修行手册经验', refreshStep: '刷新每次涨价', sellRate: '卖价比例', reward: '奖励', wildGold: '野怪金币', eliteGold: '精英金币',
   arenaWinGold: '擂台胜金币', arenaLoseGold: '擂台负金币', goldPerSegment: '每段额外金币', wildExp: '野怪经验', eliteExp: '精英经验', arenaWinExp: '擂台胜经验', arenaLoseExp: '擂台负经验',
   shop: '商店', star2FromSegment: '★2 出现段数', star2Chance: '★2 概率', star3FromSegment: '★3 出现段数', star3Chance: '★3 概率', starDiscount: '★2 折扣', star3Discount: '★3 折扣',
   power: '敌人强度', hp: '敌人血量', extraUnits: '额外格子', star: '升星加成', relics: '额外秘宝', gold: '金币倍率',

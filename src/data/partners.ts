@@ -140,8 +140,8 @@ export const PARTNERS: PartnerDef[] = [
   // ═════════ 龙族 ═════════
   {
     id: 'red_whelp', name: '赤鳞幼龙', icon: '🐲', art: 'dragon-head', race: 'dragon', size: 's', orient: 'h', tier: 1, cd: 6, styles: ['attack'],
-    actions: [{ kind: 'attack', value: 12 }],
-    triggers: [{ on: 'selfActivate', buffs: [{ stat: 'attack', amount: 2, target: 'self' }] }],
+    actions: [{ kind: 'attack', value: 15 }],
+    triggers: [{ on: 'selfActivate', buffs: [{ stat: 'attack', amount: 3, target: 'self' }] }],
     flavor: '刚学会喷火的小龙，每打一次就更有自信。',
   },
   {
@@ -158,7 +158,7 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'frost_dragon', name: '霜息龙', icon: '🧊', art: 'spiked-dragon-head', race: 'dragon', size: 'm', orient: 'v', tier: 2, cd: 9, styles: ['tempo', 'attack'],
-    actions: [{ kind: 'freeze', value: 2, sel: 'random' }, { kind: 'attack', value: 65 }],
+    actions: [{ kind: 'freeze', value: 2, sel: 'random' }, { kind: 'attack', value: 75 }],
     flavor: '寒气先冻住目标，龙爪随后就到。',
   },
   {
@@ -411,6 +411,24 @@ export const PARTNERS: PartnerDef[] = [
     id: 'ward_totem', name: '镇灵图腾', icon: '🗿', art: 'crystal-ball', race: 'neutral', size: 's', orient: 'v', tier: 2, cd: 8, styles: ['mixed'],
     actions: [{ kind: 'shield', value: 10 }], controlResist: 50,
     flavor: '图腾立着的地方，寒气和迟滞都散得快。专克冰冻和减速。',
+  },
+  // ───────── v0.25：龙族第二打法（控制 / 攻击），燃烧被克制时也有出路 ─────────
+  {
+    id: 'ember_herald', name: '焰语龙使', icon: '📜', art: 'dragon-head', race: 'dragon', size: 's', orient: 'h', tier: 2, styles: ['tempo', 'burn'],
+    actions: [],
+    triggers: [{ on: 'allyActivate', from: 'adjacent', fromKind: 'burn', actions: [{ kind: 'haste', value: 1.2, sel: 'adjacent' }] }],
+    flavor: '火一点起来，它就吹响龙哨，催着身边的同伴快些出手。',
+  },
+  {
+    id: 'wrath_drake', name: '怒焰战龙', icon: '🐲', art: 'wyvern', race: 'dragon', size: 'm', orient: 'h', tier: 2, cd: 7, styles: ['attack', 'burn'],
+    actions: [{ kind: 'attack', value: 34 }],
+    triggers: [{ on: 'allyActivate', from: 'adjacent', fromKind: 'burn', buffs: [{ stat: 'attack', amount: 4, target: 'self' }] }],
+    flavor: '身边的火烧得越旺，它的爪子就越狠。就算敌人不怕火，也怕它。',
+  },
+  {
+    id: 'frost_whelp', name: '霜鳞幼龙', icon: '❄️', art: 'dragon-head', race: 'dragon', size: 's', orient: 'h', tier: 1, cd: 6, styles: ['tempo', 'attack'],
+    actions: [{ kind: 'freeze', value: 1.2, sel: 'random' }, { kind: 'attack', value: 12 }],
+    flavor: '吐出的不是火，是一口冷气。',
   },
   {
     id: 'gold_beetle', name: '金龟子', icon: '🪲', art: 'scarab-beetle', race: 'neutral', size: 's', orient: 'h', tier: 1, price: 2, cd: 6, styles: ['attack'],

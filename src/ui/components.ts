@@ -4,7 +4,7 @@ import { RELIC_MAP } from '../data/relics';
 import { COLS, ROWS, cellKey, defSpan } from '../core/grid';
 import { isTimeKind, mainKind, scaleAction, scaledCd } from '../core/stats';
 import { AFFIX_CFG, QUALITY_NAME, unitMaxLv, affixRoll, affixText, unitLevelPct, unitXpNeed, type Affix, type Quality } from '../core/affix';
-import { ENCHANT_BASE, enchantDesc, enchantName, enchantSlots, enchantsOf, type Ench } from '../core/enchant';
+import { ENCHANT_BASE, enchantDesc, enchantName, enchantQualityPct, enchantSlots, enchantsOf, type Ench } from '../core/enchant';
 import { KIND_CLASS, describe, sizeLabel, typeLabel } from './describe';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
 import { IMAGES } from '../data/images';
@@ -292,5 +292,5 @@ export function enchantLinesHTML(u: Parameters<typeof enchantsOf>[0], star: numb
   const slots = enchantSlots(star);
   void slots; void star;
   if (!es.length) return `<div class="ench-line muted">还没有附魔（每个伙伴 1 个附魔位，新附魔覆盖旧的）</div>`;
-  return `<div class="ench-lines"><b>附魔</b>${es.map((e) => `<div class="ench-line" style="--ench:${ENCHANT_BASE[e.k].color}">${ENCHANT_BASE[e.k].icon} ${enchantName(e.k, e.lv)}：${enchantDesc(e.k, e.lv, e.q ?? 0.5)}</div>`).join('')}</div>`;
+  return `<div class="ench-lines"><b>附魔</b>${es.map((e) => `<div class="ench-line" style="--ench:${ENCHANT_BASE[e.k].color}">${ENCHANT_BASE[e.k].icon} ${enchantName(e.k, e.lv)}（品质 ${enchantQualityPct(e)}%）：${enchantDesc(e.k, e.lv, e.q ?? 0.5)}</div>`).join('')}</div>`;
 }

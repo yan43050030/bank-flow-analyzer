@@ -29,7 +29,7 @@ export const NODE_INFO: Record<NodeType, { name: string; icon: string; desc: str
   training: { name: '训练场', icon: '🏋️', desc: '免费升星一个伙伴，或获得经验' },
   treasure: { name: '宝箱', icon: '🎁', desc: '三选一秘宝' },
   arena: { name: '奖杯擂台', icon: '🏆', desc: '胜利获得奖杯，失败扣信心' },
-  enchanter: { name: '附魔工坊', icon: '🔮', desc: '随机附魔（可反复重随）、生命药剂' },
+  enchanter: { name: '附魔工坊', icon: '🔮', desc: '附魔（随机效果和品质，可重随）、生命药剂' },
   boss: { name: '章节首领', icon: '👑', desc: '击败首领进入下一章；失败扣信心，可再次挑战' },
   duel: { name: '对决', icon: '⚔️', desc: '和对手的阵容对战，输的一方扣灯火' },
   forge: { name: '词条工坊', icon: '⚒️', desc: '洗练、重铸伙伴的词条，或提升品质' },
@@ -265,7 +265,7 @@ export function shopItemName(it?: ShopItem): string {
   if (it.type === 'relic') return RELIC_MAP[it.id]?.name ?? it.id;
   if (it.type === 'enchant') return enchantName(it.id as EnchantKind, it.lv);
   if (it.type === 'item') return ITEM_MAP[it.id as ItemId]?.name ?? it.id;
-  return it.type === 'potion' ? '生命药剂' : it.type === 'mystery' ? '神秘附魔' : '修行手册';
+  return it.type === 'potion' ? '生命药剂' : it.type === 'mystery' ? '附魔' : it.id === 'exp_service' ? '修行' : '修行手册';
 }
 
 export class Game {
@@ -1174,7 +1174,7 @@ export class Game {
       else { confLost = true; this.s.confidence--; exp = 1; partial = this.partialGold(R.wildGold + segBonus); gold = partial.gold; }
     }
     if (this.isTower) gold = Math.round(gold * (1 + CONFIG.tower.goldPerFloor * this.s.segment) * (node === 'arena' ? 1 : this.floorAlert.gold));
-    gold = Math.round(gold * this.diff.gold * (this.s.custom?.rules.goldMul ?? 1));
+    gold = Math.round(gold * this.diff.gold * (this.s.custom?.rules.goldMul ?? 1) * (this.isStory ? CONFIG.economy.storyGoldMul : 1));
     this.s.nextFx = undefined; // 技能加成只对这一场有效
     this.s.gold += gold;
     const levelUps = this.gainExp(exp);
@@ -1306,6 +1306,15 @@ export class Game {
     else if (roll < 0.68) items.push(this.itemItem());
     else if (roll < 0.82) items.push({ type: 'exp', id: 'exp', price: CONFIG.expPrice });
     else items.push(this.potionItem());
+    // 长期花钱的地方（每家商店都有，可以反复买，越买越贵）：修行（主角经验）、秘宝精炼
+    const E = CONFIG.economy;
+    items.push({ type: 'exp', id: 'exp_service', price: E.trainBase + E.trainPerLevel * this.s.level, repeat: true });
+    if (this.s.relics.some((r) => this.relicLevel(r) < 3)) items.push({ type: 'item', id: 'refine', price: E.refinePrice, repeat: true });
+    // 伙伴随旅程推进涨价（爬塔有自己的楼层涨价）
+    if (!this.isTower) {
+      const grow = 1 + Math.min(E.priceGrowthMax, this.s.segment * E.priceGrowth);
+      for (const it of items) if (it.type === 'partner') it.price = Math.max(1, Math.round(it.price * grow));
+    }
     if (this.isTower) for (const it of items) if (it.type !== 'partner') it.price = Math.round(it.price * this.towerInflation);
     return items;
   }
@@ -1313,8 +1322,8 @@ export class Game {
   /** 附魔工坊：随机附魔（可以反复买，不满意再随机一次，越买越贵）+ 精良随机附魔（至少中档）+ 生命药剂 */
   genEnchanter(): ShopItem[] {
     const items: ShopItem[] = [];
+    // 只有一种"附魔"：随机效果、随机品质，不满意可以再买一次重随（次数按难度限制）
     items.push({ type: 'mystery', id: 'mystery', price: ENCHANT_CFG.mysteryPrice, repeat: true });
-    items.push({ type: 'mystery', id: 'mystery_fine', price: ENCHANT_CFG.mysteryPrice + 5, repeat: true });
     items.push(this.potionItem());
     return items;
   }
@@ -1427,9 +1436,10 @@ export class Game {
   }
 
   /** 把一个附魔放到"待施加"（点伙伴施加） */
-  grantEnchant(kind: EnchantKind, lv: EnchantLv) {
+  /** 获得一个待施加的附魔（附魔不再分大小：统一区间，强弱看随机品质） */
+  grantEnchant(kind: EnchantKind, _lv?: EnchantLv) {
     this.s.pendingEnchant = kind;
-    this.s.pendingEnchantLv = lv;
+    this.s.pendingEnchantLv = 2;
   }
 
   refreshCost(): number {
@@ -1545,7 +1555,7 @@ export class Game {
         ph.enchBought = (ph.enchBought ?? 0) + 1;
         break;
       case 'mystery':
-        this.grantEnchant(this.rng.pick(ENCHANT_KINDS), this.rollEnchantLv(it.id === 'mystery_fine' ? { 1: 0, 2: 65, 3: 35 } : ENCHANT_CFG.mysteryWeights));
+        this.grantEnchant(this.rng.pick(ENCHANT_KINDS));
         ph.enchBought = (ph.enchBought ?? 0) + 1;
         break;
       case 'potion':
@@ -1558,7 +1568,7 @@ export class Game {
     }
     this.s.gold -= price;
     // 工坊的随机附魔可以反复买（每次 +2 金）
-    if (it.repeat) it.price += 2;
+    if (it.repeat) it.price += it.id === 'exp_service' ? CONFIG.economy.trainStep : it.id === 'refine' ? CONFIG.economy.refineStep : 2;
     else it.sold = true;
     return 'ok';
   }
@@ -2093,7 +2103,7 @@ export class Game {
     const R = CONFIG.reward;
     let gold = (ph.node === 'elite' ? R.eliteGold : R.wildGold) + Math.floor(this.s.segment * R.goldPerSegment);
     if (this.isTower) gold = Math.round(gold * (1 + CONFIG.tower.goldPerFloor * this.s.segment) * this.floorAlert.gold);
-    return Math.round(gold * this.diff.gold);
+    return Math.round(gold * this.diff.gold * (this.isStory ? CONFIG.economy.storyGoldMul : 1));
   }
 
   /** 第二形态的伙伴编号错开，免得和第一形态混在一起 */

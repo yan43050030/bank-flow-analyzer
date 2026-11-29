@@ -541,7 +541,7 @@ describe('附魔分级 / 药剂 / 神秘附魔', () => {
     expect(g.applyEnchant(uid)).toBe('ok');
     expect(g.s.board[0].enchants?.length).toBe(1);
     const items = g.genEnchanter();
-    expect(items.filter((i) => i.type === 'mystery' && i.repeat).length).toBe(2);
+    expect(items.filter((i) => i.type === 'mystery' && i.repeat).length).toBe(1); // 只有一种附魔
     expect(items.find((i) => i.type === 'potion')!.price).toBe(CONFIG.potionPrice + CONFIG.potionStep);
     // 工坊的随机附魔可以反复买，越买越贵
     g.s.phase = { kind: 'shop', items, refreshes: 0, variant: 'enchanter' };
