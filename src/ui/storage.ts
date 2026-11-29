@@ -23,8 +23,30 @@ function write(key: string, v: unknown) {
   }
 }
 
-export const loadRun = () => read<RunState>(RUN_KEY);
-export const saveRun = (s: RunState | null) => write(RUN_KEY, s);
+/** 存档按模式分开：经典 / 故事 / 爬塔 / 对战 / AI 挑战 / AI 故事 各一份 */
+export type RunSlot = 'classic' | 'story' | 'tower' | 'versus' | 'ai' | 'aistory';
+export const RUN_SLOTS: RunSlot[] = ['classic', 'story', 'tower', 'versus', 'ai', 'aistory'];
+export const RUN_SLOT_NAME: Record<RunSlot, string> = { classic: '经典模式', story: '故事模式', tower: '爬塔模式', versus: '对战模式', ai: 'AI 挑战', aistory: 'AI 故事' };
+export function slotOf(s: RunState): RunSlot {
+  if (s.vs) return 'versus';
+  if (s.custom) return 'ai';
+  if (s.mode === 'story') return s.story?.length ? 'aistory' : 'story';
+  if (s.mode === 'tower') return 'tower';
+  return 'classic';
+}
+const slotKey = (slot: RunSlot) => `${RUN_KEY}:${slot}`;
+/** 旧版只有一份存档：第一次读取时搬到对应模式的位置 */
+function migrateRun() {
+  const old = read<RunState>(RUN_KEY);
+  if (!old) return;
+  if (!read(slotKey(slotOf(old)))) write(slotKey(slotOf(old)), old);
+  write(RUN_KEY, null);
+}
+export function loadRun(slot: RunSlot): RunState | null {
+  migrateRun();
+  return read<RunState>(slotKey(slot));
+}
+export const saveRun = (slot: RunSlot, s: RunState | null) => write(slotKey(slot), s);
 
 export const loadGhosts = () => read<Ghost[]>(GHOST_KEY) ?? [];
 export function addGhost(g: Ghost) {
@@ -98,7 +120,7 @@ export type DataKind = 'replays' | 'champions' | 'run' | 'progress' | 'mods' | '
 export const DATA_KINDS: { k: DataKind; name: string; desc: string }[] = [
   { k: 'replays', name: '战斗回放', desc: '最近 10 场战斗的回放' },
   { k: 'champions', name: '冠军阵容', desc: '自己保存 / 导入的冠军阵容（内置的不受影响）' },
-  { k: 'run', name: '当前冒险', desc: '正在进行的这一局，以及擂台对手记录' },
+  { k: 'run', name: '冒险存档', desc: '各模式没打完的存档（每个模式一份），以及擂台对手记录' },
   { k: 'progress', name: '成就与图鉴', desc: '成就、图鉴、胜场统计、每日挑战记录（设置保留）' },
   { k: 'mods', name: '内容编辑器模组', desc: '自己新增 / 修改的伙伴和秘宝' },
   { k: 'tune', name: '数值调整', desc: '数值调整工具里改过的数值' },
@@ -117,6 +139,7 @@ export function clearData(kind: DataKind) {
   else if (kind === 'champions') rm(CHAMP_KEY);
   else if (kind === 'run') {
     rm(RUN_KEY);
+    for (const sl of RUN_SLOTS) rm(slotKey(sl));
     rm(GHOST_KEY);
   } else if (kind === 'progress') {
     const m = loadMeta();

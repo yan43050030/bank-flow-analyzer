@@ -241,6 +241,8 @@ export interface Loadout {
   board: Placed[];
   effects: RelicEffect[]; // 主角被动 + 秘宝
   relicIds: string[];
+  /** 秘宝等级（显示用） */
+  relicLv?: Record<string, number>;
   cells?: number[]; // 已解锁的格子（召唤物找空位用）；缺省视为全部
   /** 首领第二形态：第一管血打空后满血复活，换上这套阵容 */
   phase2?: Loadout;

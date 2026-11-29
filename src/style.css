@@ -2072,3 +2072,4 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .quick-tip b { color: var(--gold); }
 .quick-tip .qt-sub { color: var(--muted); font-size: 11px; }
 .quick-tip ul { margin: 4px 0 0; padding-left: 1.1em; }
+.hs-cont { margin: 4px 16px 0; } .hs-cont small { display: block; font-weight: 400; opacity: .8; }

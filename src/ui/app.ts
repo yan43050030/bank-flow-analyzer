@@ -10,9 +10,9 @@ import type { Loadout, Placed, Star, Unit } from '../core/types';
 import { describe } from './describe';
 import { canPlace, cellsAt, ROWS, COLS, cellKey, defSpan } from '../core/grid';
 import { partnerDef } from '../data/partners';
-import { HEROES, HERO_MAP, RELIC_MAP } from '../data/relics';
+import { HEROES, HERO_MAP, RELIC_MAP, relicDescAt } from '../data/relics';
 import { EVENT_MAP } from '../data/events';
-import { clearData, DATA_KINDS, deleteReplay, exportSave, importSave, type DataKind, addGhost, deleteChampion, loadChampions, loadGhosts, loadMeta, loadReplays, loadRun, saveChampion, saveMeta, saveReplay, saveRun, type ReplayRecord } from './storage';
+import { clearData, DATA_KINDS, deleteReplay, exportSave, importSave, type DataKind, addGhost, deleteChampion, loadChampions, loadGhosts, loadMeta, loadReplays, loadRun, saveChampion, saveMeta, saveReplay, saveRun, slotOf, RUN_SLOT_NAME, type RunSlot, type ReplayRecord } from './storage';
 import { liveStatsOf, previewUnit } from '../core/preview';
 import { BLESSINGS, blessingFor } from '../data/blessings';
 import { PARTNERS } from '../data/partners';
@@ -107,16 +107,6 @@ export class App {
 
   constructor(private root: HTMLElement) {
     applyAllContent(); // 模组 + 数值调整
-    const saved = loadRun();
-    if (saved && saved.v === 1) {
-      try {
-        this.game = new Game(saved);
-        this.game.playerLoadout(); // 校验存档（旧版伙伴不存在时会抛错）
-      } catch {
-        this.game = null;
-        saveRun(null);
-      }
-    }
     audio.setMusic(this.meta.music);
     if (this.meta.musicPrefs) audio.setPrefs(this.meta.musicPrefs);
     audio.setSfx(this.meta.sfx);
@@ -159,7 +149,7 @@ export class App {
 
   save() {
     if (this.game && !this.frozen) {
-      saveRun(this.game.toJSON());
+      saveRun(slotOf(this.game.s), this.game.toJSON());
       // 图鉴：记下拥有过的伙伴
       const seen = new Set(this.meta.seen ?? []);
       const before = seen.size;
@@ -206,6 +196,27 @@ export class App {
     else if (g.s.gold > before.gold) this.sfx('coin');
   }
 
+  /** 读取某个模式的存档（坏档会清掉） */
+  private loadSlot(slot: RunSlot): Game | null {
+    const saved = loadRun(slot);
+    if (!saved || saved.v !== 1) return null;
+    try {
+      const g = new Game(saved);
+      g.playerLoadout(); // 校验存档（旧版伙伴不存在时会抛错）
+      return g;
+    } catch {
+      saveRun(slot, null);
+      return null;
+    }
+  }
+
+  /** 某个模式未打完的存档的简介（选模式页显示"继续"按钮用） */
+  private slotSummary(slot: RunSlot): string | null {
+    const g = this.loadSlot(slot);
+    if (!g || g.s.phase.kind === 'over') return null;
+    return `${g.hero.name} · ${g.s.vs ? `灯火 ${g.s.vs.lamp[0]}:${g.s.vs.lamp[1]}` : g.isTower ? `第 ${g.floor} 层` : g.isStory ? g.chapter.name : g.s.custom ? g.s.custom.title + ' · 奖杯 ' + g.s.trophies : '奖杯 ' + g.s.trophies + '/' + TROPHIES_TO_WIN}`;
+  }
+
   // ───────── 标题 / 选主角 ─────────
   title() {
     this.drag = null;
@@ -213,8 +224,9 @@ export class App {
     this.clearGhosts();
     this.stopBattle?.();
     audio.music('town');
-    const g = this.game;
-    const canContinue = g && g.s.phase.kind !== 'over';
+    // 首页不再有"继续"：进入各模式后再选择继续该模式的存档
+    if (this.game) this.save();
+    this.game = null;
     const d = dailyInfo();
     const dr = this.meta.daily?.date === d.date ? this.meta.daily : undefined;
     const item = (act: string, icon: string, label: string, sub: string, extra = '') =>
@@ -226,7 +238,6 @@ export class App {
       ${IMAGES.ui_logo ? `<img class="logo-img" src="${IMAGES.ui_logo}" alt="荒灯棋匣">` : '<div class="logo"><span>荒灯</span><span>棋匣</span></div>'}
       <p class="sub">点亮荒原的灯 · 格子编队 · 自动对决</p>
       <nav class="home-menu">
-        ${canContinue ? `<button class="btn pri big menu-continue" data-act="continue">继续冒险 <small>${g!.hero.name} · ${g!.s.vs ? `对战 · 灯火 ${g!.s.vs.lamp[0]}:${g!.s.vs.lamp[1]}` : g!.isTower ? `爬塔 · 第 ${g!.floor} 层` : g!.isStory ? g!.chapter.name : '奖杯 ' + g!.s.trophies + '/' + TROPHIES_TO_WIN}</small></button>` : ''}
         ${item('pick-mode', UI_ICON.arena, '经典模式', '每段旅程尽头是擂台，集齐 7 座奖杯', ' data-mode="classic"')}
         ${item('pick-mode', UI_ICON.boss, '故事模式', `5 章剧情，章末挑战首领${this.meta.storyWins ? ` · 已通关 ${this.meta.storyWins} 次` : ''}`, ' data-mode="story"')}
         ${item('pick-mode', UI_ICON.tower, '爬塔模式', `无尽高塔 · 品质与随机词条 · 2 合 1 升品质${this.meta.towerBest ? ` · 最高第 ${this.meta.towerBest} 层` : ''}`, ' data-mode="tower"')}
@@ -260,6 +271,9 @@ export class App {
     const rm = st.raceMode ?? (st.races.length >= ALL_RACES.length ? 'all' : 'custom');
     const chip = (k: string, v: string, on: boolean, label: string) => `<button class="chip-opt${on ? ' on' : ''}" data-act="setup" data-k="${k}" data-v="${v}">${label}</button>`;
     const full = IMAGES['hero_' + h.id + '_full'];
+    // 本模式的存档（经典模式同时列出 AI 挑战，故事模式同时列出 AI 故事）
+    const slots: RunSlot[] = st.mode === 'classic' ? ['classic', 'ai'] : st.mode === 'story' ? ['story', 'aistory'] : st.mode === 'tower' ? ['tower'] : ['versus'];
+    const conts = slots.map((sl) => [sl, this.slotSummary(sl)] as [RunSlot, string | null]).filter((x): x is [RunSlot, string] => !!x[1]);
     this.root.innerHTML = `<div class="hero-select"${bgStyle(st.mode === 'story' ? 'ch1' : 'title')}>
       <div class="hs-top"><button class="btn ghost sm" data-act="to-title">‹ 返回</button><b>${st.mode === 'story' ? '故事模式' : st.mode === 'versus' ? '对战模式' : st.mode === 'tower' ? '爬塔模式' : '经典模式'} · 选择主角</b><span></span></div>
       <div class="hs-stage" data-swipe="hero">
@@ -286,7 +300,8 @@ export class App {
         ${st.blessing && BLESSINGS.find((b) => b.id === st.blessing) ? `<div class="hs-row"><span></span><small class="muted">${esc(BLESSINGS.find((b) => b.id === st.blessing)!.desc)}</small></div>` : ''}
         ${st.mode === 'classic' ? `<div class="hs-row"><span>冠军擂台</span>${chip('champ', 'on', this.meta.championFight !== false, '开启')}${chip('champ', 'off', this.meta.championFight === false, '关闭')}<small class="muted">最后一座擂台对阵冠军阵容</small></div>` : ''}
       </div>
-      <button class="btn pri big hs-go" data-act="start-run">以 ${esc(h.name)} 出发</button>
+      ${conts.map(([slot, sum]) => `<button class="btn big wide hs-cont" data-act="continue" data-slot="${slot}">继续${RUN_SLOT_NAME[slot]}存档 <small>${esc(sum)}</small></button>`).join('')}
+      <button class="btn pri big hs-go" data-act="start-run">${conts.length ? '新开一局：' : ''}以 ${esc(h.name)} 出发</button>
       <div class="toast${this.ui.toast ? ' show' : ''}">${esc(this.ui.toast)}</div>
       <div class="modal" hidden></div>
     </div>`;
@@ -1415,6 +1430,8 @@ export class App {
       }
       case 'start-run': {
         const st = this.meta.setup!;
+        const newSlot: RunSlot = st.mode === 'versus' ? 'versus' : st.mode === 'story' ? 'story' : st.mode === 'tower' ? 'tower' : 'classic';
+        if (this.slotSummary(newSlot) && !confirm(`${RUN_SLOT_NAME[newSlot]}已有一局没打完的存档，新开一局会覆盖它。继续吗？`)) return;
         const rm = st.raceMode ?? (st.races.length >= ALL_RACES.length ? 'all' : 'custom');
         const races: Race[] = rm === 'all' ? [...ALL_RACES]
           : rm === 'custom' ? (st.races as Race[])
@@ -1433,8 +1450,13 @@ export class App {
         if (this.meta.runs === 1) this.modal(RULES_HTML);
         return;
       }
-      case 'continue':
+      case 'continue': {
+        const g2 = this.loadSlot(el.dataset.slot as RunSlot);
+        if (!g2) return this.toast('存档读取失败', true);
+        this.game = g2;
+        this.ui = { mode: 'normal', toast: '', benchOpen: false };
         return this.render();
+      }
       case 'ai-studio':
         return this.openAiStudio((el.dataset.tab as 'story' | undefined) ?? 'challenge');
       case 'ai-fb': {
@@ -1774,7 +1796,7 @@ export class App {
         const r = RELIC_MAP[el.dataset.id!];
         const owned = !!g && g.s.relics.includes(r.id);
         const lv = owned ? g!.relicLevel(r.id) : 1;
-        return this.modal(`<div class="detail"><div class="dt-hero relic">${relicArt(r.id, 'big')}<div class="dt-name"><h2>${esc(r.name)}${owned ? ` <small>Lv${lv}</small>` : ''}</h2><div class="muted">${['', '普通', '稀有', '史诗'][r.tier]}秘宝</div></div></div><p class="flavor rich">${richText(r.desc)}</p>
+        return this.modal(`<div class="detail"><div class="dt-hero relic">${relicArt(r.id, 'big')}<div class="dt-name"><h2>${esc(r.name)}${owned ? ` <small>Lv${lv}</small>` : ''}</h2><div class="muted">${['', '普通', '稀有', '史诗'][r.tier]}秘宝</div></div></div><p class="flavor rich">${richText(relicDescAt(r, lv))}</p>${lv > 1 ? `<p class="muted small">Lv1 原始效果：${esc(r.desc)}</p>` : ''}
           <p class="muted small">秘宝可以升级：再次获得同一个秘宝（商店、宝箱、精英奖励）或使用「秘宝精炼石」升 1 级。Lv2 效果 ×1.5，Lv3 效果 ×2。${owned ? `当前 Lv${lv}${lv > 1 ? `，效果 ×${[1, 1, 1.5, 2][lv]}` : ''}。` : ''}</p></div>`);
       }
       case 'bag':
@@ -1794,7 +1816,7 @@ export class App {
           return this.render();
         }
         if (d.target === 'relic') {
-          return this.modal(`<h3>精炼哪个秘宝？</h3><div class="ev-opts">${g!.s.relics.filter((r) => g!.relicLevel(r) < 3).map((r) => `<button class="btn ev-opt" data-act="refine-relic" data-i="${i}" data-id="${r}"><b>${esc(RELIC_MAP[r].name)} Lv${g!.relicLevel(r)} → Lv${g!.relicLevel(r) + 1}</b><small>${esc(RELIC_MAP[r].desc)}</small></button>`).join('')}</div>`);
+          return this.modal(`<h3>精炼哪个秘宝？</h3><div class="ev-opts">${g!.s.relics.filter((r) => g!.relicLevel(r) < 3).map((r) => `<button class="btn ev-opt" data-act="refine-relic" data-i="${i}" data-id="${r}"><b>${esc(RELIC_MAP[r].name)} Lv${g!.relicLevel(r)} → Lv${g!.relicLevel(r) + 1}</b><small>${esc(relicDescAt(RELIC_MAP[r], g!.relicLevel(r)))} → ${esc(relicDescAt(RELIC_MAP[r], g!.relicLevel(r) + 1))}</small></button>`).join('')}</div>`);
         }
         const msg = g!.useItem(i);
         this.closeModal();

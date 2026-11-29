@@ -2,7 +2,7 @@ import { Battle, FATIGUE_START, TICK, type UnitState } from '../core/battle';
 import type { BattleEvent, Loadout, Side } from '../core/types';
 import { unlockedSet } from '../core/grid';
 import { partnerDef } from '../data/partners';
-import { RELIC_MAP } from '../data/relics';
+import { RELIC_MAP, relicDescAt } from '../data/relics';
 import { avatarHTML, bgStyle, detailHTML, esc, gridHTML, relicSlotsHTML, tileHTML, chipText } from './components';
 import { ENCHANT_BASE, enchantDesc, enchantName } from '../core/enchant';
 import { KIND_NAME } from './describe';
@@ -135,7 +135,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         <div class="fi-head">${avatarHTML(l.art, l.icon, 'fi-ava', l.img)}<div><h2>${esc(l.name)}</h2><small>Lv${side === 0 ? o.playerLevel : o.enemyLevel} · 生命 ${Math.max(0, h.hp)} / ${h.maxHp}${h.shield ? ` · 护甲 ${h.shield}` : ''}${h.poison ? ` · 剧毒 ${h.poison}` : ''}${h.burn ? ` · 燃烧 ${h.burn}` : ''}</small></div></div>
         ${(l.traits ?? []).length ? `<h4>首领技能</h4><ul class="fi-traits">${(l.traits ?? []).filter(isTrait).map((id) => `<li><b>${TRAITS[id].icon} ${esc(TRAITS[id].name)}</b>：${esc(TRAITS[id].desc)}${b.heroes[side].trUsed.has(id) ? '（已发动）' : ''}</li>`).join('')}</ul>` : ''}
         <h4>秘宝（${l.relicIds.length}）</h4>
-        ${l.relicIds.length ? `<ul class="fi-relics">${l.relicIds.map((id) => { const r = RELIC_MAP[id]; return r ? `<li>${relicSlotsHTML([id], 1, 'mini')}<span><b>${esc(r.name)}</b><small>${esc(r.desc)}</small></span></li>` : ''; }).join('')}</ul>` : '<p class="muted small">没有秘宝</p>'}
+        ${l.relicIds.length ? `<ul class="fi-relics">${l.relicIds.map((id) => { const r = RELIC_MAP[id]; return r ? `<li>${relicSlotsHTML([id], 1, 'mini')}<span><b>${esc(r.name)}</b><small>${esc(relicDescAt(r, l.relicLv?.[id] ?? 1))}${(l.relicLv?.[id] ?? 1) > 1 ? ` <b>Lv${l.relicLv?.[id]}</b>` : ''}</small></span></li>` : ''; }).join('')}</ul>` : '<p class="muted small">没有秘宝</p>'}
         <h4>阵容（${units.length}）</h4>
         <ul class="fi-units">${units.map((u) => `<li>${artOrIcon(u.def.id, u.def.art, 'fi-u', u.def.icon)}<span><b>${esc(u.def.name)}${u.star > 1 ? ' ' + '★'.repeat(u.star) : ''}</b><small>已出手 ${u.activations} 次 · 伤害 ${Math.round(u.dmg)}${u.sup ? ` · 治疗/护甲 ${Math.round(u.sup)}` : ''}</small></span></li>`).join('')}</ul>
         <p class="muted small">点阵上的伙伴可以看每个伙伴的详细数值。</p>

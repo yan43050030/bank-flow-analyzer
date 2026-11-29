@@ -74,3 +74,12 @@ export const HEROES: HeroDef[] = [
 ];
 
 export const HERO_MAP: Record<string, HeroDef> = Object.fromEntries(HEROES.map((h) => [h.id, h]));
+
+/** 秘宝等级倍率：Lv1 ×1，Lv2 ×1.5，Lv3 ×2 */
+export const RELIC_LV_MUL = [1, 1, 1.5, 2];
+/** 按等级放大说明里的数字（"冷却 -10%" → Lv2 "冷却 -15%"） */
+export function relicDescAt(r: RelicDef, lv = 1): string {
+  const m = RELIC_LV_MUL[Math.max(1, Math.min(3, lv))];
+  if (m === 1) return r.desc;
+  return r.desc.replace(/\d+(\.\d+)?/g, (x) => String(Math.round(Number(x) * m * 10) / 10));
+}

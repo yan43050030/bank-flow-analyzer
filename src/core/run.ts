@@ -483,6 +483,7 @@ export class Game {
       board: this.s.board.map((p) => ({ ...p })),
       effects: [h.effect, ...(this.s.level >= 5 ? [h.lv5Effect] : []), ...this.s.relics.map((id) => this.relicEffect(id)), ...(this.s.nextFx ? [this.s.nextFx] : [])],
       relicIds: [...this.s.relics],
+      relicLv: { ...(this.s.relicLv ?? {}) },
       cells: [...this.s.cells],
     };
   }
