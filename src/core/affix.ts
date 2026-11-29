@@ -64,8 +64,8 @@ export function affixText(a: Affix): string {
 export const affixScore = (list: Affix[], q: Quality) => list.reduce((n, a) => n + 0.5 + affixRoll(a, q), 0);
 
 // ───────── 伙伴等级（爬塔） ─────────
-export const UNIT_MAX_LV = 10;
+export const UNIT_MAX_LV = 15;
 /** 每级所有效果 +6% */
 export const unitLevelPct = (lv?: number) => Math.max(0, ((lv ?? 1) - 1) * 6);
 /** 升到下一级需要的经验 */
-export const unitXpNeed = (lv: number) => lv + 1;
+export const unitXpNeed = (lv: number) => 2 * (lv + 1);

@@ -461,6 +461,34 @@ export class App {
     if (!this.vsTimer) this.vsTimer = window.setInterval(tick, 250);
   }
 
+  /** 爬塔：本层大厅。想打多少场都行，够强了再挑战塔主 */
+  private towerHubHTML(): string {
+    const g = this.game!;
+    const s = g.s;
+    const n = s.floorFights ?? 0;
+    const al = g.floorAlert;
+    const R = CONFIG.reward;
+    const fl = Math.floor(s.segment / 2);
+    const gold = (base: number) => Math.round(base * (1 + 0.08 * s.segment) * al.gold * g.diff.gold);
+    const info: Partial<Record<NodeType, [string, string]>> = {
+      wild: ['野怪 · 练级', `约 ${gold(R.wildGold)} 金 · 伙伴经验 +${2 + fl} · 可俘获伙伴`],
+      elite: ['精英', `约 ${gold(R.eliteGold)} 金 · 伙伴经验 +${3 + fl} · 秘宝三选一`],
+      shop: ['商人', '买伙伴、道具、秘宝（楼层越高品质越好）'],
+      forge: ['词条工坊', '洗练 / 重铸 / 升品 / 转移词条'],
+      enchanter: ['附魔工坊', '各档附魔、神秘附魔、药剂'],
+      event: ['奇遇', '随机事件，有好有坏'],
+      training: ['训练场', '本层一次：免费升星一个伙伴，或获得经验'],
+    };
+    const card = (t: NodeType) => `<button class="th-card n-${t}" data-act="node" data-node="${t}"><span class="th-ic">${artOrIcon('node_' + t, UI_ICON[t as keyof typeof UI_ICON], 'node-ic')}</span><b>${info[t]?.[0] ?? NODE_INFO[t].name}</b><small>${info[t]?.[1] ?? NODE_INFO[t].desc}</small></button>`;
+    const acts = s.options.filter((t) => t !== 'arena');
+    return `<div class="tower-hub">
+      <div class="th-head"><b>${svgIcon(UI_ICON.tower, 'ui-ic gold')} 高塔 · 第 ${g.floor} 层</b><small>${this.meta.towerBest ? `最高第 ${this.meta.towerBest} 层 · ` : ''}已通过 ${s.trophies} 层</small></div>
+      <p class="th-alert">${n ? `本层已战斗 ${n} 场：怪物被惊动 <b>强度 +${Math.round(al.power * 100)}%</b>，金币 <b>×${al.gold.toFixed(2)}</b>（经验不减）` : '本层的怪物还在沉睡。在这一层打怪、逛商店、培养伙伴，够强了再挑战塔主。'}</p>
+      <button class="th-boss" data-act="node" data-node="arena"><span class="th-ic big">${artOrIcon('node_arena', UI_ICON.arena, 'node-ic')}</span><span><b>挑战第 ${g.floor} 层塔主</b><small>胜利：上楼、三选一秘宝、伙伴经验 +${5 + fl * 2}；失败：信心 -1，回到本层继续练</small></span></button>
+      <div class="th-grid">${acts.map(card).join('')}</div>
+    </div>`;
+  }
+
   /** 词条工坊（爬塔）：选一个伙伴，洗练 / 重铸 / 升品 */
   private forgeHTML(): string {
     const g = this.game!;
@@ -535,6 +563,7 @@ export class App {
     const ph = s.phase;
     switch (ph.kind) {
       case 'map': {
+        if (g.isTower) return this.towerHubHTML();
         const N = g.steps;
         const isBoss = g.goal === 'boss';
         const goalName = isBoss ? `首领「${g.chapter.boss.name}」` : g.isTower ? `第 ${g.floor} 层守层者` : '奖杯擂台';
@@ -611,6 +640,7 @@ export class App {
           ph.gold ? `<li>🪙 +${ph.gold} 金币</li>` : '',
           ph.exp ? `<li>📘 +${ph.exp} 经验</li>` : '',
           ph.levelUps ? `<li class="good">⬆ 升级到 Lv${s.level}，解锁新格子！</li>` : '',
+          ph.unitXp ? `<li>✦ 阵上伙伴经验 +${ph.unitXp}</li>` : '',
           ...(ph.unitUps ?? []).map((t) => `<li class="good">✦ ${esc(t)}</li>`),
         ].join('');
         return `<div class="reward">

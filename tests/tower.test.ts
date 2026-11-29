@@ -62,7 +62,7 @@ describe('tower growth', () => {
     const { Battle } = await import('../src/core/battle');
     const g = Game.newRun('keeper', 51, { mode: 'tower' });
     const u = g.s.board[0];
-    const ups = g.grantUnitXp(5); // Lv1 → 2 需 2，Lv2 → 3 需 3
+    const ups = g.grantUnitXp(10); // Lv1 → 2 需 4，Lv2 → 3 需 6
     expect(u.lv).toBe(3);
     expect(ups.length).toBe(g.s.board.length);
     const lo = (lv: number) => ({ name: 'x', icon: '', maxHp: 999, effects: [], relicIds: [], board: [{ uid: 1, defId: 'mantis', star: 1 as const, r: 0, c: 0, lv }] });
@@ -87,13 +87,34 @@ describe('tower growth', () => {
     expect(a.qual).toBe(0);
   });
 
-  it('losing a floor guardian gives 3 detour steps that always include fights', () => {
+  it('floor hub: fight as often as you like, boss whenever ready; win goes up, loss stays', async () => {
+    const { Battle } = await import('../src/core/battle');
     const g = Game.newRun('keeper', 53, { mode: 'tower' });
-    g.s.segment = 3;
-    g.s.bossRetry = true;
-    g.s.phase = { kind: 'map' };
-    g.advance();
-    expect(g.s.detour).toBe(3);
+    expect(g.s.options).toContain('arena');
     expect(g.s.options).toContain('wild');
+    // 打两场野怪：本层被惊动
+    for (let i = 0; i < 2; i++) {
+      g.chooseNode('wild');
+      const ph = g.s.phase as Extract<typeof g.s.phase, { kind: 'battle' }>;
+      g.finishBattle(true);
+      void ph;
+      g.advance();
+    }
+    expect(g.s.floorFights).toBe(2);
+    expect(g.floorAlert.power).toBeCloseTo(0.12);
+    expect(g.floor).toBe(1);
+    // 输给塔主：还在第 1 层
+    g.chooseNode('arena');
+    g.finishBattle(false);
+    g.advance();
+    expect(g.floor).toBe(1);
+    expect(g.s.phase.kind).toBe('map');
+    // 赢了塔主：上到第 2 层，惊动清零
+    g.chooseNode('arena');
+    g.finishBattle(true);
+    g.advance();
+    expect(g.floor).toBe(2);
+    expect(g.s.floorFights).toBe(0);
+    void Battle;
   });
 });

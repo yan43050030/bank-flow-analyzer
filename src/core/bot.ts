@@ -135,7 +135,15 @@ export function botShop(g: Game, skill: BotSkill, prefer?: BotPrefer) {
 export function botStep(g: Game, skill: BotSkill, prefer?: BotPrefer) {
   g.autoUnlock();
   const ph = g.s.phase;
-  if (ph.kind === 'map') {
+  if (ph.kind === 'map' && g.isTower) {
+    // 爬塔：先在本层打几场、逛商店，够强了再挑战塔主；输了多练两场
+    const n = g.s.floorFights ?? 0;
+    const want = 3 + 2 * Math.min(3, g.s.loseStreak ?? 0);
+    const opts = g.s.options;
+    const shops = g.s.floorShops ?? 0;
+    const pick = shops < Math.floor((n + 1) / 2) && opts.includes('shop') ? 'shop' : n < want ? (n % 2 === 1 && skill >= 1 ? 'elite' : 'wild') : opts.includes('training') ? 'training' : 'arena';
+    g.chooseNode(pick, [], BUILTIN_CHAMPIONS);
+  } else if (ph.kind === 'map') {
     const pref = skill === 0 ? g.rng.sample(g.s.options, g.s.options.length) : [...g.s.options].sort((a, b) => PREF.indexOf(a) - PREF.indexOf(b));
     const pick = skill >= 1 && g.s.level < 3 && pref.includes('wild') ? 'wild' : pref[0];
     g.chooseNode(pick, [], BUILTIN_CHAMPIONS);
