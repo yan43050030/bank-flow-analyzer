@@ -1473,7 +1473,7 @@ export class Game {
     }
     if (sk.shopDiscount) {
       this.s.shopDiscount = lv5 && sk.shopDiscountLv5 ? sk.shopDiscountLv5 : sk.shopDiscount;
-      if (sk.sellFull) this.s.sellFull = true;
+      if (sk.sellFull || (lv5 && sk.sellFullLv5)) this.s.sellFull = true;
       msg = `${sk.name}：本次商店 ${(100 - this.s.shopDiscount) / 10} 折`;
     }
     if (sk.reroll) {

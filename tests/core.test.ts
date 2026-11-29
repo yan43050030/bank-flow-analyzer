@@ -223,8 +223,8 @@ describe('一局流程', () => {
     const m = Game.newRun('machinist', 12);
     expect(m.useSkill()).toContain('只能在商店');
     m.s.phase = { kind: 'shop', items: [{ type: 'partner', id: 't_atk', price: 10 }], refreshes: 0 };
-    expect(m.useSkill()).toContain('7 折');
-    expect(m.priceOf({ type: 'partner', id: 't_atk', price: 10 })).toBe(7);
+    expect(m.useSkill()).toContain('8 折');
+    expect(m.priceOf({ type: 'partner', id: 't_atk', price: 10 })).toBe(8);
 
     const c = Game.newRun('chronomancer', 13);
     c.s.step = 1;

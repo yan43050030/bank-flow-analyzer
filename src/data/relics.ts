@@ -36,21 +36,21 @@ export const RELIC_MAP: Record<string, RelicDef> = Object.fromEntries(RELICS.map
 
 export const HEROES: HeroDef[] = [
   {
-    id: 'keeper', name: '守灯人', icon: '🏮', art: 'lantern-flame', hp: 260,
-    desc: '恢复流：开战 50 护甲；溢出的治疗与恢复 80% 转为护甲', lv5: 'Lv5：每获得 20 点护甲，对敌方造成 6 点伤害',
-    effect: { startShield: 50, overhealShield: 80 }, lv5Effect: { shieldReflect: 6 },
+    id: 'keeper', name: '守灯人', icon: '🏮', art: 'lantern-flame', hp: 290,
+    desc: '恢复流：开战 75 护甲；溢出的治疗与恢复 100% 转为护甲', lv5: 'Lv5：每获得 20 点护甲，对敌方造成 10 点伤害',
+    effect: { startShield: 75, overhealShield: 100 }, lv5Effect: { shieldReflect: 10 },
     skill: { name: '灯火庇护', cd: 4, where: 'any', desc: '下一场战斗开局获得 60 护甲', lv5: 'Lv5：改为 100 护甲', nextBattle: { startShield: 60 }, nextBattleLv5: { startShield: 100 } },
   },
   {
-    id: 'tamer', race: 'beast', name: '驯兽人', icon: '🪃', art: 'wolf-howl', hp: 235,
-    desc: '攻击流：野兽冷却 -8%，暴击率 +8%', lv5: 'Lv5：野兽每第 4 次激活连发一次',
-    effect: { beastCdPct: 8, beastCrit: 8 }, lv5Effect: { beastRecast: 4 },
+    id: 'tamer', race: 'beast', name: '驯兽人', icon: '🪃', art: 'wolf-howl', hp: 255,
+    desc: '攻击流：野兽冷却 -7%，暴击率 +10%', lv5: 'Lv5：野兽每第 4 次激活连发一次',
+    effect: { beastCdPct: 7, beastCrit: 10 }, lv5Effect: { beastRecast: 4 },
     skill: { name: '猎手号令', cd: 4, where: 'any', desc: '下一场战斗野兽冷却 -25%、暴击率 +15%', lv5: 'Lv5：暴击率改为 +25%', nextBattle: { beastCdPct: 25, beastCrit: 15 }, nextBattleLv5: { beastCdPct: 25, beastCrit: 25 } },
   },
   {
-    id: 'alchemist', race: 'plant', name: '炼毒师', icon: '⚗️', art: 'bubbling-flask', hp: 240,
-    desc: '剧毒流：剧毒伤害 +20%；开战给敌方 5 层剧毒', lv5: 'Lv5：敌方剧毒 ≥20 层时，每秒额外受到最大生命 2% 的伤害',
-    effect: { poisonPct: 20, startEnemyPoison: 5 }, lv5Effect: { poisonHpPct: 2 },
+    id: 'alchemist', race: 'plant', name: '炼毒师', icon: '⚗️', art: 'bubbling-flask', hp: 225,
+    desc: '剧毒流：剧毒伤害 +10%；开战给敌方 3 层剧毒', lv5: 'Lv5：敌方剧毒 ≥20 层时，每秒额外受到最大生命 2% 的伤害',
+    effect: { poisonPct: 10, startEnemyPoison: 3 }, lv5Effect: { poisonHpPct: 2 },
     skill: { name: '毒雾瓶', cd: 4, where: 'any', desc: '下一场战斗开局给敌方 12 层剧毒', lv5: 'Lv5：改为 20 层', nextBattle: { startEnemyPoison: 12 }, nextBattleLv5: { startEnemyPoison: 20 } },
   },
   {
@@ -61,15 +61,15 @@ export const HEROES: HeroDef[] = [
   },
   {
     id: 'chronomancer', race: 'spirit', name: '时序法师', icon: '⏳', art: 'stopwatch', hp: 230,
-    desc: '节奏流：加速效果 +60%，所有伙伴冷却 -10%', lv5: 'Lv5：开战时冻结敌方全部伙伴 1.5 秒',
-    effect: { hastePct: 60, cdPct: 10 }, lv5Effect: { startFreezeAll: 1.5 },
+    desc: '节奏流：加速效果 +55%，所有伙伴冷却 -7%', lv5: 'Lv5：开战时冻结敌方全部伙伴 1.5 秒',
+    effect: { hastePct: 55, cdPct: 7 }, lv5Effect: { startFreezeAll: 1.5 },
     skill: { name: '时间回溯', cd: 3, where: 'any', desc: '路线上：重新随机下一站的选项；商店里：免费刷新 3 次', lv5: 'Lv5：商店免费刷新改为 5 次', reroll: true, freeRefresh: 3, freeRefreshLv5: 5 },
   },
   {
     id: 'machinist', race: 'mech', name: '机关师', icon: '🔧', art: 'gear-hammer', hp: 265,
-    desc: '机械：机械数值 +20%，耐久 +1，自毁效果 +30%', lv5: 'Lv5：亡语生成的伙伴 +1 星',
-    effect: { mechPct: 20, mechDurability: 1, deathPct: 30, cdPct: 4 }, lv5Effect: { tokenStar: 1 },
-    skill: { name: '拆解回收', cd: 5, where: 'shop', desc: '本次商店所有商品 7 折，出售伙伴全额返还', lv5: 'Lv5：改为 6 折', shopDiscount: 30, shopDiscountLv5: 40, sellFull: true },
+    desc: '机械：机械数值 +8%，耐久 +1，自毁效果 +15%', lv5: 'Lv5：亡语生成的伙伴 +1 星',
+    effect: { mechPct: 8, mechDurability: 1, deathPct: 15, cdPct: 4 }, lv5Effect: { tokenStar: 1 },
+    skill: { name: '拆解回收', cd: 5, where: 'shop', desc: '本次商店所有商品 8 折', lv5: 'Lv5：改为 75 折，出售伙伴全额返还', shopDiscount: 20, shopDiscountLv5: 25, sellFullLv5: true },
   },
 ];
 

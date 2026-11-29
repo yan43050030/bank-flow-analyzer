@@ -207,6 +207,7 @@ export interface HeroSkill {
   shopDiscount?: number; // 本次商店折扣 %
   shopDiscountLv5?: number;
   sellFull?: boolean; // 本次商店出售按原价全额返还
+  sellFullLv5?: boolean; // Lv5 起本次商店出售全额返还
   reroll?: boolean; // 地图：重新随机路线选项；商店：免费刷新
   freeRefresh?: number;
   freeRefreshLv5?: number;
