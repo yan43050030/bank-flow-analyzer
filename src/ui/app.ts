@@ -22,6 +22,7 @@ import { BUILTIN_CHAMPIONS } from '../data/champions';
 import { loadTune, mountTuner } from './tuner';
 import { applyAllContent, mountModEditor } from './modEditor';
 import { addMemo, mountAiStudio } from './aiStudio';
+import { mountTales } from './tales';
 import { remember } from './aiMemory';
 import { askAdjust } from './aiAdjust';
 import type { AiChallenge } from '../core/aiChallenge';
@@ -248,6 +249,7 @@ export class App {
         ${item('pick-mode', UI_ICON.duel, '对战模式', '灯火对决 / 竞速对决 · 和电脑一决高下', ' data-mode="versus"')}
         ${item('ai-studio', UI_ICON.enchant, 'AI 挑战 · 工坊', 'DeepSeek 设计关卡、按你的反馈调难度，还能对话修改伙伴和秘宝')}
         ${item('ai-studio', UI_ICON.boss, 'AI 故事', 'DeepSeek 写一个全新的故事来玩：章节、对话、首领和首领技能', ' data-tab="story"')}
+        ${item('tales', UI_ICON.moon, '睡前故事', '荒灯世界的背景故事 · 图片和语音慢慢讲 · 雨声风声助眠')}
         ${item('daily', UI_ICON.treasure, '每日挑战', `今日主角 ${HERO_MAP[d.heroId].name}${dr ? (dr.won ? ' · 已通关' : ` · 最佳 ${dr.trophies} 杯`) : ''}`)}
         <div class="menu-row">
           ${item('champions', UI_ICON.elite, '冠军阵容', `${loadChampions().length} 本机 · ${BUILTIN_CHAMPIONS.length} 内置`)}
@@ -1480,6 +1482,11 @@ export class App {
         this.ui = { mode: 'normal', toast: '', benchOpen: false };
         return this.render();
       }
+      case 'tales':
+        this.stopBattle?.();
+        audio.music(null);
+        mountTales(this.root, { onBack: () => this.title(), awakeDefault: this.meta.awake !== false });
+        return;
       case 'ai-studio':
         return this.openAiStudio((el.dataset.tab as 'story' | undefined) ?? 'challenge');
       case 'ai-fb': {

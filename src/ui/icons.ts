@@ -56,6 +56,7 @@ export const UI_ICON = {
   coin: gi('two-coins'),
   heart: gi('heart-plus'),
   book: gi('spell-book'),
+  moon: gi('moon'),
   enchant: gi('magic-swirl'),
   relic: gi('gem-pendant'),
   beast: gi('paw'),
