@@ -2177,3 +2177,11 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .talent-list li > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .talent-list small { color: #aab; font-size: 12px; }
 .ach-new.oil b { color: var(--gold); }
+/* 通关演出：灯一盏盏亮起 */
+.lamp-show { position: absolute; inset: 0; z-index: 20; background: radial-gradient(ellipse at 50% 70%, rgba(20,16,40,.6), rgba(6,4,12,.92)); pointer-events: none; transition: opacity 1.4s ease; }
+.lamp-show.done { opacity: 0; }
+.lamp-show i { position: absolute; left: var(--x); top: var(--y); width: 14px; height: 14px; margin: -7px; border-radius: 50%; background: #3a3020; box-shadow: none; animation: lamp-on .9s ease-out forwards; animation-delay: calc(.4s + var(--i) * .38s); }
+.lamp-show p { position: absolute; left: 0; right: 0; bottom: 18%; text-align: center; font-size: 18px; letter-spacing: 2px; color: #ffe7a8; text-shadow: 0 0 12px rgba(255,200,90,.6); opacity: 0; animation: lamp-text 1.6s ease forwards 3.6s; }
+@keyframes lamp-on { 0% { background: #3a3020; box-shadow: none; } 60% { background: #fff3c0; box-shadow: 0 0 30px 12px rgba(255,210,110,.9); } 100% { background: #ffd977; box-shadow: 0 0 22px 8px rgba(255,200,90,.7); } }
+@keyframes lamp-text { to { opacity: 1; } }
+.over { position: relative; }

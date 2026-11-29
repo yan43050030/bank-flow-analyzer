@@ -11,6 +11,7 @@ import { audio } from './audio';
 import { IMAGES } from '../data/images';
 import { artOrIcon } from './icons';
 import { TRAITS, isTrait } from '../data/bossTraits';
+import { ParticleLayer } from './particles';
 
 export interface BattleViewOpts {
   /** 首领 / 冠军战用首领音乐 */
@@ -95,6 +96,9 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   </div>`;
   const el = root.querySelector('.battle') as HTMLElement;
   const fx = el.querySelector('.fx-layer') as HTMLElement;
+  // 粒子层：爆炸、暴击、首领变身等大场面
+  const parts = new ParticleLayer(fx.parentElement as HTMLElement, 40);
+  const pburst = (t: Element, k: Parameters<ParticleLayer['burst']>[2], n?: number) => { if (speed >= 4) return; const p = rel(t); parts.burst(p.x, p.y, k, n); };
   const timeEl = el.querySelector('.b-time') as HTMLElement;
   const tiles: [Map<number, HTMLElement>, Map<number, HTMLElement>] = [new Map(), new Map()];
   el.querySelectorAll<HTMLElement>('.tile').forEach((t) => tiles[Number(t.dataset.side) as Side].set(Number(t.dataset.uid), t));
@@ -506,6 +510,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         break;
       }
       case 'phase': {
+        pburst(heroAva(1), 'explode', 70);
         // 首领第二形态：换上新阵容
         const p2 = o.enemy.phase2!;
         const g1 = el.querySelector('#g1') as HTMLElement;
@@ -577,13 +582,14 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
             pulse(bars[ev.side] as HTMLElement, 'hit');
             pulse(target as HTMLElement, big || ev.crit ? 'hurt big' : 'hurt');
             if (big) shake();
+            if (ev.crit) pburst(target, 'gold', 22);
           });
         } else if (ev.amount > 0 || ev.blocked > 0) {
           floatText(target, txt, cls);
           if (ev.amount > 0) pulse(target as HTMLElement, ev.kind === 'poison' ? 'hurt poison' : ev.kind === 'burn' ? 'hurt burn' : 'hurt');
           if (ev.kind === 'attack') audio.play('hit');
-          if (ev.kind === 'detonate') { impact(target, 'detonate'); audio.play('explode'); }
-          else if (big && (ev.kind === 'poison' || ev.kind === 'burn')) impact(target, ev.kind);
+          if (ev.kind === 'detonate') { impact(target, 'detonate'); audio.play('explode'); pburst(target, 'explode', 40); }
+          else if (big && (ev.kind === 'poison' || ev.kind === 'burn')) { impact(target, ev.kind); pburst(target, ev.kind === 'burn' ? 'fire' : 'poison', 18); }
         }
         break;
       }
@@ -880,6 +886,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
 
   return () => {
     done = true;
+    parts.destroy();
     audio.stopVoice();
     cancelAnimationFrame(raf);
   };

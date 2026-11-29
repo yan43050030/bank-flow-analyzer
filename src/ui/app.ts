@@ -24,6 +24,7 @@ import { applyAllContent, mountModEditor } from './modEditor';
 import { addMemo, mountAiStudio } from './aiStudio';
 import { mountTales } from './tales';
 import { installPeek } from './peek';
+import { ParticleLayer, type Weather } from './particles';
 import { TALENTS, applyTalents, lampOilFor } from '../data/talents';
 import { weeklyInfo } from '../data/weekly';
 import { remember } from './aiMemory';
@@ -230,6 +231,8 @@ export class App {
 
   // ───────── 标题 / 选主角 ─────────
   title() {
+    this.wx?.destroy();
+    this.wx = null;
     this.drag = null;
     this.capDrag = null;
     this.clearGhosts();
@@ -343,7 +346,19 @@ export class App {
     document.querySelectorAll('.drag-ghost').forEach((n) => n.remove());
   }
 
+  /** 天气粒子层（地图 / 商店 / 奇遇画面），每次重绘时换新 */
+  private wx: ParticleLayer | null = null;
+  private weatherFor(): Weather {
+    const g = this.game;
+    if (!g) return null;
+    if (g.isTower) return 'dust';
+    if (!g.isStory) return 'fireflies';
+    return (['fireflies', 'embers', 'steam', 'petals', 'snow'] as Weather[])[Math.max(0, g.chapters.indexOf(g.chapter))] ?? 'fireflies';
+  }
+
   render() {
+    this.wx?.destroy();
+    this.wx = null;
     this.clearGhosts();
     const g = this.game;
     if (!g) return this.title();
@@ -351,6 +366,10 @@ export class App {
     if (s.phase.kind === 'battle') return this.renderBattle();
     if (s.phase.kind === 'over') return this.renderOver();
     if (s.phase.kind === 'story') return this.renderStory();
+    queueMicrotask(() => {
+      const st = this.root.querySelector('.game > .stage') as HTMLElement | null;
+      if (st && !this.wx) { this.wx = new ParticleLayer(st, 0); this.wx.setWeather(this.weatherFor()); }
+    });
     audio.music('town');
     const unl = g.unlocked;
     const expPct = s.level >= MAX_LEVEL ? 100 : (s.exp / expToNext(s.level)) * 100;
@@ -896,6 +915,8 @@ export class App {
 
   private playBattle(rec: ReplayRecord, replay: boolean, onDone: (won: boolean) => void) {
     this.stopBattle?.();
+    this.wx?.destroy();
+    this.wx = null;
     this.root.innerHTML = '<div class="battle-root"></div>';
     let result: boolean | null = null;
     this.stopBattle = mountBattle(this.root.querySelector('.battle-root') as HTMLElement, {
@@ -1104,6 +1125,7 @@ export class App {
     const full = IMAGES['hero_' + g.hero.id + '_full'];
     const chip = (v: string | number, k: string) => `<div class="ov-chip"><b>${v}</b><small>${k}</small></div>`;
     this.root.innerHTML = `<div class="over ${ph.won ? 'win' : 'lose'}"${bgStyle(g.isStory ? this.mapBg() : 'title')}>
+      ${ph.won && !g.s.vs ? `<div class="lamp-show">${Array.from({ length: 9 }, (_, i) => `<i style="--i:${i};--x:${8 + i * 10.5}%;--y:${62 - Math.sin((i / 8) * Math.PI) * 26}%"></i>`).join('')}<p>荒原上，灯一盏接一盏地亮了。</p></div>` : ''}
       ${full ? `<img class="ov-hero" src="${full}" alt="" draggable="false">` : `<div class="ov-ava">${avatarHTML(g.hero.art, g.hero.icon, 'hero-big', 'hero_' + g.hero.id)}</div>`}
       <div class="ov-body">
       <h1 class="ov-title">${g.isTower ? '高塔之旅结束' : g.s.vs ? (ph.won ? '对战胜利' : '对战失败') : ph.won ? '冒险成功' : '旅途终结'}</h1>
@@ -1122,6 +1144,20 @@ export class App {
       <button class="btn pri big" data-act="to-title">再来一局</button>
       </div>
     </div>`;
+    // 通关演出：灯一盏盏亮起，光点往上飘，旁白读一句
+    if (ph.won && !g.s.vs) {
+      const show = this.root.querySelector('.lamp-show') as HTMLElement | null;
+      if (show) {
+        const layer = new ParticleLayer(show, 1);
+        this.wx = layer;
+        show.querySelectorAll('i').forEach((lamp, i) => setTimeout(() => {
+          const r = show.getBoundingClientRect(), b = lamp.getBoundingClientRect();
+          layer.rise(b.left - r.left + b.width / 2, b.top - r.top, 12);
+        }, 400 + i * 380));
+        setTimeout(() => audio.say([voiceKey('narrator', '荒原上，灯一盏接一盏地亮了。你合上棋匣，伙伴们在里面安静地发着光。')]), 600);
+        setTimeout(() => show.classList.add('done'), 6200);
+      }
+    }
   }
 
   // ───────── 拖动 ─────────
