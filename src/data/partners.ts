@@ -170,7 +170,7 @@ export const PARTNERS: PartnerDef[] = [
   {
     id: 'elder_dragon', name: '远古龙王', icon: '🐉', art: 'dragon-spiral', race: 'dragon', size: 'l', orient: 'h', tier: 3, cd: 13, styles: ['attack', 'burn'],
     actions: [{ kind: 'attack', value: 125 }, { kind: 'burn', value: 10 }],
-    triggers: [{ on: 'battleStart', buffs: [{ stat: 'attack', amount: 10, target: 'self', perRace: 'dragon' }] }],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'attack', amount: 10, target: 'self', perRace: 'dragon', perRaceMax: 4 }] }],
     flavor: '沉睡千年的龙王，只为龙群的呼唤醒来。',
   },
   {
@@ -287,7 +287,7 @@ export const PARTNERS: PartnerDef[] = [
   {
     id: 'thorn_crown', name: '荆棘王冠', icon: '👑', art: 'crown-of-thorns', race: 'plant', size: 's', orient: 'h', tier: 2, cd: 6, styles: ['regen'],
     actions: [{ kind: 'shield', value: 14 }],
-    reflectPer10Shield: 4,
+    reflectPer10Shield: 3,
     flavor: '护甲越厚，扎回去的刺越多。',
   },
   {
@@ -319,7 +319,7 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'chrono_dragon', name: '时砂龙', icon: '⌛', art: 'dragon-spiral', race: 'dragon', size: 'l', orient: 'h', tier: 3, cd: 11, styles: ['tempo', 'attack'],
-    actions: [{ kind: 'freeze', value: 1, sel: 'all' }, { kind: 'attack', value: 156 }],
+    actions: [{ kind: 'freeze', value: 1, sel: 'all' }, { kind: 'attack', value: 140 }],
     flavor: '吐出的不是火，是凝固的时间。',
   },
   // ───────── v0.20 补充：燃烧 / 剧毒流派 ─────────

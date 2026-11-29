@@ -54,6 +54,8 @@ export interface Buff {
   kindFilter?: ActionKind; // 只作用于拥有该行动类型的伙伴（任意 target 都可附加）
   raceFilter?: Race; // 只作用于该种族的伙伴（任意 target 都可附加）
   perRace?: Race; // 数值 × 我方其他该种族伙伴数量
+  /** perRace 最多按几个算（防止单一种族堆满后无限放大） */
+  perRaceMax?: number;
   perLine?: 'row' | 'col'; // 数值 × 同一行 / 同一列的其他伙伴数量
   permanent?: boolean; // 局内永久成长（用于购买 / 出售 / 升星 / 赢擂台等战斗外触发）
 }

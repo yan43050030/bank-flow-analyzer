@@ -58,7 +58,7 @@ function buffText(b: Buff): string {
   }[b.target];
   const filt = (b.kindFilter && b.target !== 'kindAllies' ? `${KIND_NAME[b.kindFilter]}` : '') + (b.raceFilter && b.target !== 'raceAllies' ? RACE_INFO[b.raceFilter].name : '');
   const whoF = filt ? who.replace('伙伴', filt + '伙伴') : who;
-  const per = b.perRace ? `每有 1 个其他${RACE_INFO[b.perRace].name}，` : b.perLine ? `同一${b.perLine === 'row' ? '行' : '列'}每有 1 个其他伙伴，` : '';
+  const per = b.perRace ? `每有 1 个其他${RACE_INFO[b.perRace].name}${b.perRaceMax ? `（最多算 ${b.perRaceMax} 个）` : ''}，` : b.perLine ? `同一${b.perLine === 'row' ? '行' : '列'}每有 1 个其他伙伴，` : '';
   // "此伙伴伤害永久 +3"：永久放在数值前面读起来才通顺
   const perm = b.permanent ? '永久 ' : '';
   const W = whoF;

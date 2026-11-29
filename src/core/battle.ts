@@ -581,7 +581,7 @@ export class Battle {
       if (b.kindFilter && b.target !== 'kindAllies') targets = targets.filter((x) => x.actions.some((a) => a.kind === b.kindFilter) || x.triggers.some((t) => t.actions?.some((a) => a.kind === b.kindFilter)));
       if (b.raceFilter && b.target !== 'raceAllies') targets = targets.filter((x) => x.def.race === b.raceFilter);
       let amount = b.amount;
-      if (b.perRace) amount *= allies.filter((x) => x.uid !== u.uid && x.def.race === b.perRace).length;
+      if (b.perRace) amount *= Math.min(b.perRaceMax ?? Infinity, allies.filter((x) => x.uid !== u.uid && x.def.race === b.perRace).length);
       if (b.perLine) amount *= byUids(u.adj[b.perLine]).length;
       if (!amount) continue;
       for (const t of targets) t.bonus[b.stat] = round1((t.bonus[b.stat] ?? 0) + amount);
@@ -932,7 +932,7 @@ export class Battle {
     if (tens > 0) {
       for (const u of this.units[side]) {
         if (u.dead || !u.def.reflectPer10Shield) continue;
-        const per = Math.round(u.def.reflectPer10Shield * (u.star === 1 ? 1 : u.star === 2 ? 1.8 : 3));
+        const per = Math.round(u.def.reflectPer10Shield * (u.star === 1 ? 1 : u.star === 2 ? 1.5 : 2.2));
         this.damageHero(foe, per * tens, 'reflect', u);
       }
     }
