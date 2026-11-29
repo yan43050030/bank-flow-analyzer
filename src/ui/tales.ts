@@ -52,7 +52,7 @@ type Item = { key: string; text: string; scene: number; img: string; ambient?: A
 type TimerMode = 'off' | 'end' | 'end30' | '15' | '30' | '60';
 const TIMER_NAMES: Record<TimerMode, string> = { end: '故事结束', end30: '故事结束后 30 分钟', '15': '15 分钟', '30': '30 分钟', '60': '60 分钟', off: '不关闭' };
 
-interface Prefs { mix: Record<string, AmbientMix>; voice: number; timer: TimerMode; subs: boolean; pos: Record<string, number> }
+interface Prefs { mix: Record<string, AmbientMix>; voice: number; timer: TimerMode; subs: boolean; pos: Record<string, number>; /** 总音量（上下滑调整，人声和背景音一起） */ master?: number }
 const PREF_KEY = 'hdqx-tales';
 function loadPrefs(): Prefs {
   const d: Prefs = { mix: {}, voice: 0.9, timer: 'end', subs: true, pos: {} };
@@ -208,16 +208,23 @@ class Player {
     this.items = timeline(t);
     this.idx = Math.min(prefs.pos[t.id] ?? 0, this.items.length - 1);
     if (this.idx >= this.items.length - 2) this.idx = 0;
-    this.audio.volume = prefs.voice;
+    this.audio.volume = this.voiceVol;
     this.audio.onended = () => this.afterPara();
     this.audio.onerror = () => this.afterPara();
     this.render();
-    this.amb.master(1, 0.5);
+    this.amb.master(this.masterVol, 0.5);
     this.amb.mix(this.mixFor(), 3);
     this.showImage(this.items[this.idx].img, true);
     this.setTimer(prefs.timer);
     this.play();
     this.tick = window.setInterval(() => this.update(), 500);
+  }
+
+  private get masterVol() {
+    return this.prefs.master ?? 1;
+  }
+  private get voiceVol() {
+    return Math.min(1, this.prefs.voice * this.masterVol);
   }
 
   /** 这篇故事当前用的背景音：用户调过的优先，否则用故事自带的 */
@@ -232,7 +239,7 @@ class Player {
       <div class="tl-ui">
         <div class="tl-bar"><button class="btn ghost sm" data-t="list">‹ 故事</button><b>${esc(this.t.title)}</b><button class="btn ghost sm" data-t="dark">黑屏</button></div>
         <div class="tl-ctrl">
-          <div class="tl-prog" data-t="seek"><i></i></div>
+          <div class="tl-prog"><i></i><b class="tl-knob"></b></div>
           <div class="tl-time"><span class="cur">0:00</span><span class="tl-sleep"></span><span>${mmss(totalOf(this.items))}</span></div>
           <div class="tl-btns">
             <button class="tl-b" data-t="mix" aria-label="背景音">🌧</button>
@@ -243,14 +250,114 @@ class Player {
           </div>
         </div>
       </div>
+      <div class="tl-hud"></div>
       <div class="tl-sheet"></div>
       <div class="tl-dark" data-t="undark"><span>轻点屏幕恢复</span></div>
     </div>`;
     const p = this.root.querySelector<HTMLElement>('.tale-player')!;
     p.addEventListener('pointerdown', () => this.poke(), { passive: true });
+    this.bindGestures(p);
     p.querySelector<HTMLElement>('.tl-sheet')!.addEventListener('input', (e) => this.onInput(e));
     this.poke();
   }
+
+  /** 当前播放到的总时间（秒） */
+  private nowTime(): number {
+    const it = this.items[this.idx];
+    if (!it) return 0;
+    const played = this.t.engine === 'device' ? (this.playing ? (Date.now() - this.speakStart) / 1000 : 0) : this.audio.currentTime || 0;
+    return it.start + Math.min(played, it.dur);
+  }
+
+  /** 跳到任意时间点（会落在某一段里，段内也能定位） */
+  private seekTo(time: number) {
+    const total = totalOf(this.items);
+    time = Math.max(0, Math.min(total - 0.5, time));
+    let i = 0;
+    while (i < this.items.length - 1 && this.items[i + 1].start <= time) i++;
+    this.jump(i, Math.max(0, time - this.items[i].start));
+  }
+
+  /** 设置总音量（人声 + 背景音） */
+  private setMaster(v: number) {
+    this.prefs.master = Math.max(0, Math.min(1, v));
+    this.audio.volume = this.voiceVol;
+    if (!this.fading) this.amb.master(this.masterVol, 0.1);
+    savePrefs(this.prefs);
+  }
+
+  private hud(text: string) {
+    const h = this.q<HTMLElement>('.tl-hud');
+    if (!h) return;
+    h.textContent = text;
+    h.classList.toggle('on', !!text);
+  }
+
+  /** 手势：拖进度条；画面上左右滑调进度、上下滑调音量 */
+  private bindGestures(p: HTMLElement) {
+    let g: { mode: '' | 'bar' | 'seek' | 'vol'; x: number; y: number; t0: number; v0: number; target: number } | null = null;
+    const total = () => totalOf(this.items);
+    const barTime = (x: number) => {
+      const r = this.q<HTMLElement>('.tl-prog')!.getBoundingClientRect();
+      return Math.max(0, Math.min(1, (x - r.left) / r.width)) * total();
+    };
+    const showBar = (t: number) => {
+      const bar = this.q<HTMLElement>('.tl-prog i');
+      if (bar) { bar.style.width = `${(t / total()) * 100}%`; bar.parentElement!.style.setProperty('--p', bar.style.width); }
+      const cur = this.q('.tl-time .cur');
+      if (cur) cur.textContent = mmss(t);
+    };
+    p.addEventListener('pointerdown', (e) => {
+      const el = e.target as HTMLElement;
+      if (el.closest('.tl-dark.on, .tl-sheet.open, button, input, select')) return;
+      const onBar = !!el.closest('.tl-prog');
+      g = { mode: onBar ? 'bar' : '', x: e.clientX, y: e.clientY, t0: this.nowTime(), v0: this.masterVol, target: 0 };
+      if (onBar) {
+        g.target = barTime(e.clientX);
+        showBar(g.target);
+        this.dragging = true;
+        p.setPointerCapture?.(e.pointerId);
+      }
+    });
+    p.addEventListener('pointermove', (e) => {
+      if (!g) return;
+      const dx = e.clientX - g.x, dy = e.clientY - g.y;
+      if (!g.mode) {
+        if (Math.hypot(dx, dy) < 14) return;
+        g.mode = Math.abs(dx) > Math.abs(dy) ? 'seek' : 'vol';
+        this.dragging = g.mode === 'seek';
+        p.setPointerCapture?.(e.pointerId);
+      }
+      const r = p.getBoundingClientRect();
+      if (g.mode === 'bar') {
+        g.target = barTime(e.clientX);
+        showBar(g.target);
+        this.hud(`${mmss(g.target)} / ${mmss(total())}`);
+      } else if (g.mode === 'seek') {
+        // 整屏宽度 = 故事总长的 15%（1~5 分钟）
+        const span = Math.max(60, Math.min(300, total() * 0.15));
+        g.target = Math.max(0, Math.min(total(), g.t0 + (dx / r.width) * span));
+        const d = Math.round(g.target - g.t0);
+        showBar(g.target);
+        this.hud(`${d >= 0 ? '⏩ +' : '⏪ -'}${mmss(Math.abs(d))}　${mmss(g.target)}`);
+      } else {
+        const v = Math.max(0, Math.min(1, g.v0 - dy / (r.height * 0.6)));
+        this.setMaster(v);
+        this.hud(`${v === 0 ? '🔇' : v < 0.5 ? '🔉' : '🔊'} ${Math.round(v * 100)}%`);
+      }
+    });
+    const end = () => {
+      if (!g) return;
+      if (g.mode === 'bar' || g.mode === 'seek') this.seekTo(g.target);
+      if (g.mode) setTimeout(() => this.hud(''), g.mode === 'vol' ? 700 : 300);
+      this.dragging = false;
+      g = null;
+    };
+    p.addEventListener('pointerup', end);
+    p.addEventListener('pointercancel', end);
+  }
+
+  private dragging = false;
 
   private q<T extends HTMLElement>(s: string) {
     return this.root.querySelector<T>(s);
@@ -324,7 +431,7 @@ class Player {
     u.lang = 'zh-CN';
     u.rate = 0.82;
     u.pitch = 0.95;
-    u.volume = Math.min(1, this.prefs.voice);
+    u.volume = this.voiceVol;
     const zh = ss.getVoices().filter((v) => /^zh/i.test(v.lang));
     u.voice = zh.find((v) => /CN|Mandarin|普通话/i.test(v.lang + v.name)) ?? zh[0] ?? null;
     const idx = this.idx;
@@ -375,8 +482,8 @@ class Player {
   private resume() {
     if (this.fading) {
       this.fading = false;
-      this.amb.master(1, 1);
-      this.audio.volume = this.prefs.voice;
+      this.amb.master(this.masterVol, 1);
+      this.audio.volume = this.voiceVol;
       this.setTimer(this.prefs.timer);
     }
     this.amb.resume();
@@ -390,12 +497,19 @@ class Player {
     this.syncBtn();
   }
 
-  private jump(i: number) {
+  private jump(i: number, offset = 0) {
     clearTimeout(this.gapTimer);
     this.audio.pause();
     if (this.t.engine === 'device') window.speechSynthesis?.cancel();
     this.idx = Math.max(0, Math.min(this.items.length - 1, i));
     this.play();
+    // 段内定位（自带朗读不支持，从段首读）
+    if (offset > 0.3 && this.t.engine !== 'device') {
+      const a = this.audio;
+      const go = () => { try { a.currentTime = Math.min(offset, (a.duration || offset) - 0.1); } catch { /* 忽略 */ } };
+      if (a.readyState >= 1) go();
+      else a.addEventListener('loadedmetadata', go, { once: true });
+    }
   }
 
   private syncBtn() {
@@ -413,12 +527,11 @@ class Player {
 
   /** 每半秒：进度条、定时关闭 */
   private update() {
-    const it = this.items[this.idx];
-    const played = this.t.engine === 'device' ? (this.playing ? (Date.now() - this.speakStart) / 1000 : 0) : this.audio.currentTime || 0;
-    const now = it ? it.start + Math.min(played, it.dur) : 0;
+    if (this.dragging) return;
+    const now = this.nowTime();
     const total = totalOf(this.items);
     const bar = this.q<HTMLElement>('.tl-prog i');
-    if (bar) bar.style.width = `${(this.ended ? 1 : now / total) * 100}%`;
+    if (bar) { bar.style.width = `${(this.ended ? 1 : now / total) * 100}%`; bar.parentElement!.style.setProperty('--p', bar.style.width); }
     const cur = this.q('.tl-time .cur');
     if (cur) cur.textContent = mmss(this.ended ? total : now);
     const sl = this.q('.tl-sleep');
@@ -469,7 +582,7 @@ class Player {
     const v = Number(el.value) / 100;
     if (el.dataset.voice) {
       this.prefs.voice = v;
-      this.audio.volume = v;
+      this.audio.volume = this.voiceVol;
     } else if (el.dataset.mix) {
       const m = { ...this.mixFor(), [el.dataset.mix]: v };
       this.prefs.mix[this.t.id] = m;
@@ -489,14 +602,6 @@ class Player {
         return this.jump(this.idx - 1);
       case 'next':
         return this.jump(this.idx + 1);
-      case 'seek': {
-        const r = el.getBoundingClientRect();
-        const at = (ev?.clientX ?? r.left) - r.left;
-        const time = (at / r.width) * totalOf(this.items);
-        let i = 0;
-        while (i < this.items.length - 1 && this.items[i + 1].start <= time) i++;
-        return this.jump(i);
-      }
       case 'mix':
       case 'timer':
         return this.openSheet(a);

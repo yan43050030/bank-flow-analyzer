@@ -2193,3 +2193,9 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .tl-card-wrap { position: relative; }
 .tl-card-wrap .tl-card { width: 100%; }
 .tl-del { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: #00000088; color: #fff; cursor: pointer; }
+/* 故事播放器手势 */
+.tale-player { touch-action: none; user-select: none; -webkit-user-select: none; }
+.tl-prog { position: relative; height: 26px; }
+.tl-knob { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 6px rgba(0,0,0,.6); left: var(--p, 0%); pointer-events: none; }
+.tl-hud { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 4; padding: 10px 18px; border-radius: 12px; background: rgba(0,0,0,.6); color: #fff; font-size: 20px; font-weight: 700; letter-spacing: 1px; white-space: nowrap; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.tl-hud.on { opacity: 1; }
