@@ -62,7 +62,7 @@ export const DEFAULT_CONFIG = {
     floorSlope: 1.0,
     wildPower: -0.55,
     elitePower: 0.1,
-    bossPower: 0.7,
+    bossPower: 0.6,
     /** 本层每打一场，怪物强度 +，上限；金币 -，最低 */
     alertPerFight: 0.06,
     alertCap: 0.45,

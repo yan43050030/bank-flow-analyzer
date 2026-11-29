@@ -15,6 +15,7 @@ import { CHAPTERS, STORY_STEPS, chapterOf, isBossSegment } from '../data/story';
 import { Battle } from './battle';
 import { BUILTIN_CHAMPIONS } from '../data/champions';
 import { botArrange, botShop, botStep, type BotSkill } from './bot';
+import { TRAIT_IDS } from '../data/bossTraits';
 import { arenaLoadout, type AiChallenge } from './aiChallenge';
 import { AFFIX_KINDS, QUALITY_PRICE, unitMaxLv, unitXpNeed, affixScore, rollAffixValue, rollAffixes, rollQuality as rollQual, type Affix, type Quality } from './affix';
 
@@ -941,6 +942,12 @@ export class Game {
         });
         spec.loadout.phase2 = this.asPhase2(p2.loadout);
       }
+      // 首领技能：简单难度只有招牌技能，困难以上额外一个随机技能
+      const tr = [...(b.traits ?? [])];
+      if (this.s.difficulty === 'easy') tr.splice(1);
+      if (this.s.difficulty === 'hard' || this.s.difficulty === 'nightmare') this.addTraits(tr, 1);
+      spec.loadout.traits = tr;
+      if (spec.loadout.phase2) spec.loadout.phase2.traits = [...tr];
       this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
       return;
     }
@@ -980,7 +987,21 @@ export class Game {
       return;
     }
     const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias });
+    // 经典模式后期擂台：对手带首领技能（第 5 座起 1 个，最后一座 2 个；困难以上提前一座）
+    if (node === 'arena' && !this.isStory) {
+      const hard = this.s.difficulty === 'hard' || this.s.difficulty === 'nightmare';
+      const k = this.s.arenas + (hard ? 1 : 0);
+      const n = k >= 6 ? 2 : k >= 4 ? 1 : 0;
+      if (n) spec.loadout.traits = this.addTraits([], n);
+    }
     this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
+  }
+
+  /** 随机补充 n 个首领技能（不重复） */
+  addTraits(list: string[], n: number): string[] {
+    const left = TRAIT_IDS.filter((t) => !list.includes(t));
+    list.push(...this.rng.sample(left, Math.min(n, left.length)));
+    return list;
   }
 
   /** 本层塔主（进入本层时生成一次，打赢之前一直是同一个，方便提前查看） */
@@ -988,6 +1009,10 @@ export class Game {
     const fb = this.s.floorBoss;
     if (fb && fb.floor === this.floor) return { loadout: fb.enemy, level: fb.level };
     const spec = this.genTowerEnemy('arena', this.segPower(this.s.segment) + CONFIG.tower.bossPower, undefined);
+    // 塔主技能：3 层起 1 个，8 层起 2 个，18 层起 3 个
+    const f = this.floor;
+    spec.loadout.traits = this.addTraits([], f >= 18 ? 3 : f >= 8 ? 2 : f >= 3 ? 1 : 0);
+    if (spec.loadout.phase2) spec.loadout.phase2.traits = [...spec.loadout.traits];
     this.s.floorBoss = { floor: this.floor, enemy: spec.loadout, level: spec.level };
     return spec;
   }
@@ -1025,8 +1050,8 @@ export class Game {
       }
       if (node === 'arena') {
         spec.loadout.name = `第 ${this.floor} 层塔主 · ${spec.loadout.name}`;
-        // 第二形态：噩梦难度每层塔主都有，困难难度每 5 层一次
-        if (this.s.difficulty === 'nightmare' || (this.s.difficulty === 'hard' && this.floor % 5 === 0)) {
+        // 第二形态：噩梦难度每层塔主都有，困难难度第 10 层起每 5 层一次
+        if (this.s.difficulty === 'nightmare' || (this.s.difficulty === 'hard' && this.floor >= 10 && this.floor % 5 === 0)) {
           const nm = this.s.difficulty === 'nightmare';
           const p2 = genEnemy(this.rng, power + (nm ? 0.5 : 0.3), 'arena', this.diff, this.pool, { bias, hpMul: Math.pow(CONFIG.tower.hpGrowth, Math.max(0, this.s.segment - (CONFIG.tower.hpFrom - 1))) * (nm ? 0.75 : 0.6) });
           for (const u of p2.loadout.board) {

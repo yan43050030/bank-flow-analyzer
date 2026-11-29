@@ -1,3 +1,4 @@
+import { TRAITS, TRAIT_IDS } from '../data/bossTraits';
 // AI 工坊：DeepSeek 设计挑战关卡、对话修改游戏内容（伙伴 / 秘宝）
 import { PARTNERS, PARTNER_MAP, RACE_INFO } from '../data/partners';
 import { RELICS, RELIC_MAP, HEROES, HERO_MAP } from '../data/relics';
@@ -97,7 +98,8 @@ ${partnerCatalog()}
 ${relicCatalog()}
 
 只回复一个 JSON：
-{"title":"挑战名","story":"一两句背景故事","heroId":"keeper","rules":{"startGold":12},"notes":"设计思路，一两句","arenas":[{"name":"对手名","img":"enemy_troll","hp":260,"relics":["whetstone"],"units":[{"id":"mantis","star":1}]}]}`;
+{"title":"挑战名","story":"一两句背景故事","heroId":"keeper","rules":{"startGold":12},"notes":"设计思路，一两句","arenas":[{"name":"对手名","img":"enemy_troll","hp":260,"relics":["whetstone"],"traits":[],"units":[{"id":"mantis","star":1}]}]}
+后几座擂台可以给对手 1~2 个首领技能 traits（id）：${TRAIT_IDS.map((t) => `${t}=${TRAITS[t].name}（${TRAITS[t].desc}）`).join("；")}。经典模式默认第 5 座起带 1 个、最后两座带 2 个。`;
 }
 
 export function workshopPrompt(): string {
@@ -120,7 +122,7 @@ ${relicCatalog()}
 还可以调整游戏数值（和"数值调整"工具相同，影响所有模式）："tune":{"路径":新数值}，可用路径和当前值：
 ${tunableList()}
 
-如果玩家想要挑战关卡，按这个格式给 challenge：{"title","story","heroId","rules":{},"arenas":[7 座 {"name","img","hp","relics":[],"units":[{"id","star"}]}]}（hp 参考：普通难度第 1 座约 230，第 7 座约 610；伙伴从约 3 个到 10 个）。
+如果玩家想要挑战关卡，按这个格式给 challenge：{"title","story","heroId","rules":{},"arenas":[7 座 {"name","img","hp","relics":[],"traits":[],"units":[{"id","star"}]}]}（traits 是首领技能 id，可选 0~3 个，后几座可以用：${TRAIT_IDS.map((t) => `${t}=${TRAITS[t].name}（${TRAITS[t].desc}）`).join("；")}）（hp 参考：普通难度第 1 座约 230，第 7 座约 610；伙伴从约 3 个到 10 个）。
 
 每次只回复一个 JSON：{"reply":"用中文和玩家说的话（说明你做了什么、为什么）","mod":{"partners":[...],"relics":[...]} 或 null,"tune":{"路径":数值} 或 null,"challenge":{...} 或 null}。没有要改的就只给 reply。`;
 }
@@ -243,7 +245,7 @@ export function mountAiStudio(root: HTMLElement, h: StudioHooks, tab: 'challenge
   const levelName = (lv: string) => LEVELS.find((x) => x[0] === lv)?.[1] ?? '';
   const arenaHTML = (a: AiChallenge['arenas'][number], i: number) => {
     const s = strength?.[i];
-    return `<div class="ai-arena"><span class="ai-n">${i + 1}</span>${a.img && IMAGES[a.img] ? `<img class="ai-ava" src="${IMAGES[a.img]}" alt="">` : avatarHTML('', '👤', 'ai-ava')}<div><b>${esc(a.name)}</b><small>生命 ${Math.round(a.hp * CONFIG.hpScale)} · ${a.units.map((u) => `${esc(PARTNER_MAP[u.id]?.name ?? u.id)}${u.star > 1 ? '★' + u.star : ''}`).join('、')}${a.relics.length ? ` · 秘宝 ${a.relics.map((r) => esc(RELIC_MAP[r]?.name ?? r)).join('、')}` : ''}</small></div>${s === undefined ? '' : `<span class="ai-str ${s >= 0.75 ? 'hi' : s <= 0.25 ? 'lo' : ''}">${s >= 0.75 ? '偏强' : s <= 0.25 ? '偏弱' : '标准'}</span>`}</div>`;
+    return `<div class="ai-arena"><span class="ai-n">${i + 1}</span>${a.img && IMAGES[a.img] ? `<img class="ai-ava" src="${IMAGES[a.img]}" alt="">` : avatarHTML('', '👤', 'ai-ava')}<div><b>${esc(a.name)}</b><small>生命 ${Math.round(a.hp * CONFIG.hpScale)} · ${a.units.map((u) => `${esc(PARTNER_MAP[u.id]?.name ?? u.id)}${u.star > 1 ? '★' + u.star : ''}`).join('、')}${a.relics.length ? ` · 秘宝 ${a.relics.map((r) => esc(RELIC_MAP[r]?.name ?? r)).join('、')}` : ''}${a.traits?.length ? ` · 技能 ${a.traits.map((t) => esc(TRAITS[t as keyof typeof TRAITS]?.name ?? t)).join('、')}` : ''}</small></div>${s === undefined ? '' : `<span class="ai-str ${s >= 0.75 ? 'hi' : s <= 0.25 ? 'lo' : ''}">${s >= 0.75 ? '偏强' : s <= 0.25 ? '偏弱' : '标准'}</span>`}</div>`;
   };
 
   function challengeHTML(): string {

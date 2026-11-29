@@ -2043,3 +2043,13 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .st-row.dead .st-ava { filter: grayscale(1) brightness(.7); }
 .st-row.sk-hero .st-bar i { background: linear-gradient(90deg, #c08a3a, #ffd27a); }
 .mc-affix .mc-tmerge { color: #7dff9a; font-weight: 700; margin-right: 5px; }
+/* 首领技能 */
+.h-trait { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 8px; font-size: 10px; line-height: 16px; font-weight: 700; color: #ffd9a8; background: rgba(120, 30, 20, .75); border: 1px solid rgba(255, 140, 80, .55); vertical-align: middle; white-space: nowrap; }
+.ftxt.f-trait { color: #ffb070; font-weight: 800; font-size: 15px; text-shadow: 0 0 6px #000, 0 0 10px rgba(255, 90, 30, .8); }
+.banner.trait { color: #ffb070; }
+.fi-traits { margin: 0 0 6px; padding-left: 1.1em; font-size: .88em; }
+.fi-traits li { margin: 2px 0; }
+.tb-traits { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.h-trait.used { opacity: .45; }
+.tb-traits { color: #ffb070 !important; }
+.st-traits { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 4px 0 8px; } .st-traits .h-trait { font-size: 12px; line-height: 20px; white-space: normal; }

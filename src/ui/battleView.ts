@@ -10,6 +10,7 @@ import { uiK } from './scale';
 import { audio } from './audio';
 import { IMAGES } from '../data/images';
 import { artOrIcon } from './icons';
+import { TRAITS, isTrait } from '../data/bossTraits';
 
 export interface BattleViewOpts {
   /** 首领 / 冠军战用首领音乐 */
@@ -35,6 +36,11 @@ export interface BattleViewOpts {
 const SPEEDS = [1, 2, 4];
 /** 同时存在的特效元素上限：伙伴多、出手密集时自动省略多余的飘字 / 弹道，避免卡顿 */
 const FX_MAX = 40;
+
+/** 首领技能小标签 */
+export function traitChipsHTML(ids?: string[]) {
+  return (ids ?? []).filter(isTrait).map((id) => `<span class="h-trait" title="${esc(TRAITS[id].name + '：' + TRAITS[id].desc)}">${TRAITS[id].icon}${esc(TRAITS[id].name)}</span>`).join('');
+}
 
 function heroBarHTML(l: Loadout, side: Side, level: number) {
   return `<div class="hbar side${side}" data-side="${side}">
@@ -127,6 +133,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       inspect.hidden = false;
       inspect.innerHTML = `<div class="modal-card"><div class="foe-info">
         <div class="fi-head">${avatarHTML(l.art, l.icon, 'fi-ava', l.img)}<div><h2>${esc(l.name)}</h2><small>Lv${side === 0 ? o.playerLevel : o.enemyLevel} · 生命 ${Math.max(0, h.hp)} / ${h.maxHp}${h.shield ? ` · 护甲 ${h.shield}` : ''}${h.poison ? ` · 剧毒 ${h.poison}` : ''}${h.burn ? ` · 燃烧 ${h.burn}` : ''}</small></div></div>
+        ${(l.traits ?? []).length ? `<h4>首领技能</h4><ul class="fi-traits">${(l.traits ?? []).filter(isTrait).map((id) => `<li><b>${TRAITS[id].icon} ${esc(TRAITS[id].name)}</b>：${esc(TRAITS[id].desc)}${b.heroes[side].trUsed.has(id) ? '（已发动）' : ''}</li>`).join('')}</ul>` : ''}
         <h4>秘宝（${l.relicIds.length}）</h4>
         ${l.relicIds.length ? `<ul class="fi-relics">${l.relicIds.map((id) => { const r = RELIC_MAP[id]; return r ? `<li>${relicSlotsHTML([id], 1, 'mini')}<span><b>${esc(r.name)}</b><small>${esc(r.desc)}</small></span></li>` : ''; }).join('')}</ul>` : '<p class="muted small">没有秘宝</p>'}
         <h4>阵容（${units.length}）</h4>
@@ -483,6 +490,20 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
 
   function handle(ev: BattleEvent) {
     switch (ev.type) {
+      case 'trait': {
+        if (!isTrait(ev.id)) break;
+        const T = TRAITS[ev.id];
+        floatText(heroAva(ev.side), `${T.icon}${T.name}！`, 'f-trait');
+        if (ev.id === 'enrage' || ev.id === 'lastStand') {
+          const bn = document.createElement('div');
+          bn.className = 'banner trait';
+          bn.textContent = `${T.icon} ${T.name}！`;
+          el.appendChild(bn);
+          setTimeout(() => bn.remove(), 1400);
+          audio.play('levelup');
+        }
+        break;
+      }
       case 'phase': {
         // 首领第二形态：换上新阵容
         const p2 = o.enemy.phase2!;
@@ -615,7 +636,9 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     if (h.poison > 0) chips.push(`<span class="chip c-poison">☠${h.poison}</span>`);
     if (h.burn > 0) chips.push(`<span class="chip c-burn">🔥${h.burn}</span>`);
     if (h.regen > 0) chips.push(`<span class="chip c-heal">✚${h.regen}</span>`);
-    return chips.join('');
+    // 首领技能（已发动的一次性技能变暗）
+    const lo = side === 0 ? o.player : b.phase2Used ? o.enemy.phase2 ?? o.enemy : o.enemy;
+    return chips.join('') + traitChipsHTML(lo.traits).replace(/class="h-trait" title="([^"]*)">([^<]*)/g, (m, t, txt) => (Object.values(TRAITS).some((T) => txt.includes(T.name) && h.trUsed.has(T.id)) ? `class="h-trait used" title="${t}">${txt}` : m));
   }
 
   const lastStatus = ['', ''];

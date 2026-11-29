@@ -38,6 +38,7 @@ function dailyInfo() {
 import { affixLinesHTML, avatarHTML, enchantLinesHTML, richText, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
 import { mountBattle } from './battleView';
 import { AFFIX_CFG, QUALITY_COLOR, QUALITY_NAME } from '../core/affix';
+import { TRAITS, isTrait } from '../data/bossTraits';
 import { uiK } from './scale';
 import { RULES_HTML, CREDITS_HTML } from './rules';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
@@ -517,7 +518,7 @@ export class App {
     const tone = pct >= 70 ? 'good' : pct >= 40 ? 'mid' : 'bad';
     const p2 = boss.phase2;
     return `<div class="th-bosspanel">
-      <button class="tb-top" data-act="tower-boss">${avatarHTML(boss.art, boss.icon, 'tb-ava', boss.img)}<span><b>第 ${g.floor} 层塔主</b><small>生命 ${boss.maxHp} · ${boss.board.length} 个伙伴 · ${boss.relicIds.length} 个秘宝${p2 ? ' · <i class="tb-p2">有第二形态</i>' : ''}</small><small class="tb-link">点这里查看塔主阵容 ›</small></span></button>
+      <button class="tb-top" data-act="tower-boss">${avatarHTML(boss.art, boss.icon, 'tb-ava', boss.img)}<span><b>第 ${g.floor} 层塔主</b><small>生命 ${boss.maxHp} · ${boss.board.length} 个伙伴 · ${boss.relicIds.length} 个秘宝${p2 ? ' · <i class="tb-p2">有第二形态</i>' : ''}</small>${(boss.traits ?? []).length ? `<small class="tb-traits">${(boss.traits ?? []).filter(isTrait).map((id) => `${TRAITS[id].icon}${TRAITS[id].name}`).join(' · ')}</small>` : ''}<small class="tb-link">点这里查看塔主阵容 ›</small></span></button>
       <div class="tb-odds ${tone}"><span>预估胜率 <b>${pct}%</b>${win > 0 ? `<small>（赢时平均剩 ${left}% 生命）</small>` : ''}</span><i style="--p:${pct}%"></i></div>
       <button class="btn big wide ${tone === 'bad' ? 'warn' : 'pri'} tb-go" data-act="node" data-node="arena">${tone === 'bad' ? '硬闯塔主' : '挑战塔主'}</button>
     </div>`;
@@ -1007,7 +1008,7 @@ export class App {
     const bg = IMAGES['bg_' + ch.id] ? ch.id : 'map';
     this.root.innerHTML = `<div class="story-screen"${bgStyle(bg)}>
       <h2 class="st-title">${esc(title)}</h2>
-      ${part === 'boss' ? `<div class="st-boss">${avatarHTML(ch.boss.art, ch.boss.icon, 'hero-big', 'boss_' + ch.boss.id)}</div>` : ''}
+      ${part === 'boss' ? `<div class="st-boss">${avatarHTML(ch.boss.art, ch.boss.icon, 'hero-big', 'boss_' + ch.boss.id)}</div>${(ch.boss.traits ?? []).length ? `<div class="st-traits">${(g.s.difficulty === 'easy' ? (ch.boss.traits ?? []).slice(0, 1) : ch.boss.traits ?? []).filter(isTrait).map((id) => `<span class="h-trait" title="${esc(TRAITS[id].desc)}">${TRAITS[id].icon}${esc(TRAITS[id].name)}：${esc(TRAITS[id].desc)}</span>`).join('')}${g.s.difficulty === 'hard' || g.s.difficulty === 'nightmare' ? '<span class="h-trait">❓另有一个随机技能</span>' : ''}</div>` : ''}` : ''}
       <div class="st-lines">${lines.map((l, i) => `<div class="st-line${l.who === 'narrator' ? ' narr' : l.who === 'hero' ? ' me' : ''}" style="animation-delay:${i * 0.5}s">${face(l.who)}<div>${name(l.who) ? `<b>${esc(name(l.who))}</b>` : ''}<p>${esc(l.text)}</p></div></div>`).join('')}</div>
       <button class="btn pri big st-next" data-act="story-next" style="animation-delay:${lines.length * 0.5}s">${ph.idx < ph.scenes.length - 1 ? '继续' : ph.next === 'boss' ? '迎战！' : ph.next === 'win' ? '完成冒险' : '出发'}</button>
       <div class="toast${this.ui.toast ? ' show' : ''}">${esc(this.ui.toast)}</div>
@@ -1893,10 +1894,11 @@ export class App {
           return `<h4>${title}</h4>
             <p class="small">生命 <b>${lo.maxHp}</b> · 秘宝：${relics.length ? relics.map((r) => esc(r.name)).join('、') : '无'}</p>
             ${gridHTML(lo.board, lo.cells ? new Set(lo.cells) : new Set(lo.board.flatMap((u) => cellsAt(partnerDef(u.defId), u.r, u.c).map(([r, c]) => cellKey(r, c)))))}
-            ${affixed.length ? `<div class="tb-affix">${affixed.map((u) => `<div><b>${esc(partnerDef(u.defId).name)}${'★'.repeat(u.star)}</b> ${(u.affixes ?? []).map((a) => esc(AFFIX_CFG[a.k].fmt(a.v))).join(' · ')}</div>`).join('')}</div>` : ''}`;
+            ${affixed.length ? `<div class="tb-affix">${affixed.map((u) => `<div><b>${esc(partnerDef(u.defId).name)} <small>${QUALITY_NAME[u.qual ?? 0]}</small></b> ${(u.affixes ?? []).map((a) => esc(AFFIX_CFG[a.k].fmt(a.v))).join(' · ')}</div>`).join('')}</div>` : ''}`;
         };
         const o = this.ui.odds;
         return this.modal(`<div class="foe-info"><div class="fi-head">${avatarHTML(boss.art, boss.icon, 'fi-ava', boss.img)}<div><h2>${esc(boss.name)}</h2><small>${o ? `用你现在的阵容模拟 16 场，赢 ${Math.round(o.win * 16)} 场` : ''}</small></div></div>
+          ${(boss.traits ?? []).length ? `<h4>塔主技能</h4><ul class="fi-traits">${(boss.traits ?? []).filter(isTrait).map((id) => `<li><b>${TRAITS[id].icon} ${esc(TRAITS[id].name)}</b>：${esc(TRAITS[id].desc)}</li>`).join('')}</ul>` : ''}
           ${form(boss, '第一形态')}
           ${boss.phase2 ? form(boss.phase2, '第二形态（第一管血打空后满血复活）') : ''}
           <p class="muted small">塔主在你打赢之前不会变；胜率只是参考，实际战斗的随机结果会不同。</p></div>`);

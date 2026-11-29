@@ -36,3 +36,23 @@ describe('battle stats', () => {
     }
   });
 });
+
+describe('boss traits', () => {
+  const mk = (traits?: string[], hp = 3000) => ({ ...lo('boss', hp, [['iron_wolf', 0, 0]], 500), traits });
+  it('emberHide halves burn damage; enrage boosts values once under 50%', () => {
+    const me = lo('me', 9000, [['fire_fox', 1, 0]], 1, [{ startEnemyBurn: 30 }]);
+    const burnTaken = (t?: string[]) => { const b = new Battle(me, mk(t), 5); for (let i = 0; i < 100; i++) b.step(); return b.events.filter((e) => e.type === 'damage' && e.side === 1 && e.kind === 'burn').reduce((n, e) => n + (e as { amount: number }).amount, 0); };
+    expect(burnTaken(['emberHide'])).toBeLessThan(burnTaken() * 0.6);
+    const b = new Battle(lo('me', 9000, [['mantis', 1, 0], ['mantis', 1, 1], ['mantis', 1, 2]], 1), mk(['enrage', 'lastStand'], 300), 2);
+    b.runToEnd();
+    expect(b.events.some((e) => e.type === 'trait' && e.id === 'enrage')).toBe(true);
+    expect(b.events.filter((e) => e.type === 'trait' && e.id === 'enrage').length).toBe(1);
+    expect(b.events.some((e) => e.type === 'trait' && e.id === 'lastStand')).toBe(true);
+  });
+  it('story bosses and tower bosses get traits', async () => {
+    const { Game } = await import('../src/core/run');
+    const g = Game.newRun('keeper', 9, { mode: 'tower' });
+    g.s.segment = 9; g.s.floorBoss = undefined;
+    expect((g.towerBoss().loadout.traits ?? []).length).toBeGreaterThanOrEqual(1);
+  });
+});

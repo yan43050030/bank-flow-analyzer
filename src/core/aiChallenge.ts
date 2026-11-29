@@ -3,6 +3,7 @@ import { PARTNER_MAP } from '../data/partners';
 import { RELIC_MAP, HERO_MAP } from '../data/relics';
 import { findSpot, unlockedSet } from './grid';
 import { CONFIG } from './config';
+import { isTrait } from '../data/bossTraits';
 import type { Loadout, Placed, Race, Star } from './types';
 
 export interface AiArena {
@@ -12,6 +13,8 @@ export interface AiArena {
   hp: number;
   relics: string[];
   units: { id: string; star: Star }[];
+  /** 首领技能（见 data/bossTraits） */
+  traits?: string[];
 }
 
 export interface AiChallenge {
@@ -47,6 +50,7 @@ export function sanitizeChallenge(raw: unknown): AiChallenge | null {
       hp: clamp(a.hp, 120, 3000, 300),
       relics: (Array.isArray(a.relics) ? a.relics : []).map(String).filter((r) => RELIC_MAP[r]).slice(0, 6),
       units,
+      traits: (Array.isArray(a.traits) ? a.traits : []).filter(isTrait).filter((x, i, arr) => arr.indexOf(x) === i).slice(0, 3),
     });
   }
   if (arenas.length < 3) return null;
@@ -90,6 +94,7 @@ export function arenaLoadout(a: AiArena, idx: number): { loadout: Loadout; level
       board,
       effects: a.relics.map((id) => RELIC_MAP[id].effect),
       relicIds: a.relics,
+      traits: a.traits?.length ? [...a.traits] : undefined,
     },
     level: Math.min(13, 2 + idx * 2),
   };

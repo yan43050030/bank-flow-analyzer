@@ -57,6 +57,12 @@ export interface HeroState {
   burn: number;
   regen: number;
   fx: RelicEffect; // 合并后的秘宝 + 主角效果
+  /** 首领技能 */
+  traits: Set<string>;
+  /** 已发动过的一次性技能 */
+  trUsed: Set<string>;
+  /** 狂怒等带来的全体效果加成（%） */
+  boost: number;
 }
 
 function mergeEffects(list: RelicEffect[]): RelicEffect {
@@ -114,7 +120,7 @@ export class Battle {
     const aff = (k: string) => l.board.reduce((n, p) => n + (p.affixes ?? []).filter((a) => a.k === k).reduce((m, a) => m + a.v, 0), 0);
     fx.startShield = (fx.startShield ?? 0) + aff('guard');
     const maxHp = l.maxHp + (fx.hpPlus ?? 0) + aff('vigor');
-    return { name: l.name, icon: l.icon, maxHp, hp: maxHp, shield: 0, poison: 0, burn: 0, regen: 0, fx };
+    return { name: l.name, icon: l.icon, maxHp, hp: maxHp, shield: 0, poison: 0, burn: 0, regen: 0, fx, traits: new Set(l.traits ?? []), trUsed: new Set(), boost: 0 };
   }
 
   private makeUnits(l: Loadout, side: Side): UnitState[] {
@@ -265,6 +271,7 @@ export class Battle {
       for (const u of this.units[side]) {
         for (const tr of u.triggers) if (tr.on === 'battleStart' && tr.buffs) this.applyBuffs(u, tr.buffs);
       }
+      this.traitStart(side);
     }
     for (const side of [0, 1] as Side[]) {
       const secs = this.heroes[side].fx.startFreezeAll;
@@ -338,6 +345,7 @@ export class Battle {
       this.activate(u, 0, new Set());
     }
     this.tickStatuses(dt);
+    this.tickTraits(dt);
     this.checkEnd();
     for (const side of [0, 1] as Side[]) if (this.units[side].some((u) => u.dead)) this.units[side] = this.units[side].filter((u) => !u.dead);
   }
@@ -420,7 +428,9 @@ export class Battle {
     if (h.fx.startShield) this.addShield(1, Math.round(h.fx.startShield * (1 + (h.fx.shieldPct ?? 0) / 100)), -1);
     if (h.fx.startRegen) h.regen += h.fx.startRegen;
     for (const u of this.units[1]) for (const tr of u.triggers) if (tr.on === 'battleStart' && tr.buffs) this.applyBuffs(u, tr.buffs);
+    this.trTimer[1] = { regrowth: 0, frostAura: 0, purify: 0 };
     this.emit({ t: this.t, type: 'phase', side: 1, name: p2.name });
+    this.traitStart(1);
   }
 
   private checkEnd() {
@@ -574,6 +584,8 @@ export class Battle {
       case 'slow': v += fx.slowPlus ?? 0; break;
       case 'freeze': v += fx.freezePlus ?? 0; break;
     }
+    const boost = this.heroes[u.side].boost;
+    if (boost && !isTimeKind(a.kind)) v *= 1 + boost / 100;
     return isTimeKind(a.kind) ? round1(v) : Math.max(0, Math.round(v));
   }
 
@@ -717,6 +729,71 @@ export class Battle {
     }
   }
 
+  // ───────── 首领技能 ─────────
+  private trTimer = [
+    { regrowth: 0, frostAura: 0, purify: 0 },
+    { regrowth: 0, frostAura: 0, purify: 0 },
+  ];
+
+  private traitFire(side: Side, id: string) {
+    this.emit({ t: this.t, type: 'trait', side, id });
+  }
+
+  private traitStart(side: Side) {
+    const h = this.heroes[side];
+    if (h.traits.has('warcry')) {
+      for (const u of this.units[side]) if (u.baseCd !== undefined) u.prog = Math.min(this.cdOf(u) - 0.05, u.prog + 1.5);
+      this.traitFire(side, 'warcry');
+    }
+  }
+
+  private tickTraits(dt: number) {
+    for (const side of [0, 1] as Side[]) {
+      const h = this.heroes[side];
+      if (!h.traits.size || h.hp <= 0) continue;
+      const tm = this.trTimer[side];
+      const pct = h.hp / h.maxHp;
+      if (h.traits.has('enrage') && !h.trUsed.has('enrage') && pct <= 0.5) {
+        h.trUsed.add('enrage');
+        h.boost += 40;
+        this.traitFire(side, 'enrage');
+      }
+      if (h.traits.has('lastStand') && !h.trUsed.has('lastStand') && pct <= 0.3) {
+        h.trUsed.add('lastStand');
+        this.addShield(side, Math.round(h.maxHp * 0.25), -1);
+        this.traitFire(side, 'lastStand');
+      }
+      if (h.traits.has('regrowth') && (tm.regrowth += dt) >= 4 - 1e-9) {
+        tm.regrowth -= 4;
+        const amt = Math.min(Math.round(h.maxHp * 0.03), h.maxHp - h.hp);
+        if (amt > 0) {
+          h.hp += amt;
+          this.emit({ t: this.t, type: 'heal', side, amount: amt });
+        }
+      }
+      if (h.traits.has('frostAura') && (tm.frostAura += dt) >= 7 - 1e-9) {
+        tm.frostAura -= 7;
+        const foe = (1 - side) as Side;
+        const pool = this.units[foe].filter((x) => x.baseCd !== undefined && !x.dead && x.frozen <= 0);
+        const t = pool.length ? this.rng.pick(pool) : undefined;
+        if (t) {
+          const secs = round1(1.5 * this.controlScale(t));
+          t.frozen = Math.max(t.frozen, secs);
+          this.emit({ t: this.t, type: 'unitFx', side: foe, from: -1, target: t.uid, kind: 'freeze', secs });
+          this.traitFire(side, 'frostAura');
+        }
+      }
+      if (h.traits.has('purify') && (tm.purify += dt) >= 5 - 1e-9) {
+        tm.purify -= 5;
+        if (h.burn > 0 || h.poison > 0) {
+          h.burn = Math.floor(h.burn * 0.6);
+          h.poison = Math.floor(h.poison * 0.6);
+          this.traitFire(side, 'purify');
+        }
+      }
+    }
+  }
+
   // ───────── 燃烧 / 剧毒的伤害归属 ─────────
   /** 让来源权重和实际层数一致：层数被消耗 / 减半就按比例缩小，多出来的（开局秘宝、技能）记在主角名下 */
   private syncDot(side: Side, kind: 'poison' | 'burn') {
@@ -746,6 +823,13 @@ export class Battle {
   // ───────── 主角结算 ─────────
   private damageHero(side: Side, amount: number, kind: 'attack' | 'poison' | 'burn' | 'fatigue' | 'reflect' | 'detonate', from?: UnitState, ignoreShield = false, crit = false, halfShield = false): number {
     const h = this.heroes[side];
+    // 首领技能：减伤
+    const tr = h.traits;
+    if (tr.size) {
+      if (kind === 'burn' && tr.has('emberHide')) amount = Math.round(amount * 0.5);
+      else if (kind === 'poison' && tr.has('venomHide')) amount = Math.round(amount * 0.5);
+      else if (kind === 'attack' && tr.has('ironHide')) amount = Math.round(amount * 0.8);
+    }
     let blocked = 0;
     if (!ignoreShield && h.shield > 0) {
       // 燃烧 / 引爆：护甲只能挡一半
@@ -759,6 +843,11 @@ export class Battle {
       from.dmg += dealt;
     } else if (kind === 'reflect' || kind === 'attack') this.heroDmg[(1 - side) as Side] += dealt;
     this.emit({ t: this.t, type: 'damage', side, from: from?.uid, kind, amount: dealt, blocked, crit });
+    // 荆棘：直接攻击反弹 25%
+    if (kind === 'attack' && tr.has('thorns') && amount > 0 && !this.over) {
+      const back = Math.round(amount * 0.25);
+      if (back > 0) this.damageHero((1 - side) as Side, back, 'reflect');
+    }
     return dealt;
   }
 

@@ -237,6 +237,8 @@ export interface Loadout {
   cells?: number[]; // 已解锁的格子（召唤物找空位用）；缺省视为全部
   /** 首领第二形态：第一管血打空后满血复活，换上这套阵容 */
   phase2?: Loadout;
+  /** 首领技能（见 data/bossTraits） */
+  traits?: string[];
 }
 
 export type Side = 0 | 1; // 0 = 我方，1 = 敌方
@@ -253,4 +255,6 @@ export type BattleEvent =
   | { t: number; type: 'destroy'; side: Side; uid: number; reason: 'durability' | 'expire' }
   | { t: number; type: 'spawn'; side: Side; uid: number; defId: string; star: Star; r: number; c: number }
   | { t: number; type: 'phase'; side: Side; name: string }
+  /** 首领技能发动（界面飘字） */
+  | { t: number; type: 'trait'; side: Side; id: string }
   | { t: number; type: 'end'; winner: Side; draw?: boolean };

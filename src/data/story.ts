@@ -21,6 +21,8 @@ export interface BossDef {
   hpMul: number;
   /** 首领自带的被动（秘宝 id） */
   relics: string[];
+  /** 首领技能（第一个是招牌技能，简单难度只有它） */
+  traits?: string[];
 }
 
 export interface Chapter {
@@ -60,7 +62,7 @@ export const CHAPTERS: Chapter[] = [
       id: 'wolf_king', name: '灰鬃狼王', title: '迷雾之主', icon: '🐺', art: 'wolf-head',
       desc: '巨大的灰色狼王，鬃毛如钢针，眼睛被黑雾染成猩红，脚下踩着熄灭的石灯笼',
       fixed: [['iron_wolf', 2], ['rage_boar', 1], ['mantis', 1]], alts: [[['iron_wolf', 2], ['thunder_ram', 1], ['echo_bat', 1]], [['rage_boar', 2], ['lancer', 1], ['war_horn', 1]]],
-      hpMul: 1.15, relics: ['beast_fang'],
+      hpMul: 1.15, traits: ['enrage', 'warcry'], relics: ['beast_fang'],
     },
   },
   {
@@ -84,7 +86,7 @@ export const CHAPTERS: Chapter[] = [
       id: 'flame_mother', name: '炎母赤焰', title: '炉心守护者', icon: '🐉', art: 'dragon-breath',
       desc: '盘踞在熔岩上的巨大母龙，鳞片赤红，翼膜燃烧着黑色火焰，身下护着一窝龙蛋',
       fixed: [['lava_drake', 1], ['pyro_drake', 1], ['red_whelp', 2], ['dragon_egg', 1]], alts: [[['pyro_drake', 1], ['lava_drake', 1], ['alchemy_lizard', 1], ['dragon_egg', 1]], [['phoenix', 1], ['red_whelp', 2], ['fire_fox', 1]]],
-      hpMul: 1.2, relics: ['dragon_scale', 'oil'],
+      hpMul: 1.2, traits: ['emberHide', 'warcry'], relics: ['dragon_scale', 'oil'],
     },
   },
   {
@@ -108,7 +110,7 @@ export const CHAPTERS: Chapter[] = [
       id: 'governor', name: '机械总督', title: '废都之心', icon: '🤖', art: 'robot-golem',
       desc: '高大的黄铜机械总督，礼帽与单片眼镜，胸腔里一盏忽明忽暗的灯，背后伸出许多机械臂',
       fixed: [['steam_tank', 1], ['battle_mech', 2], ['assembler', 1]], alts: [[['steam_tank', 1], ['bomb_spider', 2], ['rocket_pod', 1]], [['guard_mech', 2], ['crossbow', 1], ['clock_owl', 1]]],
-      hpMul: 1.25, relics: ['gearbox', 'hourglass'],
+      hpMul: 1.25, traits: ['ironHide', 'thorns'], relics: ['gearbox', 'hourglass'],
     },
   },
   {
@@ -132,7 +134,7 @@ export const CHAPTERS: Chapter[] = [
       id: 'rot_queen', name: '腐根女王', title: '枯萎花园之主', icon: '🥀', art: 'thorny-vine',
       desc: '由黑色藤蔓与枯萎玫瑰组成的女王，荆棘王冠，长裙化作扎进地里的根须，周围飘着紫色毒雾',
       fixed: [['ancient_tree', 1], ['miasma_bog', 1], ['maneater', 2]], alts: [[['ancient_tree', 1], ['thorn_poison', 2], ['mushroom', 1]], [['miasma_bog', 1], ['maneater', 1], ['dew_fairy', 2], ['thorn_crown', 1]]],
-      hpMul: 1.3, relics: ['fertile_soil', 'miasma'],
+      hpMul: 1.3, traits: ['regrowth', 'venomHide'], relics: ['fertile_soil', 'miasma'],
     },
   },
   {
@@ -158,7 +160,7 @@ export const CHAPTERS: Chapter[] = [
       id: 'extinguisher', name: '熄灯者', title: '最后的点灯人', icon: '🕯️', art: 'candle-skull',
       desc: '身披星空斗篷的老点灯人，手持熄灭的长杆灯，脸隐在兜帽阴影中，身边环绕着漂浮的碎星',
       fixed: [['shaman', 2], ['star_apprentice', 2], ['stone_giant', 1], ['medusa', 1]], alts: [[['shaman', 2], ['jellyfish', 2], ['ice_fire_fox', 2], ['stone_giant', 1]], [['medusa', 2], ['star_apprentice', 2], ['frost_wisp', 2], ['drummer', 1]]],
-      hpMul: 1.45, relics: ['spirit_stone', 'eye', 'heart', 'whetstone', 'hourglass'],
+      hpMul: 1.45, traits: ['purify', 'lastStand', 'frostAura'], relics: ['spirit_stone', 'eye', 'heart', 'whetstone', 'hourglass'],
     },
   },
 ];
