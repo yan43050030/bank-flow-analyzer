@@ -78,6 +78,14 @@ export const DEFAULT_CONFIG = {
     xpLose: 1,
     /** 伙伴每级效果 +%、最高等级 */
     levelPct: 6,
+    /** 卖掉伙伴时，累计经验的多少比例留进经验池 */
+    poolKeep: 0.6,
+    /** 每场战斗从经验池分给等级最低伙伴的最多经验 */
+    poolPerFight: 8,
+    /** 新伙伴入队等级 = 阵上平均等级 - N */
+    joinLvBehind: 3,
+    /** 商店里阵上已有 2 个以上的种族的出现权重 */
+    boardRaceWeight: 1.5,
     maxLevel: 15,
     /** 高塔威压：从第几层后开始；效果加成 = 线性 × 超出层数 + 平方 × 超出层数² */
     pressFrom: 8,

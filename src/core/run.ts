@@ -187,6 +187,8 @@ export interface RunState {
   skipNext?: boolean;
   difficulty: Difficulty;
   races: Race[]; // 本局可出现的种族
+  /** 爬塔：经验池（卖掉伙伴留下的经验） */
+  xpPool?: number;
   /** AI 生成的自定义故事（故事模式） */
   story?: Chapter[];
   cells: number[]; // 已解锁的格子
@@ -237,6 +239,13 @@ export const sellPrice = (u: Unit) =>
   u.qual !== undefined
     ? Math.max(1, Math.round(basePrice(partnerDef(u.defId)) * QUALITY_PRICE[u.qual] * 2 ** (u.star - 1) * CONFIG.sellRate)) // 爬塔：2 合 1
     : Math.max(1, Math.round(basePrice(partnerDef(u.defId)) * STAR_COPIES[u.star] * CONFIG.sellRate));
+
+/** 伙伴累计获得的经验（从 Lv1 算起） */
+export const unitTotalXp = (u: Unit) => {
+  let n = u.xp ?? 0;
+  for (let l = 1; l < (u.lv ?? 1); l++) n += unitXpNeed(l);
+  return n;
+};
 
 /** 爬塔附魔槽：普通 / 精良 1 个，史诗 2 个，传说 3 个 */
 export const towerSlots = (u: Unit): Star => ((u.qual ?? 0) >= 3 ? 3 : (u.qual ?? 0) >= 2 ? 2 : 1);
@@ -1238,10 +1247,14 @@ export class Game {
     if (rc && rc.left > 0) rc.left--;
     // 已有的 ★1 伙伴（还差 1~2 个凑三连）
     const owned = [...new Set(this.allUnits().filter((u) => u.star === 1).map((u) => u.defId))].filter((id) => pool.some((p) => p.id === id));
-    for (let i = 0; i < CONFIG.shopPartners; i++) {
+    // 爬塔：阵上已有 2 个以上的种族更容易刷到（凑联动），商店多 1 个伙伴
+    const boardRaces = new Map<string, number>();
+    if (this.isTower) for (const u of this.s.board) { const r = partnerDef(u.defId).race; boardRaces.set(r, (boardRaces.get(r) ?? 0) + 1); }
+    const raceW = (p: PartnerDef) => ((boardRaces.get(p.race) ?? 0) >= 2 ? CONFIG.tower.boardRaceWeight : 1);
+    for (let i = 0; i < CONFIG.shopPartners + (this.isTower ? 1 : 0); i++) {
       // 主角绑定的种族在商店里更常见（×1.6）
       const hr = this.hero.race;
-      const d = owned.length && this.rng.chance(CONFIG.shopOwnedChance) ? partnerDef(this.rng.pick(owned)) : this.rng.weighted(pool.length ? pool : this.pool, (p) => w(p.tier) * (hr && p.race === hr ? 1.6 : 1));
+      const d = owned.length && this.rng.chance(CONFIG.shopOwnedChance) ? partnerDef(this.rng.pick(owned)) : this.rng.weighted(pool.length ? pool : this.pool, (p) => w(p.tier) * (hr && p.race === hr ? 1.6 : 1) * raceW(p));
       // 推进到后期，商店有几率直接出售 ★2 / ★3
       let star: Star = 1;
       if (this.s.segment >= S.star3FromSegment && this.rng.chance(S.star3Chance)) star = 3;
@@ -1559,6 +1572,13 @@ export class Game {
         for (let i = 1; i < u.star; i++) this.qualUp(u);
         u.star = 1;
       }
+      // 新伙伴按队伍水平入队：阵上平均等级 -3（换伙伴不用从 1 级练起）
+      if (!u.lv || u.lv <= 1) {
+        const b = this.s.board;
+        const avg = b.length ? b.reduce((n, x) => n + (x.lv ?? 1), 0) / b.length : 1;
+        const start = Math.max(1, Math.min(unitMaxLv(), Math.floor(avg) - CONFIG.tower.joinLvBehind));
+        if (start > 1) { u.lv = start; u.xp = 0; }
+      }
       const twin = this.towerTwin(u);
       if (twin) {
         this.mergeTower(u, twin);
@@ -1706,6 +1726,8 @@ export class Game {
     const f = this.findUnit(uid);
     if (!f) return 0;
     this.runTriggers(f.unit, 'sell');
+    // 爬塔：卖掉的伙伴把 60% 的累计经验留进经验池，之后自动分给阵上等级最低的伙伴
+    if (this.isTower && (f.unit.lv ?? 1) > 1) this.s.xpPool = (this.s.xpPool ?? 0) + Math.floor(unitTotalXp(f.unit) * CONFIG.tower.poolKeep);
     const price = this.s.sellFull ? Math.round(basePrice(partnerDef(f.unit.defId)) * STAR_COPIES[f.unit.star]) : sellPrice(f.unit);
     this.removeUnit(uid);
     this.s.gold += price;
@@ -1931,9 +1953,24 @@ export class Game {
   /** 阵上伙伴获得经验，返回升级提示 */
   grantUnitXp(n: number): string[] {
     const ups: string[] = [];
+    // 经验池：每场战斗把一部分分给阵上等级最低的伙伴（新换上来的伙伴很快追上）
+    const pool = this.s.xpPool ?? 0;
+    const extra = new Map<number, number>();
+    if (pool > 0 && this.s.board.length) {
+      let left = Math.min(pool, CONFIG.tower.poolPerFight);
+      const order = [...this.s.board].sort((a, b) => (a.lv ?? 1) - (b.lv ?? 1));
+      const lowest = order.filter((u) => (u.lv ?? 1) === (order[0].lv ?? 1) && (u.lv ?? 1) < unitMaxLv());
+      for (const u of lowest) {
+        const give = Math.ceil(left / lowest.length);
+        extra.set(u.uid, give);
+      }
+      const used = [...extra.values()].reduce((a, b) => a + b, 0);
+      this.s.xpPool = Math.max(0, pool - Math.min(used, left));
+      left = 0;
+    }
     for (const u of this.s.board) {
       u.lv ??= 1;
-      u.xp = (u.xp ?? 0) + n;
+      u.xp = (u.xp ?? 0) + n + (extra.get(u.uid) ?? 0);
       let up = false;
       while (u.lv < unitMaxLv() && u.xp >= unitXpNeed(u.lv)) { u.xp -= unitXpNeed(u.lv); u.lv++; up = true; }
       if (u.lv >= unitMaxLv()) u.xp = 0;

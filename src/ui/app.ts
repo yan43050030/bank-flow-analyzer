@@ -581,6 +581,7 @@ export class App {
       <p class="th-alert">${n ? `本层已战斗 ${n} 场：怪物被惊动 <b>强度 +${Math.round(al.power * 100)}%</b>${al.capped ? '（已到上限，小怪和精英始终比塔主弱）' : ''}，金币 <b>×${al.gold.toFixed(2)}</b>（经验不减）` : '本层的怪物还在沉睡。在这一层打怪、逛商店、培养伙伴，够强了再挑战塔主。'}</p>
       ${this.towerBossPanel()}
       <p class="th-note">胜利：上楼、三选一秘宝、伙伴经验 +${T.xpBoss + fl * 2}；失败：信心 -1，回到本层继续练</p>
+      ${(s.xpPool ?? 0) > 0 ? `<p class="th-note">经验池 <b>${s.xpPool}</b> 点：每场战斗最多 ${T.poolPerFight} 点分给阵上等级最低的伙伴</p>` : ''}
       <div class="th-grid">${acts.map(card).join('')}</div>
     </div>`;
   }

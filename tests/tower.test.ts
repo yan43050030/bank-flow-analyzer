@@ -158,3 +158,21 @@ describe('floor alert cap', () => {
     expect(0.1 + FLOOR_ALERT_CAP).toBeLessThan(0.7);
   });
 });
+
+describe('tower partner replacement', () => {
+  it('new partners join near team level; sold partners leave xp in the pool for the lowest-level partner', () => {
+    const g = Game.newRun('keeper', 61, { mode: 'tower' });
+    for (const u of g.s.board) { u.lv = 10; u.xp = 0; }
+    g.acquire('toad', 1, { qual: 0, affixes: [] });
+    const toad = g.allUnits().find((u) => u.defId === 'toad')!;
+    expect(toad.lv).toBe(7);
+    const victim = g.s.board[0];
+    g.sell(victim.uid);
+    expect(g.s.xpPool ?? 0).toBeGreaterThan(20);
+    const low = [...g.s.board].sort((a, b) => (a.lv ?? 1) - (b.lv ?? 1))[0];
+    const lv0 = low.lv ?? 1, pool0 = g.s.xpPool!;
+    g.grantUnitXp(0);
+    expect((g.s.xpPool ?? 0)).toBeLessThan(pool0);
+    expect((low.lv ?? 1) * 100 + (low.xp ?? 0)).toBeGreaterThan(lv0 * 100);
+  });
+});
