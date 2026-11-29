@@ -3,11 +3,11 @@ import { RACE_INFO, partnerDef } from '../data/partners';
 import { scaleAction, scaledCd, scaleTrigger, mainKind } from '../core/stats';
 
 export const KIND_NAME: Record<ActionKind, string> = {
-  attack: '攻击', poison: '剧毒', burn: '燃烧', heal: '治疗', shield: '护甲', regen: '恢复', haste: '加速', slow: '减速', freeze: '冰冻', detonate: '引爆',
+  attack: '攻击', poison: '剧毒', burn: '燃烧', heal: '治疗', shield: '护甲', regen: '恢复', haste: '加速', slow: '减速', freeze: '冰冻', detonate: '引爆', shieldBash: '盾击', maxhp: '生命上限',
 };
 
 export const KIND_CLASS: Record<ActionKind | 'passive', string> = {
-  attack: 'k-attack', poison: 'k-poison', burn: 'k-burn', heal: 'k-heal', shield: 'k-shield', regen: 'k-heal', haste: 'k-haste', slow: 'k-slow', freeze: 'k-freeze', detonate: 'k-burn', passive: 'k-passive',
+  attack: 'k-attack', poison: 'k-poison', burn: 'k-burn', heal: 'k-heal', shield: 'k-shield', regen: 'k-heal', haste: 'k-haste', slow: 'k-slow', freeze: 'k-freeze', detonate: 'k-burn', shieldBash: 'k-attack', maxhp: 'k-heal', passive: 'k-passive',
 };
 
 export function sizeLabel(def: PartnerDef) {
@@ -42,6 +42,8 @@ export function actionText(a: Action): string {
       if (a.sel === 'all') return `所有伙伴加速 ${a.value} 秒`;
       return `随机 ${cnt}伙伴加速 ${a.value} 秒`;
     case 'detonate': return `引爆敌方全部燃烧，每层造成 ${a.value} 点伤害`;
+    case 'shieldBash': return `造成等于我方当前护甲 ${a.value}% 的伤害`;
+    case 'maxhp': return `我方最大生命 +${a.value}（同时回复）`;
     case 'slow': return `随机 ${cnt}敌方伙伴减速 ${a.value} 秒`;
     case 'freeze': return a.sel === 'all' ? `冻结所有敌方伙伴 ${a.value} 秒` : `冻结随机 ${cnt}敌方伙伴 ${a.value} 秒`;
   }
@@ -117,6 +119,9 @@ export function describe(def: PartnerDef, star: Star): UnitDesc {
     lines.push(`耐久 ${def.durability}：激活 ${def.durability} 次后自毁` + (da.length ? `，${da.map(actionText).join('，')}` : ''));
     if (def.deathSpawn) lines.push(`亡语：在原位置生成${def.spawnCount && def.spawnCount > 1 ? ` ${def.spawnCount} 个` : ''}同星级的「${partnerDef(def.deathSpawn).name}」`);
   }
+  if (def.lifesteal) lines.push(`此伙伴直接伤害的 ${def.lifesteal}% 转为我方生命`);
+  if (def.controlResist) lines.push(`光环：我方所有伙伴受到的冰冻 / 减速时间 -${def.controlResist}%`);
+  if (def.overhealMax) lines.push(`我方溢出的治疗 / 恢复，${def.overhealMax}% 变成最大生命上限`);
   if (def.reflectPer10Shield) lines.push(`我方每获得 10 点护甲，对敌方造成 ${def.reflectPer10Shield} 点伤害`);
   if (def.enemyCdPer10Poison) lines.push(`敌方每有 10 层剧毒，敌方伙伴冷却 +${def.enemyCdPer10Poison}%`);
   if (def.size !== 's') lines.push(def.size === 'l' ? '大型：受到的冰冻、减速时间减半' : '中型：受到的冰冻、减速时间 -25%');

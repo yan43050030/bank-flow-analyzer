@@ -17,12 +17,13 @@ export const PER_GOLD_TARGET: Record<number, number> = { 1: 0.45, 2: 0.46, 3: 0.
 /** 允许偏差 */
 export const BAND = 0.2;
 
-export type RatingType = 'stable' | 'growth' | 'cross' | 'combo' | 'trigger' | 'support' | 'econ';
+export type RatingType = 'stable' | 'growth' | 'cross' | 'combo' | 'sustain' | 'trigger' | 'support' | 'econ';
 export const TYPE_INFO: Record<RatingType, { name: string; icon: string; mul: number; note: string }> = {
   stable: { name: '稳定型', icon: '■', mul: 1, note: '数值固定' },
   growth: { name: '战斗内成长', icon: '↗', mul: 0.875, note: '越打越强，20 秒平均应略低于稳定型（约 85~90%），长战斗反超' },
   cross: { name: '跨战斗成长', icon: '⤴', mul: 0.7, note: '买下时偏弱（约 70%），成长满后不超过目标的 150%' },
   combo: { name: '联动型', icon: '∞', mul: 0.8, note: '要搭配（引爆、同族数量、升星成长等），标准阵容里发挥不全，单独看约 80%' },
+  sustain: { name: '生存/克制型', icon: '♥', mul: 0.5, note: '吸血、加生命上限、抗控等，标准测试（主角血量很高、对手没有控制）里体现不全，以对抗和整局胜率为准' },
   trigger: { name: '触发型', icon: '⚡', mul: 1, note: '靠条件触发，强度看阵容，按标准阵容里的平均值算' },
   support: { name: '辅助型', icon: '✚', mul: 1, note: '加速 / 控制 / 增益，强度看身边的伙伴' },
   econ: { name: '经济型', icon: '¤', mul: 0.5, note: '主要价值是金币，战斗强度约为目标的一半' },
@@ -33,7 +34,9 @@ export function ratingType(def: PartnerDef): RatingType {
   if (tr.some((t) => (t.on === 'battleWin' || t.on === 'sell') && t.gold)) return 'econ';
   if (def.expire !== undefined || tr.some((t) => (t.on === 'battleWin' || t.on === 'arenaWin' || t.on === 'starUp') && t.buffs?.some((b) => b.permanent))) return 'cross';
   if (tr.some((t) => t.on === 'selfActivate' && t.buffs?.some((b) => b.target === 'self'))) return 'growth';
+  if (def.lifesteal || def.overhealMax || def.controlResist || def.actions.some((a) => a.kind === 'maxhp' || a.kind === 'shieldBash')) return 'sustain';
   if (def.cd === undefined) return 'trigger';
+  if (tr.some((t) => t.on === 'battleStart' && t.buffs?.some((b) => b.target !== 'self'))) return 'support';
   const combo = def.starMult || def.actions.some((a) => a.kind === 'detonate') || tr.some((t) => t.fromRace || t.buffs?.some((b) => b.perRace || b.perLine || b.raceFilter) || t.on === 'allyActivate' || t.on === 'enemyFrozen' || t.on === 'allyHasted' || t.on === 'allyDestroyed');
   if (combo) return 'combo';
   const main = def.actions.filter((a) => a.kind === 'attack' || a.kind === 'poison' || a.kind === 'burn' || a.kind === 'heal' || a.kind === 'shield' || a.kind === 'regen');

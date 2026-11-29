@@ -37,14 +37,14 @@ export const RELIC_MAP: Record<string, RelicDef> = Object.fromEntries(RELICS.map
 export const HEROES: HeroDef[] = [
   {
     id: 'keeper', name: '守灯人', icon: '🏮', art: 'lantern-flame', hp: 260,
-    desc: '恢复流：开战 35 护甲；溢出的治疗与恢复 60% 转为护甲', lv5: 'Lv5：每获得 20 点护甲，对敌方造成 6 点伤害',
-    effect: { startShield: 35, overhealShield: 60 }, lv5Effect: { shieldReflect: 6 },
+    desc: '恢复流：开战 50 护甲；溢出的治疗与恢复 80% 转为护甲', lv5: 'Lv5：每获得 20 点护甲，对敌方造成 6 点伤害',
+    effect: { startShield: 50, overhealShield: 80 }, lv5Effect: { shieldReflect: 6 },
     skill: { name: '灯火庇护', cd: 4, where: 'any', desc: '下一场战斗开局获得 60 护甲', lv5: 'Lv5：改为 100 护甲', nextBattle: { startShield: 60 }, nextBattleLv5: { startShield: 100 } },
   },
   {
     id: 'tamer', race: 'beast', name: '驯兽人', icon: '🪃', art: 'wolf-howl', hp: 235,
-    desc: '攻击流：野兽冷却 -12%，暴击率 +10%', lv5: 'Lv5：野兽每第 4 次激活连发一次',
-    effect: { beastCdPct: 12, beastCrit: 10 }, lv5Effect: { beastRecast: 4 },
+    desc: '攻击流：野兽冷却 -8%，暴击率 +8%', lv5: 'Lv5：野兽每第 4 次激活连发一次',
+    effect: { beastCdPct: 8, beastCrit: 8 }, lv5Effect: { beastRecast: 4 },
     skill: { name: '猎手号令', cd: 4, where: 'any', desc: '下一场战斗野兽冷却 -25%、暴击率 +15%', lv5: 'Lv5：暴击率改为 +25%', nextBattle: { beastCdPct: 25, beastCrit: 15 }, nextBattleLv5: { beastCdPct: 25, beastCrit: 25 } },
   },
   {

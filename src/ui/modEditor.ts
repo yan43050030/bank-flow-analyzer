@@ -36,7 +36,7 @@ export function applyAllContent() {
   applyTuning(loadTune());
 }
 
-const KINDS: ActionKind[] = ['attack', 'poison', 'burn', 'heal', 'shield', 'regen', 'haste', 'slow', 'freeze', 'detonate'];
+const KINDS: ActionKind[] = ['attack', 'poison', 'burn', 'heal', 'shield', 'regen', 'haste', 'slow', 'freeze', 'detonate', 'shieldBash', 'maxhp'];
 const SELS: [string, string][] = [['random', '随机'], ['adjacent', '相邻'], ['all', '全部'], ['self', '自己'], ['left', '左边'], ['right', '右边'], ['up', '上方'], ['down', '下方'], ['row', '同一行'], ['col', '同一列']];
 const UNIT_KINDS = new Set(['haste', 'slow', 'freeze']);
 

@@ -26,6 +26,8 @@ export const UI_ICON = {
   st_freeze: gi('snowflake-1'),
   st_haste: gi('feather'),
   st_detonate: gi('fire-bomb'),
+  st_shieldBash: gi('shield-reflect'),
+  st_maxhp: gi('heart-plus'),
   st_trig: gi('lightning-helix'),
   st_dur: gi('gears'),
   bag: gi('knapsack'),

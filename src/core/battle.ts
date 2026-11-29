@@ -37,6 +37,8 @@ export interface UnitState {
   sup: number;
   /** 上次激活的时间（加速连锁的最短间隔用） */
   lastAct: number;
+  /** 已被冰冻 / 减速的次数（控制递减用） */
+  ctrlHits: number;
   adj: Record<Dir, number[]>;
   r: number;
   c: number;
@@ -73,6 +75,8 @@ function mergeEffects(list: RelicEffect[]): RelicEffect {
 
 /** 同一伙伴两次自动激活的最短间隔 */
 export const MIN_GAP = 0.6;
+/** 控制递减：同一伙伴第 N 次被冰冻 / 减速的时长倍率 */
+export const CONTROL_DR = [1, 0.75, 0.5, 0.25];
 export const GAP_PCT = 0.3;
 
 export class Battle {
@@ -155,6 +159,7 @@ export class Battle {
         dmg: 0,
         sup: 0,
         lastAct: -99,
+        ctrlHits: 0,
         adj,
         r: p.r,
         c: p.c,
@@ -183,8 +188,16 @@ export class Battle {
   }
 
   /** 体型抗控：大型受到的冰冻 / 减速时间减半，中型 -25% */
+  /**
+   * 控制时长倍率：体型抗控 × 控制递减（同一伙伴第 1/2/3/4+ 次被控：100% / 75% / 50% / 25%）× 我方抗控光环。
+   * 调用一次算一次"被控"。
+   */
   private controlScale(u: UnitState) {
-    return u.def.size === 'l' ? 0.5 : u.def.size === 'm' ? 0.75 : 1;
+    const size = u.def.size === 'l' ? 0.5 : u.def.size === 'm' ? 0.75 : 1;
+    const dr = CONTROL_DR[Math.min(u.ctrlHits, CONTROL_DR.length - 1)];
+    u.ctrlHits++;
+    const resist = Math.max(0, ...this.units[u.side].filter((x) => !x.dead).map((x) => x.def.controlResist ?? 0));
+    return size * dr * (1 - resist / 100);
   }
 
   /** 在一侧找最近的空格（召唤物用） */
@@ -372,6 +385,8 @@ export class Battle {
           if (foeFx.poisonPct) dmg = Math.round(dmg * (1 + foeFx.poisonPct / 100));
           const real = this.damageHero(side, dmg, 'poison', undefined, true);
           this.creditDot(side, 'poison', real);
+          // 剧毒超过 30 层时每秒衰减 4%（避免无限叠层）
+          if (h.poison > 30) h.poison -= Math.max(1, Math.floor(h.poison * 0.04));
         }
       }
       if (tm.burn >= 0.5 - 1e-9) {
@@ -619,7 +634,7 @@ export class Battle {
           this.heroes[foe].poison += 1;
           this.dotSrc[foe].poison.set(u, (this.dotSrc[foe].poison.get(u) ?? 0) + 1);
         }
-        const ls = this.heroes[me].fx.lifesteal ?? 0;
+        const ls = (this.heroes[me].fx.lifesteal ?? 0) + (u.def.lifesteal ?? 0);
         if (ls > 0 && dealt > 0) {
           const h = this.heroes[me];
           const amt = Math.round((dealt * ls) / 100);
@@ -628,6 +643,21 @@ export class Battle {
             this.emit({ t: this.t, type: 'heal', side: me, from: u.uid, amount: amt });
           }
         }
+        break;
+      }
+      case 'shieldBash': {
+        // 盾击：当前护甲的 v% 作为直接伤害
+        const dmg = Math.round((this.heroes[me].shield * v) / 100);
+        if (dmg > 0) this.applyKind(u, 'attack', dmg, undefined, crit);
+        break;
+      }
+      case 'maxhp': {
+        const h = this.heroes[me];
+        h.maxHp += v;
+        h.hp += v;
+        u.dealt += v;
+        u.sup += v;
+        this.emit({ t: this.t, type: 'heal', side: me, from: u.uid, amount: v });
         break;
       }
       case 'poison':
@@ -877,6 +907,12 @@ export class Battle {
 
   /** 守灯人：溢出的治疗 / 恢复转为护甲 */
   private overheal(side: Side, over: number) {
+    // 溢出治疗 → 最大生命上限（溢流类伙伴）
+    const om = Math.max(0, ...this.units[side].filter((x) => !x.dead).map((x) => x.def.overhealMax ?? 0));
+    if (om && over > 0) {
+      const add = Math.round((over * om) / 100);
+      if (add > 0) { this.heroes[side].maxHp += add; this.heroes[side].hp += add; }
+    }
     const pct = this.heroes[side].fx.overhealShield;
     if (pct && over > 0) {
       const amt = Math.round((over * pct) / 100);

@@ -68,7 +68,7 @@ export function statChips(def: ReturnType<typeof partnerDef>, star: Star, max = 
 }
 
 export const chipText = (kind: string, value: number, hits?: number) =>
-  isTimeKind(kind as Parameters<typeof isTimeKind>[0]) ? `${value}s` : `${value}${hits && hits > 1 ? '×' + hits : ''}`;
+  isTimeKind(kind as Parameters<typeof isTimeKind>[0]) ? `${value}s` : kind === 'shieldBash' ? `${value}%` : `${value}${hits && hits > 1 ? '×' + hits : ''}`;
 
 /** 冷却宝石（右上角）：冷却型显示秒数（有加成时显示实际冷却，变快为绿色），孵化 / 触发 / 被动显示文字 */
 export function cdGem(def: ReturnType<typeof partnerDef>, star: Star, live?: LiveStats): string {

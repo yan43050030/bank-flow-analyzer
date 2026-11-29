@@ -32,7 +32,7 @@ const num = (v: unknown, lo: number, hi: number, d: number) => {
 export function sanitizePartner(p: PartnerDef): PartnerDef | null {
   if (!p || typeof p.id !== 'string' || !p.id || typeof p.name !== 'string') return null;
   const races = ['beast', 'dragon', 'mech', 'plant', 'spirit', 'neutral'];
-  const kinds = ['attack', 'poison', 'burn', 'heal', 'shield', 'regen', 'haste', 'slow', 'freeze', 'detonate'];
+  const kinds = ['attack', 'poison', 'burn', 'heal', 'shield', 'regen', 'haste', 'slow', 'freeze', 'detonate', 'shieldBash', 'maxhp'];
   const q = clone(p);
   q.name = q.name.slice(0, 12);
   if (!races.includes(q.race)) q.race = 'neutral';

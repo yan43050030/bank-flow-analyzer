@@ -16,7 +16,9 @@ export type ActionKind =
   | 'haste' // 我方伙伴加速 N 秒（直接推进冷却进度）
   | 'slow' // 敌方伙伴减速 N 秒（冷却进度倒退）
   | 'freeze' // 冻结敌方伙伴 N 秒（冷却暂停）
-  | 'detonate'; // 引爆：消耗敌方全部燃烧层数，造成 层数 × value 的燃烧伤害
+  | 'detonate' // 引爆：消耗敌方全部燃烧层数，造成 层数 × value 的燃烧伤害
+  | 'shieldBash' // 盾击：造成我方当前护甲 value% 的直接伤害（可暴击）
+  | 'maxhp'; // 我方主角最大生命 +value（同时回复同样多的生命）
 
 export const DAMAGE_KINDS: ActionKind[] = ['attack', 'poison', 'burn'];
 
@@ -113,6 +115,9 @@ export interface PartnerDef {
   spawnCount?: number; // 亡语生成数量（第 2 个起放在最近的空格）
   styles?: Style[]; // 所属流派
   reflectPer10Shield?: number; // 我方每获得 10 点护甲，对敌方造成 N 点伤害
+  lifesteal?: number; // 自身直接伤害的 N% 转为我方生命
+  controlResist?: number; // 光环：我方全体受到的冰冻 / 减速时间 -N%（不叠加，取最高）
+  overhealMax?: number; // 我方溢出治疗的 N% 变成最大生命上限
   enemyCdPer10Poison?: number; // 敌方每有 10 层剧毒，敌方伙伴冷却 +N%
   flavor?: string; // 背景介绍
 }
