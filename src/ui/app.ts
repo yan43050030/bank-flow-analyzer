@@ -132,6 +132,8 @@ export class App {
     installPeek(root);
     // 返回手势 / 返回键：有弹窗时关弹窗
     window.addEventListener('popstate', () => {
+      // 自己调用 history.back() 引起的 popstate（关弹窗、离开页面）不再当成返回手势处理
+      if (this.skipPop > 0) { this.skipPop--; return; }
       if (this.modalHist) this.closeModal(true);
       else if (this.screenHist) { this.screenHist = false; this.title(); }
     });
@@ -243,7 +245,7 @@ export class App {
 
   // ───────── 标题 / 选主角 ─────────
   title() {
-    if (this.screenHist) { this.screenHist = false; try { history.back(); } catch { /* 忽略 */ } }
+    if (this.screenHist) { this.screenHist = false; this.skipPop++; try { history.back(); } catch { this.skipPop--; } }
     this.wx?.destroy();
     this.wx = null;
     this.drag = null;
@@ -875,6 +877,9 @@ export class App {
     const sheet = !!this.root.querySelector('.title-screen.home');
     m.classList.toggle('sheet', sheet);
     m.hidden = false;
+    // 首页滚动过时，功能页会跟着错位：打开时先回到顶部并锁住首页滚动
+    const ts = this.root.querySelector('.title-screen.home') as HTMLElement | null;
+    if (sheet && ts) { ts.scrollTop = 0; ts.classList.add('sheet-open'); }
     m.innerHTML = sheet
       ? `<div class="modal-card">${html}</div><div class="sheet-bottom"><button class="btn wide big" data-act="close-modal">‹ 返回</button></div>`
       : `<div class="modal-card">${html}${closeLabel ? `<button class="btn ghost wide" data-act="close-modal">${closeLabel}</button>` : ''}</div>`;
@@ -887,6 +892,8 @@ export class App {
   }
 
   private modalHist = false;
+  /** 等待忽略的 popstate 次数（自己调用 history.back 产生的） */
+  private skipPop = 0;
   /** 选主角、睡前故事、AI 工坊等全屏页面：返回手势回首页 */
   private screenHist = false;
   private pushScreen() {
@@ -898,9 +905,10 @@ export class App {
   private closeModal(fromBack = false) {
     const m = this.root.querySelector('.modal') as HTMLElement | null;
     if (m) m.hidden = true;
+    this.root.querySelector('.title-screen.home')?.classList.remove('sheet-open');
     if (this.modalHist) {
       this.modalHist = false;
-      if (!fromBack) try { history.back(); } catch { /* 忽略 */ }
+      if (!fromBack) { this.skipPop++; try { history.back(); } catch { this.skipPop--; } }
     }
   }
 

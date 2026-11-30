@@ -2282,3 +2282,6 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 @keyframes bi-in-l { from { opacity: 0; transform: translateX(-120px) scale(.6); } }
 @keyframes bi-in-r { from { opacity: 0; transform: translateX(120px); } }
 @media (prefers-reduced-motion: reduce) { .mvp-card, .combo.pop { animation: none; } }
+
+/* 首页功能页打开时：首页不滚动（页面固定在顶部，不会错位） */
+.title-screen.home.sheet-open { overflow: hidden; }
