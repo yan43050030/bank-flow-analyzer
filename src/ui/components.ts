@@ -188,6 +188,10 @@ export function detailHTML(defId: string, star: Star, opts: { enchant?: string; 
   </div>`;
 }
 
+/** 秘宝等级名 */
+export const RELIC_TIER_NAME = ['', '普通', '稀有', '传说'];
+const relicTag = (t: number) => `<span class="rtag t${t}">${RELIC_TIER_NAME[t]}</span>`;
+
 export function relicArt(id: string, cls = '') {
   const r = RELIC_MAP[id];
   return `<span class="relic-art t${r.tier} ${cls}">${artOrIcon('relic_' + r.id, r.art, '', r.icon)}</span>`;
@@ -195,7 +199,7 @@ export function relicArt(id: string, cls = '') {
 
 export function relicCardHTML(id: string, extra = '') {
   const r = RELIC_MAP[id];
-  return `<div class="rcard t${r.tier}">${relicArt(id)}<div><b>${esc(r.name)}</b><div class="rc-desc">${richText(r.desc)}</div></div>${extra}</div>`;
+  return `<div class="rcard t${r.tier}">${relicArt(id)}<div><b>${esc(r.name)}</b> ${relicTag(r.tier)}<div class="rc-desc">${richText(r.desc)}</div></div>${extra}</div>`;
 }
 
 export function relicSlotsHTML(relics: string[], slots: number, cls = '', lv: Record<string, number> = {}) {
@@ -203,7 +207,7 @@ export function relicSlotsHTML(relics: string[], slots: number, cls = '', lv: Re
   for (let i = 0; i < slots; i++) {
     const id = relics[i];
     const l = lv[id] ?? 1;
-    out += id ? `<button class="rslot on ${cls}${l > 1 ? ' lv' + l : ''}" data-act="relic-info" data-id="${id}" title="${esc(RELIC_MAP[id].name)}">${svgIcon(RELIC_MAP[id].art, '', RELIC_MAP[id].icon)}${l > 1 ? `<i class="rs-lv">${l}</i>` : ''}</button>` : `<span class="rslot ${cls}"></span>`;
+    out += id ? `<button class="rslot on t${RELIC_MAP[id].tier} ${cls}${l > 1 ? ' lv' + l : ''}" data-act="relic-info" data-id="${id}" title="${esc(RELIC_MAP[id].name)}">${svgIcon(RELIC_MAP[id].art, '', RELIC_MAP[id].icon)}${l > 1 ? `<i class="rs-lv">${l}</i>` : ''}</button>` : `<span class="rslot ${cls}"></span>`;
   }
   return out;
 }
@@ -281,7 +285,7 @@ export function miniRelicHTML(id: string, footer = '') {
   return `<div class="mcard relic t${r.tier}" data-act="relic-info" data-id="${id}">
     <button class="mc-art" data-act="relic-info" data-id="${id}">${relicArt(id)}</button>
     <b class="mc-name">${esc(r.name)}</b>
-    <span class="mc-tags">秘宝</span>
+    <span class="mc-tags">${RELIC_TIER_NAME[r.tier]}秘宝</span>
     <span class="mc-text">${richText(r.desc)}</span>
     ${footer}
   </div>`;

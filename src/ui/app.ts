@@ -44,7 +44,7 @@ function dailyInfo() {
   for (const ch of 'hdqx-daily-' + date) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
   return { date, seed: h, heroId: HEROES[h % HEROES.length].id };
 }
-import { affixLinesHTML, avatarHTML, enchantLinesHTML, richText, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
+import { affixLinesHTML, avatarHTML, enchantLinesHTML, richText, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, RELIC_TIER_NAME, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
 import { mountBattle } from './battleView';
 import { AFFIX_CFG, QUALITY_COLOR, QUALITY_NAME } from '../core/affix';
 import { TRAITS, isTrait } from '../data/bossTraits';
@@ -885,9 +885,12 @@ export class App {
   private showRelicReplace() {
     const g = this.game!;
     const id = g.s.pendingRelic!;
-    this.modal(`<h3>秘宝栏已满</h3><p>新秘宝：</p>${relicCardHTML(id)}
-      <p>选一个要替换掉的秘宝：</p>
-      <div class="cards">${g.s.relics.map((r, i) => relicCardHTML(r, `<button class="btn sm warn" data-act="replace-relic" data-i="${i}">替换</button>`)).join('')}</div>
+    const t = RELIC_MAP[id]?.tier ?? 1;
+    const tierFull = g.relicTierFull(t);
+    const ok = new Set(g.relicReplaceable(id));
+    this.modal(`<h3>${tierFull ? `${RELIC_TIER_NAME[t]}秘宝已带满` : '秘宝栏已满'}</h3><p>新秘宝：</p>${relicCardHTML(id)}
+      <p>${tierFull ? `${RELIC_TIER_NAME[t]}秘宝最多带 ${t === 3 ? 2 : 4} 件，只能替换同等级的：` : '选一个要替换掉的秘宝：'}</p>
+      <div class="cards">${g.s.relics.map((r, i) => (ok.has(i) ? relicCardHTML(r, `<button class="btn sm warn" data-act="replace-relic" data-i="${i}">替换</button>`) : '')).join('')}</div>
       <button class="btn ghost wide" data-act="cancel-relic">不要新秘宝</button>`, '');
   }
 
@@ -1995,8 +1998,8 @@ export class App {
         const r = RELIC_MAP[el.dataset.id!];
         const owned = !!g && g.s.relics.includes(r.id);
         const lv = owned ? g!.relicLevel(r.id) : 1;
-        return this.modal(`<div class="detail"><div class="dt-hero relic">${relicArt(r.id, 'big')}<div class="dt-name"><h2>${esc(r.name)}${owned ? ` <small>Lv${lv}</small>` : ''}</h2><div class="muted">${['', '普通', '稀有', '史诗'][r.tier]}秘宝</div></div></div><p class="flavor rich">${richText(relicDescAt(r, lv))}</p>${lv > 1 ? `<p class="muted small">Lv1 原始效果：${esc(r.desc)}</p>` : ''}
-          <p class="muted small">秘宝可以升级：再次获得同一个秘宝（商店、宝箱、精英奖励）或使用「秘宝精炼石」升 1 级。Lv2 效果 ×1.5，Lv3 效果 ×2。${owned ? `当前 Lv${lv}${lv > 1 ? `，效果 ×${[1, 1, 1.5, 2][lv]}` : ''}。` : ''}</p></div>`);
+        return this.modal(`<div class="detail"><div class="dt-hero relic">${relicArt(r.id, 'big')}<div class="dt-name"><h2>${esc(r.name)}${owned ? ` <small>Lv${lv}</small>` : ''}</h2><div class="muted"><span class="rtag t${r.tier}">${RELIC_TIER_NAME[r.tier]}秘宝</span></div></div></div><p class="flavor rich">${richText(relicDescAt(r, lv))}</p>${lv > 1 ? `<p class="muted small">Lv1 原始效果：${esc(r.desc)}</p>` : ''}
+          <p class="muted small">秘宝可以升级：再次获得同一个秘宝（商店、宝箱、精英奖励）或使用「秘宝精炼石」升 1 级。Lv2 效果 ×1.5，Lv3 效果 ×2。最多带 2 件传说秘宝、4 件稀有秘宝；越往后越容易遇到高等级秘宝，精英、首领和宝箱更容易出好秘宝。${owned ? `当前 Lv${lv}${lv > 1 ? `，效果 ×${[1, 1, 1.5, 2][lv]}` : ''}。` : ''}</p></div>`);
       }
       case 'bag':
         return this.showBag();

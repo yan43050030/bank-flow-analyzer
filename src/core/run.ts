@@ -47,6 +47,10 @@ export const BENCH_SIZE = 15; // 仓库是 3×5 全开放的格子
 export const BENCH_CELLS = unlockedSet(15);
 export type Where = 'board' | 'bench';
 export const BASE_RELIC_SLOTS = 6;
+/** 每个等级最多带几件（普通不限） */
+export const RELIC_TIER_CAP: Record<number, number> = { 2: 4, 3: 2 };
+/** 各进度档的 普通 / 稀有 / 传说 权重 */
+export const RELIC_TIER_ODDS: [number, number, number][] = [[80, 20, 0], [60, 35, 5], [40, 45, 15], [25, 50, 25], [15, 50, 35]];
 export const MAX_LEVEL = 13;
 /** 经典模式每段旅程的步数（之后是擂台） */
 export const STEPS_PER_SEGMENT = 4;
@@ -466,9 +470,12 @@ export class Game {
 
   /** 按等级放大后的秘宝效果 */
   relicEffect(id: string): RelicEffect {
-    const m = [1, 1, 1.5, 2][this.relicLevel(id)];
+    const lv = this.relicLevel(id);
+    const m = [1, 1, 1.5, 2][lv];
     const out: RelicEffect = {};
     for (const [k, v] of Object.entries(RELIC_MAP[id].effect)) (out as Record<string, number>)[k] = typeof v === 'number' ? Math.round(v * m * 10) / 10 : v;
+    // "每第 N 次"越小越强：每升 1 级 N -1（最少 2）
+    if (RELIC_MAP[id].effect.critEvery) out.critEvery = Math.max(2, RELIC_MAP[id].effect.critEvery - (lv - 1));
     return out;
   }
 
@@ -480,9 +487,22 @@ export class Game {
       (this.s.relicLv ??= {})[id] = lv + 1;
       return 'up';
     }
-    if (this.s.relics.length >= this.relicSlots) return 'full';
+    if (this.s.relics.length >= this.relicSlots || this.relicTierFull(RELIC_MAP[id].tier)) return 'full';
     this.s.relics.push(id);
     return 'ok';
+  }
+
+  /** 某个等级的秘宝是否已带满（传说最多 2 件、稀有最多 4 件） */
+  relicTierFull(tier: number) {
+    const cap = RELIC_TIER_CAP[tier];
+    return cap !== undefined && this.s.relics.filter((r) => RELIC_MAP[r]?.tier === tier).length >= cap;
+  }
+
+  /** 秘宝栏满 / 同级带满时，新秘宝可以替换哪些位置（同级满了只能换同级的） */
+  relicReplaceable(id: string): number[] {
+    const t = RELIC_MAP[id]?.tier ?? 1;
+    const idx = this.s.relics.map((_, i) => i);
+    return this.relicTierFull(t) ? idx.filter((i) => RELIC_MAP[this.s.relics[i]]?.tier === t) : idx;
   }
 
   get relicSlots() {
@@ -603,7 +623,7 @@ export class Game {
         this.s.phase = { kind: 'forge', uses: 0 };
         break;
       case 'treasure':
-        this.s.phase = { kind: 'treasure', relics: this.relicChoices(this.diff.relicChoices ?? 3) };
+        this.s.phase = { kind: 'treasure', relics: this.relicChoices(this.diff.relicChoices ?? 3, 1) };
         break;
     }
   }
@@ -1256,13 +1276,13 @@ export class Game {
     if (node === 'boss') {
       if (won) {
         trophy = true; this.s.trophies++; this.s.bosses = (this.s.bosses ?? 0) + 1; this.s.bossLosses = 0;
-        gold = R.arenaWinGold + segBonus + 3; exp = R.arenaWinExp + 2; relics = this.relicChoices(this.diff.relicChoices ?? 3);
+        gold = R.arenaWinGold + segBonus + 3; exp = R.arenaWinExp + 2; relics = this.relicChoices(this.diff.relicChoices ?? 3, 1);
         for (const u of [...this.s.board]) this.runTriggers(u, 'arenaWin');
       } else { confLost = true; this.s.confidence--; gold = R.arenaLoseGold + segBonus; exp = R.arenaLoseExp; this.s.bossRetry = true; this.s.bossLosses = (this.s.bossLosses ?? 0) + 1; }
     } else if (node === 'arena' && this.isTower) {
       // 塔主：赢了上楼并三选一秘宝；输了扣信心，回到本层继续练
       this.s.arenas++;
-      if (won) { trophy = true; this.s.trophies++; gold = R.arenaWinGold + segBonus; exp = R.arenaWinExp; relics = this.relicChoices(3); for (const u of [...this.s.board]) this.runTriggers(u, 'arenaWin'); }
+      if (won) { trophy = true; this.s.trophies++; gold = R.arenaWinGold + segBonus; exp = R.arenaWinExp; relics = this.relicChoices(3, 1); for (const u of [...this.s.board]) this.runTriggers(u, 'arenaWin'); }
       else { confLost = true; this.s.confidence--; gold = R.arenaLoseGold; exp = R.arenaLoseExp; }
     } else if (node === 'arena') {
       this.s.arenas++;
@@ -1273,7 +1293,7 @@ export class Game {
       }
       else { confLost = true; this.s.confidence--; gold = R.arenaLoseGold + segBonus; exp = R.arenaLoseExp; }
     } else if (node === 'elite') {
-      if (won) { gold = R.eliteGold + segBonus; exp = R.eliteExp; relics = this.relicChoices(this.diff.relicChoices ?? 3); capture = captureOptions(this.rng, ph.enemy, 3, this.pool); }
+      if (won) { gold = R.eliteGold + segBonus; exp = R.eliteExp; relics = this.relicChoices(this.diff.relicChoices ?? 3, 1); capture = captureOptions(this.rng, ph.enemy, 3, this.pool); }
       else { confLost = true; this.s.confidence--; exp = 1; partial = this.partialGold(R.eliteGold + segBonus); gold = partial.gold; }
     } else {
       if (won) { gold = R.wildGold + segBonus; exp = R.wildExp; capture = captureOptions(this.rng, ph.enemy, 3, this.pool); }
@@ -1355,7 +1375,7 @@ export class Game {
   /** 秘宝栏已满时，用 pendingRelic 替换 index 位置的秘宝 */
   replaceRelic(index: number) {
     const id = this.s.pendingRelic;
-    if (!id) return;
+    if (!id || !this.relicReplaceable(id).includes(index)) return;
     this.s.relics[index] = id;
     this.s.pendingRelic = undefined;
     const ph = this.s.phase;
@@ -1370,11 +1390,27 @@ export class Game {
     this.s.pendingRelic = undefined;
   }
 
-  relicChoices(n: number): string[] {
-    const maxTier = this.s.segment < 2 ? 2 : 3;
-    // 已有的秘宝也可能再出现（拿到就升级），满级的不再出现
-    const pool = RELICS.filter((r) => r.tier <= maxTier && (!this.s.relics.includes(r.id) || this.relicLevel(r.id) < 3));
-    return this.rng.sample(pool, n).map((r) => r.id);
+  relicChoices(n: number, bonus = 0): string[] {
+    // 已有的秘宝也可能再出现（拿到就升级），满级的不再出现；按进度决定普通 / 稀有 / 传说的比例
+    const pool = RELICS.filter((r) => !this.s.relics.includes(r.id) || this.relicLevel(r.id) < 3);
+    const odds = RELIC_TIER_ODDS[Math.min(RELIC_TIER_ODDS.length - 1, this.relicStage + bonus)];
+    const out: string[] = [];
+    for (let i = 0; i < n; i++) {
+      const left = pool.filter((r) => !out.includes(r.id));
+      if (!left.length) break;
+      const tw = [0, ...odds].map((w, t) => (left.some((r) => r.tier === t) ? w : 0));
+      const t = this.rng.weighted([1, 2, 3], (x) => tw[x]) ?? 1;
+      const tierPool = left.filter((r) => r.tier === t);
+      out.push(this.rng.pick(tierPool.length ? tierPool : left).id);
+    }
+    return out;
+  }
+
+  /** 秘宝出现等级的进度档（0~4）：故事按章节、经典按段、爬塔按层 */
+  get relicStage() {
+    if (this.isTower) return Math.min(4, Math.floor(this.s.segment / 8));
+    if (this.isStory) return Math.min(4, Math.floor(this.s.segment / SEGMENTS_PER_CHAPTER));
+    return Math.min(4, Math.floor(this.s.segment * 0.7));
   }
 
   // ───────── 商店 ─────────
@@ -2063,7 +2099,7 @@ export class Game {
     const ph = this.s.phase;
     if (ph.kind !== 'event' || ph.result) return '';
     const pool = this.pool;
-    const rare = () => this.rng.pick(pool.filter((p) => p.tier >= 2).length ? pool.filter((p) => p.tier >= 2) : pool).id;
+    const rare = () => this.rng.pick(pool.filter((p) => p.tier === 2).length ? pool.filter((p) => p.tier === 2) : pool).id;
     const common = () => this.rng.pick(pool.filter((p) => p.tier === 1).length ? pool.filter((p) => p.tier === 1) : pool).id;
     let msg = '';
     switch (ph.eventId + ':' + optionId) {

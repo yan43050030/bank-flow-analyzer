@@ -3,6 +3,7 @@ import { Battle } from './battle';
 import type { Game, ShopItem } from './run';
 import { partnerDef } from '../data/partners';
 import { BUILTIN_CHAMPIONS } from '../data/champions';
+import { RELIC_MAP } from '../data/relics';
 import type { Placed } from './types';
 
 export type BotSkill = 0 | 1 | 2;
@@ -48,7 +49,7 @@ function itemScore(g: Game, it: ShopItem, skill: BotSkill, prefer?: BotPrefer): 
       }
       return s;
     }
-    case 'relic': return g.s.relics.length < g.relicSlots || g.s.relics.includes(it.id) ? 9 : -1;
+    case 'relic': return g.s.relics.includes(it.id) || (g.s.relics.length < g.relicSlots && !g.relicTierFull(RELIC_MAP[it.id]?.tier ?? 1)) ? 9 : -1;
     case 'enchant': return g.s.board.length ? 6 + (it.lv ?? 1) : -1;
     case 'mystery': return g.s.board.length ? 5 : -1;
     // 修行（商店常驻）：只用多出来的钱买，别挤掉买伙伴的钱
@@ -152,7 +153,7 @@ export function botStep(g: Game, skill: BotSkill, prefer?: BotPrefer) {
     const b = new Battle(g.playerLoadout(), ph.enemy, ph.seed);
     g.finishBattle(b.runToEnd() === 0);
   } else if (ph.kind === 'reward') {
-    if (ph.relics[0]) { g.takeRelic(ph.relics[0]); g.cancelRelic(); }
+    botTakeRelic(g, ph.relics);
     if (ph.capture.length) {
       const best = [...ph.capture].sort((a, b) => partnerDef(b).tier - partnerDef(a).tier)[0];
       g.takeCapture(best);
@@ -171,8 +172,7 @@ export function botStep(g: Game, skill: BotSkill, prefer?: BotPrefer) {
     if (u) g.trainUpgrade(u.uid); else g.trainExp();
     g.advance();
   } else if (ph.kind === 'treasure') {
-    if (ph.relics[0]) g.takeRelic(ph.relics[0]);
-    g.cancelRelic();
+    botTakeRelic(g, ph.relics);
     g.advance();
   } else if (ph.kind === 'story') {
     g.continueStory();
@@ -188,3 +188,15 @@ export function botStep(g: Game, skill: BotSkill, prefer?: BotPrefer) {
 }
 
 const PREF = ['boss', 'arena', 'shop', 'wild', 'elite', 'forge', 'training', 'treasure', 'enchanter', 'event'];
+
+/** 电脑拿秘宝：优先等级高的；带满了就换掉最低级、等级最低的那件 */
+function botTakeRelic(g: Game, list: string[]) {
+  if (!list.length) return;
+  const id = [...list].sort((a, b) => (RELIC_MAP[b]?.tier ?? 1) - (RELIC_MAP[a]?.tier ?? 1))[0];
+  if (g.takeRelic(id) === 'full') {
+    const cand = g.relicReplaceable(id).filter((i) => (RELIC_MAP[g.s.relics[i]]?.tier ?? 1) <= (RELIC_MAP[id]?.tier ?? 1));
+    const worst = cand.sort((a, b) => (RELIC_MAP[g.s.relics[a]]?.tier ?? 1) - (RELIC_MAP[g.s.relics[b]]?.tier ?? 1) || g.relicLevel(g.s.relics[a]) - g.relicLevel(g.s.relics[b]))[0];
+    if (worst !== undefined && (RELIC_MAP[g.s.relics[worst]]?.tier ?? 1) < (RELIC_MAP[id]?.tier ?? 1)) g.replaceRelic(worst);
+  }
+  g.cancelRelic();
+}

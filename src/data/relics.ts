@@ -88,5 +88,6 @@ export const RELIC_LV_MUL = [1, 1, 1.5, 2];
 export function relicDescAt(r: RelicDef, lv = 1): string {
   const m = RELIC_LV_MUL[Math.max(1, Math.min(3, lv))];
   if (m === 1) return r.desc;
+  if (r.effect.critEvery) return r.desc.replace(/\d+/, String(Math.max(2, r.effect.critEvery - (Math.min(3, lv) - 1))));
   return r.desc.replace(/\d+(\.\d+)?/g, (x) => String(Math.round(Number(x) * m * 10) / 10));
 }

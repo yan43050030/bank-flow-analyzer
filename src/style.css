@@ -343,6 +343,16 @@ h1, h2, h3 { margin: 0; font-weight: 700; }
 .relic-art .gi { fill: url(#g-gold); }
 .relic-art.big { width: 110px; height: 110px; padding: 20px; }
 .rslot { padding: 4px; cursor: pointer; }
+/* 秘宝等级：普通铜、稀有银蓝、传说金色光晕 */
+.relic-art.t2 { box-shadow: 0 0 6px rgba(150, 190, 240, .55); }
+.relic-art.t3 { border-width: 3px; background: radial-gradient(circle at 50% 35%, #6a4a2a, #24160c 80%); box-shadow: 0 0 10px rgba(240, 195, 90, .75), inset 0 0 8px rgba(240, 195, 90, .35); animation: rt-glow 2.4s ease-in-out infinite; }
+@keyframes rt-glow { 50% { box-shadow: 0 0 16px rgba(255, 210, 110, .95), inset 0 0 10px rgba(240, 195, 90, .5); } }
+.rslot.on.t2 { border-color: var(--tier2); box-shadow: 0 0 4px rgba(150, 190, 240, .6); }
+.rslot.on.t3 { border: 2px solid var(--tier3); background: #4a3414; box-shadow: 0 0 6px rgba(240, 195, 90, .8); }
+.rcard.t2 { border-left-color: var(--tier2); } .rcard.t3 { border-left-color: var(--tier3); background: linear-gradient(90deg, #f7e3b0, #efe2c8 40%); }
+.rtag { display: inline-block; font-size: 11px; line-height: 1; padding: 2px 5px; border-radius: 4px; vertical-align: 1px; font-weight: 600; color: #1d1622; background: var(--tier); }
+.rtag.t3 { background: linear-gradient(90deg, #f0c35a, #ffe39a); box-shadow: 0 0 4px rgba(240, 195, 90, .7); }
+@media (prefers-reduced-motion: reduce) { .relic-art.t3 { animation: none; } }
 .rslot .gi { fill: url(#g-gold); }
 .rslot.mini { padding: 3px; }
 
