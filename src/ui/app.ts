@@ -5,7 +5,7 @@ import { CONFIG, type Difficulty } from '../core/config';
 import { ENCHANT_BASE, enchantDesc, enchantName, enchantSlots, enchantsOf } from '../core/enchant';
 import { RACE_INFO } from '../data/partners';
 import type { Race } from '../core/types';
-import { Game, ALL_RACES, NODE_INFO, ENCHANTS, BENCH_SIZE, BENCH_CELLS, TROPHIES_TO_WIN, expToNext, sellPrice, MAX_LEVEL, VS_LAMP, VS_LEVEL_NAME, VS_MAX_ROUNDS, VS_PREP_SECONDS, type NodeType } from '../core/run';
+import { Game, ALL_RACES, NODE_INFO, ENCHANTS, BENCH_SIZE, BENCH_CELLS, TROPHIES_TO_WIN, expToNext, sellPrice, starPrice, TRAVELER_PRICE, MAX_LEVEL, VS_LAMP, VS_LEVEL_NAME, VS_MAX_ROUNDS, VS_PREP_SECONDS, type NodeType } from '../core/run';
 import type { Loadout, Placed, Star, Unit } from '../core/types';
 import { describe } from './describe';
 import { canPlace, cellsAt, ROWS, COLS, cellKey, defSpan } from '../core/grid';
@@ -814,6 +814,13 @@ export class App {
       }
       case 'event': {
         const ev = EVENT_MAP[ph.eventId];
+        if (ev.id === 'traveler' && ph.offer?.length && !ph.result) {
+          return `<div class="event merchant"${IMAGES['event_' + ev.id] ? ` style="--mbg:url('${IMAGES['event_' + ev.id]}')"` : ''}>
+            <h2>${ev.icon} ${ev.title} <span class="ev-badge">流动货摊 · 特价</span></h2>
+            <p class="small">和商店不一样：两个<b>稀有伙伴</b>只能挑一个，比商店便宜；离开后就找不到他了。</p>
+            <div class="mcards">${ph.offer.map((id, i) => miniCardHTML(id, 1, `<button class="btn sm pri" data-act="event" data-id="buy${i}"${s.gold < TRAVELER_PRICE ? ' disabled' : ''}>${TRAVELER_PRICE} 金 <s class="muted">${starPrice(partnerDef(id), 1)}</s></button>`)).join('')}</div>
+            <button class="btn ghost wide" data-act="event" data-id="leave">都不要，离开</button></div>`;
+        }
         return `<div class="event">${IMAGES['event_' + ev.id] ? `<img class="ev-pic" src="${IMAGES['event_' + ev.id]}" alt="" draggable="false">` : ''}<h2>${ev.icon} ${ev.title}</h2><p>${esc(ev.text)}</p>
           ${ph.result ? `<p class="ev-result">${esc(ph.result)}</p><button class="btn pri wide" data-act="leave">继续</button>` : `<div class="ev-opts">${ev.options.map((o) => `<button class="btn ev-opt" data-act="event" data-id="${o.id}"><b>${o.label}</b><small>${o.hint}</small></button>`).join('')}</div>`}
         </div>`;

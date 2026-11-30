@@ -47,6 +47,8 @@ export const BENCH_SIZE = 15; // 仓库是 3×5 全开放的格子
 export const BENCH_CELLS = unlockedSet(15);
 export type Where = 'board' | 'bench';
 export const BASE_RELIC_SLOTS = 6;
+/** 神秘旅人的特价（商店里稀有伙伴 5 金起） */
+export const TRAVELER_PRICE = 4;
 /** 每个等级最多带几件（普通不限） */
 export const RELIC_TIER_CAP: Record<number, number> = { 2: 4, 3: 2 };
 /** 各进度档的 普通 / 稀有 / 传说 权重 */
@@ -144,7 +146,7 @@ export type Phase =
   | { kind: 'battle'; node: NodeType; enemy: Loadout; enemyLevel: number; seed: number; ghost?: boolean; champion?: boolean }
   | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number; skipped?: boolean; unitUps?: string[]; unitXp?: number; partialPct?: number }
   | { kind: 'shop'; items: ShopItem[]; refreshes: number; variant?: 'enchanter'; enchBought?: number }
-  | { kind: 'event'; eventId: string; result?: string }
+  | { kind: 'event'; eventId: string; result?: string; offer?: string[] }
   | { kind: 'training'; done?: boolean }
   | { kind: 'forge'; uses: number }
   | { kind: 'treasure'; relics: string[] }
@@ -615,6 +617,11 @@ export class Game {
         break;
       case 'event':
         this.s.phase = { kind: 'event', eventId: this.rng.pick(EVENTS.filter((e) => !e.special)).id };
+        // 神秘旅人：先摆出两个稀有伙伴，看清楚再买
+        if (this.s.phase.eventId === 'traveler') {
+          const rares = this.pool.filter((p) => p.tier === 2);
+          this.s.phase.offer = this.rng.sample(rares.length ? rares : this.pool, 2).map((p) => p.id);
+        }
         break;
       case 'training':
         this.s.phase = { kind: 'training' };
@@ -2103,9 +2110,9 @@ export class Game {
     const common = () => this.rng.pick(pool.filter((p) => p.tier === 1).length ? pool.filter((p) => p.tier === 1) : pool).id;
     let msg = '';
     switch (ph.eventId + ':' + optionId) {
-      case 'traveler:buy':
-        if (this.s.gold < 4) { msg = '金币不够，旅人摇摇头走了。'; break; }
-        { const id = rare(); if (this.acquire(id)) { this.s.gold -= 4; msg = `获得了 ${partnerDef(id).name}！`; } else msg = '仓库满了，装不下。'; }
+      case 'traveler:buy': case 'traveler:buy0': case 'traveler:buy1':
+        if (this.s.gold < TRAVELER_PRICE) { msg = '金币不够，旅人摇摇头走了。'; break; }
+        { const pick = ph.offer?.[optionId === 'buy1' ? 1 : 0]; const id = pick ?? rare(); if (this.acquire(id)) { this.s.gold -= TRAVELER_PRICE; msg = `获得了 ${partnerDef(id).name}！`; } else msg = '仓库满了，装不下。'; }
         break;
       case 'fountain:wish':
         if (this.s.gold < 2) { msg = '你摸了摸口袋，一枚硬币都没有。'; break; }

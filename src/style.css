@@ -2216,3 +2216,9 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .hs-top .btn, .tl-top .btn, .tn-head [data-ai-back], .tn-head [data-back] { min-height: 40px; min-width: 76px; font-size: 15px; padding: 6px 12px; }
 .crit-flash { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 50%, rgba(255,225,140,.0) 30%, rgba(255,200,80,.38) 100%); box-shadow: inset 0 0 60px 10px rgba(255,210,110,.55); }
 .crit-flash.side1 { background: radial-gradient(ellipse at 50% 50%, rgba(255,120,100,0) 30%, rgba(230,80,60,.32) 100%); box-shadow: inset 0 0 60px 10px rgba(230,90,70,.5); }
+/* 神秘旅人：流动货摊，和普通商店区分开 */
+.event.merchant { border: 2px dashed #c9a25a; border-radius: 14px; padding: 10px; background: linear-gradient(180deg, rgba(22, 16, 12, .3), rgba(22, 16, 12, .9) 60%), var(--mbg, none) center 25% / cover no-repeat; }
+.ev-badge { display: inline-block; font-size: 12px; vertical-align: 3px; padding: 2px 8px; border-radius: 10px; background: #c9a25a; color: #1d1622; font-weight: 600; }
+.event.merchant .mcards { margin: 8px 0; }
+.event.merchant h2 { margin: 6px 0 2px; }
+.event.merchant s { font-size: 11px; margin-left: 2px; }
