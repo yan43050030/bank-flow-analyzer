@@ -26,6 +26,8 @@ export interface UnitState {
   frozen: number;
   slowedFx: number; // 仅用于显示
   hastedFx: number;
+  /** 加速递减计数（每秒衰减 1/3） */
+  hasteHeat?: number;
   actions: Action[];
   triggers: Trigger[];
   bonus: Partial<Record<Stat, number>>;
@@ -75,10 +77,17 @@ function mergeEffects(list: RelicEffect[]): RelicEffect {
 }
 
 /** 同一伙伴两次自动激活的最短间隔 */
-export const MIN_GAP = 0.6;
+export const MIN_GAP = 0.8;
 /** 控制递减：同一伙伴第 N 次被冰冻 / 减速的时长倍率 */
 export const CONTROL_DR = [1, 0.75, 0.5, 0.25];
-export const GAP_PCT = 0.3;
+export const GAP_PCT = 0.4;
+/** 治疗随最大生命变强：每 HEAL_HP_REF 点最大生命 ×1，最多 ×HEAL_SCALE_MAX */
+export const HEAL_HP_REF = 600;
+export const HEAL_SCALE_MAX = 2.5;
+/** 恢复层数多时每跳掉的比例 */
+export const REGEN_DECAY = 0.15;
+/** 加速递减：短时间内连续被加速，每次效果打折 */
+export const HASTE_DR = 0.5;
 
 export class Battle {
   t = 0;
@@ -353,6 +362,7 @@ export class Battle {
         if (u.dead) continue;
         u.slowedFx = Math.max(0, u.slowedFx - dt);
         u.hastedFx = Math.max(0, u.hastedFx - dt);
+        if (u.hasteHeat) u.hasteHeat = Math.max(0, u.hasteHeat - dt / 3);
         u.age += dt;
         if (u.def.expire !== undefined && u.age + 1e-6 >= u.def.expire) {
           expiring.push(u);
@@ -429,12 +439,13 @@ export class Battle {
         tm.regen -= 1;
         if (h.regen > 0) {
           const missing = h.maxHp - h.hp;
-          const heal = Math.round(h.regen * this.healMul(side));
+          const heal = Math.round(h.regen * this.hpScaleOf(side) * this.healMul(side));
           const amt = Math.min(heal, missing);
           h.hp += amt;
           this.overheal(side, heal - amt);
           this.emit({ t: this.t, type: 'heal', side, amount: heal, regen: true });
-          h.regen -= 1;
+          // 每跳掉 1 层；层数多时掉 15%（避免堆满后无限滚雪球）
+          h.regen -= Math.max(1, Math.floor(h.regen * REGEN_DECAY));
         }
       }
     }
@@ -731,9 +742,16 @@ export class Battle {
         }
         this.cleanse(foe, 'burn');
         break;
-      case 'heal':
-        this.healHero(me, v, u);
+      case 'heal': {
+        const hh = this.heroes[me];
+        const low = u.def.healLowHp && hh.hp < hh.maxHp / 2 ? 1 + u.def.healLowHp / 100 : 1;
+        if (u.def.cureBurn && hh.burn > 0) {
+          const cut = Math.min(hh.burn, u.def.cureBurn * u.star);
+          hh.burn -= cut;
+        }
+        this.healHero(me, Math.round(v * this.hpScaleOf(me) * low), u);
         break;
+      }
       case 'shield':
         this.addShield(me, v, u.uid);
         u.dealt += v;
@@ -757,7 +775,9 @@ export class Battle {
           targets = a?.count ? this.rng.sample(adj, a.count) : adj;
         }
         for (const t of targets) {
-          t.prog += v;
+          // 递减：最近 3 秒内被加速越多，这次加得越少
+          t.prog += v / (1 + HASTE_DR * (t.hasteHeat ?? 0));
+          t.hasteHeat = (t.hasteHeat ?? 0) + 1;
           t.hastedFx = 0.6;
           this.emit({ t: this.t, type: 'unitFx', side: me, from: u.uid, target: t.uid, kind: 'haste', secs: v });
           for (const tr of t.triggers) if (tr.on === 'selfHasted') this.fireTrigger(t, tr, MAX_CHAIN, new Set());
@@ -978,6 +998,11 @@ export class Battle {
   }
 
   /** 枯萎：对方带这个技能时，治疗和恢复 -40% */
+  /** 治疗 / 恢复随主角最大生命变强：最大生命每 400 点 ×1（1~3 倍） */
+  hpScaleOf(side: Side) {
+    return Math.max(1, Math.min(HEAL_SCALE_MAX, this.heroes[side].maxHp / HEAL_HP_REF));
+  }
+
   private healMul(side: Side) {
     return this.heroes[(1 - side) as Side].traits.has('wither') ? 0.6 : 1;
   }

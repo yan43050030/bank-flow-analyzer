@@ -118,6 +118,8 @@ export interface PartnerDef {
   styles?: Style[]; // 所属流派
   reflectPer10Shield?: number; // 我方每获得 10 点护甲，对敌方造成 N 点伤害
   lifesteal?: number; // 自身直接伤害的 N% 转为我方生命
+  healLowHp?: number; // 我方主角生命低于一半时，治疗 +N%
+  cureBurn?: number; // 治疗时顺便扑灭我方 N 层燃烧（×星级）
   controlResist?: number; // 光环：我方全体受到的冰冻 / 减速时间 -N%（不叠加，取最高）
   overhealMax?: number; // 我方溢出治疗的 N% 变成最大生命上限
   enemyCdPer10Poison?: number; // 敌方每有 10 层剧毒，敌方伙伴冷却 +N%

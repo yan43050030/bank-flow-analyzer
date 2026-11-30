@@ -545,6 +545,27 @@ export const PARTNERS: PartnerDef[] = [
     triggers: [{ on: 'allyActivate', from: 'adjacent', buffs: [{ stat: 'attack', amount: 4, target: 'self' }] }],
     flavor: '山脉的精魂。身边每有动静，它就多积一分力。',
   },
+  // ───── v1.2 治疗伙伴：补齐机械 / 灵族 / 龙族 / 中立（治疗随主角最大生命变强） ─────
+  {
+    id: 'repair_drone', name: '维修无人机', icon: '🛸', art: 'robot-grab', race: 'mech', size: 's', orient: 'h', tier: 1, cd: 6, styles: ['regen'],
+    actions: [{ kind: 'heal', value: 6 }, { kind: 'shield', value: 8 }],
+    flavor: '嗡嗡地绕着主人转，哪里破了补哪里。',
+  },
+  {
+    id: 'moon_wisp', name: '月光灵', icon: '🌙', art: 'moon', race: 'spirit', size: 's', orient: 'v', tier: 2, cd: 6, styles: ['regen'],
+    actions: [{ kind: 'heal', value: 12 }], healLowHp: 100,
+    flavor: '越是危急的夜晚，月光越亮。',
+  },
+  {
+    id: 'blood_whelp', name: '血龙幼崽', icon: '🩸', art: 'wyvern', race: 'dragon', size: 's', orient: 'h', tier: 2, cd: 5, styles: ['attack', 'regen'],
+    actions: [{ kind: 'attack', value: 14 }], lifesteal: 60,
+    flavor: '咬下去的每一口，都化作主人的血。',
+  },
+  {
+    id: 'wander_medic', name: '行脚医师', icon: '🩹', art: 'healing', race: 'neutral', size: 'm', orient: 'v', tier: 1, cd: 7, styles: ['regen'],
+    actions: [{ kind: 'heal', value: 14 }], cureBurn: 4,
+    flavor: '走遍荒原的医师，药箱里总有一块湿布，专门扑火。',
+  },
 ];
 
 export const PARTNER_MAP: Record<string, PartnerDef> = Object.fromEntries(PARTNERS.map((p) => [p.id, p]));

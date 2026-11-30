@@ -120,6 +120,9 @@ export function describe(def: PartnerDef, star: Star): UnitDesc {
     if (def.deathSpawn) lines.push(`亡语：在原位置生成${def.spawnCount && def.spawnCount > 1 ? ` ${def.spawnCount} 个` : ''}同星级的「${partnerDef(def.deathSpawn).name}」`);
   }
   if (def.lifesteal) lines.push(`此伙伴直接伤害的 ${def.lifesteal}% 转为我方生命`);
+  if (def.healLowHp) lines.push(`我方生命低于一半时，治疗 +${def.healLowHp}%`);
+  if (def.cureBurn) lines.push(`治疗时扑灭我方 ${def.cureBurn * star} 层燃烧`);
+  if (def.actions.some((a) => a.kind === 'heal' || a.kind === 'regen')) lines.push('治疗 / 恢复随主角最大生命变强（每 600 点 ×1，最多 ×2.5）');
   if (def.controlResist) lines.push(`光环：我方所有伙伴受到的冰冻 / 减速时间 -${def.controlResist}%`);
   if (def.overhealMax) lines.push(`我方溢出的治疗 / 恢复，${def.overhealMax}% 变成最大生命上限`);
   if (def.reflectPer10Shield) lines.push(`我方每获得 10 点护甲，对敌方造成 ${def.reflectPer10Shield} 点伤害`);

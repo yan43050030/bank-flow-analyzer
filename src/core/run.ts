@@ -522,7 +522,7 @@ export class Game {
   }
 
   get maxHp() {
-    return Math.round((this.hero.hp + 20 * (this.s.level - 1)) * CONFIG.hpScale) + (this.s.bonusHp ?? 0);
+    return Math.round((this.hero.hp + CONFIG.hpPerLevel * (this.s.level - 1)) * CONFIG.hpScale) + (this.s.bonusHp ?? 0);
   }
 
   /** 进度值：用于敌人强度 */
@@ -1108,7 +1108,7 @@ export class Game {
         icon: h.icon,
         art: h.art,
         img: 'hero_' + h.id,
-        maxHp: Math.round((h.hp + 20 * (g.level - 1)) * CONFIG.hpScale),
+        maxHp: Math.round((h.hp + CONFIG.hpPerLevel * (g.level - 1)) * CONFIG.hpScale),
         board: g.board.map((b, i) => ({ ...b, uid: 2000 + i })),
         effects: [h.effect, ...(g.level >= 5 ? [h.lv5Effect] : []), ...g.relics.filter((id) => RELIC_MAP[id]).map((id) => RELIC_MAP[id].effect)],
         relicIds: g.relics,
