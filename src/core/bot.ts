@@ -146,8 +146,22 @@ export function botAscend(g: Game) {
   }
 }
 
+/** 电脑装器物：从强到弱给阵上伙伴装满 */
+export function botGear(g: Game) {
+  const bag = g.s.gearBag;
+  if (!bag?.length) return;
+  const order = [...g.s.board].sort((a, b) => unitPower(b) - unitPower(a));
+  for (const u of order) {
+    while (bag.length && (u.gear?.length ?? 0) < g.gearSlots(u)) {
+      const best = [...bag].sort((a, b) => b.q - a.q || b.lv - a.lv)[0];
+      g.equipGear(u.uid, best.id);
+    }
+  }
+}
+
 export function botStep(g: Game, skill: BotSkill, prefer?: BotPrefer) {
   botAscend(g);
+  botGear(g);
   g.autoUnlock();
   const ph = g.s.phase;
   if (ph.kind === 'map' && g.isTower) {

@@ -2231,3 +2231,17 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .stone-card .relic-art .gi, .stone-take .gi { fill: #9cc8ff; }
 .stone-take { margin-top: 6px; border-color: #9cc8ff; }
 @media (prefers-reduced-motion: reduce) { .hs-stone.ready { animation: none; } }
+/* 高塔器物 */
+.gear-list { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.gear-card { display: flex; gap: 8px; align-items: center; background: #efe2c8; color: #2a2030; border-radius: 10px; padding: 6px 8px; border-left: 5px solid var(--q); }
+.gear-card.q3 { background: linear-gradient(90deg, #f7e3b0, #efe2c8 45%); box-shadow: 0 0 6px rgba(255, 180, 58, .5); }
+.gear-ic { width: 38px; height: 38px; flex: none; border-radius: 8px; display: grid; place-items: center; padding: 5px; background: radial-gradient(circle at 50% 35%, #4a3a5a, #1c1524 80%); border: 2px solid var(--q); }
+.gear-ic .gi { fill: var(--q); width: 100%; height: 100%; }
+.gc-body { flex: 1; min-width: 0; }
+.gc-body ul { margin: 2px 0 0; padding-left: 16px; font-size: 12px; }
+.gc-q { color: var(--q); font-weight: 600; filter: brightness(.75); }
+.gc-btns { display: flex; flex-direction: column; gap: 4px; flex: none; }
+.unit-gear { margin: 8px 0; display: flex; flex-direction: column; gap: 4px; }
+.mastery-list { list-style: none; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; font-size: 13px; }
+.mastery-list small { margin-left: 4px; opacity: .7; }
+.gear-btn .gi { fill: #ffb43a; }

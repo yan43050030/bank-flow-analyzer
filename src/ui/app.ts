@@ -26,6 +26,12 @@ import { mountTales } from './tales';
 import { installPeek } from './peek';
 import { ParticleLayer, type Weather } from './particles';
 import { TALENTS, applyTalents, lampOilFor } from '../data/talents';
+import { gearCardHTML, newTowerMeta, packLimit, startFloors, sweep, todayKey, towerSetupHTML, towerStashHTML, towerTalentsHTML, type TowerMeta } from './towerHub';
+import { TOWER_TALENT_MAP } from '../data/towerTalents';
+import { GEAR_MAX_LV, gearName, gearRerollCost, gearSalvage, gearUpgradeCost, type Gear } from '../core/gear';
+import { AFFIX_KINDS as GEAR_AFFIX_KINDS, rollAffixValue as gearAffixValue } from '../core/affix';
+import { zoneOf } from '../data/towerZones';
+import { Rng as GearRng } from '../core/rng';
 import { weeklyInfo } from '../data/weekly';
 import { remember } from './aiMemory';
 import { askAdjust } from './aiAdjust';
@@ -87,6 +93,7 @@ interface UiState {
   newAch?: Achievement[];
   /** 本局获得的灯油 */
   oilGain?: number;
+  towerGain?: { sand: number; gear: number; found: number; camp?: number; summit: boolean };
   lastChampion?: Champion;
 }
 
@@ -262,7 +269,7 @@ export class App {
       <nav class="home-menu">
         ${item('pick-mode', UI_ICON.arena, '经典模式', '每段旅程尽头是擂台，集齐 7 座奖杯', ' data-mode="classic"')}
         ${item('pick-mode', UI_ICON.boss, '故事模式', `5 章剧情，章末挑战首领${this.meta.storyWins ? ` · 已通关 ${this.meta.storyWins} 次` : ''}`, ' data-mode="story"')}
-        ${item('pick-mode', UI_ICON.tower, '爬塔模式', `无尽高塔 · 品质与随机词条 · 2 合 1 升品质${this.meta.towerBest ? ` · 最高第 ${this.meta.towerBest} 层` : ''}`, ' data-mode="tower"')}
+        ${item('pick-mode', UI_ICON.tower, '高塔远征', `60 层 · 器物养成 · 营地存档${this.meta.towerBest ? ` · 最高第 ${this.meta.towerBest} 层` : ''}${this.meta.tower?.summits ? ` · 登顶 ${this.meta.tower.summits} 次` : ''}`, ' data-mode="tower"')}
         ${item('pick-mode', UI_ICON.duel, '对战模式', '灯火对决 / 竞速对决 · 和电脑一决高下', ' data-mode="versus"')}
         ${item('ai-studio', UI_ICON.enchant, 'AI 挑战 · 工坊', 'DeepSeek 设计关卡、按你的反馈调难度，还能对话修改伙伴和秘宝')}
         ${item('ai-studio', UI_ICON.boss, 'AI 故事', 'DeepSeek 写一个全新的故事来玩：章节、对话、首领和首领技能', ' data-tab="story"')}
@@ -326,6 +333,7 @@ export class App {
         ${rm === 'custom' ? `<div class="hs-row"><span></span>${ALL_RACES.map((r) => chip('race', r, st.races.includes(r), RACE_INFO[r].name)).join('')}</div>` : ''}
         <div class="hs-row"><span>祝福</span>${chip('bless', '', !st.blessing, '无')}${BLESSINGS.filter((b) => (this.meta.ach ?? []).includes(b.ach)).map((b) => chip('bless', b.id, st.blessing === b.id, b.name)).join('') || '<small class="muted">完成成就解锁开局祝福</small>'}</div>
         ${st.blessing && BLESSINGS.find((b) => b.id === st.blessing) ? `<div class="hs-row"><span></span><small class="muted">${esc(BLESSINGS.find((b) => b.id === st.blessing)!.desc)}</small></div>` : ''}
+        ${st.mode === 'tower' ? towerSetupHTML(this.tm, chip) : ''}
         ${st.mode === 'classic' ? `<div class="hs-row"><span>冠军擂台</span>${chip('champ', 'on', this.meta.championFight !== false, '开启')}${chip('champ', 'off', this.meta.championFight === false, '关闭')}<small class="muted">最后一座擂台对阵冠军阵容</small></div>` : ''}
       </div>
       ${conts.map(([slot, sum]) => `<button class="btn big wide hs-cont" data-act="continue" data-slot="${slot}">继续${RUN_SLOT_NAME[slot]}存档 <small>${esc(sum)}</small></button>`).join('')}
@@ -407,6 +415,7 @@ export class App {
             <div class="hud-exp" title="经验"><i style="width:${expPct}%"></i><span>Lv${s.level} · ${s.level >= MAX_LEVEL ? '满级' : `${s.exp}/${expToNext(s.level)}`}</span></div>
             <div class="hud-bottom">
               <div class="hud-relics">${relicSlotsHTML(s.relics, g.relicSlots, '', s.relicLv ?? {})}</div>
+              ${g.s.tower ? `<button class="bench-btn icon gear-btn" data-act="gear-bag" aria-label="器物">${svgIcon('gem-pendant', 'ui-ic gold')}${(s.gearBag ?? []).length ? `<i>${(s.gearBag ?? []).length}</i>` : ''}</button>` : ''}
               <button class="bench-btn icon bag-btn" data-act="bag" aria-label="背包">${svgIcon(UI_ICON.bag, 'ui-ic gold')}${(s.items ?? []).length ? `<i>${(s.items ?? []).length}</i>` : ''}</button>
               <button class="bench-btn icon${this.ui.benchOpen ? ' on' : ''}" data-act="toggle-bench" aria-label="仓库">${svgIcon(UI_ICON.treasure, 'ui-ic gold')}<i>${g.benchUsed()}</i></button>
               <button class="hud-menu icon" data-act="menu" aria-label="菜单">${svgIcon(UI_ICON.tuner, 'ui-ic gold')}</button>
@@ -810,6 +819,8 @@ export class App {
           <ul class="rw-lines inline">${lines}</ul>
           ${ph.capture.length ? `<h3>俘获一个伙伴 <small>三选一 · 可以拖到格子 / 仓库，拖到顶部出售</small></h3><div class="mcards">${ph.capture.map((id) => miniCardHTML(id, 1, `<div class="mc-btns"><button class="btn sm pri" data-act="capture" data-id="${id}">带走</button><button class="btn sm" data-act="capture-sell" data-id="${id}">卖 ${g.captureSellPrice(id)} 金</button></div>`, this.owned1(id)).replace('<div class="mcard ', `<div data-cap="${id}" class="mcard `)).join('')}</div>` : ''}
           ${ph.skipped ? '<p class="muted small">烟雾弹：跳过了这场战斗，金币减半。</p>' : ''}
+          ${ph.sand ? `<p class="good">星砂 +${ph.sand}（本局共 ${s.tower?.sand ?? 0}）</p>` : ''}
+          ${ph.gear ? `<p class="good">获得器物：</p>${gearCardHTML(ph.gear, `<button class="btn sm pri" data-act="gear-bag">去装备</button>`)}` : ''}
           ${ph.stones ? `<p class="good">${svgIcon(UI_ICON.stone, 'ui-ic')} 获得升华石 ×${ph.stones}（现有 ${s.stones ?? 0} 块）</p>` : ''}
           ${ph.relics.length ? `<h3>选择一个秘宝</h3><div class="mcards">${ph.relics.map((id) => miniRelicHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">${g.s.relics.includes(id) ? `升到 Lv${g.relicLevel(id) + 1}` : '拿取'}</button>`)).join('')}</div>` : ''}
           <button class="btn pri wide" data-act="leave">${ph.capture.length || ph.relics.length ? '放弃剩余奖励，继续' : '继续'}</button>
@@ -911,7 +922,11 @@ export class App {
     const f = g.findUnit(uid);
     if (!f) return;
     const u = f.unit;
-    const ench = affixLinesHTML(u) + enchantLinesHTML(u, u.star) + this.livePreviewHTML(uid, f.where === 'board');
+    const gearSec = g.s.tower ? `<div class="unit-gear"><b>器物</b> <small class="muted">${(u.gear ?? []).length}/${g.gearSlots(u)} 槽${g.gearSlots(u) < 2 ? '（史诗及以上 2 槽）' : ''}</small>
+      ${(u.gear ?? []).map((x) => gearCardHTML(x, `<button class="btn sm" data-act="gear-off" data-uid="${uid}" data-id="${x.id}">卸下</button>`)).join('')}
+      ${(g.s.gearBag ?? []).length ? `<button class="btn sm pri" data-act="gear-pick" data-uid="${uid}">从背包装备</button>` : '<small class="muted">背包里没有器物</small>'}
+      ${partnerDef(u.defId).cd === undefined ? '<small class="muted">（触发型伙伴：「每次激活」类器物只在被触发时生效）</small>' : ''}</div>` : '';
+    const ench = affixLinesHTML(u) + enchantLinesHTML(u, u.star) + gearSec + this.livePreviewHTML(uid, f.where === 'board');
     const actions = `<div class="info-btns">
       ${f.where === 'board' ? `<button class="btn" data-act="to-bench" data-uid="${uid}">放回仓库</button>` : `<button class="btn" data-act="auto-place" data-uid="${uid}">上阵</button>`}
       <button class="btn warn" data-act="sell" data-uid="${uid}">出售 +${sellPrice(u)} 金</button>
@@ -1064,6 +1079,17 @@ export class App {
   }
 
   /** 背包 */
+  /** 高塔：背包里的器物 */
+  private showGearBag() {
+    const g = this.game!;
+    const bag = g.s.gearBag ?? [];
+    const worn = g.s.board.filter((u) => u.gear?.length);
+    this.modal(`<h3>器物背包 ${bag.length}</h3>
+      <p class="small">点「装备」选一个阵上伙伴。每个伙伴 1 个器物槽，史诗及以上 2 个；伙伴被卖掉或合成时，器物自动回到背包。这一局结束后所有器物都会回到塔中仓库。</p>
+      ${bag.length ? `<div class="gear-list">${bag.map((x) => gearCardHTML(x, `<button class="btn sm pri" data-act="gear-equip-to" data-id="${x.id}"${g.s.board.length ? '' : ' disabled'}>装备</button>`)).join('')}</div>` : '<p class="muted">背包里没有器物。</p>'}
+      ${worn.length ? `<h4>已装备</h4><ul class="bag-list">${worn.map((u) => `<li><span><b>${esc(partnerDef(u.defId).name)}</b><small>${(u.gear ?? []).map((x) => esc(gearName(x))).join('、')}</small></span></li>`).join('')}</ul>` : ''}`);
+  }
+
   /** 升华石：选一对精良升成史诗 */
   private showStones() {
     const g = this.game!;
@@ -1187,6 +1213,7 @@ export class App {
         ${chip(`${g.s.stats.wins}/${g.s.stats.battles}`, '战斗胜场')}
         ${chip(g.s.stats.merges, '合成升星')}
       </div>
+      ${this.ui.towerGain ? `<div class="ach-new oil"><b>${this.ui.towerGain.summit ? '登顶！' : ''}星砂 +${this.ui.towerGain.sand}</b><span>共 ${this.tm.sand} 星砂 · 新找到 ${this.ui.towerGain.found} 件器物，${this.ui.towerGain.gear} 件器物已放回塔中仓库${this.ui.towerGain.camp ? ` · 解锁第 ${this.ui.towerGain.camp + 1} 层营地出发` : ''}</span></div>` : ''}
       ${this.ui.oilGain ? `<div class="ach-new oil"><b>获得灯油 +${this.ui.oilGain}</b><span>共 ${this.meta.lampOil ?? 0} · 首页「灯油天赋」里学习开局加成</span></div>` : ''}
       ${this.ui.newAch?.length ? `<div class="ach-new"><b>解锁成就</b>${this.ui.newAch.map((a) => `<span>★ ${esc(a.name)}</span>`).join('')}</div>` : ''}
       <div class="over-board">${gridHTML(g.s.board, g.unlocked)}</div>
@@ -1545,6 +1572,8 @@ export class App {
         else if (k === 'diff') st.difficulty = v as Difficulty;
         else if (k === 'champ') this.meta.championFight = v === 'on';
         else if (k === 'bless') st.blessing = v || undefined;
+        else if (k === 'twstart') this.tm.startFloor = Number(v);
+        else if (k === 'twcycle') this.tm.cycle = Number(v);
         else if (k === 'rmode') {
           st.raceMode = v as 'all' | 'rand3' | 'rand4' | 'custom';
           if (v === 'custom' && st.races.length >= ALL_RACES.length) st.races = [...ALL_RACES];
@@ -1568,8 +1597,29 @@ export class App {
         const useLlm = st.mode === 'versus' && st.vsAi === 3;
         if (useLlm && !this.meta.deepseekKey) return this.act('deepseek', el);
         const versus = st.mode === 'versus' ? { kind: vsKind, aiLevel: (useLlm ? 2 : Math.min(2, st.vsAi ?? 1)) as 0 | 1 | 2, llm: useLlm } : undefined;
-        this.game = Game.newRun(this.ui.newHero!, undefined, { mode: versus ? (vsKind === 'arena' ? 'versus' : 'classic') : st.mode, difficulty: versus && vsKind === 'arena' ? 'normal' : st.difficulty, races, raceRandom: rm === 'rand3' || rm === 'rand4', versus, championFight: !versus && st.mode === 'classic' && this.meta.championFight !== false, blessing: st.blessing && BLESSINGS.some((b) => b.id === st.blessing && (this.meta.ach ?? []).includes(b.ach)) ? st.blessing : undefined });
-        if (!versus && this.meta.useTalents !== false && this.meta.talents) applyTalents(this.game, this.meta.talents);
+        // 高塔远征：旧存档里的器物先收回仓库，再把要带的器物拿出来
+        let tower: import('../core/run').TowerStart | undefined;
+        if (st.mode === 'tower' && !versus) {
+          const tm = this.tm;
+          const old = this.slotSummary('tower') ? this.loadSlot('tower') : null;
+          if (old) this.returnTowerGear(old);
+          const pack = tm.pack.map((id) => tm.stash.find((x) => x.id === id)).filter((x): x is Gear => !!x).slice(0, packLimit(tm));
+          tm.stash = tm.stash.filter((x) => !pack.includes(x));
+          tm.pack = [];
+          const sf = startFloors(tm).includes(tm.startFloor ?? 1) ? tm.startFloor ?? 1 : 1;
+          tower = { gear: pack, talents: { ...tm.talents }, mastery: { ...tm.mastery }, startFloor: sf, cycle: Math.min(tm.cycle ?? 0, tm.summits), trial: tm.trialDay !== todayKey() };
+        }
+        this.game = Game.newRun(this.ui.newHero!, undefined, { tower, mode: versus ? (vsKind === 'arena' ? 'versus' : 'classic') : st.mode, difficulty: versus && vsKind === 'arena' ? 'normal' : st.difficulty, races, raceRandom: rm === 'rand3' || rm === 'rand4', versus, championFight: !versus && st.mode === 'classic' && this.meta.championFight !== false, blessing: st.blessing && BLESSINGS.some((b) => b.id === st.blessing && (this.meta.ach ?? []).includes(b.ach)) ? st.blessing : undefined });
+        // 从营地出发：用营地存档继续
+        const campSnap = tower && tower.startFloor > 1 ? this.tm.camps?.[tower.startFloor - 1] : undefined;
+        if (tower && campSnap) {
+          this.game = new Game(JSON.parse(JSON.stringify(campSnap)));
+          this.game.initTower(tower, false);
+        } else if (tower && tower.startFloor > 1) {
+          tower.startFloor = 1;
+          this.game = Game.newRun(this.ui.newHero!, undefined, { tower, mode: 'tower', difficulty: st.difficulty, races, raceRandom: rm === 'rand3' || rm === 'rand4' });
+        }
+        if (!versus && !campSnap && this.meta.useTalents !== false && this.meta.talents) applyTalents(this.game, this.meta.talents);
         if (rm === 'rand3' || rm === 'rand4') setTimeout(() => this.toast('本局种族：' + this.game!.s.races.map((r) => RACE_INFO[r].name).join('、')), 300);
         this.meta.runs++;
         saveMeta(this.meta);
@@ -2028,6 +2078,78 @@ export class App {
         return this.showBag();
       case 'stones':
         return this.showStones();
+      case 'gear-bag':
+        return this.showGearBag();
+      case 'gear-pick': {
+        const uid = Number(el.dataset.uid);
+        const bag = g!.s.gearBag ?? [];
+        return this.modal(`<h3>选一件器物装备</h3><div class="gear-list">${bag.map((x) => gearCardHTML(x, `<button class="btn sm pri" data-act="gear-on" data-uid="${uid}" data-id="${x.id}">装备</button>`)).join('')}</div>`);
+      }
+      case 'gear-on':
+        if (g!.equipGear(Number(el.dataset.uid), el.dataset.id!)) { this.save(); this.render(); this.showUnitDetail(Number(el.dataset.uid)); }
+        return;
+      case 'gear-off':
+        if (g!.unequipGear(Number(el.dataset.uid), el.dataset.id!)) { this.save(); this.render(); this.showUnitDetail(Number(el.dataset.uid)); }
+        return;
+      case 'gear-equip-to': {
+        const id = el.dataset.id!;
+        const units = g!.s.board;
+        return this.modal(`<h3>装备给谁？</h3><div class="ev-opts">${units.map((u) => `<button class="btn ev-opt" data-act="gear-on" data-uid="${u.uid}" data-id="${id}"><b>${esc(partnerDef(u.defId).name)}</b><small>${(u.gear ?? []).length}/${g!.gearSlots(u)} 槽${(u.gear ?? []).length >= g!.gearSlots(u) ? '（会换下最早的一件）' : ''}</small></button>`).join('')}</div>`);
+      }
+      case 'tw-talents':
+        return this.modal(towerTalentsHTML(this.tm));
+      case 'tw-talent-buy': {
+        const t = TOWER_TALENT_MAP[el.dataset.id!];
+        const tm = this.tm;
+        const lv = tm.talents[t.id] ?? 0;
+        if (!t || lv >= t.cost.length || tm.sand < t.cost[lv]) return;
+        tm.sand -= t.cost[lv];
+        tm.talents[t.id] = lv + 1;
+        saveMeta(this.meta);
+        this.sfx('buy');
+        this.heroSelect();
+        return this.modal(towerTalentsHTML(tm));
+      }
+      case 'tw-stash':
+        return this.modal(towerStashHTML(this.tm));
+      case 'tw-pack': case 'tw-up': case 'tw-reroll': case 'tw-salvage': {
+        const tm = this.tm;
+        const x = tm.stash.find((y) => y.id === el.dataset.id);
+        if (!x) return;
+        if (act === 'tw-pack') {
+          if (tm.pack.includes(x.id)) tm.pack = tm.pack.filter((y) => y !== x.id);
+          else if (tm.pack.filter((id) => tm.stash.some((y) => y.id === id)).length >= packLimit(tm)) return this.toast(`最多带 ${packLimit(tm)} 件（星砂天赋「大行囊」可以加）`, true);
+          else tm.pack.push(x.id);
+        } else if (act === 'tw-up') {
+          if (x.lv >= GEAR_MAX_LV || tm.sand < gearUpgradeCost(x)) return;
+          tm.sand -= gearUpgradeCost(x);
+          x.lv++;
+          this.toast(`${gearName(x)}！`);
+        } else if (act === 'tw-reroll') {
+          if (!x.affixes.length || tm.sand < gearRerollCost(x)) return;
+          tm.sand -= gearRerollCost(x);
+          const rng = new GearRng(Date.now() >>> 0);
+          const i = rng.int(x.affixes.length);
+          const used = x.affixes.map((a) => a.k);
+          const k = rng.pick(GEAR_AFFIX_KINDS.filter((kk) => !used.includes(kk) || kk === x.affixes[i].k));
+          x.affixes[i] = { k, v: gearAffixValue(rng, k, Math.max(1, x.q) as 1 | 2 | 3) };
+        } else {
+          if (!confirm(`拆解「${gearName(x)}」得到 ${gearSalvage(x)} 星砂？`)) return;
+          tm.sand += gearSalvage(x);
+          tm.stash = tm.stash.filter((y) => y !== x);
+          tm.pack = tm.pack.filter((y) => y !== x.id);
+        }
+        saveMeta(this.meta);
+        this.heroSelect();
+        return this.modal(towerStashHTML(tm));
+      }
+      case 'tw-sweep': {
+        const r = sweep(this.tm);
+        if (!r) return;
+        saveMeta(this.meta);
+        this.heroSelect();
+        return this.modal(`<h3>扫荡完成</h3><p>你重走了一遍已经打通的楼层：星砂 +${r.sand}，还捡到一件器物（已放进塔中仓库）：</p>${gearCardHTML(r.gear)}`);
+      }
       case 'ascend': {
         const id = el.dataset.id!;
         if (g!.ascend(id)) {
@@ -2364,11 +2486,40 @@ export class App {
     }
   }
 
+  /** 高塔存档 */
+  private get tm(): TowerMeta {
+    this.meta.tower ??= newTowerMeta();
+    return this.meta.tower;
+  }
+
+  /** 把一局里的器物（背包 + 伙伴身上）收回塔中仓库，返回件数 */
+  private returnTowerGear(g: Game): number {
+    if (!g.s.tower) return 0;
+    const all = g.allGear();
+    for (const x of all) if (!this.tm.stash.some((y) => y.id === x.id)) this.tm.stash.push(x);
+    g.s.gearBag = [];
+    for (const u of g.allUnits()) u.gear = [];
+    return all.length;
+  }
+
   private endRun() {
     const g = this.game!;
     const won = g.s.phase.kind === 'over' && g.s.phase.won;
     if (won) { this.meta.wins++; if (g.isStory) this.meta.storyWins = (this.meta.storyWins ?? 0) + 1; }
     if (g.isTower) this.meta.towerBest = Math.max(this.meta.towerBest ?? 0, g.floor);
+    this.ui.towerGain = undefined;
+    if (g.isTower && g.s.tower) {
+      const tw = g.s.tower;
+      const tm = this.tm;
+      const gear = this.returnTowerGear(g);
+      tm.sand += tw.sand;
+      for (const [id, xp] of Object.entries(tw.mastery)) tm.mastery[id] = Math.max(tm.mastery[id] ?? 0, xp);
+      tm.camp = Math.max(tm.camp, tw.camp ?? 0);
+      for (const [f, snap] of Object.entries(tw.campSnaps ?? {})) (tm.camps ??= {})[Number(f)] = snap;
+      if (tw.summit) tm.summits = Math.max(tm.summits, tw.cycle + 1);
+      if (tw.trialDone) tm.trialDay = todayKey();
+      this.ui.towerGain = { sand: tw.sand, gear, found: tw.found, camp: tw.camp, summit: !!tw.summit };
+    }
     this.ui.lastChampion = undefined;
     if (won && g.s.board.length && !g.isVersus && !g.isTower) {
       this.ui.lastChampion = g.championSnapshot();

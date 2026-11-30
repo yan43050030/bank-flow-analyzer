@@ -95,12 +95,26 @@ export const DEFAULT_CONFIG = {
     /** 商店里阵上已有 2 个以上的种族的出现权重 */
     boardRaceWeight: 1.5,
     maxLevel: 15,
+    /** 轮回：每轮敌人强度 + */
+    cyclePower: 3,
+    /** 高塔远征：每往上一个区，敌人效果 +%、血量 +% */
+    zonePress: 12,
+    zoneHp: 0.1,
+    /** 星砂：每通过一层 + 层数 × 系数，区首领额外 +，试炼层额外 + */
+    sandPerFloor: 2,
+    sandFloorMul: 0.15,
+    sandZoneBoss: 25,
+    sandTrial: 30,
+    /** 器物掉落：野怪 / 精英几率，塔主（区首领必掉史诗以上） */
+    gearWild: 0.12,
+    gearElite: 0.5,
+    gearBoss: 0.35,
     /** 高塔威压：从第几层后开始；效果加成 = 线性 × 超出层数 + 平方 × 超出层数² */
     pressFrom: 8,
-    pressLinear: 10,
-    pressQuad: 1.0,
+    pressLinear: 5,
+    pressQuad: 0.06,
     /** 敌人血量每层 ×，从第几层开始 */
-    hpGrowth: 1.08,
+    hpGrowth: 1.03,
     hpFrom: 7,
     /** 好品质出现率：基础 + 每层，最高 */
     goldQualBase: 0.01,

@@ -76,6 +76,8 @@ export interface Meta {
   storyWins?: number;
   /** 爬塔最高层 */
   towerBest?: number;
+  /** 高塔远征：星砂、天赋、塔中仓库、熟练度、营地 */
+  tower?: import('./towerHub').TowerMeta;
   /** 已解锁成就 id */
   ach?: string[];
   /** 每日挑战记录 */

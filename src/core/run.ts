@@ -17,6 +17,9 @@ import { BUILTIN_CHAMPIONS } from '../data/champions';
 import { botArrange, botShop, botStep, type BotSkill } from './bot';
 import { RANDOM_TRAITS, type TraitId } from '../data/bossTraits';
 import { arenaLoadout, type AiChallenge } from './aiChallenge';
+import { gearEffects, gearName as GEAR_NAME, gearSlotsFor, rollGear, type Gear } from './gear';
+import { TOWER_FLOORS, isZoneBoss, zoneOf, zoneIndex as zoneIdxOf } from '../data/towerZones';
+import { MASTERY_PCT, masteryLevel } from '../data/towerTalents';
 import { AFFIX_KINDS, QUALITY_PRICE, unitMaxLv, unitXpNeed, affixScore, rollAffixValue, rollAffixes, rollQuality as rollQual, type Affix, type Quality } from './affix';
 
 export type NodeType = 'wild' | 'elite' | 'shop' | 'enchanter' | 'event' | 'training' | 'treasure' | 'arena' | 'boss' | 'duel' | 'forge';
@@ -126,6 +129,46 @@ export interface RunOptions {
   story?: Chapter[];
   /** AI 挑战：DeepSeek 设计的 7 座擂台 */
   custom?: AiChallenge;
+  /** 高塔远征：跨局的成长带进这一局 */
+  tower?: TowerStart;
+}
+
+/** 进塔时带进来的东西（来自存档里的高塔成长） */
+export interface TowerStart {
+  /** 带进塔的器物 */
+  gear: Gear[];
+  /** 星砂天赋等级 */
+  talents: Record<string, number>;
+  /** 伙伴熟练度（经验） */
+  mastery: Record<string, number>;
+  /** 从第几层营地出发（1 / 11 / 21 ……） */
+  startFloor: number;
+  /** 轮回次数（通关 60 层后可以再来，敌人更强、星砂更多） */
+  cycle: number;
+  /** 今天的试炼层还没打 */
+  trial: boolean;
+}
+
+/** 这一局在塔里的收获（结束时写回存档） */
+export interface TowerRun {
+  talents: Record<string, number>;
+  mastery: Record<string, number>;
+  cycle: number;
+  startFloor: number;
+  trial: boolean;
+  /** 本局获得的星砂 */
+  sand: number;
+  /** 本局新找到的器物数 */
+  found: number;
+  trialDone?: boolean;
+  /** 已经登顶（通过第 60 层） */
+  summit?: boolean;
+  /** 本局到过的最高营地（10 / 20 ……） */
+  camp?: number;
+  /** 本层是试炼层 */
+  trialFloor?: number;
+  /** 营地存档（层数 → 当时的整局快照），结束时存进高塔存档 */
+  campSnaps?: Record<number, RunState>;
 }
 
 export interface ShopItem {
@@ -146,7 +189,7 @@ export interface ShopItem {
 export type Phase =
   | { kind: 'map' }
   | { kind: 'battle'; node: NodeType; enemy: Loadout; enemyLevel: number; seed: number; ghost?: boolean; champion?: boolean }
-  | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number; skipped?: boolean; unitUps?: string[]; unitXp?: number; partialPct?: number; stones?: number }
+  | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number; skipped?: boolean; unitUps?: string[]; unitXp?: number; partialPct?: number; stones?: number; gear?: Gear; sand?: number }
   | { kind: 'shop'; items: ShopItem[]; refreshes: number; variant?: 'enchanter'; enchBought?: number }
   | { kind: 'event'; eventId: string; result?: string; offer?: string[] }
   | { kind: 'training'; done?: boolean }
@@ -191,6 +234,10 @@ export interface RunState {
   freeAscend?: boolean;
   /** 本章是否已在商店出过升华石 */
   stoneShopCh?: number;
+  /** 高塔远征 */
+  tower?: TowerRun;
+  /** 高塔：背包里的器物（没装备的） */
+  gearBag?: Gear[];
   /** 血之契约：接下来还剩几场战斗（敌人生命 +25%、金币翻倍） */
   pact?: number;
   potions?: number; // 已买药剂数（涨价用）
@@ -355,6 +402,7 @@ export class Game {
       if (opts.custom.rules.startGold !== undefined) s.gold = opts.custom.rules.startGold;
       if (opts.custom.rules.lives !== undefined) s.confidence = opts.custom.rules.lives;
     }
+    if (opts.tower && s.mode === 'tower') g.initTower(opts.tower, true);
     if (opts.versus) {
       const v = opts.versus;
       const others = Object.keys(HERO_MAP).filter((id) => id !== heroId);
@@ -396,7 +444,7 @@ export class Game {
 
   /** 爬塔：价格随楼层上涨 */
   get towerInflation() {
-    return this.isTower ? 1 + CONFIG.tower.pricePerFloor * this.s.segment : 1;
+    return this.isTower ? (1 + CONFIG.tower.pricePerFloor * this.s.segment) * (1 - 0.05 * (this.s.tower?.talents.trade ?? 0)) : 1;
   }
 
   /** 故事章节：AI 生成的自定义故事，或内置 5 章 */
@@ -416,7 +464,7 @@ export class Game {
 
   /** 某段旅程（可带小数）的基准敌人强度：经典每段 +1.12，故事每段 +0.78 */
   segPower(seg: number) {
-    if (this.isTower) return 1 + seg * CONFIG.tower.floorSlope + Math.max(0, seg - 8) * 0.25; // 无尽：越往上涨得越快
+    if (this.isTower) return 1 + seg * CONFIG.tower.floorSlope + Math.max(0, seg - 8) * 0.25 + (this.s.tower?.cycle ?? 0) * CONFIG.tower.cyclePower; // 越往上涨得越快；轮回再加
     // 前期稍难、后期涨得慢一点（玩家成长也是先快后慢），让难度曲线平顺
     const D = CONFIG.curve;
     return this.isStory ? D.storyBase + seg * D.storySlope - seg * seg * D.storyBend : D.classicBase + seg * D.classicSlope - seg * seg * D.classicBend;
@@ -538,12 +586,88 @@ export class Game {
       art: h.art,
       img: 'hero_' + h.id,
       maxHp: this.maxHp,
-      board: this.s.board.map((p) => ({ ...p })),
+      board: this.s.board.map((p) => this.battleUnit(p)),
       effects: [h.effect, ...(this.s.level >= 5 ? [h.lv5Effect] : []), ...this.s.relics.map((id) => this.relicEffect(id)), ...(this.s.nextFx ? [this.s.nextFx] : [])],
       relicIds: [...this.s.relics],
       relicLv: { ...(this.s.relicLv ?? {}) },
       cells: [...this.s.cells],
     };
+  }
+
+  /** 高塔远征：把跨局成长带进这一局（fresh = 新开一局；否则是从营地存档继续） */
+  initTower(t: TowerStart, fresh: boolean, seed?: number) {
+    const s = this.s;
+    const tl = (id: string) => t.talents[id] ?? 0;
+    s.tower = { talents: { ...t.talents }, mastery: { ...t.mastery }, cycle: t.cycle, startFloor: t.startFloor, trial: t.trial, sand: 0, found: 0 };
+    s.gearBag = t.gear.map((x) => ({ ...x, affixes: x.affixes.map((a) => ({ ...a })) }));
+    for (const u of this.allUnits()) u.gear = [];
+    if (fresh) {
+      s.gold += tl('purse') * 5;
+      s.confidence += tl('grit');
+      s.bonusLives = (s.bonusLives ?? 0) + tl('grit');
+    } else {
+      // 营地存档：回到当时的队伍，信心回满，重新进这一层（换一个随机种子，每次不一样）
+      this.rng = new Rng(seed ?? newSeed());
+      s.bonusLives = tl('grit');
+      s.confidence = this.maxConf;
+      s.segment = t.startFloor - 1;
+      s.floorFights = 0; s.floorTrained = false; s.floorShops = 0; s.floorElite = false; s.floorBoss = undefined;
+      s.step = 0;
+      s.phase = { kind: 'map' };
+      this.genOptions();
+    }
+  }
+
+  /** 营地存档：去掉器物和高塔字段的整局快照（下次从这里出发） */
+  campSnapshot(): RunState {
+    const snap = JSON.parse(JSON.stringify(this.s)) as RunState;
+    delete snap.tower;
+    snap.gearBag = [];
+    for (const u of [...snap.board, ...snap.bench]) delete u.gear;
+    return snap;
+  }
+
+  /** 战斗快照里的伙伴：高塔器物变成词条和额外行动，熟练度变成效果加成 */
+  private battleUnit(p: Placed): Placed {
+    const out: Placed = { ...p };
+    if (!this.s.tower) return out;
+    const ge = gearEffects(p.gear);
+    const ml = masteryLevel(this.s.tower.mastery[p.defId] ?? 0);
+    out.affixes = [...(p.affixes ?? []), ...ge.affixes, ...(ml ? [{ k: 'power' as const, v: ml * MASTERY_PCT }] : [])];
+    if (ge.actions.length) out.extraActions = ge.actions;
+    delete out.gear;
+    return out;
+  }
+
+  // ───────── 高塔器物 ─────────
+  gearSlots(u: Unit) {
+    return gearSlotsFor(u.qual);
+  }
+
+  /** 把背包里的器物装到伙伴身上（槽满了就换下最早的那件） */
+  equipGear(uid: number, gearId: string): boolean {
+    const f = this.findUnit(uid);
+    const bag = this.s.gearBag ?? [];
+    const i = bag.findIndex((x) => x.id === gearId);
+    if (!f || i < 0) return false;
+    const u = f.unit;
+    u.gear ??= [];
+    if (u.gear.length >= this.gearSlots(u)) bag.push(u.gear.shift()!);
+    u.gear.push(bag.splice(i, 1)[0]);
+    return true;
+  }
+
+  unequipGear(uid: number, gearId: string): boolean {
+    const f = this.findUnit(uid);
+    const i = f?.unit.gear?.findIndex((x) => x.id === gearId) ?? -1;
+    if (!f || i < 0) return false;
+    (this.s.gearBag ??= []).push(f.unit.gear!.splice(i, 1)[0]);
+    return true;
+  }
+
+  /** 这一局所有的器物（背包 + 装在伙伴身上） */
+  allGear(): Gear[] {
+    return [...(this.s.gearBag ?? []), ...this.allUnits().flatMap((u) => u.gear ?? [])];
   }
 
   // ───────── 地图 ─────────
@@ -712,6 +836,20 @@ export class Game {
       this.s.floorShops = 0;
       this.s.trail = [];
       this.s.floorElite = false;
+      // 高塔远征：打倒区首领 → 营地（下次可以从这里出发）；通过第 60 层 → 登顶
+      const passed = this.floor - 1;
+      if (this.s.tower && isZoneBoss(passed)) {
+        this.s.tower.camp = Math.max(this.s.tower.camp ?? 0, passed);
+        if (passed < TOWER_FLOORS) this.s.tower.campSnaps = { ...(this.s.tower.campSnaps ?? {}), [passed]: this.campSnapshot() };
+        if (passed >= TOWER_FLOORS) {
+          this.s.tower.summit = true;
+          this.s.phase = { kind: 'over', won: true, note: `登顶！通过了全部 ${TOWER_FLOORS} 层${this.s.tower.cycle ? `（第 ${this.s.tower.cycle + 1} 轮）` : ''}` };
+          return;
+        }
+        this.s.step = 0;
+        this.s.phase = { kind: 'event', eventId: 'towercamp' };
+        return;
+      }
       // 每 5 层一个岔路：选下一层是精英层还是休整层
       if ((this.floor - 1) % 5 === 0 && this.floor > 1) {
         this.s.step = 0;
@@ -736,7 +874,7 @@ export class Game {
   checkOver(): boolean {
     if (this.isTower) {
       if (this.s.confidence <= 0) {
-        this.s.phase = { kind: 'over', won: this.s.trophies >= 10, note: `爬到了第 ${this.floor} 层（通过 ${this.s.trophies} 层）` };
+        this.s.phase = { kind: 'over', won: this.s.tower ? !!this.s.tower.summit : this.s.trophies >= 10, note: `爬到了第 ${this.floor} 层（通过 ${this.s.trophies} 层）${this.s.tower ? ` · ${zoneOf(this.floor).name}` : ''}` };
         return true;
       }
       return false;
@@ -1053,7 +1191,7 @@ export class Game {
     power -= 0.35 * Math.min(2, this.s.loseStreak ?? 0);
     if (this.isStory) power -= this.diff.storyEase ?? 0;
     else if (!this.isTower) power += this.diff.classicHarder ?? 0;
-    const bias = this.isStory ? this.chapter.race : undefined;
+    const bias = this.isStory ? this.chapter.race : this.isTower ? zoneOf(this.floor).race : undefined;
     if (node === 'boss') {
       // 首领品质高、带辅助和控制（strengthenBoss），所以人数 / 预算相应少一点：更精、不是更多
       power -= this.diff.bossEase ?? 0;
@@ -1210,10 +1348,29 @@ export class Game {
   towerBoss(): { loadout: Loadout; level: number } {
     const fb = this.s.floorBoss;
     if (fb && fb.floor === this.floor) return { loadout: fb.enemy, level: fb.level };
-    const spec = this.genTowerEnemy('arena', this.segPower(this.s.segment) + CONFIG.tower.bossPower, undefined);
+    const spec = this.genTowerEnemy('arena', this.segPower(this.s.segment) + CONFIG.tower.bossPower + (this.s.tower && isZoneBoss(this.floor) ? 0.4 : 0), this.s.tower ? zoneOf(this.floor).race : undefined);
     // 塔主技能：3 层起 1 个，8 层起 2 个，18 层起 3 个
     const f = this.floor;
     spec.loadout.traits = this.addTraits([], f >= 18 ? 3 : f >= 8 ? 2 : f >= 3 ? 1 : 0);
+    // 区首领（10、20……60 层）：更强、多一个技能、一定有第二形态
+    if (this.s.tower && isZoneBoss(f)) {
+      const z = zoneOf(f);
+      spec.loadout.name = `${z.name}之主 · ${z.boss}`;
+      spec.loadout.traits = this.addTraits(spec.loadout.traits, 1);
+      for (const u of spec.loadout.board) u.affixes = [...(u.affixes ?? []), { k: 'power', v: 15 }];
+      if (!spec.loadout.phase2) {
+        const p2 = this.genTowerEnemy('arena', this.segPower(this.s.segment) + CONFIG.tower.bossPower + 0.4, z.race);
+        p2.loadout.name = `${z.boss}·真身`;
+        p2.loadout.phase2 = undefined;
+        spec.loadout.phase2 = this.asPhase2(p2.loadout);
+      }
+    }
+    // 每日试炼层：今天第一次到第 3 层以上的非首领层，塔主多一个技能，打赢奖励翻倍
+    if (this.s.tower?.trial && !this.s.tower.trialDone && f >= 3 && !isZoneBoss(f) && this.s.tower.trialFloor === undefined) {
+      this.s.tower.trialFloor = f;
+      spec.loadout.name = `试炼 · ${spec.loadout.name}`;
+      spec.loadout.traits = this.addTraits(spec.loadout.traits, 1);
+    }
     // 10 层起，塔主额外带一个克制你主力打法的技能
     if (f >= 10) { const c = this.counterTrait(spec.loadout.traits); if (c) spec.loadout.traits.push(c); }
     if (spec.loadout.phase2) spec.loadout.phase2.traits = [...spec.loadout.traits];
@@ -1239,13 +1396,13 @@ export class Game {
 
   /** 生成塔里的敌人：带品质词条，高层有威压；塔主在高难度有第二形态 */
   private genTowerEnemy(node: NodeType, power: number, bias: Race | undefined): { loadout: Loadout; level: number } {
-    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias, hpMul: Math.pow(CONFIG.tower.hpGrowth, Math.max(0, this.s.segment - (CONFIG.tower.hpFrom - 1))) });
+    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias, hpMul: Math.pow(CONFIG.tower.hpGrowth, Math.max(0, this.s.segment - (CONFIG.tower.hpFrom - 1))) * (1 + (this.s.tower ? zoneIdxOf(this.floor) * CONFIG.tower.zoneHp : 0)) });
     {
       // 塔里的敌人也带品质和词条，越往上越好；守层者额外加一档
       const boost = node === 'arena' ? 3 : node === 'elite' ? 1 : -2;
       // 高塔威压：第 8 层以上，敌人所有效果越来越强（越往上涨得越快）
       const over = Math.max(0, this.s.segment - (CONFIG.tower.pressFrom - 1));
-      const press = Math.round(over * CONFIG.tower.pressLinear + over * over * CONFIG.tower.pressQuad);
+      const press = Math.round(over * CONFIG.tower.pressLinear + over * over * CONFIG.tower.pressQuad + (this.s.tower ? zoneIdxOf(this.floor) * CONFIG.tower.zonePress : 0));
       for (const u of spec.loadout.board) {
         // 爬塔没有星级：敌人的星级换算成品质
         const q = Math.min(3, rollQual(this.rng, this.s.segment, boost) + (u.star - 1)) as Quality;
@@ -1331,7 +1488,32 @@ export class Game {
     const fl = Math.floor(this.s.segment / 2);
     const TX = CONFIG.tower;
     const unitXp = this.isTower ? (!won ? TX.xpLose + fl : node === 'arena' ? TX.xpBoss + fl * 2 : node === 'elite' ? TX.xpElite + fl : TX.xpWild + fl) : undefined;
-    const unitUps = unitXp ? this.grantUnitXp(unitXp) : undefined;
+    const unitUps = unitXp ? this.grantUnitXp(Math.round(unitXp * (1 + 0.2 * (this.s.tower?.talents.drill ?? 0)))) : undefined;
+    // 高塔远征：器物掉落、星砂、伙伴熟练度
+    let gearFound: Gear | undefined;
+    let sand = 0;
+    const tw = this.s.tower;
+    if (tw && won) {
+      const T = CONFIG.tower;
+      const f = this.floor;
+      const z = zoneOf(f);
+      const boss = node === 'arena';
+      const zb = boss && isZoneBoss(f);
+      const trial = boss && tw.trialFloor === f && !tw.trialDone;
+      const chance = zb || trial ? 1 : (boss ? T.gearBoss : node === 'elite' ? T.gearElite : T.gearWild) * (1 + 0.1 * (tw.talents.loot ?? 0));
+      if (this.rng.chance(Math.min(1, chance))) {
+        gearFound = rollGear(this.rng, f + tw.cycle * 20, { minQ: zb || trial ? 2 : node === 'elite' ? 1 : undefined, prefer: z.gear });
+        (this.s.gearBag ??= []).push(gearFound);
+        tw.found++;
+      }
+      if (boss) {
+        sand = T.sandPerFloor + f * T.sandFloorMul + (zb ? T.sandZoneBoss : 0) + (trial ? T.sandTrial : 0);
+        sand = Math.round(sand * (1 + 0.15 * (tw.talents.sand ?? 0)) * (1 + 0.5 * tw.cycle));
+        tw.sand += sand;
+        if (trial) tw.trialDone = true;
+        for (const u of this.s.board) tw.mastery[u.defId] = (tw.mastery[u.defId] ?? 0) + 1;
+      }
+    }
     // 升华石：首领 / 擂台必得，精英一半几率
     let stones = 0;
     if (won && this.needStone) {
@@ -1339,7 +1521,7 @@ export class Game {
       else if (node === 'elite' && this.rng.chance(STONE.eliteChance)) stones = 1;
       if (stones) this.gainStones(stones);
     }
-    this.s.phase = { kind: 'reward', node, won, gold, exp, capture, relics, trophy, confLost, levelUps, unitUps, unitXp, partialPct: partial?.pct, stones: stones || undefined };
+    this.s.phase = { kind: 'reward', node, won, gold, exp, capture, relics, trophy, confLost, levelUps, unitUps, unitXp, partialPct: partial?.pct, stones: stones || undefined, gear: gearFound, sand: sand || undefined };
   }
 
   gainExp(n: number): number {
@@ -2002,6 +2184,8 @@ export class Game {
   }
 
   removeUnit(uid: number) {
+    const gone = this.findUnit(uid)?.unit;
+    if (gone?.gear?.length) { (this.s.gearBag ??= []).push(...gone.gear); gone.gear = []; }
     this.s.board = this.s.board.filter((u) => u.uid !== uid);
     this.s.bench = this.s.bench.filter((u) => u.uid !== uid);
   }
@@ -2265,6 +2449,15 @@ export class Game {
         msg = `${wn}化作光点，融进了${partnerDef(up.defId).name}——它升到了${['', '普通', '精良', '史诗'][up.star]}品质${(weak.enchants ?? []).length ? '，还带上了附魔' : ''}！`;
         break;
       }
+      case 'towercamp:rest': this.s.confidence = this.maxConf; msg = '篝火噼啪作响。你睡了个好觉，信心回满了。'; break;
+      case 'towercamp:forge': {
+        const eq = this.allUnits().flatMap((u) => u.gear ?? []);
+        const picks = [eq.length ? this.rng.pick(eq) : undefined, (this.s.gearBag ?? []).length ? this.rng.pick(this.s.gearBag!) : undefined].filter((x): x is Gear => !!x && x.lv < 5);
+        for (const x of picks) x.lv++;
+        msg = picks.length ? `铁砧叮当响了一阵：${picks.map((x) => GEAR_NAME(x)).join('、')} 升了 1 级。` : '你还没有器物可以锻造。';
+        break;
+      }
+      case 'towercamp:supply': this.s.gold += 25; this.s.items = [...(this.s.items ?? []), 'reforge' as ItemId].slice(0, BAG_SIZE); msg = '补给箱里有 25 枚金币和一块洗练石。'; break;
       case 'towerfork:elite': this.s.floorElite = true; msg = '你踏进了精英层：这一层的敌人更强，金币 ×1.6。'; break;
       case 'towerfork:rest': {
         this.s.confidence = Math.min(this.maxConf, this.s.confidence + 1);

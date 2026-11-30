@@ -142,6 +142,10 @@ export interface Unit {
   /** 爬塔模式：品质（0 普通 / 1 精良 / 2 史诗 / 3 传说）和随机词条 */
   qual?: number;
   affixes?: { k: import('./affix').AffixKind; v: number }[];
+  /** 高塔器物（装在伙伴身上） */
+  gear?: import('./gear').Gear[];
+  /** 器物带来的额外行动（只在战斗快照里用） */
+  extraActions?: Action[];
   /** 爬塔：伙伴等级和经验（打赢战斗获得，每级所有效果 +6%） */
   lv?: number;
   xp?: number;

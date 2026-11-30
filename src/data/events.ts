@@ -146,6 +146,15 @@ export const EVENTS: EventDef[] = [
       { id: 'rest', label: '去歇脚屋（休整层）', hint: '信心 +1，再捡一块洗练石' },
     ],
   },
+  {
+    id: 'towercamp', title: '高塔营地', icon: '⛺', special: true,
+    text: '打倒区首领后，你在楼梯口找到一处还亮着篝火的营地。下次进塔可以直接从这里出发。',
+    options: [
+      { id: 'rest', label: '围着篝火休息', hint: '信心回满' },
+      { id: 'forge', label: '借营地的铁砧', hint: '身上和背包里的器物各有一件随机 +1 级' },
+      { id: 'supply', label: '翻翻补给箱', hint: '金币 +25，再捡一块洗练石' },
+    ],
+  },
 ];
 
 export const EVENT_MAP: Record<string, EventDef> = Object.fromEntries(EVENTS.map((e) => [e.id, e]));
