@@ -1015,8 +1015,11 @@ export class Game {
     // 连败保护：连输时下一个对手变弱（最多两档）
     power -= 0.35 * Math.min(2, this.s.loseStreak ?? 0);
     if (this.isStory) power -= this.diff.storyEase ?? 0;
+    else if (!this.isTower) power += this.diff.classicHarder ?? 0;
     const bias = this.isStory ? this.chapter.race : undefined;
     if (node === 'boss') {
+      // 首领品质高、带辅助和控制（strengthenBoss），所以人数 / 预算相应少一点：更精、不是更多
+      power -= this.diff.bossEase ?? 0;
       const b = this.chapter.boss;
       const spec = genEnemy(this.rng, power, 'arena', this.diff, this.pool, {
         bias, fixed: this.rng.pick([b.fixed, ...(b.alts ?? [])]), hpMul: b.hpMul * (1 - 0.1 * Math.min(3, this.s.bossLosses ?? 0)), relicIds: b.relics, look: { name: b.name, icon: b.icon, art: b.art, img: bossImg(b) },
@@ -1042,6 +1045,8 @@ export class Game {
       else if (d === 'hard' || d === 'nightmare' || d === 'hell') this.addTraits(tr, 1);
       spec.loadout.traits = tr;
       if (spec.loadout.phase2) spec.loadout.phase2.traits = [...tr];
+      this.strengthenBoss(spec.loadout, chIdx);
+      if (spec.loadout.phase2) this.strengthenBoss(spec.loadout.phase2, chIdx);
       this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
       return;
     }
@@ -1093,6 +1098,47 @@ export class Game {
       }
     }
     this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
+  }
+
+  /**
+   * 故事首领加强：品质随章节和难度提高（后期首领和你一样是精良 / 史诗），
+   * 并且保证有辅助（治疗 / 恢复 / 护甲）和控制（冰冻 / 减速）伙伴，不再是只会慢慢打的木桩。
+   */
+  strengthenBoss(lo: Loadout, chIdx: number) {
+    const d = this.s.difficulty;
+    // [最低品质（1 普通 / 2 精良），史诗比例]，按章节（0 起）
+    const table: Record<string, (c: number) => [number, number]> = {
+      easy: () => [1, 0],
+      normal: () => [1, 0],
+      hard: () => [1, 0],
+      nightmare: () => [1, 0],
+      hell: (c) => [c >= 4 ? 2 : 1, c >= 4 ? 0.35 : c >= 3 ? 0.15 : 0],
+    };
+    const [minStar, epic] = (table[d] ?? table.normal)(chIdx);
+    // 角色补全：困难以上要辅助 + 控制，普通只要辅助
+    const roles: ((p: PartnerDef) => boolean)[] = [];
+    const isSupport = (p: PartnerDef) => p.actions.some((a) => a.kind === 'heal' || a.kind === 'regen' || a.kind === 'shield');
+    const isControl = (p: PartnerDef) => p.actions.some((a) => a.kind === 'freeze' || a.kind === 'slow');
+    if (d !== 'easy') roles.push(isSupport);
+    if (d === 'hard' || d === 'nightmare' || d === 'hell') roles.push(isControl);
+    const pool = this.pool.filter((p) => p.cd !== undefined && !p.token);
+    for (const role of roles) {
+      if (lo.board.some((u) => role(partnerDef(u.defId)))) continue;
+      // 换掉最弱、且不承担任何角色的伙伴，换成同体型的辅助 / 控制伙伴
+      const cands = [...lo.board].filter((u) => !roles.some((r) => r(partnerDef(u.defId)))).sort((a, b) => partnerDef(a.defId).tier - partnerDef(b.defId).tier);
+      for (const u of cands) {
+        const def = partnerDef(u.defId);
+        const opts = pool.filter((p) => role(p) && p.size === def.size && (p.orient ?? 'h') === (def.orient ?? 'h') && p.tier >= def.tier);
+        if (!opts.length) continue;
+        u.defId = this.rng.pick(opts).id;
+        break;
+      }
+    }
+    // 品质：先抬到最低品质，再按比例升到史诗（优先高梯队伙伴）
+    for (const u of lo.board) if (u.star < minStar) u.star = minStar as Star;
+    const order = [...lo.board].sort((a, b) => partnerDef(b.defId).tier - partnerDef(a.defId).tier);
+    const nEpic = Math.round(order.length * epic);
+    for (const u of order.slice(0, nEpic)) u.star = 3;
   }
 
   /** 克制技能：按你阵上伙伴的主要打法（品质加权）挑一个对应的克制技能；阵容太杂时返回 null */
@@ -1363,13 +1409,12 @@ export class Game {
         items.push({ type: 'partner', id: d.id, star, qual: q, affixes: rollAffixes(this.rng, q), price: Math.round(starPrice(d, star) * QUALITY_PRICE[q] * this.towerInflation) });
       } else items.push({ type: 'partner', id: d.id, star, price: starPrice(d, star) });
     }
-    // 最后一格轮换：秘宝 / 附魔 / 道具 / 修行手册 / 生命药剂（附魔不要太常见）
+    // 最后一格轮换：秘宝 / 附魔 / 道具 / 生命药剂（附魔不要太常见；经验只在常驻的「修行」里买，避免两个效果一样的书）
     const roll = this.rng.next();
     const relic = this.relicChoices(1)[0];
     if (roll < 0.3 && relic) items.push({ type: 'relic', id: relic, price: CONFIG.relicPrice[RELIC_MAP[relic].tier] });
     else if (roll < 0.44) items.push({ type: 'mystery', id: 'mystery', price: ENCHANT_CFG.mysteryPrice });
-    else if (roll < 0.68) items.push(this.itemItem());
-    else if (roll < 0.82) items.push({ type: 'exp', id: 'exp', price: CONFIG.expPrice });
+    else if (roll < 0.8) items.push(this.itemItem());
     else items.push(this.potionItem());
     // 长期花钱的地方（每家商店都有，可以反复买，越买越贵）：修行（主角经验）、秘宝精炼
     const E = CONFIG.economy;
@@ -1448,7 +1493,7 @@ export class Game {
         const f = typeof target === 'number' ? this.findUnit(target) : null;
         const a = f ? partnerDef(f.unit.defId).actions[0] : undefined;
         if (!f || !a) return null;
-        const add = Math.max(2, Math.round(scaleAction(a, 1).value * 0.25)); // 按普通品质数值算，避免全堆给史诗大卡
+        const add = Math.max(3, Math.round(scaleAction(a, f.unit.star).value * 0.15)); // 当前品质数值的 15%（至少 +3）
         (f.unit.perm ??= {})[a.kind as Stat] = (f.unit.perm[a.kind as Stat] ?? 0) + add;
         msg = `${partnerDef(f.unit.defId).name}的主效果永久 +${add}`;
         break;

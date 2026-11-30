@@ -15,8 +15,8 @@ export interface Talent {
 }
 
 export const TALENTS: Talent[] = [
-  { id: 'purse', name: '启程盘缠', icon: 'coin', desc: (lv) => `开局金币 +${lv * 2}`, cost: [8, 16, 28], apply: (g, lv) => (g.s.gold += lv * 2) },
-  { id: 'vigor', name: '强健体魄', icon: 'heart', desc: (lv) => `主角最大生命 +${lv * 25}`, cost: [8, 16, 28], apply: (g, lv) => (g.s.bonusHp = (g.s.bonusHp ?? 0) + lv * 25) },
+  { id: 'purse', name: '启程盘缠', icon: 'coin', desc: (lv) => `开局金币 +${lv * 4}`, cost: [8, 16, 28], apply: (g, lv) => (g.s.gold += lv * 4) },
+  { id: 'vigor', name: '强健体魄', icon: 'heart', desc: (lv) => `主角最大生命 +${lv * 40}`, cost: [8, 16, 28], apply: (g, lv) => (g.s.bonusHp = (g.s.bonusHp ?? 0) + lv * 40) },
   { id: 'study', name: '旅途见闻', icon: 'book', desc: (lv) => `开局经验 +${lv * 2}`, cost: [10, 20, 32], apply: (g, lv) => g.gainExp(lv * 2) },
   { id: 'whet', name: '工匠之友', icon: 'item_whet', desc: (lv) => `开局背包里有 ${lv} 块强化石`, cost: [12, 24], apply: (g, lv) => (g.s.items = [...(g.s.items ?? []), ...Array(lv).fill('whet')]) },
   { id: 'relic', name: '灯塔遗珍', icon: 'relic', desc: () => '开局获得一个随机普通秘宝', cost: [20], apply: (g) => { const r = g.rng.pick(RELICS.filter((x) => x.tier === 1 && !g.s.relics.includes(x.id))); if (r) g.s.relics.push(r.id); } },

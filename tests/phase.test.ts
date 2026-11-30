@@ -132,8 +132,8 @@ describe('batch 4: talents and weekly', () => {
     const g = Game.newRun('keeper', 41, { difficulty: 'normal' });
     const gold = g.s.gold;
     applyTalents(g, { purse: 2, vigor: 1 });
-    expect(g.s.gold).toBe(gold + 4);
-    expect(g.s.bonusHp).toBe(25);
+    expect(g.s.gold).toBe(gold + 8);
+    expect(g.s.bonusHp).toBe(40);
     g.s.trophies = 7;
     const h = Game.newRun('keeper', 41, { difficulty: 'hell' });
     h.s.trophies = 7;

@@ -2199,3 +2199,10 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .tl-knob { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 6px rgba(0,0,0,.6); left: var(--p, 0%); pointer-events: none; }
 .tl-hud { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 4; padding: 10px 18px; border-radius: 12px; background: rgba(0,0,0,.6); color: #fff; font-size: 20px; font-weight: 700; letter-spacing: 1px; white-space: nowrap; opacity: 0; transition: opacity .2s; pointer-events: none; }
 .tl-hud.on { opacity: 1; }
+/* 全屏页面：返回按钮放在底部（单手好按），不再挤在顶部 */
+.modal.sheet .sheet-bottom { position: sticky; bottom: 0; z-index: 2; padding: 10px 0 calc(6px + env(safe-area-inset-bottom)); margin-top: auto; background: linear-gradient(transparent, rgba(12,9,18,.92) 30%); max-width: 520px; width: 100%; align-self: center; }
+.modal.sheet .sheet-bottom .btn { width: 100%; min-height: 48px; font-size: 17px; }
+/* 顶部返回按钮放大，好按 */
+.hs-top .btn, .tl-top .btn, .tn-head [data-ai-back], .tn-head [data-back] { min-height: 40px; min-width: 76px; font-size: 15px; padding: 6px 12px; }
+.crit-flash { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 50%, rgba(255,225,140,.0) 30%, rgba(255,200,80,.38) 100%); box-shadow: inset 0 0 60px 10px rgba(255,210,110,.55); }
+.crit-flash.side1 { background: radial-gradient(ellipse at 50% 50%, rgba(255,120,100,0) 30%, rgba(230,80,60,.32) 100%); box-shadow: inset 0 0 60px 10px rgba(230,90,70,.5); }

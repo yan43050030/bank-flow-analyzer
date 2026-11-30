@@ -654,11 +654,11 @@ describe('开局祝福', () => {
   it('祝福在开局生效', () => {
     const a = Game.newRun('keeper', 41);
     const b = Game.newRun('keeper', 41, { blessing: 'gold' });
-    expect(b.s.gold).toBe(a.s.gold + 3);
+    expect(b.s.gold).toBe(a.s.gold + 10);
     const c = Game.newRun('keeper', 41, { blessing: 'conf' });
     expect(c.maxConf).toBe(a.maxConf + 1);
     expect(c.s.confidence).toBe(a.s.confidence + 1);
     const d = Game.newRun('keeper', 41, { blessing: 'whet' });
-    expect(d.s.items).toEqual(['whet', 'whet']);
+    expect(d.s.items).toEqual(['whet', 'whet', 'whet']);
   });
 });

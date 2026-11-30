@@ -24,7 +24,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'hell_win', name: '地狱归来', desc: '在地狱难度通关', check: (c) => c.won && c.g.s.difficulty === 'hell' },
   { id: 'champion', name: '弑冠者', desc: '击败一支冠军阵容', check: (c) => !!c.g.s.championBeaten },
   { id: 'daily', name: '今日事今日毕', desc: '通关一次每日挑战', check: (c) => c.won && !!c.g.s.daily },
-  { id: 'flawless', name: '信心满满', desc: '以满信心通关', check: (c) => c.won && c.g.s.confidence >= 5 },
+  { id: 'flawless', name: '信心满满', desc: '以满信心通关', check: (c) => c.won && c.g.s.confidence >= c.g.maxConf },
   { id: 'star3', name: '史诗闪耀', desc: '通关时阵上有史诗品质伙伴', check: (c) => c.won && c.g.s.board.some((u) => u.star === 3) },
   { id: 'full_grid', name: '满格出击', desc: '一局里解锁全部 15 个格子', check: (c) => c.g.s.cells.length >= 15 },
   { id: 'big_ench', name: '附魔大师', desc: '阵上同时有 3 个大型附魔', check: (c) => c.g.s.board.reduce((n, u) => n + enchantsOf(u).filter((e) => e.lv === 3).length, 0) >= 3 },

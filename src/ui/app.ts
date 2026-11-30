@@ -123,6 +123,11 @@ export class App {
     audio.setSfx(this.meta.sfx);
     audio.setVoice(this.meta.voice !== false);
     installPeek(root);
+    // 返回手势 / 返回键：有弹窗时关弹窗
+    window.addEventListener('popstate', () => {
+      if (this.modalHist) this.closeModal(true);
+      else if (this.screenHist) { this.screenHist = false; this.title(); }
+    });
     root.addEventListener('click', (e) => this.onClick(e));
     root.addEventListener('pointerdown', (e) => this.onPointerDown(e));
     window.addEventListener('pointermove', (e) => this.onPointerMove(e), { passive: false });
@@ -231,6 +236,7 @@ export class App {
 
   // ───────── 标题 / 选主角 ─────────
   title() {
+    if (this.screenHist) { this.screenHist = false; try { history.back(); } catch { /* 忽略 */ } }
     this.wx?.destroy();
     this.wx = null;
     this.drag = null;
@@ -314,7 +320,8 @@ export class App {
         <div class="hs-row"><span></span><small class="muted">${(st.vsKind ?? 'arena') === 'arena' ? `每回合 ${VS_PREP_SECONDS} 秒备战（买伙伴、布阵，金币每回合重发），然后和对手对战；输的一方扣灯火，先扣完 ${VS_LAMP} 点灯火的输。` : `双方各自走经典模式的路线，每到一次奖杯擂台后和对手对决一场，输的扣灯火；先拿到奖杯的一方多 3 金。灯火扣完、或信心耗尽就输。`}</small></div>
         <div class="hs-row"><span>对手</span>${VS_LEVEL_NAME.map((n, i) => chip('vsai', String(i), (st.vsAi ?? 1) === i, '电脑·' + n)).join('')}${chip('vsai', '3', st.vsAi === 3, 'DeepSeek')}</div>
         ${st.vsAi === 3 ? `<div class="hs-row"><span></span><small class="muted">大模型对手：${(st.vsKind ?? 'arena') === 'arena' ? '每回合把局面发给 DeepSeek，由它决定买卖和站位。' : '每段旅程 DeepSeek 在后台定发展方向（主力种族、想要的伙伴），电脑照着走，不用等它。'}${this.meta.deepseekKey ? '已设置 API Key。' : '<b class="bad">还没有设置 API Key</b>，'}<button class="btn sm" data-act="deepseek">${this.meta.deepseekKey ? '修改 Key' : '去设置'}</button></small></div>` : ''}` : ''}
-        ${st.mode === 'versus' && (st.vsKind ?? 'arena') === 'arena' ? '' : `<div class="hs-row"><span>难度</span>${(['easy', 'normal', 'hard', 'nightmare', 'hell'] as Difficulty[]).map((dd) => chip('diff', dd, st.difficulty === dd, CONFIG.difficulty[dd].name)).join('')}</div>`}
+        ${st.mode === 'versus' && (st.vsKind ?? 'arena') === 'arena' ? '' : `<div class="hs-row"><span>难度</span>${(['easy', 'normal', 'hard', 'nightmare', 'hell'] as Difficulty[]).map((dd) => chip('diff', dd, st.difficulty === dd, CONFIG.difficulty[dd].name)).join('')}</div>
+        <div class="hs-row"><span></span><small class="muted">${esc(CONFIG.difficulty[st.difficulty].desc)} · 信心 ${CONFIG.difficulty[st.difficulty].lives}${(() => { const bonus = (st.blessing === 'conf' || st.blessing === 'hellfire' ? 1 : 0) + (this.meta.useTalents !== false && (this.meta.talents?.resolve ?? 0) > 0 ? 1 : 0); return bonus ? ` + ${bonus}（祝福 / 天赋）` : ''; })()}</small></div>`}
         <div class="hs-row"><span>种族</span>${chip('rmode', 'all', rm === 'all', '全部')}${chip('rmode', 'rand4', rm === 'rand4', '随机4')}${chip('rmode', 'rand3', rm === 'rand3', '随机3')}${chip('rmode', 'custom', rm === 'custom', '自选')}</div>
         ${rm === 'custom' ? `<div class="hs-row"><span></span>${ALL_RACES.map((r) => chip('race', r, st.races.includes(r), RACE_INFO[r].name)).join('')}</div>` : ''}
         <div class="hs-row"><span>祝福</span>${chip('bless', '', !st.blessing, '无')}${BLESSINGS.filter((b) => (this.meta.ach ?? []).includes(b.ach)).map((b) => chip('bless', b.id, st.blessing === b.id, b.name)).join('') || '<small class="muted">完成成就解锁开局祝福</small>'}</div>
@@ -792,7 +799,7 @@ export class App {
           ph.gold ? `<li>🪙 +${ph.gold} 金币${!ph.won && ph.partialPct !== undefined ? `（打掉了敌人 ${ph.partialPct}% 生命）` : ''}</li>` : '',
           !ph.won && ph.partialPct !== undefined && !ph.gold ? `<li class="muted">只打掉敌人 ${ph.partialPct}% 生命，没拿到金币（每打掉 20% 拿 1 份）</li>` : '',
           ph.exp ? `<li>📘 +${ph.exp} 经验</li>` : '',
-          ph.levelUps ? `<li class="good">⬆ 升级到 Lv${s.level}，解锁新格子！</li>` : '',
+          ph.levelUps ? `<li class="good">⬆ 升级到 Lv${s.level}：解锁 ${ph.levelUps} 个新格子、主角生命 +${30 * ph.levelUps}、商店更容易出稀有和高品质伙伴${s.level >= 5 && s.level - ph.levelUps < 5 ? '；<b>Lv5 强化：主角被动和技能升级！</b>' : ''}</li>` : '',
           ph.unitXp ? `<li>✦ 阵上伙伴经验 +${ph.unitXp}</li>` : '',
           ...(ph.unitUps ?? []).map((t) => `<li class="good">✦ ${esc(t)}</li>`),
         ].join('');
@@ -847,14 +854,32 @@ export class App {
     m.classList.toggle('sheet', sheet);
     m.hidden = false;
     m.innerHTML = sheet
-      ? `<div class="sheet-top"><button class="btn ghost sm" data-act="close-modal">‹ 返回</button></div><div class="modal-card">${html}</div>`
+      ? `<div class="modal-card">${html}</div><div class="sheet-bottom"><button class="btn wide big" data-act="close-modal">‹ 返回</button></div>`
       : `<div class="modal-card">${html}${closeLabel ? `<button class="btn ghost wide" data-act="close-modal">${closeLabel}</button>` : ''}</div>`;
     m.scrollTop = 0;
+    // 手机的返回手势 / 返回键：先关掉弹窗，而不是直接退出
+    if (!this.modalHist) {
+      this.modalHist = true;
+      try { history.pushState({ hdqxModal: 1 }, ''); } catch { /* 忽略 */ }
+    }
   }
 
-  private closeModal() {
+  private modalHist = false;
+  /** 选主角、睡前故事、AI 工坊等全屏页面：返回手势回首页 */
+  private screenHist = false;
+  private pushScreen() {
+    if (this.screenHist) return;
+    this.screenHist = true;
+    try { history.pushState({ hdqxScreen: 1 }, ''); } catch { /* 忽略 */ }
+  }
+
+  private closeModal(fromBack = false) {
     const m = this.root.querySelector('.modal') as HTMLElement | null;
     if (m) m.hidden = true;
+    if (this.modalHist) {
+      this.modalHist = false;
+      if (!fromBack) try { history.back(); } catch { /* 忽略 */ }
+    }
   }
 
   private showRelicReplace() {
@@ -1463,6 +1488,7 @@ export class App {
     const g = this.game;
     switch (act) {
       case 'pick-mode':
+        this.pushScreen();
       case 'new': {
         this.meta.setup ??= { mode: 'classic', difficulty: 'normal', races: [...ALL_RACES] };
         if (el.dataset.mode) this.meta.setup.mode = el.dataset.mode as 'classic' | 'story' | 'versus' | 'tower';
@@ -1535,11 +1561,13 @@ export class App {
         return this.render();
       }
       case 'tales':
+        this.pushScreen();
         this.stopBattle?.();
         audio.music(null);
         mountTales(this.root, { onBack: () => this.title(), awakeDefault: this.meta.awake !== false, deepseekKey: this.meta.deepseekKey, onNeedKey: () => { this.title(); this.act('deepseek', document.body); } });
         return;
       case 'ai-studio':
+        this.pushScreen();
         return this.openAiStudio((el.dataset.tab as 'story' | undefined) ?? 'challenge');
       case 'ai-fb': {
         addMemo(el.dataset.v!);

@@ -98,7 +98,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   const fx = el.querySelector('.fx-layer') as HTMLElement;
   // 粒子层：爆炸、暴击、首领变身等大场面
   const parts = new ParticleLayer(fx.parentElement as HTMLElement, 40);
-  const pburst = (t: Element, k: Parameters<ParticleLayer['burst']>[2], n?: number) => { if (speed >= 4) return; const p = rel(t); parts.burst(p.x, p.y, k, n); };
+  const pburst = (t: Element, k: Parameters<ParticleLayer['burst']>[2], n = 26) => { const p = rel(t); parts.burst(p.x, p.y, k, speed >= 4 ? Math.ceil(n / 2) : n); };
   const timeEl = el.querySelector('.b-time') as HTMLElement;
   const tiles: [Map<number, HTMLElement>, Map<number, HTMLElement>] = [new Map(), new Map()];
   el.querySelectorAll<HTMLElement>('.tile').forEach((t) => tiles[Number(t.dataset.side) as Side].set(Number(t.dataset.uid), t));
@@ -279,7 +279,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   }
 
   const sweepLayer = el.querySelector('.sweep-layer') as HTMLElement;
-  let lastSweep = -10;
+  let lastSweep = -1e9;
   const shown = new Set<string>();
   let lastShake = 0;
 
@@ -294,10 +294,12 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
 
   /** 高光时刻：伙伴全身像横扫过战场（T3 激活 / 暴击 / 引爆），每 3 秒最多一次 */
   function sweep(defId: string, side: Side, label: string) {
-    if (reduced || speed >= 4 || b.t - lastSweep < 3) return;
+    // 按真实时间限频（不随倍速变密），任何倍速都能看到
+    const now = performance.now();
+    if (reduced || now - lastSweep < 1600) return;
     const src = IMAGES[defId + '_full'] ?? IMAGES[defId];
     if (!src) return;
-    lastSweep = b.t;
+    lastSweep = now;
     const d = document.createElement('div');
     d.className = 'sweep side' + side;
     d.innerHTML = `<img src="${src}" alt="" draggable="false"><b>${label}</b>`;
@@ -310,8 +312,20 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         { transform: `translateX(${-dir * 6}%) skewX(-8deg)`, opacity: 1, offset: 0.7 },
         { transform: `translateX(${-dir * 110}%) skewX(-8deg)`, opacity: 0 },
       ],
-      { duration: 900 / Math.min(speed, 2), easing: 'cubic-bezier(.2,.8,.3,1)' },
+      { duration: speed >= 4 ? 700 : 900, easing: 'cubic-bezier(.2,.8,.3,1)' },
     ).onfinish = () => d.remove();
+  }
+
+  /** 暴击：全屏金色闪一下（真实时间 260ms，任何倍速都看得到） */
+  let lastFlash = 0;
+  function critFlash(side: Side) {
+    const now = performance.now();
+    if (reduced || now - lastFlash < 350) return;
+    lastFlash = now;
+    const d = document.createElement('div');
+    d.className = 'crit-flash side' + side;
+    sweepLayer.appendChild(d);
+    d.animate([{ opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 0 }], { duration: 260, easing: 'ease-out' }).onfinish = () => d.remove();
   }
 
   /** 攻击弹道的拖尾残影 */
@@ -582,7 +596,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
             pulse(bars[ev.side] as HTMLElement, 'hit');
             pulse(target as HTMLElement, big || ev.crit ? 'hurt big' : 'hurt');
             if (big) shake();
-            if (ev.crit) pburst(target, 'gold', 22);
+            if (ev.crit) { pburst(target, 'gold', 22); critFlash((1 - ev.side) as Side); }
           });
         } else if (ev.amount > 0 || ev.blocked > 0) {
           floatText(target, txt, cls);

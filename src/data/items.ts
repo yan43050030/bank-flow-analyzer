@@ -14,7 +14,7 @@ export interface ItemDef {
 }
 
 export const ITEMS: ItemDef[] = [
-  { id: 'whet', name: '强化石', icon: 'gem-pendant', price: 5, where: 'any', target: 'unit', desc: '选一个伙伴，主效果永久增加：普通品质数值的 25%（伤害、护甲、治疗、剧毒、燃烧等，至少 +2）' },
+  { id: 'whet', name: '强化石', icon: 'gem-pendant', price: 5, where: 'any', target: 'unit', desc: '选一个伙伴，主效果永久 +15%（按它当前品质的数值算：伤害、护甲、治疗、剧毒、燃烧等，至少 +3）' },
   { id: 'armor_scroll', name: '护盾卷轴', icon: 'scroll-quill', price: 4, where: 'any', desc: '下一场战斗开局获得 60 点护甲（可以和主角技能叠加）' },
   { id: 'smoke', name: '烟雾弹', icon: 'smoke-bomb', price: 5, where: 'map', desc: '跳过下一场野怪或精英战斗：直接算作胜利，但金币、经验减半（擂台和首领不能跳过）' },
   { id: 'recruit', name: '招募令', icon: 'scroll-unfurled', price: 3, where: 'shop', desc: '在商店里使用：重新进货，伙伴都换成你阵上数量最多的种族；之后 3 次商店也只出这个种族（方便凑三连）' },

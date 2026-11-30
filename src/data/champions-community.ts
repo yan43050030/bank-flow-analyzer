@@ -130,6 +130,305 @@ export const COMMUNITY_CHAMPIONS: Champion[] = [
   "builtin": true
  },
  {
+  "id": "community-0-5",
+  "name": "【困难】驯兽人·铁壁兽群",
+  "heroId": "tamer",
+  "level": 13,
+  "board": [
+   {
+    "uid": 18,
+    "defId": "volcano_turtle",
+    "star": 3,
+    "r": 0,
+    "c": 0,
+    "enchants": [
+     {
+      "k": "heal",
+      "lv": 2,
+      "q": 0.86
+     }
+    ]
+   },
+   {
+    "uid": 15,
+    "defId": "volcano_turtle",
+    "star": 3,
+    "r": 0,
+    "c": 4,
+    "enchants": [
+     {
+      "k": "heal",
+      "lv": 2,
+      "q": 0.16
+     }
+    ]
+   },
+   {
+    "uid": 23,
+    "defId": "frost_bear",
+    "star": 3,
+    "r": 0,
+    "c": 1,
+    "enchants": [
+     {
+      "k": "shield",
+      "lv": 2,
+      "q": 0.48
+     }
+    ],
+    "perm": {
+     "freeze": 2
+    }
+   },
+   {
+    "uid": 13,
+    "defId": "shield_rhino",
+    "star": 3,
+    "r": 2,
+    "c": 2,
+    "enchants": [
+     {
+      "k": "poison",
+      "lv": 2,
+      "q": 0.22
+     }
+    ],
+    "perm": {
+     "shield": 4
+    }
+   },
+   {
+    "uid": 8,
+    "defId": "gale_hare",
+    "star": 3,
+    "r": 1,
+    "c": 1,
+    "enchants": [
+     {
+      "k": "heal",
+      "lv": 2,
+      "q": 0.53
+     }
+    ]
+   },
+   {
+    "uid": 11,
+    "defId": "forest_deer",
+    "star": 3,
+    "r": 2,
+    "c": 1,
+    "enchants": [
+     {
+      "k": "freeze",
+      "lv": 2,
+      "q": 0.09
+     }
+    ]
+   },
+   {
+    "uid": 21,
+    "defId": "shield_rhino",
+    "star": 3,
+    "r": 1,
+    "c": 2
+   }
+  ],
+  "relics": [
+   "tower_shield",
+   "eye",
+   "titan_belt",
+   "beast_fang",
+   "fang",
+   "heart",
+   "harp",
+   "feather"
+  ],
+  "cells": [
+   6,
+   7,
+   8,
+   2,
+   1,
+   11,
+   12,
+   3,
+   13,
+   5,
+   10,
+   0,
+   4,
+   9,
+   14
+  ],
+  "bonusHp": 240,
+  "mode": "story",
+  "difficulty": "hard",
+  "date": "2026-11-30",
+  "builtin": true
+ },
+ {
+  "id": "community-0-6",
+  "name": "【地狱】守灯人·灯火时轮",
+  "heroId": "keeper",
+  "level": 13,
+  "board": [
+   {
+    "uid": 12,
+    "defId": "spark_wisp",
+    "star": 3,
+    "r": 0,
+    "c": 4,
+    "enchants": [
+     {
+      "k": "slow",
+      "lv": 2,
+      "q": 0.2
+     }
+    ]
+   },
+   {
+    "uid": 9,
+    "defId": "ember_imp",
+    "star": 3,
+    "r": 0,
+    "c": 3,
+    "enchants": [
+     {
+      "k": "shield",
+      "lv": 2,
+      "q": 0.88
+     }
+    ]
+   },
+   {
+    "uid": 6,
+    "defId": "ember_whelp",
+    "star": 3,
+    "r": 0,
+    "c": 2,
+    "perm": {
+     "attack": 2
+    }
+   },
+   {
+    "uid": 37,
+    "defId": "clock_owl",
+    "star": 3,
+    "r": 0,
+    "c": 0
+   },
+   {
+    "uid": 33,
+    "defId": "frost_bear",
+    "star": 2,
+    "r": 2,
+    "c": 2,
+    "enchants": [
+     {
+      "k": "poison",
+      "lv": 2,
+      "q": 0.27
+     }
+    ]
+   },
+   {
+    "uid": 10,
+    "defId": "forest_deer",
+    "star": 3,
+    "r": 1,
+    "c": 4
+   },
+   {
+    "uid": 17,
+    "defId": "gale_hare",
+    "star": 3,
+    "r": 1,
+    "c": 3,
+    "enchants": [
+     {
+      "k": "slow",
+      "lv": 2,
+      "q": 0
+     }
+    ]
+   },
+   {
+    "uid": 38,
+    "defId": "chrono_dragon",
+    "star": 2,
+    "r": 1,
+    "c": 0,
+    "enchants": [
+     {
+      "k": "poison",
+      "lv": 2,
+      "q": 0.91
+     }
+    ]
+   },
+   {
+    "uid": 22,
+    "defId": "gale_hare",
+    "star": 3,
+    "r": 0,
+    "c": 1,
+    "enchants": [
+     {
+      "k": "haste",
+      "lv": 2,
+      "q": 0.02
+     }
+    ]
+   },
+   {
+    "uid": 36,
+    "defId": "ward_totem",
+    "star": 3,
+    "r": 2,
+    "c": 1
+   },
+   {
+    "uid": 44,
+    "defId": "blight_wisp",
+    "star": 2,
+    "r": 2,
+    "c": 0
+   }
+  ],
+  "relics": [
+   "oil",
+   "blight_tome",
+   "ember_heart",
+   "feather",
+   "emblem",
+   "hourglass",
+   "eye",
+   "dragon_scale"
+  ],
+  "cells": [
+   6,
+   7,
+   8,
+   2,
+   3,
+   1,
+   4,
+   9,
+   12,
+   13,
+   14,
+   11,
+   5,
+   0,
+   10
+  ],
+  "bonusHp": 160,
+  "mode": "story",
+  "difficulty": "hell",
+  "date": "2026-11-30",
+  "builtin": true
+ },
+ {
   "id": "community-0-2",
   "name": "【困难】时序法师·荆棘毒沼",
   "heroId": "chronomancer",
