@@ -36,6 +36,7 @@ export const UI_ICON = {
   item_smoke: gi('smoke-bomb'),
   item_recruit: gi('scroll-unfurled'),
   item_refine: gi('crystal-shine'),
+  stone: gi('crystal-cluster'),
   item_scout: gi('compass'),
   item_reforge: gi('gem-chain'),
   item_inherit: gi('scroll-quill'),

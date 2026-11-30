@@ -49,6 +49,8 @@ export type Where = 'board' | 'bench';
 export const BASE_RELIC_SLOTS = 6;
 /** 神秘旅人的特价（商店里稀有伙伴 5 金起） */
 export const TRAVELER_PRICE = 4;
+/** 升华石：精英掉落几率、商店价格、商店额外出现几率 */
+export const STONE = { eliteChance: 0.5, price: 10, shopChance: 0.15 };
 /** 每个等级最多带几件（普通不限） */
 export const RELIC_TIER_CAP: Record<number, number> = { 2: 4, 3: 2 };
 /** 各进度档的 普通 / 稀有 / 传说 权重 */
@@ -127,7 +129,7 @@ export interface RunOptions {
 }
 
 export interface ShopItem {
-  type: 'partner' | 'relic' | 'enchant' | 'mystery' | 'potion' | 'exp' | 'item';
+  type: 'partner' | 'relic' | 'enchant' | 'mystery' | 'potion' | 'exp' | 'item' | 'stone';
   /** 可以反复购买（工坊的随机附魔） */
   repeat?: boolean;
   /** 附魔档次 */
@@ -144,12 +146,12 @@ export interface ShopItem {
 export type Phase =
   | { kind: 'map' }
   | { kind: 'battle'; node: NodeType; enemy: Loadout; enemyLevel: number; seed: number; ghost?: boolean; champion?: boolean }
-  | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number; skipped?: boolean; unitUps?: string[]; unitXp?: number; partialPct?: number }
+  | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number; skipped?: boolean; unitUps?: string[]; unitXp?: number; partialPct?: number; stones?: number }
   | { kind: 'shop'; items: ShopItem[]; refreshes: number; variant?: 'enchanter'; enchBought?: number }
   | { kind: 'event'; eventId: string; result?: string; offer?: string[] }
   | { kind: 'training'; done?: boolean }
   | { kind: 'forge'; uses: number }
-  | { kind: 'treasure'; relics: string[] }
+  | { kind: 'treasure'; relics: string[]; stone?: boolean }
   | { kind: 'story'; scenes: string[]; idx: number; next: 'map' | 'boss' | 'win' }
   | { kind: 'vsResult'; won: boolean; dmg: number; round: number; gold?: number; note?: string }
   | { kind: 'over'; won: boolean; note?: string };
@@ -183,6 +185,12 @@ export interface RunState {
   pendingEnchant?: EnchantKind;
   pendingEnchantLv?: EnchantLv;
   bonusHp?: number; // 生命药剂累计
+  /** 升华石：精良 → 史诗要消耗 1 块 */
+  stones?: number;
+  /** 不需要升华石（对战模式、电脑对手） */
+  freeAscend?: boolean;
+  /** 本章是否已在商店出过升华石 */
+  stoneShopCh?: number;
   /** 血之契约：接下来还剩几场战斗（敌人生命 +25%、金币翻倍） */
   pact?: number;
   potions?: number; // 已买药剂数（涨价用）
@@ -351,7 +359,9 @@ export class Game {
       const v = opts.versus;
       const others = Object.keys(HERO_MAP).filter((id) => id !== heroId);
       const aiHero = v.aiHero && HERO_MAP[v.aiHero] ? v.aiHero : g.rng.pick(others);
-      const ai = Game.newRun(aiHero, g.rng.int(2 ** 31), { mode: v.kind === 'arena' ? 'versus' : 'classic', difficulty: s.difficulty, races, championFight: false });
+      const aiG = Game.newRun(aiHero, g.rng.int(2 ** 31), { mode: v.kind === 'arena' ? 'versus' : 'classic', difficulty: s.difficulty, races, championFight: false });
+      aiG.s.freeAscend = true;
+      const ai = aiG;
       s.championFight = false;
       s.vs = { kind: v.kind, aiLevel: v.aiLevel, ai: ai.toJSON(), lamp: [VS_LAMP, VS_LAMP], round: 0, history: [], llm: v.llm ? true : undefined };
       if (v.kind === 'arena') g.vsStartRound();
@@ -630,7 +640,7 @@ export class Game {
         this.s.phase = { kind: 'forge', uses: 0 };
         break;
       case 'treasure':
-        this.s.phase = { kind: 'treasure', relics: this.relicChoices(this.diff.relicChoices ?? 3, 1) };
+        this.s.phase = { kind: 'treasure', relics: this.relicChoices(this.diff.relicChoices ?? 3, 1), stone: this.needStone || undefined };
         break;
     }
   }
@@ -1322,7 +1332,14 @@ export class Game {
     const TX = CONFIG.tower;
     const unitXp = this.isTower ? (!won ? TX.xpLose + fl : node === 'arena' ? TX.xpBoss + fl * 2 : node === 'elite' ? TX.xpElite + fl : TX.xpWild + fl) : undefined;
     const unitUps = unitXp ? this.grantUnitXp(unitXp) : undefined;
-    this.s.phase = { kind: 'reward', node, won, gold, exp, capture, relics, trophy, confLost, levelUps, unitUps, unitXp, partialPct: partial?.pct };
+    // 升华石：首领 / 擂台必得，精英一半几率
+    let stones = 0;
+    if (won && this.needStone) {
+      if (node === 'boss' || node === 'arena') stones = 1;
+      else if (node === 'elite' && this.rng.chance(STONE.eliteChance)) stones = 1;
+      if (stones) this.gainStones(stones);
+    }
+    this.s.phase = { kind: 'reward', node, won, gold, exp, capture, relics, trophy, confLost, levelUps, unitUps, unitXp, partialPct: partial?.pct, stones: stones || undefined };
   }
 
   gainExp(n: number): number {
@@ -1459,6 +1476,14 @@ export class Game {
     else if (roll < 0.44) items.push({ type: 'mystery', id: 'mystery', price: ENCHANT_CFG.mysteryPrice });
     else if (roll < 0.8) items.push(this.itemItem());
     else items.push(this.potionItem());
+    // 升华石：每章第一家商店必有一块，之后 25% 几率
+    if (this.needStone) {
+      const ch = this.isStory ? Math.floor(this.s.segment / SEGMENTS_PER_CHAPTER) : this.s.segment;
+      if (this.s.stoneShopCh !== ch || this.rng.chance(STONE.shopChance)) {
+        this.s.stoneShopCh = ch;
+        items.push({ type: 'stone', id: 'stone', price: STONE.price });
+      }
+    }
     // 长期花钱的地方（每家商店都有，可以反复买，越买越贵）：修行（主角经验）、秘宝精炼
     const E = CONFIG.economy;
     items.push({ type: 'exp', id: 'exp_service', price: E.trainBase + E.trainPerLevel * this.s.level, repeat: true });
@@ -1733,6 +1758,9 @@ export class Game {
       case 'exp':
         this.gainExp(CONFIG.expItemAmount);
         break;
+      case 'stone':
+        this.gainStones(1);
+        break;
     }
     this.s.gold -= price;
     // 工坊的随机附魔可以反复买（每次 +2 金）
@@ -1797,7 +1825,7 @@ export class Game {
     } else {
       // 普通模式：同名同星 2 个合成升一星
       const same = this.allUnits().filter((x) => x.defId === defId && x.star === star);
-      if (star < 3 && same.length >= MERGE_NEED[star] - 1) {
+      if (star < 3 && same.length >= MERGE_NEED[star] - 1 && !(star === 2 && this.needStone)) {
         this.mergeInto(u, same);
         return true;
       }
@@ -1907,6 +1935,45 @@ export class Game {
     }
   }
 
+  /** 精良 → 史诗是否要升华石（经典 / 故事 / 每日 / 每周；爬塔、对战不要） */
+  get needStone() {
+    return !this.isTower && !this.s.vs && !this.s.freeAscend && this.s.mode !== 'versus';
+  }
+
+  /** 可以升华的伙伴：有两个同名精良 */
+  ascendable(): string[] {
+    if (this.isTower) return [];
+    const n = new Map<string, number>();
+    for (const u of this.allUnits()) if (u.star === 2) n.set(u.defId, (n.get(u.defId) ?? 0) + 1);
+    return [...n].filter(([, c]) => c >= 2).map(([id]) => id);
+  }
+
+  /** 用一块升华石把两个同名精良合成史诗 */
+  ascend(defId: string): boolean {
+    if ((this.s.stones ?? 0) <= 0 || !this.ascendable().includes(defId)) return false;
+    const pair = this.allUnits().filter((u) => u.defId === defId && u.star === 2);
+    const keep = pair.find((x) => this.s.board.some((b) => b.uid === x.uid)) ?? pair[0];
+    const gone = pair.find((x) => x.uid !== keep.uid)!;
+    this.s.stones = (this.s.stones ?? 0) - 1;
+    this.removeUnit(gone.uid);
+    this.mergeInto(gone, [keep]);
+    return true;
+  }
+
+  /** 宝箱：拿升华石代替秘宝 */
+  takeTreasureStone(): boolean {
+    const ph = this.s.phase;
+    if (ph.kind !== 'treasure' || !ph.stone || !ph.relics.length) return false;
+    this.gainStones(1);
+    ph.relics.length = 0;
+    ph.stone = false;
+    return true;
+  }
+
+  gainStones(n = 1) {
+    this.s.stones = (this.s.stones ?? 0) + n;
+  }
+
   /** 普通模式合成：新单位 + 一个同名同星 → 升一星（保留在阵上的那个），升星后可能继续合成 */
   private mergeInto(newUnit: Unit, same: Placed[]) {
     const need = MERGE_NEED[newUnit.star] ?? 2;
@@ -1922,7 +1989,7 @@ export class Game {
     this.lastMerge = { defId: keep.defId, star: keep.star };
     this.runTriggers(keep, 'starUp');
     // 升星后可能凑够继续合成
-    if (keep.star < 3) {
+    if (keep.star < 3 && !(keep.star === 2 && this.needStone)) {
       const again = this.allUnits().filter((x) => x.defId === keep.defId && x.star === keep.star && x.uid !== keep.uid);
       if (again.length >= MERGE_NEED[keep.star] - 1) {
         const pool = [keep, ...again];
@@ -2086,7 +2153,7 @@ export class Game {
     ph.done = true;
     this.runTriggers(f.unit, 'starUp');
     // 升星后若已有另一个 ★2 则继续合成（爬塔没有星级，不合成）
-    const same = this.isTower ? [] : this.allUnits().filter((x) => x.defId === f.unit.defId && x.star === 2 && x.uid !== uid);
+    const same = this.isTower || this.needStone ? [] : this.allUnits().filter((x) => x.defId === f.unit.defId && x.star === 2 && x.uid !== uid);
     if (same.length >= MERGE_NEED[2] - 1) {
       this.removeUnit(uid);
       this.mergeInto(f.unit, same);

@@ -293,8 +293,23 @@ describe('一局流程', () => {
     g.acquire('toad');
     expect(g.allUnits().map((u) => u.star).sort()).toEqual([1, 2]);
     g.acquire('toad');
+    // 精良 → 史诗要升华石：没有石头时两个精良都留着
+    expect(g.allUnits().map((u) => u.star)).toEqual([2, 2]);
+    expect(g.ascendable()).toEqual(['toad']);
+    expect(g.ascend('toad')).toBe(false);
+    g.gainStones(1);
+    expect(g.ascend('toad')).toBe(true);
     expect(g.allUnits().length).toBe(1);
     expect(g.allUnits()[0].star).toBe(3);
+    expect(g.s.stones).toBe(0);
+  });
+
+  it('对战模式不需要升华石', () => {
+    const g = Game.newRun('keeper', 3);
+    g.s.freeAscend = true;
+    g.s.board = []; g.s.bench = [];
+    for (let i = 0; i < 4; i++) g.acquire('toad');
+    expect(g.allUnits().map((u) => u.star)).toEqual([3]);
   });
 
   it('第 5 格时中间一列已全开，可以放竖排大型', () => {

@@ -56,6 +56,7 @@ function itemScore(g: Game, it: ShopItem, skill: BotSkill, prefer?: BotPrefer): 
     case 'exp': return it.id === 'exp_service' ? -1 : g.s.level < 8 ? 5 : 1;
     case 'potion': return g.s.gold >= g.priceOf(it) + 6 ? 3 : -1;
     case 'item': return skill === 2 && it.id === 'whet' ? 6 : -1;
+    case 'stone': return g.ascendable().length > (g.s.stones ?? 0) ? 10 : skill >= 1 ? 4 : -1;
   }
   return -1;
 }
@@ -82,6 +83,7 @@ function useItems(g: Game) {
 
 /** 整理阵容：仓库里的伙伴尽量上阵；大师会把弱卡换成强卡 */
 export function botArrange(g: Game, skill: BotSkill) {
+  botAscend(g);
   g.autoUnlock();
   for (const u of [...g.s.bench]) g.autoPlace(u.uid);
   if (skill === 0) return;
@@ -134,7 +136,18 @@ export function botShop(g: Game, skill: BotSkill, prefer?: BotPrefer) {
 }
 
 /** 经典模式里走一步（选路线、打架、拿奖励、逛商店） */
+/** 电脑用升华石：给最强的一对精良 */
+export function botAscend(g: Game) {
+  while ((g.s.stones ?? 0) > 0) {
+    const ids = g.ascendable();
+    if (!ids.length) return;
+    const pw = (id: string) => Math.max(...g.allUnits().filter((u) => u.defId === id).map(unitPower));
+    if (!g.ascend(ids.sort((a, b) => pw(b) - pw(a))[0])) return;
+  }
+}
+
 export function botStep(g: Game, skill: BotSkill, prefer?: BotPrefer) {
+  botAscend(g);
   g.autoUnlock();
   const ph = g.s.phase;
   if (ph.kind === 'map' && g.isTower) {
@@ -172,6 +185,7 @@ export function botStep(g: Game, skill: BotSkill, prefer?: BotPrefer) {
     if (u) g.trainUpgrade(u.uid); else g.trainExp();
     g.advance();
   } else if (ph.kind === 'treasure') {
+    if (ph.stone && g.ascendable().length > (g.s.stones ?? 0)) g.takeTreasureStone();
     botTakeRelic(g, ph.relics);
     g.advance();
   } else if (ph.kind === 'story') {

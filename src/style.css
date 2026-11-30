@@ -2222,3 +2222,12 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .event.merchant .mcards { margin: 8px 0; }
 .event.merchant h2 { margin: 6px 0 2px; }
 .event.merchant s { font-size: 11px; margin-left: 2px; }
+
+/* 升华石 */
+.hs-stone { display: inline-flex; align-items: center; gap: 2px; background: none; border: 1px solid transparent; border-radius: 10px; padding: 0 4px; color: #b9d8ff; font: inherit; cursor: pointer; }
+.hs-stone .gi { fill: #9cc8ff; }
+.hs-stone.ready { border-color: #9cc8ff; box-shadow: 0 0 8px rgba(156, 200, 255, .8); animation: stone-pulse 1.6s ease-in-out infinite; }
+@keyframes stone-pulse { 50% { box-shadow: 0 0 14px rgba(156, 200, 255, 1); } }
+.stone-card .relic-art .gi, .stone-take .gi { fill: #9cc8ff; }
+.stone-take { margin-top: 6px; border-color: #9cc8ff; }
+@media (prefers-reduced-motion: reduce) { .hs-stone.ready { animation: none; } }

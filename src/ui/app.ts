@@ -400,6 +400,7 @@ export class App {
             <div class="hud-name"><b>${esc(g.hero.name)}</b><span class="hs-hp" title="主角生命">❤ ${hp}</span><span class="hud-skillname">技能·${esc(g.skill.name)}${s.nextFx ? '（下场生效）' : g.s.skillCd > 0 ? `（冷却 ${g.s.skillCd}）` : '（可用）'}</span>${s.pact ? `<span class="hud-pact" title="血之契约：敌人生命 +25%，金币翻倍">🩸×${s.pact}</span>` : ''}</div>
             <div class="hud-stats">
               <span class="hs-gold" title="金币">${svgIcon(UI_ICON.coin, 'ui-ic gold')}${s.gold}</span>
+              ${g.needStone ? `<button class="hs-stone${(s.stones ?? 0) > 0 && g.ascendable().length ? ' ready' : ''}" data-act="stones" title="升华石：两个同名精良 + 1 块 → 史诗">${svgIcon(UI_ICON.stone, 'ui-ic')}${s.stones ?? 0}</button>` : ''}
               ${s.vs?.kind === 'arena' ? '' : `<span class="hs-conf" title="信心（输一场扣 1）">${'♥'.repeat(Math.max(0, s.confidence))}<s>${'♥'.repeat(Math.max(0, g.maxConf - s.confidence))}</s></span>`}
               ${g.isTower ? `<span class="hs-cup" title="楼层">${svgIcon(UI_ICON.tower, 'ui-ic gold')}第 ${g.floor} 层</span>` : s.vs?.kind === 'arena' ? `<span class="hs-cup" title="回合">${svgIcon(UI_ICON.duel, 'ui-ic gold')}第 ${s.vs.round} 回合</span>` : g.isStory ? `<span class="hs-cup" title="章节">${svgIcon(UI_ICON.boss, 'ui-ic gold')}${g.chapters.indexOf(g.chapter) + 1}/${g.chapters.length}</span>` : `<span class="hs-cup" title="奖杯">${svgIcon(UI_ICON.arena, 'ui-ic gold')}${s.trophies}/${TROPHIES_TO_WIN}</span>`}
             </div>
@@ -788,6 +789,7 @@ export class App {
             if (it.type === 'enchant') { const k = it.id as keyof typeof ENCHANTS; return miniItemHTML(UI_ICON.enchant, enchantName(k, it.lv), `${enchantDesc(k, it.lv)}。买下后点一个伙伴施加；每个伙伴的附魔槽数按品质（普通 1 个、精良 2 个、史诗 3 个；爬塔按品质：普通 / 精良 1 个、史诗 2 个、传说 3 个），施加时在区间内随机（10% 几率完美、10% 几率最低）；同种附魔可以叠加，合成时附魔都会保留。`, buy, 'enchant_' + it.id, `ench-card elv-${it.lv ?? 3}`, ENCHANT_BASE[k].color); }
             if (it.type === 'item') { const d = ITEM_MAP[it.id as ItemId]; return miniItemHTML(UI_ICON[('item_' + d.id) as keyof typeof UI_ICON], d.name, `${d.desc}。买下后放进背包，需要时使用（背包最多 ${BAG_SIZE} 个）。`, buy, 'item_' + d.id, 'bag-card'); }
             if (it.type === 'mystery') return miniItemHTML(UI_ICON.mystery, '附魔', `随机效果（剧毒 / 烈焰 / 生命 / 坚盾 / 疾风 / 迟缓 / 寒霜）、随机品质。买下后揭晓，点一个伙伴施加，覆盖它原来的附魔。${it.repeat ? `不满意可以再买一次重新随机（每次 +2 金，本次还能 ${g.enchantBuysLeft()} 次，次数按难度：简单 4 / 普通 3 / 困难 2 / 噩梦 1）。` : ''}`, buy, 'item_mystery', 'ench-card mystery', '#d6a6ff');
+            if (it.type === 'stone') return miniItemHTML(UI_ICON.stone, '升华石', `两个同名精良伙伴 + 1 块升华石 = 史诗。你有 ${s.stones ?? 0} 块。`, buy, '', 'stone-card');
             if (it.type === 'potion') return miniItemHTML(UI_ICON.potion, '生命药剂', `最大生命永久 +${CONFIG.potionHp}（已喝 ${s.potions ?? 0} 瓶，每瓶涨价 ${CONFIG.potionStep} 金）`, buy, 'item_potion');
             if (it.id === 'exp_service') return miniItemHTML(UI_ICON.book, '修行', `主角获得 ${CONFIG.expItemAmount} 点经验（升级解锁格子、加生命）。可以反复买，每次 +${CONFIG.economy.trainStep} 金。`, buy, 'item_exp');
             return miniItemHTML(UI_ICON.book, '修行手册', `获得 ${CONFIG.expItemAmount} 点经验`, buy, 'item_exp');
@@ -808,6 +810,7 @@ export class App {
           <ul class="rw-lines inline">${lines}</ul>
           ${ph.capture.length ? `<h3>俘获一个伙伴 <small>三选一 · 可以拖到格子 / 仓库，拖到顶部出售</small></h3><div class="mcards">${ph.capture.map((id) => miniCardHTML(id, 1, `<div class="mc-btns"><button class="btn sm pri" data-act="capture" data-id="${id}">带走</button><button class="btn sm" data-act="capture-sell" data-id="${id}">卖 ${g.captureSellPrice(id)} 金</button></div>`, this.owned1(id)).replace('<div class="mcard ', `<div data-cap="${id}" class="mcard `)).join('')}</div>` : ''}
           ${ph.skipped ? '<p class="muted small">烟雾弹：跳过了这场战斗，金币减半。</p>' : ''}
+          ${ph.stones ? `<p class="good">${svgIcon(UI_ICON.stone, 'ui-ic')} 获得升华石 ×${ph.stones}（现有 ${s.stones ?? 0} 块）</p>` : ''}
           ${ph.relics.length ? `<h3>选择一个秘宝</h3><div class="mcards">${ph.relics.map((id) => miniRelicHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">${g.s.relics.includes(id) ? `升到 Lv${g.relicLevel(id) + 1}` : '拿取'}</button>`)).join('')}</div>` : ''}
           <button class="btn pri wide" data-act="leave">${ph.capture.length || ph.relics.length ? '放弃剩余奖励，继续' : '继续'}</button>
         </div>`;
@@ -840,6 +843,7 @@ export class App {
           ${fresh ? `<div class="chest-show"><div class="chest-beam"></div>${artOrIcon('node_treasure', UI_ICON.treasure, 'chest-img')}</div>` : ''}
           <h2>${svgIcon(UI_ICON.treasure, 'ui-ic gold')} 宝箱</h2>
           ${ph.relics.length ? `<div class="mcards chest-cards">${ph.relics.map((id) => miniRelicHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">${g.s.relics.includes(id) ? `升到 Lv${g.relicLevel(id) + 1}` : '拿取'}</button>`)).join('')}</div>` : '<p>已拿取。</p>'}
+          ${ph.stone && ph.relics.length ? `<button class="btn wide stone-take" data-act="treasure-stone">${svgIcon(UI_ICON.stone, 'ui-ic')} 不要秘宝，拿 1 块升华石（现有 ${s.stones ?? 0} 块）</button>` : ''}
           <button class="btn ${ph.relics.length ? 'ghost' : 'pri'} wide" data-act="leave">${ph.relics.length ? '都不要，跳过' : '继续'}</button></div>`;
       }
       default:
@@ -910,7 +914,8 @@ export class App {
     const ench = affixLinesHTML(u) + enchantLinesHTML(u, u.star) + this.livePreviewHTML(uid, f.where === 'board');
     const actions = `<div class="info-btns">
       ${f.where === 'board' ? `<button class="btn" data-act="to-bench" data-uid="${uid}">放回仓库</button>` : `<button class="btn" data-act="auto-place" data-uid="${uid}">上阵</button>`}
-      <button class="btn warn" data-act="sell" data-uid="${uid}">出售 +${sellPrice(u)} 金</button></div>`;
+      <button class="btn warn" data-act="sell" data-uid="${uid}">出售 +${sellPrice(u)} 金</button>
+      ${u.star === 2 && g.ascendable().includes(u.defId) ? `<button class="btn pri" data-act="${(g.s.stones ?? 0) > 0 ? 'ascend' : 'stones'}" data-id="${u.defId}">${(g.s.stones ?? 0) > 0 ? '用升华石升到史诗' : '可升华（缺升华石）'}</button>` : ''}</div>`;
     this.modal(detailHTML(u.defId, u.star, { enchant: ench, actions, owned: true }));
   }
 
@@ -1059,6 +1064,17 @@ export class App {
   }
 
   /** 背包 */
+  /** 升华石：选一对精良升成史诗 */
+  private showStones() {
+    const g = this.game!;
+    const n = g.s.stones ?? 0;
+    const ids = g.ascendable();
+    this.modal(`<h3>${svgIcon(UI_ICON.stone, 'ui-ic')} 升华石 ×${n}</h3>
+      <p class="small">两个同名的<b>精良</b>伙伴 + 1 块升华石，合成一个<b>史诗</b>（数值约 ×1.9，附魔槽 +1）。升哪个由你决定，石头可以一直留着。</p>
+      <p class="muted small">来源：首领 / 擂台必得 1 块，精英一半几率，宝箱可以拿石头代替秘宝，每章第一家商店必有一块。</p>
+      ${ids.length ? `<div class="mcards">${ids.map((id) => miniCardHTML(id, 3, `<button class="btn sm pri" data-act="ascend" data-id="${id}"${n > 0 ? '' : ' disabled'}>${n > 0 ? '升华成史诗' : '缺升华石'}</button>`)).join('')}</div><p class="muted small">卡上显示的是升华后的史诗数值。</p>` : '<p class="muted">还没有两个同名的精良伙伴。凑齐后这里会列出来。</p>'}`);
+  }
+
   private showBag() {
     const g = this.game!;
     const items = g.s.items ?? [];
@@ -2010,6 +2026,22 @@ export class App {
       }
       case 'bag':
         return this.showBag();
+      case 'stones':
+        return this.showStones();
+      case 'ascend': {
+        const id = el.dataset.id!;
+        if (g!.ascend(id)) {
+          this.closeModal();
+          this.save();
+          this.render();
+          this.toast(`${partnerDef(id).name}升华成了史诗！`);
+          this.sfx('trophy');
+        }
+        return;
+      }
+      case 'treasure-stone':
+        if (g!.takeTreasureStone()) { this.save(); this.render(); }
+        return;
       case 'use-item': {
         const i = Number(el.dataset.i);
         const id = g!.s.items?.[i];
@@ -2085,7 +2117,9 @@ export class App {
         break;
       case 'buy': {
         let r = '';
+        const asc0 = g.ascendable().length;
         this.track(() => (r = g.buy(Number(el.dataset.i))));
+        if (r === 'ok' && g.needStone && g.ascendable().length > asc0) this.toast((g.s.stones ?? 0) > 0 ? '凑齐两个同名精良！点金币旁的升华石升到史诗' : '凑齐两个同名精良，拿到升华石就能升史诗');
         if (r === 'gold') this.toast('金币不足', true);
         else if (r === 'full') this.toast('仓库已满，先出售一些伙伴', true);
         else if (r === 'pending') this.toast('先把手上的附魔用掉（点一个伙伴）', true);
