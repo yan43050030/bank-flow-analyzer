@@ -195,6 +195,13 @@ export interface RelicEffect {
   poisonPct?: number; // 剧毒伤害 +N%
   attackPoison?: number; // 直接攻击有 N% 几率附带 1 层剧毒
   startEnemyBurn?: number; // 开战给敌方施加 N 层燃烧
+  // ── 传说秘宝 ──
+  hpPct?: number; // 最大生命 +N%
+  revive?: number; // 第一次生命归零时，以最大生命 N% 复活（每场一次）
+  burnToPoison?: number; // 施加燃烧时，同时施加 N% 层数的剧毒
+  critEvery?: number; // 每个伙伴每第 N 次激活必定暴击
+  startProg?: number; // 开战时所有伙伴的冷却进度 +N%
+  allPct?: number; // 所有伙伴数值 +N%
 }
 
 /** 主角主动技能：在地图 / 商店使用，冷却按"步"计算 */

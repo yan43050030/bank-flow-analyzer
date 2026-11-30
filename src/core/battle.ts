@@ -124,7 +124,7 @@ export class Battle {
     // 爬塔词条：活力（最大生命）、守护（开战护甲）
     const aff = (k: string) => l.board.reduce((n, p) => n + (p.affixes ?? []).filter((a) => a.k === k).reduce((m, a) => m + a.v, 0), 0);
     fx.startShield = (fx.startShield ?? 0) + aff('guard');
-    const maxHp = l.maxHp + (fx.hpPlus ?? 0) + aff('vigor');
+    const maxHp = Math.round((l.maxHp + (fx.hpPlus ?? 0) + aff('vigor')) * (1 + (fx.hpPct ?? 0) / 100));
     return { name: l.name, icon: l.icon, maxHp, hp: maxHp, shield: 0, poison: 0, burn: 0, regen: 0, fx, traits: new Set(l.traits ?? []), trUsed: new Set(), boost: 0 };
   }
 
@@ -138,7 +138,7 @@ export class Battle {
       const def = partnerDef(p.defId);
       const racePct: Partial<Record<Race, number>> = { dragon: fx.dragonPct, plant: fx.plantPct, spirit: fx.spiritPct, mech: fx.mechPct, beast: fx.beastPct };
       const affPower = (p.affixes ?? []).filter((a) => a.k === 'power').reduce((n, a) => n + a.v, 0) + unitLevelPct(p.lv) + QUALITY_POWER[p.qual ?? 0];
-      const extra = (def.cd === undefined ? fx.triggerPct ?? 0 : 0) + (def.size === 'l' ? fx.bigValuePct ?? 0 : 0) + (racePct[def.race] ?? 0) + affPower;
+      const extra = (def.cd === undefined ? fx.triggerPct ?? 0 : 0) + (def.size === 'l' ? fx.bigValuePct ?? 0 : 0) + (racePct[def.race] ?? 0) + (fx.allPct ?? 0) + affPower;
       return {
         uid: p.uid,
         side,
@@ -288,6 +288,11 @@ export class Battle {
       }
       this.applyBonds(side);
       this.traitStart(side);
+    }
+    // 传说秘宝「先声夺人」：开战冷却进度提前
+    for (const side of [0, 1] as Side[]) {
+      const sp = this.heroes[side].fx.startProg;
+      if (sp) for (const u of this.units[side]) if (u.baseCd !== undefined) u.prog = Math.min(this.cdOf(u) - 0.05, u.prog + (this.cdOf(u) * sp) / 100);
     }
     for (const side of [0, 1] as Side[]) {
       const secs = this.heroes[side].fx.startFreezeAll;
@@ -480,6 +485,17 @@ export class Battle {
   private checkEnd() {
     if (this.over) return;
     const [a, b] = this.heroes;
+    // 传说秘宝「不灭灯芯」：第一次倒下时复活
+    for (const sd of [0, 1] as Side[]) {
+      const h = this.heroes[sd];
+      if (h.hp <= 0 && h.fx.revive && !h.trUsed.has('revive') && this.heroes[(1 - sd) as Side].hp > 0) {
+        h.trUsed.add('revive');
+        h.hp = Math.round((h.maxHp * h.fx.revive) / 100);
+        h.poison = 0;
+        h.burn = 0;
+        this.emit({ t: this.t, type: 'heal', side: sd, amount: h.hp });
+      }
+    }
     if (b.hp <= 0 && a.hp > 0 && this.lo[1].phase2 && !this.phase2Used) {
       this.enterPhase2();
       return;
@@ -517,7 +533,9 @@ export class Battle {
     u.activations++;
     this.emit({ t: this.t, type: 'activate', side: u.side, uid: u.uid, ...(via ? { via } : {}) });
     const critChance = (u.bonus.crit ?? 0) + (this.heroes[u.side].fx.critPlus ?? 0);
-    const crit = critChance > 0 && actions.some((a) => !isTimeKind(a.kind)) && this.rng.next() * 100 < critChance;
+    const every = this.heroes[u.side].fx.critEvery;
+    const forced = !!every && u.activations % every === 0 && actions.some((a) => !isTimeKind(a.kind));
+    const crit = forced || (critChance > 0 && actions.some((a) => !isTimeKind(a.kind)) && this.rng.next() * 100 < critChance);
     for (const a of actions) this.doAction(u, a, crit);
   }
 
@@ -701,6 +719,16 @@ export class Battle {
         this.heroes[foe].burn += v;
         this.dotSrc[foe].burn.set(u, (this.dotSrc[foe].burn.get(u) ?? 0) + v);
         this.emit({ t: this.t, type: 'apply', side: foe, from: u.uid, kind: 'burn', amount: v });
+        // 传说秘宝「双生毒焰」：燃烧同时附带剧毒
+        const b2p = this.heroes[me].fx.burnToPoison;
+        if (b2p) {
+          const pv = Math.max(1, Math.round((v * b2p) / 100));
+          this.syncDot(foe, 'poison');
+          this.heroes[foe].poison += pv;
+          this.dotSrc[foe].poison.set(u, (this.dotSrc[foe].poison.get(u) ?? 0) + pv);
+          this.emit({ t: this.t, type: 'apply', side: foe, from: u.uid, kind: 'poison', amount: pv });
+          this.cleanse(foe, 'poison');
+        }
         this.cleanse(foe, 'burn');
         break;
       case 'heal':
