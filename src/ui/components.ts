@@ -4,7 +4,7 @@ import { RACE_INFO, partnerDef } from '../data/partners';
 import { RELIC_MAP } from '../data/relics';
 import { COLS, ROWS, cellKey, defSpan } from '../core/grid';
 import { isTimeKind, mainKind, scaleAction, scaledCd } from '../core/stats';
-import { AFFIX_CFG, QUALITY_NAME, unitMaxLv, affixRoll, affixText, unitLevelPct, unitXpNeed, type Affix, type Quality } from '../core/affix';
+import { AFFIX_CFG, QUALITY_COLOR, QUALITY_NAME, unitMaxLv, affixRoll, affixText, unitLevelPct, unitXpNeed, type Affix, type Quality } from '../core/affix';
 import { ENCHANT_BASE, enchantDesc, enchantName, enchantQualityPct, enchantSlots, enchantsOf, type Ench } from '../core/enchant';
 import { KIND_CLASS, describe, sizeLabel, typeLabel } from './describe';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
@@ -158,7 +158,10 @@ export function partnerCardHTML(defId: string, star: Star = 1, extra = '') {
 let detailSeq = 0;
 
 /** 伙伴详情（紧凑版：左图右文，星级用标签页切换，不需要滚动） */
-export function detailHTML(defId: string, star: Star, opts: { enchant?: string; actions?: string; owned?: boolean } = {}) {
+/** 伙伴稀有度（商店出现频率 / 价格档），和品质是两回事，用不同的字避免混淆 */
+export const RARITY_NAME = ['', '常见', '稀有', '珍稀'];
+
+export function detailHTML(defId: string, star: Star, opts: { enchant?: string; actions?: string; owned?: boolean; qual?: number } = {}) {
   const def = partnerDef(defId);
   const n = ++detailSeq;
   const full = IMAGES[defId + '_full'];
@@ -173,8 +176,8 @@ export function detailHTML(defId: string, star: Star, opts: { enchant?: string; 
       <div class="dt-pic r-${def.race} t${def.tier}${full ? ' full' : ''}">${full ? `<img src="${full}" alt="${esc(def.name)}" draggable="false">` : artHTML(defId, 'big')}</div>
       <div class="dt-info">
         <h2>${esc(def.name)}</h2>
-        <div class="pc-star big">${stars(star)}</div>
-        <div class="pc-tags">${tagsHTML(defId, star)}<span class="tag tier t${def.tier}">${['', '普通', '稀有', '史诗'][def.tier]}</span></div>
+        <div class="pc-star big">${opts.qual !== undefined ? `<span class="tier-name" style="color:${QUALITY_COLOR[opts.qual]}">${QUALITY_NAME[opts.qual]}品质</span>` : `${stars(star)}<small class="muted">品质</small>`}</div>
+        <div class="pc-tags">${tagsHTML(defId, star)}<span class="tag tier t${def.tier}" title="稀有度：决定商店出现频率和价格，和品质无关">${RARITY_NAME[def.tier]}</span></div>
         <div class="dt-shape">${sizeBadgeHTML(def)}</div>
         ${def.flavor ? `<p class="flavor">“${esc(def.flavor)}”</p>` : ''}
         <p class="race-note">${RACE_INFO[def.race].name}：${RACE_INFO[def.race].desc}</p>
@@ -182,8 +185,10 @@ export function detailHTML(defId: string, star: Star, opts: { enchant?: string; 
       </div>
     </div>
     ${opts.enchant ?? ''}
-    <div class="dt-tabs">${radios}<div class="dt-tabbar">${tabs}</div><div class="dt-panels">${panels}</div></div>
-    <p class="muted small">2 个同名同品质的伙伴合成高一档品质：普通 → 精良 → 史诗（一共 4 张）。爬塔另有传说品质和随机词条。</p>
+    ${opts.qual !== undefined ? `<div class="dt-panels solo">${(() => { const d = describe(def, 1); return `${d.cd !== undefined ? `<div class="dt-cd">⏱ 基础冷却 ${d.cd} 秒</div>` : ''}<ul>${d.lines.map((l) => `<li>${richText(l)}</li>`).join('')}</ul>`; })()}</div>
+    <p class="muted small">高塔：没有星级，品质就是成长。普通 / 精良 / 史诗 / 传说的所有效果 +0% / +30% / +70% / +130%、冷却更短，词条 0 / 1 / 2 / 3 条（上面是基础数值）。2 张同名同品质合成升一档。右上角的「${RARITY_NAME[def.tier]}」是稀有度，只影响商店出现频率和价格。</p>`
+    : `<div class="dt-tabs">${radios}<div class="dt-tabbar">${tabs}</div><div class="dt-panels">${panels}</div></div>
+    <p class="muted small">2 个同名普通合成精良；2 个同名精良 + 1 块升华石合成史诗。右上角的「${RARITY_NAME[def.tier]}」是稀有度，只影响商店出现频率和价格，和品质无关。</p>`}
     ${opts.actions ?? ''}
   </div>`;
 }

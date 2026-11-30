@@ -3,6 +3,11 @@ import type { Loadout, Placed } from './types';
 import { HERO_MAP, RELIC_MAP } from '../data/relics';
 import { PARTNER_MAP } from '../data/partners';
 import { CONFIG, type DiffSpec } from './config';
+import { Battle } from './battle';
+import { genEnemy } from './enemy';
+import { Rng } from './rng';
+import { SHOP_PARTNERS } from '../data/partners';
+import { BUILTIN_SCORES } from '../data/championScores';
 
 export interface Champion {
   id: string;
@@ -71,4 +76,19 @@ export function championLoadout(c: Champion, diff?: DiffSpec): Loadout {
 /** 一个阵容的粗略强度（星级 × 梯队 × 格数），用于挑选匹配的冠军 */
 export function championPower(c: Champion): number {
   return c.board.reduce((n, u) => n + PARTNER_MAP[u.defId].tier * (u.star === 1 ? 1 : u.star === 2 ? 3 : 9), 0) + c.level * 2 + c.relics.length * 3;
+}
+
+/** 冠军阵容实力：和一组由弱到强的参考对手（强度 5~13）各打 2 场，赢的越多越强（0~10）。内置阵容用预先算好的分数，玩家自己的阵容第一次用到时现算并缓存 */
+const scoreCache = new Map<string, number>(Object.entries(BUILTIN_SCORES));
+let ladder: Loadout[] | null = null;
+export const LADDER_POWERS = [5, 7, 9, 11, 13];
+export function championScore(c: Champion): number {
+  const hit = scoreCache.get(c.id);
+  if (hit !== undefined) return hit;
+  ladder ??= LADDER_POWERS.map((p, i) => genEnemy(new Rng(20251130 + i), p, 'arena', CONFIG.difficulty.hard, SHOP_PARTNERS).loadout);
+  const me = championLoadout(c);
+  let w = 0;
+  for (const foe of ladder) for (let i = 1; i <= 2; i++) if (new Battle(me, foe, i * 7919).runToEnd() === 0) w++;
+  scoreCache.set(c.id, w);
+  return w;
 }

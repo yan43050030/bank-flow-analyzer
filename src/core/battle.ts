@@ -118,7 +118,9 @@ export class Battle {
     { poison: new Map(), burn: new Map() },
   ];
 
+  private healHp: [number | undefined, number | undefined];
   constructor(a: Loadout, b: Loadout, seed: number) {
+    this.healHp = [a.healHp, b.healHp];
     this.rng = new Rng(seed);
     this.cells = [a.cells ? new Set(a.cells) : unlockedSet(15), b.cells ? new Set(b.cells) : unlockedSet(15)];
     this.lo = [a, b];
@@ -1000,7 +1002,7 @@ export class Battle {
   /** 枯萎：对方带这个技能时，治疗和恢复 -40% */
   /** 治疗 / 恢复随主角最大生命变强：最大生命每 400 点 ×1（1~3 倍） */
   hpScaleOf(side: Side) {
-    return Math.max(1, Math.min(HEAL_SCALE_MAX, this.heroes[side].maxHp / HEAL_HP_REF));
+    return Math.max(1, Math.min(HEAL_SCALE_MAX, (this.healHp[side] ?? this.heroes[side].maxHp) / HEAL_HP_REF));
   }
 
   private healMul(side: Side) {

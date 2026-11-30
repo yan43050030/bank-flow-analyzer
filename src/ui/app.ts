@@ -245,6 +245,7 @@ export class App {
 
   // ───────── 标题 / 选主角 ─────────
   title() {
+    this.modalBack = null;
     if (this.screenHist) { this.screenHist = false; this.skipPop++; try { history.back(); } catch { this.skipPop--; } }
     this.wx?.destroy();
     this.wx = null;
@@ -336,7 +337,7 @@ export class App {
         <div class="hs-row"><span>祝福</span>${chip('bless', '', !st.blessing, '无')}${BLESSINGS.filter((b) => (this.meta.ach ?? []).includes(b.ach)).map((b) => chip('bless', b.id, st.blessing === b.id, b.name)).join('') || '<small class="muted">完成成就解锁开局祝福</small>'}</div>
         ${st.blessing && BLESSINGS.find((b) => b.id === st.blessing) ? `<div class="hs-row"><span></span><small class="muted">${esc(BLESSINGS.find((b) => b.id === st.blessing)!.desc)}</small></div>` : ''}
         ${st.mode === 'tower' ? towerSetupHTML(this.tm, chip) : ''}
-        ${st.mode === 'classic' ? `<div class="hs-row"><span>冠军擂台</span>${chip('champ', 'on', this.meta.championFight !== false, '开启')}${chip('champ', 'off', this.meta.championFight === false, '关闭')}<small class="muted">最后一座擂台对阵冠军阵容</small></div>` : ''}
+        ${st.mode === 'classic' ? `<div class="hs-row"><span>冠军擂台</span>${chip('champ', 'on', this.meta.championFight !== false, '开启')}${chip('champ', 'off', this.meta.championFight === false, '关闭')}<small class="muted">冠军阵容按难度挑实力；每局随机：最后一座 / 第 4 座加一场 / 最后一座车轮战</small></div>` : ''}
       </div>
       ${conts.map(([slot, sum]) => `<button class="btn big wide hs-cont" data-act="continue" data-slot="${slot}">继续${RUN_SLOT_NAME[slot]}存档 <small>${esc(sum)}</small></button>`).join('')}
       <button class="btn pri big hs-go" data-act="start-run">${conts.length ? '新开一局：' : ''}以 ${esc(h.name)} 出发</button>
@@ -683,7 +684,7 @@ export class App {
       <div class="ev-opts fg-opts">
         ${btn('reroll', '洗练', '词条种类不变，数值重新随机', q === 0)}
         ${btn('reset', '重铸', '词条种类和数值都重新随机', q === 0)}
-        ${btn('upgrade', '提升品质', q >= 3 ? '已经是传说品质' : `升到${QUALITY_NAME[q + 1]}，词条按新品质重算并多一条`, q >= 3)}
+        ${btn('upgrade', '提升品质', q >= 2 ? '工坊最多升到史诗；传说要两张同名史诗合成' : ph.upgraded ? '每次工坊只能升一次品质' : `升到${QUALITY_NAME[q + 1]}，词条按新品质重算并多一条（每次工坊限一次）`, q >= 2 || !!ph.upgraded)}
         ${btn('move', this.ui.forgeMove !== undefined ? '转移中：点上面接收的伙伴' : '转移词条', '和另一个伙伴互换品质和全部词条（换伙伴时用）：史诗换给白板，白板变史诗、原来的变白板', q === 0)}
       </div>` : '<p class="muted">没有伙伴</p>'}
       <p class="muted small center">每次使用后，这个工坊的价格 +2（随楼层上涨）</p>
@@ -759,7 +760,7 @@ export class App {
         ].join('');
         const future = Array.from({ length: futureN }, (_, i) => `<i class="sm-dot" style="top:${OY - 12 - ((OY - 12 - goalY - 8) * (i + 1)) / (futureN + 1)}%"></i>`).join('');
         const node = (t: NodeType, x: number, y: number, cls = '') =>
-          `<button class="map-node n-${t}${cls}" data-act="node" data-node="${t}" style="left:${x}%;top:${y}%"><span class="mn-ic">${artOrIcon('node_' + t, UI_ICON[t], 'node-ic')}</span><b>${NODE_INFO[t].name}</b><small>${NODE_INFO[t].desc}</small></button>`;
+          `<button class="map-node n-${t}${cls}" data-act="node" data-node="${t}" style="left:${x}%;top:${y}%"><span class="mn-ic">${artOrIcon('node_' + t, UI_ICON[t], 'node-ic')}</span><b>${t === 'arena' && g.championSlot ? (g.championSlot === 'gauntlet' ? '冠军车轮战' : '冠军擂台') : NODE_INFO[t].name}</b><small>${t === 'arena' && g.championSlot ? (g.championSlot === 'gauntlet' ? '连打两支冠军阵容' : g.championSlot === 'weak' ? '一支冠军阵容拦路' : '最终的冠军阵容') : NODE_INFO[t].desc}</small></button>`;
         const goalHtml = atGoal
           ? node(g.goal, 50, goalY, ' goal big')
           : `<div class="map-node goal n-${g.goal}" style="left:50%;top:${goalY}%"><span class="mn-ic">${artOrIcon('node_' + g.goal, UI_ICON[g.goal], 'node-ic')}</span><b>${isBoss ? g.chapter.boss.name : g.isTower ? '守层者' : '奖杯擂台'}</b></div>`;
@@ -788,7 +789,7 @@ export class App {
       case 'forge':
         return this.forgeHTML();
       case 'shop':
-        return `<div class="shop">
+        return `<div class="shop${g.isTower ? " tower-shop" : ""}">
           <div class="st-head"><b>${s.vs?.kind === 'arena' ? `${svgIcon(UI_ICON.duel, 'ui-ic gold')} 第 ${s.vs.round} 回合 · 备战 <span class="vs-timer">${VS_PREP_SECONDS}s</span>` : ph.variant === 'enchanter' ? `${svgIcon(UI_ICON.enchanter, 'ui-ic gold')} 附魔工坊` : `${svgIcon(UI_ICON.shop, 'ui-ic gold')} 旅行商人`}</b><span><button class="btn sm" data-act="refresh">刷新 ${(s.freeRefresh ?? 0) > 0 ? `（免费 ×${s.freeRefresh}）` : g.refreshCost() ? g.refreshCost() + '金' : '（免费）'}</button> <button class="btn sm pri" data-act="leave">${s.vs?.kind === 'arena' ? '开战 ▶' : '离开'}</button></span></div>
           <div class="shop-limits">附魔本次还能 <b>${g.enchantBuysLeft()}</b> 次 · 药剂本局还能买 <b>${g.potionsLeft()}</b> 瓶 <small>（${CONFIG.difficulty[s.difficulty].name}难度）</small></div>
           <div class="mcards">${ph.items.map((it, i) => {
@@ -866,6 +867,7 @@ export class App {
 
   // ───────── 弹窗 ─────────
   private modal(html: string, closeLabel = '关闭') {
+    this.lastModal = { html, label: closeLabel };
     let m = this.root.querySelector('.modal') as HTMLElement | null;
     if (!m) {
       // 有些页面没有放弹窗容器：现建一个
@@ -892,6 +894,9 @@ export class App {
   }
 
   private modalHist = false;
+  /** 当前弹窗内容；从图鉴等列表点开详情时记下列表，关闭详情回到列表 */
+  private lastModal: { html: string; label: string } | null = null;
+  private modalBack: { html: string; label: string; scroll: number } | null = null;
   /** 等待忽略的 popstate 次数（自己调用 history.back 产生的） */
   private skipPop = 0;
   /** 选主角、睡前故事、AI 工坊等全屏页面：返回手势回首页 */
@@ -903,6 +908,16 @@ export class App {
   }
 
   private closeModal(fromBack = false) {
+    // 从列表（图鉴等）点开的详情：关闭后回到列表
+    if (this.modalBack) {
+      const back = this.modalBack;
+      this.modalBack = null;
+      if (fromBack) this.modalHist = false;
+      this.modal(back.html, back.label);
+      const mm = this.root.querySelector('.modal') as HTMLElement | null;
+      if (mm) requestAnimationFrame(() => { mm.scrollTop = back.scroll; (mm.querySelector('.modal-card') as HTMLElement | null)?.scrollTo(0, back.scroll); });
+      return;
+    }
     const m = this.root.querySelector('.modal') as HTMLElement | null;
     if (m) m.hidden = true;
     this.root.querySelector('.title-screen.home')?.classList.remove('sheet-open');
@@ -939,7 +954,7 @@ export class App {
       ${f.where === 'board' ? `<button class="btn" data-act="to-bench" data-uid="${uid}">放回仓库</button>` : `<button class="btn" data-act="auto-place" data-uid="${uid}">上阵</button>`}
       <button class="btn warn" data-act="sell" data-uid="${uid}">出售 +${sellPrice(u)} 金</button>
       ${u.star === 2 && g.ascendable().includes(u.defId) ? `<button class="btn pri" data-act="${(g.s.stones ?? 0) > 0 ? 'ascend' : 'stones'}" data-id="${u.defId}">${(g.s.stones ?? 0) > 0 ? '用升华石升到史诗' : '可升华（缺升华石）'}</button>` : ''}</div>`;
-    this.modal(detailHTML(u.defId, u.star, { enchant: ench, actions, owned: true }));
+    this.modal(detailHTML(u.defId, u.star, { enchant: ench, actions, owned: true, qual: g.isTower ? u.qual ?? 0 : undefined }));
   }
 
   // ───────── 战斗 ─────────
@@ -2067,10 +2082,12 @@ export class App {
         const it = ph?.kind === 'shop' ? ph.items[Number(el.dataset.i)] : undefined;
         if (!it || it.type !== 'partner') return;
         const star = (it.star ?? 1) as Star;
-        return this.modal(detailHTML(it.id, star, { enchant: affixLinesHTML({ qual: it.qual, affixes: it.affixes, star }) }));
+        return this.modal(detailHTML(it.id, star, { enchant: affixLinesHTML({ qual: it.qual, affixes: it.affixes, star }), qual: it.qual }));
       }
       case 'detail': {
         const star = Number(el.dataset.star ?? 1) as Star;
+        const mo = this.root.querySelector('.modal') as HTMLElement | null;
+        if (el.closest('.gallery') && this.lastModal && mo) this.modalBack = { ...this.lastModal, scroll: Math.max(mo.scrollTop, (mo.querySelector('.modal-card') as HTMLElement | null)?.scrollTop ?? 0) };
         return this.modal(detailHTML(el.dataset.def!, star));
       }
       case 'item-info': {

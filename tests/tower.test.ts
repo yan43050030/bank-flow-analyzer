@@ -45,8 +45,14 @@ describe('tower mode', () => {
     g.forge('upgrade', u.uid);
     expect(u.qual).toBe(1);
     expect(u.affixes!.length).toBe(1);
+    // 每次工坊只能升一次品质
+    expect(g.forge('upgrade', u.uid)).toContain('升过一次');
+    g.s.phase = { kind: 'forge', uses: 0 };
     g.forge('upgrade', u.uid);
     expect(u.affixes!.length).toBe(2);
+    // 工坊最多升到史诗
+    g.s.phase = { kind: 'forge', uses: 0 };
+    expect(g.forge('upgrade', u.uid)).toContain('最多升到史诗');
     const before = JSON.stringify(u.affixes);
     g.forge('reset', u.uid);
     expect(u.affixes!.length).toBe(2);

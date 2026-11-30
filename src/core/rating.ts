@@ -98,7 +98,8 @@ function team(ids: string[], uid0: number, extra?: Placed): Placed[] {
   }
   return out;
 }
-const lo = (b: Placed[]): Loadout => ({ name: '测试', icon: '', maxHp: 100000, board: b, effects: [], relicIds: [] });
+// 治疗按中期主角生命（约 700）算倍率，不按测试用的超大血量
+const lo = (b: Placed[]): Loadout => ({ name: '测试', icon: '', maxHp: 100000, healHp: 700, board: b, effects: [], relicIds: [] });
 function run(mine: Placed[], secs: number, seed: number) {
   const b = new Battle(lo(mine), lo(team(FOES, 500)), seed);
   while (!b.over && b.t < secs) b.step();

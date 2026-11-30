@@ -271,6 +271,8 @@ export interface Loadout {
   phase2?: Loadout;
   /** 首领技能（见 data/bossTraits） */
   traits?: string[];
+  /** 治疗按这个生命值计算倍率（强度评估用超大血量测伤害时，避免治疗被放大） */
+  healHp?: number;
 }
 
 export type Side = 0 | 1; // 0 = 我方，1 = 敌方

@@ -8,7 +8,7 @@ import { CONFIG, type Difficulty } from './config';
 import { Rng, newSeed } from './rng';
 import { captureOptions, genEnemy } from './enemy';
 import { ENCHANT_BASE, ENCHANT_CFG, enchantDesc, enchantName, enchantSlots, enchantsOf, mergeEnchants, rollQuality, setEnchants, type EnchantLv } from './enchant';
-import { championLoadout, type Champion } from './champion';
+import { championLoadout, championScore, type Champion } from './champion';
 import { BAG_SIZE, ITEM_MAP, type ItemId } from '../data/items';
 import { BLESSING_MAP } from '../data/blessings';
 import { CHAPTERS, SEGMENTS_PER_CHAPTER, STORY_STEPS, bossImg, isBossSegment, type Chapter } from '../data/story';
@@ -52,6 +52,8 @@ export type Where = 'board' | 'bench';
 export const BASE_RELIC_SLOTS = 6;
 /** 神秘旅人的特价（商店里稀有伙伴 5 金起） */
 export const TRAVELER_PRICE = 4;
+/** 塔主生成规则的版本：数值曲线改了就加 1，旧存档里预先生成的塔主会重新生成 */
+export const TOWER_BOSS_VER = 2;
 /** 升华石：精英掉落几率、商店价格、商店额外出现几率 */
 export const STONE = { eliteChance: 0.5, price: 10, shopChance: 0.15 };
 /** 每个等级最多带几件（普通不限） */
@@ -193,7 +195,7 @@ export type Phase =
   | { kind: 'shop'; items: ShopItem[]; refreshes: number; variant?: 'enchanter'; enchBought?: number }
   | { kind: 'event'; eventId: string; result?: string; offer?: string[] }
   | { kind: 'training'; done?: boolean }
-  | { kind: 'forge'; uses: number }
+  | { kind: 'forge'; uses: number; upgraded?: boolean }
   | { kind: 'treasure'; relics: string[]; stone?: boolean }
   | { kind: 'story'; scenes: string[]; idx: number; next: 'map' | 'boss' | 'win' }
   | { kind: 'vsResult'; won: boolean; dmg: number; round: number; gold?: number; note?: string }
@@ -232,6 +234,8 @@ export interface RunState {
   stones?: number;
   /** 不需要升华石（对战模式、电脑对手） */
   freeAscend?: boolean;
+  /** 经典模式冠军安排：final 只在最后一座 / twin 第 4 座一支较弱的 + 最后一座 / gauntlet 最后一座两支车轮战 */
+  champPlan?: 'final' | 'twin' | 'gauntlet';
   /** 本章是否已在商店出过升华石 */
   stoneShopCh?: number;
   /** 起始祝福：整局效果（不占秘宝栏）、商店折扣、额外秘宝栏、附魔工坊多买次数、技能冷却缩短 */
@@ -297,7 +301,7 @@ export interface RunState {
   /** AI 挑战（DeepSeek 设计的擂台对手和规则） */
   custom?: AiChallenge;
   /** 爬塔：本层塔主（提前生成，可以查看） */
-  floorBoss?: { floor: number; enemy: Loadout; level: number };
+  floorBoss?: { floor: number; enemy: Loadout; level: number; v?: number };
   /** 爬塔：本层逛过几次商店 */
   floorShops?: number;
   /** 爬塔：本层训练场用过了 */
@@ -409,6 +413,8 @@ export class Game {
       if (opts.custom.rules.lives !== undefined) s.confidence = opts.custom.rules.lives;
     }
     if (opts.tower && s.mode === 'tower') g.initTower(opts.tower, true);
+    // 冠军安排随机：一半是传统的最后一座，其余是中途加一场或车轮战
+    if (s.championFight && s.mode === 'classic') s.champPlan = g.rng.pick(['final', 'final', 'twin', 'gauntlet'] as const);
     if (opts.versus) {
       const v = opts.versus;
       const others = Object.keys(HERO_MAP).filter((id) => id !== heroId);
@@ -1142,7 +1148,28 @@ export class Game {
   // ───────── 战斗 ─────────
   /** 这一场擂台是否对阵冠军阵容（经典模式最后一座奖杯） */
   get championNext() {
-    return !this.isStory && !!this.s.championFight && this.s.trophies === TROPHIES_TO_WIN - 1;
+    return this.championSlot !== null;
+  }
+
+  /** 这一座擂台的冠军安排：main = 正式冠军，weak = 中途的较弱冠军，gauntlet = 两支冠军车轮战；null = 不是冠军擂台 */
+  get championSlot(): 'main' | 'weak' | 'gauntlet' | null {
+    if (this.isStory || !this.s.championFight) return null;
+    const plan = this.s.champPlan ?? 'final';
+    const t = this.s.trophies;
+    if (t === TROPHIES_TO_WIN - 1) return plan === 'gauntlet' ? 'gauntlet' : 'main';
+    if (plan === 'twin' && t === 3) return 'weak';
+    return null;
+  }
+
+  /** 按难度从冠军阵容里挑一支：先按实力排序，简单挑弱的、地狱挑最强的；weak 再往弱的方向挪 */
+  pickChampion(champions: Champion[], band: 'main' | 'weak'): Champion {
+    const sorted = [...champions].sort((a, b) => championScore(a) - championScore(b));
+    const B: Record<string, [number, number]> = { easy: [0, 0.3], normal: [0.15, 0.5], hard: [0.35, 0.7], nightmare: [0.55, 0.9], hell: [0.7, 1] };
+    let [lo, hi] = B[this.s.difficulty] ?? B.normal;
+    if (band === 'weak') { lo = Math.max(0, lo - 0.35); hi = Math.max(0.2, hi - 0.35); }
+    const n = sorted.length;
+    const a = Math.min(n - 1, Math.floor(lo * n)), b = Math.max(a + 1, Math.min(n, Math.ceil(hi * n)));
+    return sorted[a + this.rng.int(b - a)];
   }
 
   private startBattle(node: NodeType, ghosts: Ghost[], champions: Champion[] = []) {
@@ -1236,16 +1263,36 @@ export class Game {
       this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
       return;
     }
-    if (node === 'arena' && this.championNext && champions.length) {
-      // 优先挑同难度通关的冠军阵容，没有再从全部里挑
-      const same = champions.filter((x) => x.difficulty === this.s.difficulty);
-      const c = this.rng.pick(same.length ? same : champions);
-      this.s.phase = { kind: 'battle', node, enemy: championLoadout(c, this.diff), enemyLevel: c.level, seed: this.rng.int(2 ** 31), champion: true };
+    const slot = node === 'arena' ? this.championSlot : null;
+    if (slot && champions.length) {
+      // 按难度挑实力合适的冠军阵容（不再随机挑到一支特别强或特别弱的）
+      const c = this.pickChampion(champions, slot === 'weak' ? 'weak' : 'main');
+      const enemy = championLoadout(c, this.diff);
+      if (slot === 'gauntlet' && champions.length > 1) {
+        // 车轮战：先打一支较弱的冠军，打赢后第二支满血上场
+        const first = this.pickChampion(champions.filter((x) => x.id !== c.id), 'weak');
+        const lead = championLoadout(first, this.diff);
+        lead.name = `车轮战 · ${lead.name}`;
+        lead.phase2 = this.asPhase2(enemy);
+        this.s.phase = { kind: 'battle', node, enemy: lead, enemyLevel: Math.max(first.level, c.level), seed: this.rng.int(2 ** 31), champion: true };
+        return;
+      }
+      this.s.phase = { kind: 'battle', node, enemy, enemyLevel: c.level, seed: this.rng.int(2 ** 31), champion: true };
       return;
     }
     const ghostPool = node === 'arena' && !this.isStory ? ghosts.filter((g) => g.arena === this.s.arenas && HERO_MAP[g.heroId]) : [];
-    if (ghostPool.length && this.rng.chance(0.5)) {
-      const g = this.rng.pick(ghostPool);
+    // 过去的自己：只挑和这座擂台正常对手实力相当的（和正常对手打 4 场赢 1~3 场），避免突然出现一个特别强的
+    const ghostOk = (gh: Ghost) => {
+      const hh = HERO_MAP[gh.heroId];
+      const lo: Loadout = { name: '', icon: '', maxHp: Math.round((hh.hp + CONFIG.hpPerLevel * (gh.level - 1)) * CONFIG.hpScale), board: gh.board.map((b, i) => ({ ...b, uid: 2000 + i })), effects: [hh.effect, ...(gh.level >= 5 ? [hh.lv5Effect] : []), ...gh.relics.filter((id) => RELIC_MAP[id]).map((id) => RELIC_MAP[id].effect)], relicIds: gh.relics };
+      const ref = genEnemy(new Rng(this.s.segment * 131 + 7), power, 'arena', this.diff, this.pool, { bias }).loadout;
+      let w = 0;
+      for (let i = 1; i <= 4; i++) if (new Battle(lo, ref, i * 4421).runToEnd() === 0) w++;
+      return w >= 1 && w <= 3;
+    };
+    const fairGhosts = ghostPool.length && this.rng.chance(0.5) ? this.rng.shuffle([...ghostPool]).slice(0, 3).filter(ghostOk) : [];
+    if (fairGhosts.length) {
+      const g = fairGhosts[0];
       const h = HERO_MAP[g.heroId];
       const enemy: Loadout = {
         name: '过去的' + h.name,
@@ -1353,7 +1400,8 @@ export class Game {
   /** 本层塔主（进入本层时生成一次，打赢之前一直是同一个，方便提前查看） */
   towerBoss(): { loadout: Loadout; level: number } {
     const fb = this.s.floorBoss;
-    if (fb && fb.floor === this.floor) return { loadout: fb.enemy, level: fb.level };
+    // 旧版本生成的塔主（当时的数值曲线更陡）重新生成
+    if (fb && fb.floor === this.floor && fb.v === TOWER_BOSS_VER) return { loadout: fb.enemy, level: fb.level };
     const spec = this.genTowerEnemy('arena', this.segPower(this.s.segment) + CONFIG.tower.bossPower + (this.s.tower && isZoneBoss(this.floor) ? 0.4 : 0), this.s.tower ? zoneOf(this.floor).race : undefined);
     // 塔主技能：3 层起 1 个，8 层起 2 个，18 层起 3 个
     const f = this.floor;
@@ -1380,7 +1428,7 @@ export class Game {
     // 10 层起，塔主额外带一个克制你主力打法的技能
     if (f >= 10) { const c = this.counterTrait(spec.loadout.traits); if (c) spec.loadout.traits.push(c); }
     if (spec.loadout.phase2) spec.loadout.phase2.traits = [...spec.loadout.traits];
-    this.s.floorBoss = { floor: this.floor, enemy: spec.loadout, level: spec.level };
+    this.s.floorBoss = { floor: this.floor, enemy: spec.loadout, level: spec.level, v: TOWER_BOSS_VER };
     return spec;
   }
 
@@ -2540,7 +2588,7 @@ export class Game {
     const ph = this.s.phase;
     const uses = ph.kind === 'forge' ? ph.uses : 0;
     const q = u.qual ?? 0;
-    const base = kind === 'reroll' ? 3 : kind === 'reset' ? 5 : kind === 'move' ? [0, 4, 7, 11][q] : [8, 14, 22][q] ?? 99;
+    const base = kind === 'reroll' ? 3 : kind === 'reset' ? 5 : kind === 'move' ? [0, 4, 7, 11][q] : [18, 40][q] ?? 999;
     return Math.round((base + uses * 2) * this.towerInflation);
   }
 
@@ -2552,7 +2600,9 @@ export class Game {
     const u = f.unit;
     const q = (u.qual ?? 0) as Quality;
     if (kind !== 'upgrade' && q === 0) return '普通品质没有词条，先提升品质';
-    if (kind === 'upgrade' && q >= 3) return '已经是传说品质';
+    // 升品只能到史诗、每次工坊只能升一次；传说只能靠两张史诗合成
+    if (kind === 'upgrade' && q >= 2) return '工坊最多升到史诗，传说要靠两张同名史诗合成';
+    if (kind === 'upgrade' && ph.upgraded) return '这次工坊已经升过一次品质了';
     const cost = this.forgeCost(kind, u);
     if (this.s.gold < cost) return '金币不足';
     this.s.gold -= cost;
@@ -2568,6 +2618,7 @@ export class Game {
       return `${name}：词条已重铸`;
     }
     const nq = (q + 1) as Quality;
+    ph.upgraded = true;
     this.qualUp(u);
     // 品质变了，可能和另一张同名同品质的合成
     const twin = nq < 3 ? this.towerTwin(u) : undefined;

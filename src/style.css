@@ -2285,3 +2285,12 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 
 /* 首页功能页打开时：首页不滚动（页面固定在顶部，不会错位） */
 .title-screen.home.sheet-open { overflow: hidden; }
+/* 高塔商店：卡片多一行品质 / 词条，图片保证最小高度，放不下就整页滚动（不再把图片挤没） */
+.stage .shop.tower-shop .mcards { grid-template-rows: none !important; grid-auto-rows: auto !important; flex: none !important; align-content: start !important; height: auto !important; }
+.stage .shop.tower-shop .mcard { grid-template-rows: auto auto minmax(16px, auto) !important; height: auto !important; max-height: none !important; min-height: max-content !important; }
+.stage .shop.tower-shop .mc-affix { min-height: 16px; line-height: 14px; }
+.stage .shop.tower-shop .mc-art { flex: none !important; min-height: 0 !important; height: clamp(64px, 11vh, 96px) !important; aspect-ratio: auto !important; }
+.stage .shop.tower-shop .mc-text { display: none !important; }
+.stage:has(.tower-shop) { overflow-y: auto; }
+.stage .shop.tower-shop .mcards { display: flex !important; flex-wrap: wrap; align-items: flex-start; }
+.stage .shop.tower-shop .mcards > * { flex: none; width: calc((100% - 16px) / 3); }
