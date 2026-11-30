@@ -669,11 +669,17 @@ describe('开局祝福', () => {
   it('祝福在开局生效', () => {
     const a = Game.newRun('keeper', 41);
     const b = Game.newRun('keeper', 41, { blessing: 'gold' });
-    expect(b.s.gold).toBe(a.s.gold + 10);
+    expect(b.priceOf({ type: 'partner', id: 'toad', price: 10 })).toBe(9);
     const c = Game.newRun('keeper', 41, { blessing: 'conf' });
     expect(c.maxConf).toBe(a.maxConf + 1);
     expect(c.s.confidence).toBe(a.s.confidence + 1);
     const d = Game.newRun('keeper', 41, { blessing: 'whet' });
-    expect(d.s.items).toEqual(['whet', 'whet', 'whet']);
+    expect(d.s.stones).toBe(2);
+    const e = Game.newRun('keeper', 41, { blessing: 'hellfire' });
+    expect(e.playerLoadout().effects.some((x) => x.allPct === 10)).toBe(true);
+    const f = Game.newRun('keeper', 41, { blessing: 'scout' });
+    expect(f.relicSlots).toBe(a.relicSlots + 1);
+    const h = Game.newRun('keeper', 41, { blessing: 'star' });
+    expect(h.allUnits().some((u) => u.defId && h.allUnits().length > a.allUnits().length)).toBe(true);
   });
 });

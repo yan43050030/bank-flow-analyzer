@@ -234,6 +234,12 @@ export interface RunState {
   freeAscend?: boolean;
   /** 本章是否已在商店出过升华石 */
   stoneShopCh?: number;
+  /** 起始祝福：整局效果（不占秘宝栏）、商店折扣、额外秘宝栏、附魔工坊多买次数、技能冷却缩短 */
+  blessFx?: RelicEffect;
+  blessDiscount?: number;
+  bonusRelicSlots?: number;
+  bonusEnchantBuys?: number;
+  skillCdCut?: number;
   /** 高塔远征 */
   tower?: TowerRun;
   /** 高塔：背包里的器物（没装备的） */
@@ -566,7 +572,7 @@ export class Game {
   }
 
   get relicSlots() {
-    return BASE_RELIC_SLOTS + (this.s.level >= 9 ? 1 : 0) + (this.s.level >= 12 ? 1 : 0);
+    return BASE_RELIC_SLOTS + (this.s.level >= 9 ? 1 : 0) + (this.s.level >= 12 ? 1 : 0) + (this.s.bonusRelicSlots ?? 0);
   }
 
   get maxHp() {
@@ -587,7 +593,7 @@ export class Game {
       img: 'hero_' + h.id,
       maxHp: this.maxHp,
       board: this.s.board.map((p) => this.battleUnit(p)),
-      effects: [h.effect, ...(this.s.level >= 5 ? [h.lv5Effect] : []), ...this.s.relics.map((id) => this.relicEffect(id)), ...(this.s.nextFx ? [this.s.nextFx] : [])],
+      effects: [h.effect, ...(this.s.level >= 5 ? [h.lv5Effect] : []), ...this.s.relics.map((id) => this.relicEffect(id)), ...(this.s.nextFx ? [this.s.nextFx] : []), ...(this.s.blessFx ? [this.s.blessFx] : [])],
       relicIds: [...this.s.relics],
       relicLv: { ...(this.s.relicLv ?? {}) },
       cells: [...this.s.cells],
@@ -1825,7 +1831,8 @@ export class Game {
 
   /** 商品实际价格（含主角技能折扣） */
   priceOf(it: ShopItem): number {
-    return this.s.shopDiscount ? Math.max(1, Math.round((it.price * (100 - this.s.shopDiscount)) / 100)) : it.price;
+    const off = (this.s.shopDiscount ?? 0) + (this.s.blessDiscount ?? 0);
+    return off ? Math.max(1, Math.round((it.price * (100 - off)) / 100)) : it.price;
   }
 
   // ───────── 主角技能 ─────────
@@ -1871,7 +1878,7 @@ export class Game {
         msg = `${sk.name}：获得 ${this.s.freeRefresh} 次免费刷新`;
       }
     }
-    this.s.skillCd = sk.cd;
+    this.s.skillCd = Math.max(2, sk.cd - (this.s.skillCdCut ?? 0));
     return msg;
   }
 
@@ -1890,7 +1897,7 @@ export class Game {
   /** 本次商店还能买几个附魔（按难度限购） */
   enchantBuysLeft(): number {
     const ph = this.s.phase;
-    return ph.kind === 'shop' ? Math.max(0, this.diff.enchantBuys - (ph.enchBought ?? 0)) : 0;
+    return ph.kind === 'shop' ? Math.max(0, this.diff.enchantBuys + (this.s.bonusEnchantBuys ?? 0) - (ph.enchBought ?? 0)) : 0;
   }
 
   /** 本局还能喝几瓶药剂 */
