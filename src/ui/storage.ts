@@ -26,7 +26,7 @@ function write(key: string, v: unknown) {
 /** 存档按模式分开：经典 / 故事 / 爬塔 / 对战 / AI 挑战 / AI 故事 各一份 */
 export type RunSlot = 'classic' | 'story' | 'tower' | 'versus' | 'ai' | 'aistory';
 export const RUN_SLOTS: RunSlot[] = ['classic', 'story', 'tower', 'versus', 'ai', 'aistory'];
-export const RUN_SLOT_NAME: Record<RunSlot, string> = { classic: '经典模式', story: '故事模式', tower: '爬塔模式', versus: '对战模式', ai: 'AI 挑战', aistory: 'AI 故事' };
+export const RUN_SLOT_NAME: Record<RunSlot, string> = { classic: '经典模式', story: '故事模式', tower: '高塔远征', versus: '对战模式', ai: 'AI 挑战', aistory: 'AI 故事' };
 export function slotOf(s: RunState): RunSlot {
   if (s.vs) return 'versus';
   if (s.custom) return 'ai';

@@ -309,7 +309,7 @@ export class App {
     const slots: RunSlot[] = st.mode === 'classic' ? ['classic', 'ai'] : st.mode === 'story' ? ['story', 'aistory'] : st.mode === 'tower' ? ['tower'] : ['versus'];
     const conts = slots.map((sl) => [sl, this.slotSummary(sl)] as [RunSlot, string | null]).filter((x): x is [RunSlot, string] => !!x[1]);
     this.root.innerHTML = `<div class="hero-select"${bgStyle(st.mode === 'story' ? 'ch1' : 'title')}>
-      <div class="hs-top"><button class="btn ghost sm" data-act="to-title">‹ 返回</button><b>${st.mode === 'story' ? '故事模式' : st.mode === 'versus' ? '对战模式' : st.mode === 'tower' ? '爬塔模式' : '经典模式'} · 选择主角</b><span></span></div>
+      <div class="hs-top"><button class="btn ghost sm" data-act="to-title">‹ 返回</button><b>${st.mode === 'story' ? '故事模式' : st.mode === 'versus' ? '对战模式' : st.mode === 'tower' ? '高塔远征' : '经典模式'} · 选择主角</b><span></span></div>
       <div class="hs-stage" data-swipe="hero">
         ${full ? `<img class="hs-art" src="${full}" alt="${esc(h.name)}" draggable="false">` : `<div class="hs-art-ava">${avatarHTML(h.art, h.icon, 'hero-big', 'hero_' + h.id)}</div>`}
         <button class="hs-nav prev" data-act="hero-nav" data-d="-1" aria-label="上一个">‹</button>
@@ -975,7 +975,9 @@ export class App {
     this.root.innerHTML = '<div class="battle-root"></div>';
     let result: boolean | null = null;
     this.stopBattle = mountBattle(this.root.querySelector('.battle-root') as HTMLElement, {
-      boss: !!rec.enemy.img?.startsWith('boss_') || /冠军阵容|^传说·/.test(rec.enemy.name),
+      boss: !!rec.enemy.img?.startsWith('boss_') || /冠军阵容|^传说·|之主 · /.test(rec.enemy.name),
+      // 战斗背景：故事按章节、高塔按区域（有图才换）
+      bg: (() => { const g = this.game; if (!g) return undefined; if (g.isStory) return `battle_ch${Math.min(5, g.chapters.indexOf(g.chapter) + 1)}`; if (g.isTower) return `battle_z${Math.min(6, Math.floor((g.floor - 1) / 10) + 1)}`; return undefined; })(),
       loot: replay ? 0 : this.game?.battleLoot() ?? 0,
       player: rec.player,
       enemy: rec.enemy,

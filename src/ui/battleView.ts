@@ -30,6 +30,8 @@ export interface BattleViewOpts {
   onDone: (won: boolean) => void;
   /** 主角台词：start 开战 / win / lose */
   onVoice?: (kind: 'start' | 'win' | 'lose') => void;
+  /** 战斗背景图 id（章节 / 高塔区域），没有图就用默认战斗背景 */
+  bg?: string;
   /** 这场战斗的金币奖励：分 5 份挂在敌人血条上，打到就点亮（输了也能拿到） */
   loot?: number;
 }
@@ -78,7 +80,8 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   // 金币挂在敌人血条上：20% / 40% / 60% / 80% / 100%
   const lootPer = o.loot ? Math.round(o.loot / 5) : 0;
   let lootLit = 0;
-  root.innerHTML = `<div class="battle"${bgStyle('battle')}>
+  const bgKey = o.bg && (IMAGES['bg_' + o.bg] || IMAGES['bg_' + o.bg + '1']) ? o.bg : 'battle';
+  root.innerHTML = `<div class="battle"${bgStyle(bgKey)}>
     ${heroBarHTML(o.enemy, 1, o.enemyLevel)}
     ${gridHTML(o.enemy.board, enemyUnlocked, { battle: true, side: 1, id: 'g1', live: liveOf(1) })}
     <div class="bmid">
@@ -91,6 +94,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     <div class="fx-layer"></div>
     <div class="sweep-layer"></div>
     <div class="banner">战斗开始</div>
+    <div class="combo" hidden><b></b><small>连击</small></div>
     <div class="bresult" hidden></div>
     <div class="modal binspect" hidden></div>
   </div>`;
@@ -110,6 +114,27 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   let paused = false;
   let raf = 0;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // 命中停顿：暴击 / 大伤害时画面停一下，打击感更强（快进时不停）
+  let stopUntil = 0;
+  const hitStop = (ms: number) => { if (!reduced && speed <= 2) stopUntil = Math.max(stopUntil, performance.now() + ms); };
+  // 连击：我方 1 秒内连续命中计数
+  let comboN = 0, comboT = -9, comboShown = 0;
+  const comboEl = () => el.querySelector('.combo') as HTMLElement;
+  function comboHit() {
+    comboN = b.t - comboT <= 1 ? comboN + 1 : 1;
+    comboT = b.t;
+    if (comboN < 3 || reduced) return;
+    const c = comboEl();
+    c.hidden = false;
+    (c.querySelector('b') as HTMLElement).textContent = '×' + comboN;
+    c.classList.toggle('hot', comboN >= 10);
+    c.classList.remove('pop');
+    void c.offsetWidth;
+    c.classList.add('pop');
+    comboShown = comboN;
+  }
+  /** 伤害数字分档：占对方最大生命越多字越大 */
+  const numTier = (amount: number, side: Side) => { const r = amount / Math.max(1, b.heroes[side].maxHp); return r >= 0.15 ? ' n-xl' : r >= 0.08 ? ' n-l' : r >= 0.03 ? ' n-m' : ''; };
   const grids = [el.querySelector('#g0') as HTMLElement, el.querySelector('#g1') as HTMLElement];
   if (lootPer) {
     const hp = bars[1].querySelector('.hp') as HTMLElement;
@@ -582,7 +607,8 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       case 'damage': {
         const target = heroAva(ev.side);
         const txt = (ev.crit ? '暴击 ' : '') + '-' + ev.amount + (ev.blocked ? ` (挡${ev.blocked})` : '');
-        const cls = ev.kind === 'attack' ? (ev.crit ? 'f-crit' : 'f-dmg') : ev.kind === 'poison' ? 'f-poison' : ev.kind === 'burn' ? 'f-burn' : 'f-fatigue';
+        const cls = (ev.kind === 'attack' ? (ev.crit ? 'f-crit' : 'f-dmg') : ev.kind === 'poison' ? 'f-poison' : ev.kind === 'burn' ? 'f-burn' : ev.kind === 'detonate' ? 'f-burn f-det' : 'f-fatigue') + numTier(ev.amount, ev.side);
+        if (ev.side === 1 && ev.kind === 'attack' && ev.amount > 0) comboHit();
         const src = ev.from !== undefined ? tiles[(1 - ev.side) as Side].get(ev.from) : undefined;
         const big = ev.amount >= b.heroes[ev.side].maxHp * 0.08;
         if (ev.from !== undefined && (ev.crit || ev.kind === 'detonate')) {
@@ -597,12 +623,13 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
             pulse(target as HTMLElement, big || ev.crit ? 'hurt big' : 'hurt');
             if (big) shake();
             if (ev.crit) { pburst(target, 'gold', 22); critFlash((1 - ev.side) as Side); }
+            if (ev.crit || ev.amount >= b.heroes[ev.side].maxHp * 0.12) hitStop(ev.amount >= b.heroes[ev.side].maxHp * 0.2 ? 150 : 90);
           });
         } else if (ev.amount > 0 || ev.blocked > 0) {
           floatText(target, txt, cls);
           if (ev.amount > 0) pulse(target as HTMLElement, ev.kind === 'poison' ? 'hurt poison' : ev.kind === 'burn' ? 'hurt burn' : 'hurt');
           if (ev.kind === 'attack') audio.play('hit');
-          if (ev.kind === 'detonate') { impact(target, 'detonate'); audio.play('explode'); pburst(target, 'explode', 40); }
+          if (ev.kind === 'detonate') { impact(target, 'detonate'); audio.play('explode'); pburst(target, 'explode', 40); hitStop(120); }
           else if (big && (ev.kind === 'poison' || ev.kind === 'burn')) { impact(target, ev.kind); pburst(target, ev.kind === 'burn' ? 'fire' : 'poison', 18); }
         }
         break;
@@ -725,6 +752,11 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   function frame(now: number) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
+    if (now < stopUntil) {
+      raf = requestAnimationFrame(frame);
+      return;
+    }
+    if (comboShown && b.t - comboT > 1.2) { comboShown = 0; comboEl().hidden = true; }
     if (started && !done && !paused) {
       acc += dt * speed;
       let n = 0;
@@ -867,6 +899,13 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     };
     const side = (l: Loadout, h: { hp: number; maxHp: number }, cls: string) =>
       `<div class="br-side ${cls}${h.hp <= 0 ? ' dead' : ''}">${avatarHTML(l.art, l.icon, 'br-ava', l.img)}<b>${esc(l.name)}</b><span class="br-hp"><i style="width:${Math.max(0, h.hp / h.maxHp) * 100}%"></i></span><small>${Math.max(0, h.hp)} / ${h.maxHp}</small></div>`;
+    // 本场 MVP：我方伤害 + 治疗/护甲最高的伙伴
+    const mvp = [...b.roster[0]].sort((x, y) => y.dmg + y.sup * 0.7 - (x.dmg + x.sup * 0.7))[0];
+    const mvpHTML = mvp && mvp.dmg + mvp.sup > 0 ? (() => {
+      const d = partnerDef(mvp.def.id);
+      const img = IMAGES[d.id + '_full'] ?? IMAGES[d.id];
+      return `<div class="mvp-card">${img ? `<img src="${img}" alt="" draggable="false">` : `<span class="mvp-ic">${artOrIcon(d.id, d.art, '', d.icon)}</span>`}<div class="mvp-txt"><span class="mvp-tag">MVP</span><b>${esc(d.name)}</b><small>伤害 ${rnd(mvp.dmg)}${mvp.sup >= 1 ? ` · 治疗/护甲 ${rnd(mvp.sup)}` : ''} · 出手 ${mvp.activations} 次</small></div></div>`;
+    })() : '';
     setTimeout(() => {
       audio.play(won ? 'win' : 'lose');
       setTimeout(() => o.onVoice?.(won ? 'win' : 'lose'), 700);
@@ -874,6 +913,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       res.innerHTML = `<div class="br-card ${won ? 'win' : 'lose'}"${bgStyle('battle')}>
         <div class="br-rays"></div>
         <h2 class="br-title">${won ? '胜 利' : b.draw ? '平 局' : '失 败'}</h2>
+        ${won ? mvpHTML : ''}
         <p class="br-sub">用时 ${b.t.toFixed(1)} 秒${b.draw ? ' · 双方同归于尽，算作失败' : ''}</p>
         ${insights.length ? `<ul class="br-why">${insights.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
         <div class="br-vs">${side(o.player, b.heroes[0], 'me')}<span class="br-x">VS</span>${side(o.enemy, b.heroes[1], 'foe')}</div>
@@ -891,10 +931,23 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   }
 
   update();
+  // 首领登场：头像、名字和技能横扫进场，然后开战
+  const intro = o.boss && !o.replay && !reduced && speed < 4;
+  if (intro) {
+    el.querySelector('.banner')?.remove();
+    const ov = document.createElement('div');
+    ov.className = 'boss-intro';
+    ov.innerHTML = `<div class="bi-band"></div><div class="bi-ava">${avatarHTML(o.enemy.art, o.enemy.icon, '', o.enemy.img)}</div><div class="bi-name"><small>首领登场</small><b>${esc(o.enemy.name)}</b>${(o.enemy.traits ?? []).length ? `<span class="bi-traits">${traitChipsHTML(o.enemy.traits)}</span>` : ''}</div>`;
+    el.appendChild(ov);
+    audio.play('explode');
+    setTimeout(() => ov.classList.add('out'), 1700);
+    setTimeout(() => ov.remove(), 2100);
+  }
   setTimeout(() => {
     el.querySelector('.banner')?.remove();
     started = true;
-  }, 700);
+    last = performance.now();
+  }, intro ? 2000 : 700);
   setTimeout(() => !done && o.onVoice?.('start'), 300);
   raf = requestAnimationFrame(frame);
 
