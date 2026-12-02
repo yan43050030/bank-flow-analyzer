@@ -12,6 +12,10 @@ import { IMAGES } from '../data/images';
 import { artOrIcon } from './icons';
 import { TRAITS, isTrait } from '../data/bossTraits';
 import { ParticleLayer } from './particles';
+import { FxGL, preloadFxGL, type FxKey, type FxTex } from './fxGL';
+
+// 进入游戏几秒后提前加载 WebGL 特效库，第一场战斗不用等
+if (typeof window !== 'undefined') setTimeout(() => void preloadFxGL().catch(() => undefined), 3000);
 
 export interface BattleViewOpts {
   /** 首领 / 冠军战用首领音乐 */
@@ -40,6 +44,53 @@ const SPEEDS = [0.25, 0.5, 1, 2, 4];
 const SPD_LABEL: Record<number, string> = { 0.25: '¼', 0.5: '½' };
 /** 同时存在的特效元素上限：伙伴多、出手密集时自动省略多余的飘字 / 弹道，避免卡顿 */
 const FX_MAX = 40;
+
+/** 关键帧 → 网页动画（WebGL 不可用时） */
+const cssKey = (k: FxKey): Keyframe => ({
+  transform: `translate(calc(-50% + ${k.x ?? 0}px), calc(-50% + ${k.y ?? 0}px)) rotate(${k.r ?? 0}deg) scale(${k.sx ?? k.s ?? 1}, ${k.sy ?? k.s ?? 1})`,
+  opacity: k.o ?? 1,
+  ...(k.at !== undefined ? { offset: k.at } : {}),
+});
+/** 粒子种类 → WebGL 贴图：[贴图, 颜色, 宽度, 叠加发光] */
+const PART_GL: Record<string, [FxTex, number | undefined, number, boolean]> = {
+  slash: ['slash', 0xfff3d0, 74, true],
+  'slash crit': ['slash', 0xffe7a0, 112, true],
+  spark: ['spark', 0xfff3c8, 16, true],
+  'spark gold': ['spark', 0xffd040, 18, true],
+  'spark ember': ['spark', 0xff9a40, 18, true],
+  'ring gold': ['ring', 0xffd34d, 74, true],
+  'ring green': ['ring', 0x6fe06a, 74, true],
+  'ring fire': ['ringFat', 0xff7a1a, 82, true],
+  'ring ice': ['ring', 0xbff4ff, 74, true],
+  'ring heal': ['ring', 0x7dffb0, 74, true],
+  bubble: ['bubble', undefined, 16, false],
+  flame: ['flame', undefined, 20, true],
+  shard: ['shard', undefined, 10, false],
+  vortex: ['vortex', 0xb07dff, 76, true],
+  streak: ['streak', undefined, 4, true],
+  plus: ['plus', 0x7dffb0, 18, false],
+  dome: ['dome', undefined, 104, false],
+  'trail ember-trail': ['spark', 0xff8a2a, 18, true],
+  'trail drip': ['drip', undefined, 8, false],
+  'trail frost-trail': ['diamond', 0xe8fbff, 9, true],
+  'trail slow-trail': ['glow', 0xd8b8ff, 14, true],
+  'trail wind-trail': ['line', 0xffe680, 14, true],
+};
+/** 弹道 → WebGL 贴图：[贴图, 颜色, 宽度, 叠加发光, 光晕颜色] */
+const PJ_GL: Record<string, [FxTex, number | undefined, number, boolean, number?]> = {
+  'pj-attack': ['bolt', 0xffe9b0, 38, true],
+  'pj-crit': ['bolt', 0xffd34d, 56, true, 0xffb000],
+  'pj-burn': ['fireball', undefined, 44, false, 0xff6a00],
+  'pj-poison': ['venom', undefined, 30, false, 0x5fe05a],
+  'pj-freeze': ['icebolt', undefined, 40, false, 0x6fd6ff],
+  'pj-slow': ['orb', undefined, 30, false, 0x8a4ad0],
+  'pj-haste': ['wind', undefined, 36, true],
+  'pj-heal': ['spark', 0x7cf2b0, 22, true],
+  'pj-regen': ['spark', 0x7cf2b0, 22, true],
+  'pj-shield': ['spark', 0x8ec2ff, 22, true],
+};
+const BURST_PAL: Record<string, number[]> = { fire: [0xffb347, 0xff6a2a, 0xffd66b], poison: [0x7dff8a, 0x3fbf5a, 0xc9ff9e], explode: [0xfff1b8, 0xff9a3c, 0xff4d2e], gold: [0xffe28a, 0xf0b54d, 0xfff6d2], frost: [0xbfefff, 0x7fd4ff, 0xffffff], heal: [0x9dffb0, 0xe8fff0, 0x5fd88a] };
+const BURST_GL: Record<string, number> = { 'pj-attack': 0xffe0a0, 'pj-crit': 0xffe0a0, 'pj-poison': 0x6fe06a, 'pj-burn': 0xff8a2a, 'pj-heal': 0x7cf2b0, 'pj-regen': 0x7cf2b0, 'pj-shield': 0x8ec2ff, 'pj-freeze': 0xb0f0ff, 'pj-slow': 0xa87ae0, 'pj-haste': 0xffe066 };
 
 /** 首领技能小标签 */
 export function traitChipsHTML(ids?: string[]) {
@@ -102,7 +153,29 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   const fx = el.querySelector('.fx-layer') as HTMLElement;
   // 粒子层：爆炸、暴击、首领变身等大场面
   const parts = new ParticleLayer(fx.parentElement as HTMLElement, 40);
-  const pburst = (t: Element, k: Parameters<ParticleLayer['burst']>[2], n = 26) => { const p = rel(t); parts.burst(p.x, p.y, k, speed >= 4 ? Math.ceil(n / 2) : n); };
+  // WebGL 特效画布（PixiJS）：弹道、命中粒子、光圈、闪光；不可用时退回网页元素
+  const gl = new FxGL(fx.parentElement as HTMLElement, 6);
+  /** 特效太多时省略：WebGL 能画得多得多 */
+  const busy = (n: number) => (gl.ready ? gl.count > n * 10 : fx.childElementCount > n);
+  const pburst = (t: Element, k: Parameters<ParticleLayer['burst']>[2], n = 26) => {
+    const p = rel(t);
+    n = speed >= 4 ? Math.ceil(n / 2) : n;
+    if (!gl.ready) return parts.burst(p.x, p.y, k, n);
+    if (reduced) return;
+    // 和原来的粒子层一样：向四周炸开、受重力下落（治疗向上飘），用三个关键帧近似抛物线
+    const pal = BURST_PAL[k];
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const v = (k === 'explode' ? 140 : 80) * (0.4 + Math.random());
+      const vx = Math.cos(a) * v, vy = Math.sin(a) * v - 30, g = k === 'heal' ? -60 : 160;
+      const T = 0.5 + Math.random() * 0.5;
+      const at = (q: number) => ({ x: vx * T * q, y: vy * T * q + 0.5 * g * (T * q) ** 2 });
+      const size = 1.5 + Math.random() * 2.5;
+      gl.emit({ tex: 'spark', tint: pal[i % pal.length], w: size * 2 * 2.6, add: true, x: p.x, y: p.y, ease: 'linear', dur: T * 1000,
+        keys: [{ ...at(0) }, { ...at(0.5), s: 0.7, o: 0.8 }, { ...at(1), s: 0.4, o: 0 }] });
+    }
+    if (k === 'explode') gl.emit({ tex: 'ring', tint: 0xffcf7a, w: 74, add: true, x: p.x, y: p.y, keys: [{ s: 0.3 }, { s: 1.8, o: 0 }], dur: 450 });
+  };
   const timeEl = el.querySelector('.b-time') as HTMLElement;
   const tiles: [Map<number, HTMLElement>, Map<number, HTMLElement>] = [new Map(), new Map()];
   el.querySelectorAll<HTMLElement>('.tile').forEach((t) => tiles[Number(t.dataset.side) as Side].set(Number(t.dataset.uid), t));
@@ -233,68 +306,74 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   /** 飞行物：按种类有不同造型，朝飞行方向旋转，飞行途中留下拖尾粒子 */
   const TRAIL: Record<string, string> = { 'pj-burn': 'ember-trail', 'pj-poison': 'drip', 'pj-freeze': 'frost-trail', 'pj-slow': 'slow-trail', 'pj-haste': 'wind-trail', 'pj-attack': '', 'pj-crit': '' };
   function projectile(from: Element, to: Element, cls: string, then?: () => void) {
-    if (reduced || speed >= 4 || fx.childElementCount > FX_MAX) {
+    if (reduced || speed >= 4 || busy(FX_MAX)) {
       then?.();
       return;
     }
     const a = rel(from), z = rel(to);
     const n = cls === 'pj-poison' ? 2 : 1;
     if (cls === 'pj-attack' || cls === 'pj-crit') trail(a, z, cls);
+    const dx = z.x - a.x, dy = z.y - a.y;
+    const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
+    const tcls = TRAIL[cls];
+    const fall = cls === 'pj-poison' ? 26 : cls === 'pj-burn' ? -16 : 0;
+    const land = () => { then?.(); impact(to, cls.replace('pj-', '')); };
     for (let i = 0; i < n; i++) {
+      const arc = cls === 'pj-poison' ? -46 - i * 16 : cls === 'pj-burn' ? -26 : 0;
+      // 弧线飞行时，中点的朝向偏上
+      const angMid = (Math.atan2(dy / 2 + arc, dx / 2) * 180) / Math.PI;
+      const dur = (cls === 'pj-burn' || cls === 'pj-poison' ? 480 : 360) / speed + i * 70;
+      const keys: FxKey[] = [
+        { r: angMid, s: 0.5, o: 0.9 },
+        { x: dx / 2, y: dy / 2 + arc, r: (angMid + ang) / 2, s: 1.15 },
+        { x: dx, y: dy, r: ang + (ang - angMid), s: 0.9, o: 0.9 },
+      ];
+      if (gl.ready) {
+        const m = PJ_GL[cls] ?? PJ_GL['pj-attack'];
+        // 弹道外面套一层光晕
+        if (m[4]) gl.emit({ tex: 'glow', tint: m[4], w: m[2] * 1.05, add: true, x: a.x, y: a.y, keys: keys.map((k) => ({ ...k, o: 0.4 })), dur, delay: i * 60, ease: 'flight' });
+        gl.emit({
+          tex: m[0], tint: m[1], w: m[2], add: m[3], x: a.x, y: a.y, keys, dur, delay: i * 60, ease: 'flight',
+          trail: tcls && !busy(FX_MAX / 2) ? (x, y) => part(x + rnd(-4, 4), y + rnd(-4, 4), 'trail ' + tcls, [{ s: 1, o: 0.9 }, { y: fall, s: 0.3, o: 0 }], 420) : undefined,
+          done: i === n - 1 ? land : undefined,
+        });
+        continue;
+      }
       const d = document.createElement('div');
       d.className = 'pj ' + cls;
       d.style.left = a.x + 'px';
       d.style.top = a.y + 'px';
       fx.appendChild(d);
-      const dx = z.x - a.x, dy = z.y - a.y;
-      const arc = cls === 'pj-poison' ? -46 - i * 16 : cls === 'pj-burn' ? -26 : 0;
-      // 弧线飞行时，中点的朝向偏上
-      const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
-      const angMid = (Math.atan2(dy / 2 + arc, dx / 2) * 180) / Math.PI;
-      const dur = (cls === 'pj-burn' || cls === 'pj-poison' ? 480 : 360) / speed + i * 70;
-      const anim = d.animate(
-        [
-          { transform: `translate(-50%,-50%) rotate(${angMid}deg) scale(.5)`, opacity: 0.9 },
-          { transform: `translate(calc(-50% + ${dx / 2}px), calc(-50% + ${dy / 2 + arc}px)) rotate(${(angMid + ang) / 2}deg) scale(1.15)`, opacity: 1 },
-          { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) rotate(${ang + (ang - angMid)}deg) scale(.9)`, opacity: 0.9 },
-        ],
-        { duration: dur, easing: 'cubic-bezier(.4,.1,.7,1)', delay: i * 60 },
-      );
-      // 拖尾：飞行中每隔一小段时间，在当前位置留下一颗粒子
-      const tcls = TRAIL[cls];
-      // 拖尾只在特效不多时才画；位置按飞行进度计算（不读取布局，避免卡顿）
+      const anim = d.animate(keys.map(cssKey), { duration: dur, easing: 'cubic-bezier(.4,.1,.7,1)', delay: i * 60 });
+      // 拖尾：飞行中每隔一小段时间，在当前位置留下一颗粒子（位置按飞行进度计算，不读取布局）
       if (tcls && fx.childElementCount < FX_MAX / 3) {
         const t0 = performance.now() + i * 60;
         const timer = setInterval(() => {
           const q = (performance.now() - t0) / dur;
           if (q <= 0 || q >= 1) return;
-          // 两段折线：起点 → 弧顶 → 终点
           const mx = dx / 2, my = dy / 2 + arc;
           const x = a.x + (q < 0.5 ? mx * q * 2 : mx + (dx - mx) * (q - 0.5) * 2);
           const y = a.y + (q < 0.5 ? my * q * 2 : my + (dy - my) * (q - 0.5) * 2);
-          const fall = cls === 'pj-poison' ? 26 : cls === 'pj-burn' ? -16 : 0;
-          part(x + rnd(-4, 4), y + rnd(-4, 4), 'trail ' + tcls, [
-            { transform: 'translate(-50%,-50%) scale(1)', opacity: 0.9 },
-            { transform: `translate(-50%, calc(-50% + ${fall}px)) scale(.3)`, opacity: 0 },
-          ], 420);
+          part(x + rnd(-4, 4), y + rnd(-4, 4), 'trail ' + tcls, [{ s: 1, o: 0.9 }, { y: fall, s: 0.3, o: 0 }], 420);
         }, 34);
-        anim.onfinish = () => clearInterval(timer);
-        anim.addEventListener('cancel', () => clearInterval(timer));
         anim.finished.then(() => clearInterval(timer), () => clearInterval(timer));
       }
       anim.addEventListener('finish', () => {
         d.remove();
-        if (i === n - 1) {
-          then?.();
-          impact(to, cls.replace('pj-', ''));
-        }
+        if (i === n - 1) land();
       });
     }
   }
 
   function burst(target: Element, cls: string) {
-    if (reduced || speed >= 4 || fx.childElementCount > FX_MAX) return;
+    if (reduced || speed >= 4 || busy(FX_MAX)) return;
     const p = rel(target);
+    if (gl.ready) {
+      const c = BURST_GL[cls] ?? 0xffe0a0;
+      gl.emit({ tex: 'ring', tint: c, w: 54, add: true, x: p.x, y: p.y, keys: [{ s: 0.3 }, { s: 1.6, o: 0 }], dur: 380 });
+      if (cls === 'pj-poison' || cls === 'pj-burn' || cls === 'pj-shield') gl.emit({ tex: 'glow', tint: c, w: 44, add: true, x: p.x, y: p.y, keys: [{ s: 0.3, o: 0.7 }, { s: 1.5, o: 0 }], dur: 380 });
+      return;
+    }
     const d = document.createElement('div');
     d.className = 'burst ' + cls;
     d.style.left = p.x + 'px';
@@ -355,19 +434,20 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
 
   /** 攻击弹道的拖尾残影 */
   function trail(a: { x: number; y: number }, z: { x: number; y: number }, cls: string) {
+    const keysOf = (i: number): FxKey[] => [{ s: 0.5, o: 0.5 / i }, { x: z.x - a.x, y: z.y - a.y, s: 0.4, o: 0 }];
+    const ang = (Math.atan2(z.y - a.y, z.x - a.x) * 180) / Math.PI;
     for (let i = 1; i <= 2; i++) {
+      if (gl.ready) {
+        const m = PJ_GL[cls] ?? PJ_GL['pj-attack'];
+        gl.emit({ tex: m[0], tint: m[1], w: m[2], add: true, x: a.x, y: a.y, keys: keysOf(i).map((k) => ({ ...k, r: ang })), dur: 320 / speed, delay: (i * 45) / speed, ease: 'flight' });
+        continue;
+      }
       const d = document.createElement('div');
       d.className = 'pj ' + cls + ' pj-ghost';
       d.style.left = a.x + 'px';
       d.style.top = a.y + 'px';
       fx.appendChild(d);
-      d.animate(
-        [
-          { transform: 'translate(-50%,-50%) scale(.5)', opacity: 0.5 / i },
-          { transform: `translate(calc(-50% + ${z.x - a.x}px), calc(-50% + ${z.y - a.y}px)) scale(.4)`, opacity: 0 },
-        ],
-        { duration: 320 / speed, delay: (i * 45) / speed, easing: 'ease-in' },
-      ).onfinish = () => d.remove();
+      d.animate(keysOf(i).map(cssKey), { duration: 320 / speed, delay: (i * 45) / speed, easing: 'ease-in' }).onfinish = () => d.remove();
     }
   }
 
@@ -404,16 +484,24 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
 
   // ───────── 命中特效：按种类生成粒子 ─────────
   const rnd = (a: number, b: number) => a + Math.random() * (b - a);
-  function part(x: number, y: number, cls: string, frames: Keyframe[], dur: number, delay = 0) {
+  function part(x: number, y: number, cls: string, keys: FxKey[], dur: number, delay = 0) {
+    const k = Math.min(speed, 2);
+    const m = gl.ready ? PART_GL[cls] : undefined;
+    if (m) {
+      gl.emit({ tex: m[0], tint: m[1], w: m[2], add: m[3], x, y, keys, dur: dur / k, delay: delay / k });
+      return;
+    }
     const d = document.createElement('div');
     d.className = 'pt ' + cls;
     d.style.left = x + 'px';
     d.style.top = y + 'px';
     fx.appendChild(d);
-    d.animate(frames, { duration: dur / Math.min(speed, 2), delay: delay / Math.min(speed, 2), easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'both' }).onfinish = () => d.remove();
+    d.animate(keys.map(cssKey), { duration: dur / k, delay: delay / k, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'both' }).onfinish = () => d.remove();
   }
   function flash(color: string) {
     if (reduced) return;
+    const m = color.match(/(\d+),\s*(\d+),\s*(\d+)/);
+    if (m && gl.flash((Number(m[1]) << 16) | (Number(m[2]) << 8) | Number(m[3]), 0.5, 260)) return;
     const d = document.createElement('div');
     d.className = 'screen-flash';
     d.style.background = color;
@@ -421,29 +509,22 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     d.animate([{ opacity: 0.55 }, { opacity: 0 }], { duration: 260 }).onfinish = () => d.remove();
   }
   function impact(target: Element, kind: string, big = false) {
-    if (reduced || speed >= 4 || fx.childElementCount > 140) return burst(target, 'pj-' + kind);
+    if (reduced || speed >= 4 || busy(140)) return burst(target, 'pj-' + kind);
     const { x, y } = rel(target);
     const spray = (n: number, cls: string, dist: [number, number], size: [number, number], dur: number, up = 0) => {
       for (let i = 0; i < n; i++) {
         const a = rnd(0, Math.PI * 2), r = rnd(dist[0], dist[1]), sc = rnd(size[0], size[1]);
-        part(x, y, cls, [
-          { transform: `translate(-50%,-50%) scale(${sc})`, opacity: 1 },
-          { transform: `translate(calc(-50% + ${Math.cos(a) * r}px), calc(-50% + ${Math.sin(a) * r - up}px)) scale(${sc * 0.3})`, opacity: 0 },
-        ], dur + rnd(-60, 80), rnd(0, 60));
+        part(x, y, cls, [{ s: sc }, { x: Math.cos(a) * r, y: Math.sin(a) * r - up, s: sc * 0.3, o: 0 }], dur + rnd(-60, 80), rnd(0, 60));
       }
     };
-    const ring = (cls: string, to = 2.2, dur = 420) => part(x, y, cls, [{ transform: 'translate(-50%,-50%) scale(.2)', opacity: 1 }, { transform: `translate(-50%,-50%) scale(${to})`, opacity: 0 }], dur);
+    const ring = (cls: string, to = 2.2, dur = 420) => part(x, y, cls, [{ s: 0.2 }, { s: to, o: 0 }], dur);
     switch (kind) {
       case 'attack':
       case 'crit': {
         const n = kind === 'crit' || big ? 3 : 2;
         for (let i = 0; i < n; i++) {
           const ang = -35 + i * (70 / Math.max(1, n - 1)) + rnd(-8, 8);
-          part(x, y, 'slash' + (kind === 'crit' ? ' crit' : ''), [
-            { transform: `translate(-50%,-50%) rotate(${ang}deg) scaleX(0)`, opacity: 1 },
-            { transform: `translate(-50%,-50%) rotate(${ang}deg) scaleX(1.1)`, opacity: 1, offset: 0.35 },
-            { transform: `translate(-50%,-50%) rotate(${ang}deg) scaleX(1.3)`, opacity: 0 },
-          ], 360, i * 50);
+          part(x, y, 'slash' + (kind === 'crit' ? ' crit' : ''), [{ r: ang, sx: 0, sy: 1 }, { r: ang, sx: 1.1, sy: 1, at: 0.35 }, { r: ang, sx: 1.3, sy: 1, o: 0 }], 360, i * 50);
         }
         spray(kind === 'crit' ? 16 : 8, 'spark' + (kind === 'crit' ? ' gold' : ''), [24, kind === 'crit' ? 70 : 44], [0.6, 1.2], 420);
         if (kind === 'crit') { ring('ring gold', 2.8, 480); flash('rgba(255,236,170,.9)'); shake(); }
@@ -451,16 +532,10 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       }
       case 'poison':
         ring('ring green', 1.8, 500);
-        for (let i = 0; i < 7; i++) part(x + rnd(-22, 22), y + rnd(-6, 10), 'bubble', [
-          { transform: `translate(-50%,-50%) scale(${rnd(0.4, 1)})`, opacity: 0.95 },
-          { transform: `translate(-50%, calc(-50% - ${rnd(30, 60)}px)) scale(${rnd(1, 1.6)})`, opacity: 0 },
-        ], 700, i * 50);
+        for (let i = 0; i < 7; i++) part(x + rnd(-22, 22), y + rnd(-6, 10), 'bubble', [{ s: rnd(0.4, 1), o: 0.95 }, { y: -rnd(30, 60), s: rnd(1, 1.6), o: 0 }], 700, i * 50);
         break;
       case 'burn':
-        for (let i = 0; i < 9; i++) part(x + rnd(-24, 24), y + rnd(-4, 12), 'flame', [
-          { transform: `translate(-50%,-50%) scale(${rnd(0.6, 1.2)})`, opacity: 1 },
-          { transform: `translate(calc(-50% + ${rnd(-10, 10)}px), calc(-50% - ${rnd(36, 70)}px)) scale(.2)`, opacity: 0 },
-        ], 650, i * 35);
+        for (let i = 0; i < 9; i++) part(x + rnd(-24, 24), y + rnd(-4, 12), 'flame', [{ s: rnd(0.6, 1.2) }, { x: rnd(-10, 10), y: -rnd(36, 70), s: 0.2, o: 0 }], 650, i * 35);
         spray(6, 'spark ember', [20, 50], [0.5, 1], 600, 30);
         break;
       case 'detonate':
@@ -475,29 +550,18 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         spray(10, 'shard', [26, 60], [0.7, 1.3], 520);
         break;
       case 'slow':
-        part(x, y, 'vortex', [{ transform: 'translate(-50%,-50%) scale(.4) rotate(0)', opacity: 1 }, { transform: 'translate(-50%,-50%) scale(1.6) rotate(540deg)', opacity: 0 }], 700);
+        part(x, y, 'vortex', [{ s: 0.4, r: 0 }, { s: 1.6, r: 540, o: 0 }], 700);
         break;
       case 'haste':
-        for (let i = 0; i < 6; i++) part(x + rnd(-18, 18), y + 18, 'streak', [
-          { transform: 'translate(-50%,-50%) scaleY(.2)', opacity: 1 },
-          { transform: `translate(-50%, calc(-50% - ${rnd(36, 60)}px)) scaleY(1.4)`, opacity: 0 },
-        ], 460, i * 40);
+        for (let i = 0; i < 6; i++) part(x + rnd(-18, 18), y + 18, 'streak', [{ sx: 1, sy: 0.2 }, { y: -rnd(36, 60), sx: 1, sy: 1.4, o: 0 }], 460, i * 40);
         break;
       case 'heal':
       case 'regen':
         ring('ring heal', 1.8, 520);
-        for (let i = 0; i < 6; i++) part(x + rnd(-26, 26), y + rnd(-4, 14), 'plus', [
-          { transform: 'translate(-50%,-50%) scale(.5)', opacity: 0 },
-          { transform: 'translate(-50%, calc(-50% - 14px)) scale(1.1)', opacity: 1, offset: 0.3 },
-          { transform: `translate(-50%, calc(-50% - ${rnd(40, 64)}px)) scale(.8)`, opacity: 0 },
-        ], 800, i * 70);
+        for (let i = 0; i < 6; i++) part(x + rnd(-26, 26), y + rnd(-4, 14), 'plus', [{ s: 0.5, o: 0 }, { y: -14, s: 1.1, at: 0.3 }, { y: -rnd(40, 64), s: 0.8, o: 0 }], 800, i * 70);
         break;
       case 'shield':
-        part(x, y, 'dome', [
-          { transform: 'translate(-50%,-50%) scale(.3)', opacity: 0 },
-          { transform: 'translate(-50%,-50%) scale(1.05)', opacity: 1, offset: 0.35 },
-          { transform: 'translate(-50%,-50%) scale(1.25)', opacity: 0 },
-        ], 700);
+        part(x, y, 'dome', [{ s: 0.3, o: 0 }, { s: 1.05, at: 0.35 }, { s: 1.25, o: 0 }], 700);
         break;
       default:
         burst(target, 'pj-' + kind);
@@ -954,6 +1018,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   return () => {
     done = true;
     parts.destroy();
+    gl.destroy();
     audio.stopVoice();
     cancelAnimationFrame(raf);
   };

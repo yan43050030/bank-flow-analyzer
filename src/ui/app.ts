@@ -25,6 +25,7 @@ import { addMemo, mountAiStudio } from './aiStudio';
 import { mountTales } from './tales';
 import { installPeek } from './peek';
 import { ParticleLayer, type Weather } from './particles';
+import { fxGLOn } from './fxGL';
 import { TALENTS, applyTalents, lampOilFor } from '../data/talents';
 import { decodeHall, gearCardHTML, hallCode, hallHTML, newTowerMeta, packLimit, startFloors, sweep, todayKey, towerSetupHTML, towerStashHTML, towerTalentsHTML, type TowerMeta } from './towerHub';
 import { TOWER_TALENT_MAP } from '../data/towerTalents';
@@ -1867,6 +1868,7 @@ export class App {
               ${row('music-menu', UI_ICON.music, '背景音乐', this.meta.music ? '内置音乐 · 点这里选曲' : '已关闭 · 可以边用音乐 App 听歌', `<span class="set-val">${this.meta.music ? '开' : '关'}</span><i class="set-arrow">›</i>`)}
               ${row('toggle-sfx', this.meta.sfx ? UI_ICON.speaker : UI_ICON.speakerOff, '音效', '攻击、合成、金币等声音', sw(this.meta.sfx))}
               ${row('toggle-awake', UI_ICON.flame, '屏幕常亮', '玩游戏时手机不自动熄屏', sw(this.meta.awake !== false))}
+              ${row('toggle-glfx', UI_ICON.flame, 'GPU 战斗特效', '用显卡（WebGL）画弹道和粒子；手机上反而卡时可以关掉', sw(fxGLOn()))}
               ${row('toggle-voice', this.meta.voice !== false ? UI_ICON.speaker : UI_ICON.speakerOff, '语音', '剧情对白、主角战斗台词', sw(this.meta.voice !== false))}
             </div>
             <div class="set-group"><div class="set-title">游戏</div>
@@ -2013,6 +2015,9 @@ export class App {
         saveMeta(this.meta);
         this.closeModal();
         return this.toast('已清除 API Key');
+      case 'toggle-glfx':
+        try { localStorage.setItem('hdqx-fx', fxGLOn() ? 'dom' : 'gl'); } catch { /* 无存储 */ }
+        return this.act(g && this.root.querySelector('.game') ? 'menu' : 'settings', el);
       case 'toggle-awake':
         this.meta.awake = this.meta.awake === false;
         setKeepAwake(this.meta.awake);
