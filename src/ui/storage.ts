@@ -90,6 +90,8 @@ export interface Meta {
   /** 是否启用天赋加成（默认启用） */
   useTalents?: boolean;
   championFight?: boolean;
+  /** 故事模式二周目章节规则（默认开） */
+  storyRemix?: boolean;
   /** 背景音乐选曲：'shuffle' 或曲目 id */
   musicPrefs?: { calm: string; battle: string };
 }

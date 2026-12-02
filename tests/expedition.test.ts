@@ -68,3 +68,20 @@ describe('高塔名人堂', () => {
     expect(decodeHall('乱码')).toBeNull();
   });
 });
+
+describe('区规则 / 章节规则', () => {
+  it('毒沼区敌人带剧毒开局，熔岩区敌人不怕火', () => {
+    const g = Game.newRun('keeper', 61, { mode: 'tower', tower: start() });
+    g.s.segment = 24;
+    const b = g.towerBoss().loadout;
+    expect(b.effects.some((e) => (e.startEnemyPoison ?? 0) > 0)).toBe(true);
+    g.s.segment = 14; g.s.floorBoss = undefined;
+    expect(g.towerBoss().loadout.traits).toContain('emberHide');
+  });
+  it('故事二周目每章有章节规则', () => {
+    const g = Game.newRun('keeper', 62, { mode: 'story', remix: true });
+    expect(g.s.chapterRules?.length).toBe(g.chapters.length);
+    expect(g.chapterRule).toBeTruthy();
+    expect(Game.newRun('keeper', 62, { mode: 'story' }).chapterRule).toBeUndefined();
+  });
+});

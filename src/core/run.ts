@@ -20,6 +20,7 @@ import { arenaLoadout, type AiChallenge } from './aiChallenge';
 import { gearEffects, gearName as GEAR_NAME, gearSlotsFor, rollGear, type Gear } from './gear';
 import { TOWER_FLOORS, isZoneBoss, zoneOf, zoneIndex as zoneIdxOf } from '../data/towerZones';
 import { MASTERY_PCT, masteryLevel } from '../data/towerTalents';
+import { CHAPTER_RULES, CHAPTER_RULE_MAP, type ChapterRule } from '../data/chapterRules';
 import { AFFIX_KINDS, QUALITY_PRICE, unitMaxLv, unitXpNeed, affixScore, rollAffixValue, rollAffixes, rollQuality as rollQual, type Affix, type Quality } from './affix';
 
 export type NodeType = 'wild' | 'elite' | 'shop' | 'enchanter' | 'event' | 'training' | 'treasure' | 'arena' | 'boss' | 'duel' | 'forge';
@@ -53,7 +54,7 @@ export const BASE_RELIC_SLOTS = 6;
 /** 神秘旅人的特价（商店里稀有伙伴 5 金起） */
 export const TRAVELER_PRICE = 4;
 /** 塔主生成规则的版本：数值曲线改了就加 1，旧存档里预先生成的塔主会重新生成 */
-export const TOWER_BOSS_VER = 3;
+export const TOWER_BOSS_VER = 4;
 /** 升华石：精英掉落几率、商店价格、商店额外出现几率 */
 export const STONE = { eliteChance: 0.5, price: 10, shopChance: 0.15 };
 /** 每个等级最多带几件（普通不限） */
@@ -133,6 +134,8 @@ export interface RunOptions {
   custom?: AiChallenge;
   /** 高塔远征：跨局的成长带进这一局 */
   tower?: TowerStart;
+  /** 故事模式二周目：每章随机章节规则 */
+  remix?: boolean;
 }
 
 /** 进塔时带进来的东西（来自存档里的高塔成长） */
@@ -234,6 +237,8 @@ export interface RunState {
   stones?: number;
   /** 不需要升华石（对战模式、电脑对手） */
   freeAscend?: boolean;
+  /** 故事模式二周目：每章的章节规则（章节下标 → 规则 id） */
+  chapterRules?: string[];
   /** 经典模式冠军安排：final 只在最后一座 / twin 第 4 座一支较弱的 + 最后一座 / gauntlet 最后一座两支车轮战 */
   champPlan?: 'final' | 'twin' | 'gauntlet';
   /** 本章是否已在商店出过升华石 */
@@ -409,6 +414,7 @@ export class Game {
     g.genOptions();
     if (opts.blessing) BLESSING_MAP[opts.blessing]?.apply(g);
     if (s.mode === 'story' && opts.story?.length) s.story = opts.story;
+    if (s.mode === 'story' && opts.remix) s.chapterRules = g.chapters.map(() => g.rng.pick(CHAPTER_RULES).id);
     if (s.mode === 'story') s.phase = { kind: 'story', scenes: [g.chapters[0].id + ':intro'], idx: 0, next: 'map' };
     if (opts.custom) {
       // AI 挑战：套用开局规则，擂台对手用设计好的阵容
@@ -604,7 +610,7 @@ export class Game {
       img: 'hero_' + h.id,
       maxHp: this.maxHp,
       board: this.s.board.map((p) => this.battleUnit(p)),
-      effects: [h.effect, ...(this.s.level >= 5 ? [h.lv5Effect] : []), ...this.s.relics.map((id) => this.relicEffect(id)), ...(this.s.nextFx ? [this.s.nextFx] : []), ...(this.s.blessFx ? [this.s.blessFx] : [])],
+      effects: [h.effect, ...(this.s.level >= 5 ? [h.lv5Effect] : []), ...this.s.relics.map((id) => this.relicEffect(id)), ...(this.s.nextFx ? [this.s.nextFx] : []), ...(this.s.blessFx ? [this.s.blessFx] : []), ...(this.chapterRule?.meFx ? [this.chapterRule.meFx] : [])],
       relicIds: [...this.s.relics],
       relicLv: { ...(this.s.relicLv ?? {}) },
       cells: [...this.s.cells],
@@ -1182,6 +1188,13 @@ export class Game {
     const ph = this.s.phase;
     if (ph.kind === 'battle' && ph.node !== 'duel') {
       this.applyAdjust(ph.enemy);
+      // 章节规则：敌人技能 / 效果 / 生命
+      const cr = this.chapterRule;
+      if (cr) for (const lo of [ph.enemy, ...(ph.enemy.phase2 ? [ph.enemy.phase2] : [])]) {
+        if (cr.trait && !(lo.traits ?? []).includes(cr.trait)) lo.traits = [...(lo.traits ?? []), cr.trait];
+        if (cr.foeFx) lo.effects = [...lo.effects, cr.foeFx];
+        if (cr.foeHp) lo.maxHp = Math.round(lo.maxHp * cr.foeHp);
+      }
       if (this.s.pact) {
         ph.enemy.maxHp = Math.round(ph.enemy.maxHp * 1.25);
         if (ph.enemy.phase2) ph.enemy.phase2.maxHp = Math.round(ph.enemy.phase2.maxHp * 1.25);
@@ -1191,7 +1204,13 @@ export class Game {
 
   /** 故事模式金币倍率（路程长、金币容易过剩；困难以上本来就紧，不打折） */
   get storyGoldMul(): number {
-    return this.isStory && (this.s.difficulty === 'easy' || this.s.difficulty === 'normal') ? CONFIG.economy.storyGoldMul : 1;
+    return (this.isStory && (this.s.difficulty === 'easy' || this.s.difficulty === 'normal') ? CONFIG.economy.storyGoldMul : 1) * (this.chapterRule?.gold ?? 1);
+  }
+
+  /** 当前章节规则（故事模式二周目） */
+  get chapterRule(): ChapterRule | undefined {
+    if (!this.isStory || !this.s.chapterRules) return undefined;
+    return CHAPTER_RULE_MAP[this.s.chapterRules[this.chapters.indexOf(this.chapter)]];
   }
 
   /** 局内难度微调：敌人生命 +hp%、所有效果 +atk%（之后的每场战斗都生效） */
@@ -1433,6 +1452,7 @@ export class Game {
     // 10 层起，塔主额外带一个克制你主力打法的技能
     if (f >= 10) { const c = this.counterTrait(spec.loadout.traits); if (c) spec.loadout.traits.push(c); }
     if (spec.loadout.phase2) spec.loadout.phase2.traits = [...spec.loadout.traits];
+    this.applyZoneRule(spec.loadout);
     this.s.floorBoss = { floor: this.floor, enemy: spec.loadout, level: spec.level, v: TOWER_BOSS_VER };
     return spec;
   }
@@ -1486,7 +1506,18 @@ export class Game {
         }
       }
     }
+    if (node !== 'arena') this.applyZoneRule(spec.loadout);
     return { loadout: spec.loadout, level: spec.level };
+  }
+
+  /** 高塔远征区规则：本区所有敌人都带这个技能 / 开战给你剧毒 */
+  private applyZoneRule(lo: Loadout) {
+    if (!this.s.tower) return;
+    const z = zoneOf(this.floor);
+    for (const x of [lo, ...(lo.phase2 ? [lo.phase2] : [])]) {
+      if (z.rule && !(x.traits ?? []).includes(z.rule)) x.traits = [...(x.traits ?? []), z.rule];
+    }
+    if (z.miasma) lo.effects = [...lo.effects, { startEnemyPoison: z.miasma + Math.max(0, Math.floor((this.floor - 21) / 3)) }];
   }
 
   /** 战斗结束后结算 */

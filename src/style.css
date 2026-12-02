@@ -2314,3 +2314,5 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .in-battle .tile.s2 .t-frame, .in-battle .tile.s3 .t-frame { animation: none !important; background-position: 150% 0, 0 0; }
 .in-battle .tile.ready .cdbar { animation: none !important; }
 .in-battle .tile { contain: layout paint; }
+.th-zone { margin: 4px 0 6px; padding: 5px 8px; border-radius: 8px; background: rgba(140, 90, 200, .18); font-size: 12px; line-height: 1.4; }
+.ch-rule { display: block; margin-top: 2px; font-size: 11px; color: #ffd9a0; font-weight: 400; }
