@@ -249,7 +249,7 @@ export function ratingHTML(defId: string, star: Star): string {
     const T = TYPE_INFO[r.type];
     const cls = r.verdict === '标准' ? 'ok' : r.verdict === '偏强' ? 'hi' : 'lo';
     const cr = CARD_RATINGS[defId];
-    const whole = cr ? `<div class="rt-whole"><b>整局评价：${cr.d >= 0.45 ? '强' : cr.d <= -0.45 ? '弱' : '标准'}</b> <small>带上它、优先凑它的整局，比同种族平均${cr.d >= 0 ? '多' : '少'}拿 ${Math.abs(cr.d).toFixed(1)} 座奖杯（困难经典，${cr.n} 局模拟）</small></div>` : '';
+    const whole = cr ? `<div class="rt-whole"><b>整局评价：${cr.d >= 0.6 ? '强' : cr.d <= -0.6 ? '弱' : '标准'}</b> <small>带上它、优先凑它的整局，${Math.abs(cr.d) < 0.1 ? '和平均差不多' : `比平均${cr.d >= 0 ? '多' : '少'}拿 ${Math.abs(cr.d).toFixed(1)} 座奖杯`}（困难经典，${cr.n} 局模拟）</small></div>` : '';
     return `${whole}<div class="dt-rate"><b>单卡强度 ${r.score}</b><small>（每秒伤害当量 ${r.raw} × ${STYLE_NAME[styleOf(def)] ?? ''}流派系数 ${r.syn}）</small> <span class="rt-type" title="${esc(T.note)}">${T.icon} ${T.name}</span>${r.peak !== undefined ? ` <span class="rt-peak">${r.type === 'cross' ? '成长后' : '长战斗'} ${r.peak}</span>` : ''}<div class="rt-sub">${r.price} 金 · 每金 ${r.perGold}（目标 ${r.target}）<span class="rt-v ${cls}">${r.verdict}</span></div></div>`;
   } catch {
     return '';

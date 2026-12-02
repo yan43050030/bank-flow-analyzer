@@ -175,7 +175,7 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'alchemy_lizard', name: '炼金蜥', icon: '⚗️', art: 'salamander', race: 'dragon', size: 's', orient: 'h', tier: 2, cd: 6, styles: ['mixed', 'poison', 'burn'],
-    actions: [{ kind: 'poison', value: 1 }, { kind: 'burn', value: 4 }],
+    actions: [{ kind: 'poison', value: 1 }, { kind: 'burn', value: 3 }],
     flavor: '舌头一舔，毒和火一起送进伤口。',
   },
   {
@@ -214,8 +214,8 @@ export const PARTNERS: PartnerDef[] = [
     flavor: '每隔几秒拧一圈发条，顺手也给同伴拧一圈。',
   },
   {
-    id: 'chrono_cog', name: '时之齿轮', icon: '⏱️', art: 'clockwork', race: 'mech', size: 's', orient: 'h', tier: 1, cd: 8, styles: ['tempo'],
-    actions: [{ kind: 'haste', value: 2, sel: 'row' }],
+    id: 'chrono_cog', name: '时之齿轮', icon: '⏱️', art: 'clockwork', race: 'mech', size: 's', orient: 'h', tier: 1, cd: 7, styles: ['tempo'],
+    actions: [{ kind: 'haste', value: 2.5, sel: 'row' }],
     flavor: '整排的伙伴都踩着它的节拍前进。',
   },
   {
@@ -351,7 +351,7 @@ export const PARTNERS: PartnerDef[] = [
     flavor: '鬃毛一抖就是一片火星，撞上来的时候连带着烧。',
   },
   {
-    id: 'spark_wisp', name: '火花灵', icon: '✨', art: 'fire-ring', race: 'spirit', size: 's', orient: 'h', tier: 1, cd: 4, styles: ['burn', 'tempo'],
+    id: 'spark_wisp', name: '火花灵', icon: '✨', art: 'fire-ring', race: 'spirit', size: 's', orient: 'h', tier: 1, cd: 4.5, styles: ['burn', 'tempo'],
     actions: [{ kind: 'burn', value: 2, hits: 2 }],
     flavor: '一闪一闪的小火苗，跳到哪里，哪里就冒烟。',
   },
@@ -466,7 +466,7 @@ export const PARTNERS: PartnerDef[] = [
     flavor: '花瓣上的晨露滴进伤口，伤口会慢慢愈合。',
   },
   {
-    id: 'sunflower', name: '向日葵', icon: '🌻', art: 'sunflower', race: 'plant', size: 's', orient: 'h', tier: 2, cd: 6, styles: ['regen'],
+    id: 'sunflower', name: '向日葵', icon: '🌻', art: 'sunflower', race: 'plant', size: 's', orient: 'h', tier: 2, cd: 6.5, styles: ['regen'],
     actions: [{ kind: 'regen', value: 6 }],
     triggers: [{ on: 'selfActivate', buffs: [{ stat: 'regen', amount: 1, target: 'raceAllies', raceFilter: 'plant' }, { stat: 'attack', amount: 1, target: 'raceAllies', raceFilter: 'plant' }] }],
     flavor: '把阳光分给每一株植物同伴。',
@@ -500,14 +500,14 @@ export const PARTNERS: PartnerDef[] = [
     flavor: '一缕寒气，悄悄冻住敌人的关节。',
   },
   {
-    id: 'jellyfish', name: '冰霜水母', icon: '🪼', art: 'jellyfish', race: 'spirit', size: 'm', orient: 'v', tier: 2, cd: 6, styles: ['tempo'],
+    id: 'jellyfish', name: '冰霜水母', icon: '🪼', art: 'jellyfish', race: 'spirit', size: 'm', orient: 'v', tier: 2, cd: 5.5, styles: ['tempo'],
     actions: [{ kind: 'freeze', value: 3.5, sel: 'random' }, { kind: 'slow', value: 2.5, sel: 'random' }],
     flavor: '触须碰到的东西，都会结上一层霜。',
   },
   {
     id: 'ice_fire_fox', name: '冰焰狐', icon: '🦊', art: 'fox', race: 'spirit', size: 's', orient: 'h', tier: 2, cd: 6, styles: ['mixed', 'tempo', 'burn'],
-    actions: [{ kind: 'freeze', value: 1, sel: 'random' }],
-    triggers: [{ on: 'enemyFrozen', actions: [{ kind: 'burn', value: 5 }] }],
+    actions: [{ kind: 'freeze', value: 1.5, sel: 'random' }],
+    triggers: [{ on: 'enemyFrozen', actions: [{ kind: 'burn', value: 6 }] }],
     flavor: '冰与火在它的尾巴上同时燃烧。敌人一被冻住，它就点火。',
   },
   {
@@ -522,7 +522,7 @@ export const PARTNERS: PartnerDef[] = [
     flavor: '一看到火就兴奋，身边的火越多，它点的火越大。',
   },
   {
-    id: 'shaman', name: '祭火萨满', icon: '🔥', art: 'fire-bowl', race: 'spirit', size: 's', orient: 'h', tier: 3, cd: 7, styles: ['burn'],
+    id: 'shaman', name: '祭火萨满', icon: '🔥', art: 'fire-bowl', race: 'spirit', size: 's', orient: 'h', tier: 3, cd: 8, styles: ['burn'],
     actions: [{ kind: 'burn', value: 4 }],
     triggers: [{ on: 'selfActivate', buffs: [{ stat: 'burn', amount: 2, target: 'kindAllies', kindFilter: 'burn' }] }],
     flavor: '每跳一次祭舞，所有火焰都烧得更旺。',
