@@ -53,7 +53,7 @@ export const BASE_RELIC_SLOTS = 6;
 /** 神秘旅人的特价（商店里稀有伙伴 5 金起） */
 export const TRAVELER_PRICE = 4;
 /** 塔主生成规则的版本：数值曲线改了就加 1，旧存档里预先生成的塔主会重新生成 */
-export const TOWER_BOSS_VER = 2;
+export const TOWER_BOSS_VER = 3;
 /** 升华石：精英掉落几率、商店价格、商店额外出现几率 */
 export const STONE = { eliteChance: 0.5, price: 10, shopChance: 0.15 };
 /** 每个等级最多带几件（普通不限） */
@@ -1458,7 +1458,7 @@ export class Game {
     const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias, hpMul: Math.pow(CONFIG.tower.hpGrowth, Math.max(0, this.s.segment - (CONFIG.tower.hpFrom - 1))) * (1 + (this.s.tower ? zoneIdxOf(this.floor) * CONFIG.tower.zoneHp : 0)) });
     {
       // 塔里的敌人也带品质和词条，越往上越好；守层者额外加一档
-      const boost = node === 'arena' ? 3 : node === 'elite' ? 1 : -2;
+      const boost = node === 'arena' ? Math.min(3, this.floor / 4) : node === 'elite' ? Math.min(1, this.floor / 8) : -2; // 前几层塔主别太早出史诗
       // 高塔威压：第 8 层以上，敌人所有效果越来越强（越往上涨得越快）
       const over = Math.max(0, this.s.segment - (CONFIG.tower.pressFrom - 1));
       const press = Math.round(over * CONFIG.tower.pressLinear + over * over * CONFIG.tower.pressQuad + (this.s.tower ? zoneIdxOf(this.floor) * CONFIG.tower.zonePress : 0));
