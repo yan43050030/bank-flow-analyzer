@@ -48,7 +48,7 @@ export const SYSTEM_PROMPT = `你在玩一款叫《荒灯棋匣》的自动战�
 【回复格式】只回复一个 JSON 对象，不要任何其他文字：
 {"actions":[...操作...],"say":"对人类玩家说的一句话（20 字以内，可以嘲讽、自信或懊恼，符合你扮演的主角）"}`;
 
-const partnerLine = (defId: string, star: number) => {
+export const partnerLine = (defId: string, star: number) => {
   const d = partnerDef(defId);
   const ds = describe(d, star as 1 | 2 | 3);
   return `${d.name}★${star}（${RACE_INFO[d.race].name}，${({ s: '小', m: '中', l: '大' } as Record<string, string>)[d.size]}型${d.size === 's' ? '' : d.orient === 'h' ? '横排' : '竖排'}，${ds.cd !== undefined ? `冷却 ${ds.cd}s` : '触发型'}）：${ds.lines.join('；')}`;

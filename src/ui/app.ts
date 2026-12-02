@@ -59,7 +59,8 @@ import { RULES_HTML, CREDITS_HTML } from './rules';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
 import { audio, TRACKS, type Sfx } from './audio';
 import { setKeepAwake, watchAppState } from './lifecycle';
-import { askDeepseek, askDeepseekWith, buildRaceState, buildState, parsePlan, parseRacePlan, RACE_PROMPT, testKey } from './deepseek';
+import { ADVISOR_PROMPT, buildAdvisorState } from './advisor';
+import { askDeepseek, askDeepseekChat, askDeepseekWith, buildRaceState, buildState, parsePlan, parseRacePlan, RACE_PROMPT, testKey } from './deepseek';
 import { IMAGES } from '../data/images';
 import { APP_VERSION, applyUpdate, checkUpdate, isNewer, latestVersion, RELEASES_URL, fmtBytes, isNative, markAppReady, rankMirrors, type UpdateInfo } from './updater';
 
@@ -1104,6 +1105,42 @@ export class App {
   }
 
   /** 背包 */
+  /** AI 参谋：对话记录（只在这一局里保留） */
+  private advisorLog: { game: Game | null; items: { q: string; a: string }[]; busy: boolean } = { game: null, items: [], busy: false };
+
+  private showAdvisor() {
+    const g = this.game!;
+    if (this.advisorLog.game !== g) this.advisorLog = { game: g, items: [], busy: false };
+    const log = this.advisorLog;
+    const fmt = (t: string) => esc(t).replace(/\n/g, '<br>');
+    this.modal(`<h3>AI 参谋</h3>
+      <p class="muted small">把当前局面（阵容、商店、秘宝、器物、本层塔主等）发给 DeepSeek，它只给建议，不会替你操作。每问一次消耗一点 DeepSeek 额度。</p>
+      <div class="adv-log">${log.items.map((x) => `<div class="adv-q">${esc(x.q || '分析当前局面')}</div><div class="adv-a">${fmt(x.a)}</div>`).join('') || '<p class="muted small">还没有问过。</p>'}${log.busy ? '<div class="adv-a busy">参谋正在看你的阵容……</div>' : ''}</div>
+      <div class="adv-ask"><button class="btn pri wide" data-act="advisor-ask" data-mode="auto"${log.busy ? ' disabled' : ''}>分析当前局面</button>
+      <textarea id="adv-q" rows="2" placeholder="也可以直接问，例如：这个塔主怎么打？要不要卖掉蟾蜍？"></textarea>
+      <button class="btn wide" data-act="advisor-ask" data-mode="free"${log.busy ? ' disabled' : ''}>提问</button></div>`);
+  }
+
+  private async askAdvisor(question: string) {
+    const g = this.game!;
+    const log = this.advisorLog;
+    if (log.busy || !this.meta.deepseekKey) return;
+    log.busy = true;
+    const q = question;
+    this.showAdvisor();
+    const msgs: { role: 'system' | 'user' | 'assistant'; content: string }[] = [{ role: 'system', content: ADVISOR_PROMPT }];
+    for (const x of log.items.slice(-3)) msgs.push({ role: 'user', content: x.q || '分析当前局面' }, { role: 'assistant', content: x.a });
+    msgs.push({ role: 'user', content: `当前局面：\n${buildAdvisorState(g)}\n\n${q || '请分析当前局面并给建议。'}` });
+    try {
+      const a = await askDeepseekChat(this.meta.deepseekKey, msgs, 60000, 900);
+      log.items.push({ q, a: a.trim() });
+    } catch (e) {
+      log.items.push({ q, a: '参谋没有回应：' + (e instanceof Error ? e.message : String(e)) });
+    }
+    log.busy = false;
+    if (this.game === g && this.root.querySelector('.adv-log')) this.showAdvisor();
+  }
+
   /** 高塔：背包里的器物 */
   private showGearBag() {
     const g = this.game!;
@@ -1831,6 +1868,7 @@ export class App {
               ${row('toggle-voice', this.meta.voice !== false ? UI_ICON.speaker : UI_ICON.speakerOff, '语音', '剧情对白、主角战斗台词', sw(this.meta.voice !== false))}
             </div>
             <div class="set-group"><div class="set-title">游戏</div>
+              ${inRun && !g!.s.vs ? row('advisor', UI_ICON.duel, 'AI 参谋', this.meta.deepseekKey ? '让 DeepSeek 看当前局面：买什么、怎么摆、器物和秘宝怎么配' : '需要先填写 DeepSeek API Key') : ''}
               ${inRun && !g!.s.vs ? row('adjust', UI_ICON.boss, '难度微调', g!.s.adjust && (g!.s.adjust.hp || g!.s.adjust.atk) ? `之后的敌人：生命 ${g!.s.adjust.hp >= 0 ? '+' : ''}${g!.s.adjust.hp}%、效果 ${g!.s.adjust.atk >= 0 ? '+' : ''}${g!.s.adjust.atk}%` : '觉得太简单 / 太难？直接调整剩下关卡的敌人，或问 DeepSeek') : ''}
               ${row('rules', UI_ICON.rules, '玩法说明', '规则、种族、附魔、模式')}
               ${row('replays', UI_ICON.replay, '战斗回放', '重看最近 10 场战斗')}
@@ -2105,6 +2143,14 @@ export class App {
         return this.showBag();
       case 'stones':
         return this.showStones();
+      case 'advisor':
+        if (!this.meta.deepseekKey) return this.act('deepseek', el);
+        return this.showAdvisor();
+      case 'advisor-ask': {
+        const q = ((this.root.querySelector('#adv-q') as HTMLTextAreaElement | null)?.value ?? '').trim();
+        void this.askAdvisor(el.dataset.mode === 'free' ? q : '');
+        return;
+      }
       case 'gear-bag':
         return this.showGearBag();
       case 'gear-pick': {

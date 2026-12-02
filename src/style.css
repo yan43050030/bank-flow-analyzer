@@ -2294,3 +2294,10 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .stage:has(.tower-shop) { overflow-y: auto; }
 .stage .shop.tower-shop .mcards { display: flex !important; flex-wrap: wrap; align-items: flex-start; }
 .stage .shop.tower-shop .mcards > * { flex: none; width: calc((100% - 16px) / 3); }
+/* AI 参谋 */
+.adv-log { display: flex; flex-direction: column; gap: 6px; max-height: 45vh; overflow-y: auto; margin: 6px 0; }
+.adv-q { align-self: flex-end; background: rgba(240, 181, 77, .2); border-radius: 10px 10px 2px 10px; padding: 4px 8px; font-size: 13px; }
+.adv-a { background: rgba(255, 255, 255, .07); border-radius: 10px 10px 10px 2px; padding: 6px 8px; font-size: 13px; line-height: 1.5; }
+.adv-a.busy { opacity: .7; font-style: italic; }
+.adv-ask { display: flex; flex-direction: column; gap: 6px; }
+.adv-ask textarea { width: 100%; box-sizing: border-box; background: #120e1c; color: var(--text, #eee); border: 1px solid #4a3d66; border-radius: 8px; padding: 6px; font-size: 13px; }
