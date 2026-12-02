@@ -49,13 +49,13 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'iron_wolf', name: '铁颚狼', icon: '🐺', art: 'wolf-head', race: 'beast', size: 'm', orient: 'h', tier: 1, cd: 7, styles: ['attack'],
-    actions: [{ kind: 'attack', value: 29 }],
+    actions: [{ kind: 'attack', value: 26 }],
     triggers: [{ on: 'battleStart', buffs: [{ stat: 'attack', amount: 3, target: 'self', perRace: 'beast' }] }],
     flavor: '狼群里的头狼，同伴越多，咬合越狠。',
   },
   {
     id: 'rage_boar', name: '狂怒野猪', icon: '🐗', art: 'boar', race: 'beast', size: 'm', orient: 'v', tier: 2, cd: 8, styles: ['attack', 'tempo'],
-    actions: [{ kind: 'attack', value: 58 }],
+    actions: [{ kind: 'attack', value: 53 }],
     triggers: [{ on: 'selfHasted', buffs: [{ stat: 'attack', amount: 6, target: 'self' }] }],
     flavor: '越催它跑得快，它就越生气。',
   },
@@ -73,13 +73,13 @@ export const PARTNERS: PartnerDef[] = [
   {
     id: 'whetsmith', name: '磨刀獾', icon: '⚒️', art: 'anvil', race: 'beast', size: 's', orient: 'h', tier: 2, styles: ['attack'],
     actions: [],
-    triggers: [{ on: 'battleStart', buffs: [{ stat: 'attack', amount: 5, target: 'adjacent', kindFilter: 'attack' }] }],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'attack', amount: 8, target: 'adjacent', kindFilter: 'attack' }] }],
     flavor: '一言不发地替身边的伙伴把爪子磨亮。',
   },
   {
     id: 'war_horn', name: '号角牦牛', icon: '📯', art: 'hunting-horn', race: 'beast', size: 's', orient: 'h', tier: 2, styles: ['tempo'],
     actions: [],
-    triggers: [{ on: 'battleStart', buffs: [{ stat: 'cdPct', amount: 12, target: 'row' }] }],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'cdPct', amount: 16, target: 'row' }] }],
     flavor: '一声长号，同一排的伙伴都跟着加快脚步。',
   },
   {
@@ -140,13 +140,13 @@ export const PARTNERS: PartnerDef[] = [
   // ═════════ 龙族 ═════════
   {
     id: 'red_whelp', name: '赤鳞幼龙', icon: '🐲', art: 'dragon-head', race: 'dragon', size: 's', orient: 'h', tier: 1, cd: 6, styles: ['attack'],
-    actions: [{ kind: 'attack', value: 15 }],
-    triggers: [{ on: 'selfActivate', buffs: [{ stat: 'attack', amount: 3, target: 'self' }] }],
+    actions: [{ kind: 'attack', value: 16 }],
+    triggers: [{ on: 'selfActivate', buffs: [{ stat: 'attack', amount: 4, target: 'self' }] }],
     flavor: '刚学会喷火的小龙，每打一次就更有自信。',
   },
   {
     id: 'dragon_egg', name: '龙蛋', icon: '🥚', art: 'dinosaur-egg', race: 'dragon', size: 's', orient: 'h', tier: 1, styles: ['attack'],
-    actions: [], expire: 8, deathSpawn: 'red_whelp',
+    actions: [], expire: 6, deathSpawn: 'red_whelp',
     triggers: [{ on: 'arenaWin', buffs: [{ stat: 'attack', amount: 3, target: 'self', permanent: true }] }],
     flavor: '蛋壳在战斗的热度里慢慢裂开。孵得越晚，孵出来越强。',
   },
@@ -179,8 +179,8 @@ export const PARTNERS: PartnerDef[] = [
     flavor: '舌头一舔，毒和火一起送进伤口。',
   },
   {
-    id: 'pyro_drake', name: '爆炎龙', icon: '💥', art: 'dragon-breath', race: 'dragon', size: 'm', orient: 'v', tier: 2, cd: 9, styles: ['burn'],
-    actions: [{ kind: 'burn', value: 6 }, { kind: 'detonate', value: 2 }],
+    id: 'pyro_drake', name: '爆炎龙', icon: '💥', art: 'dragon-breath', race: 'dragon', size: 'm', orient: 'v', tier: 2, cd: 8, styles: ['burn'],
+    actions: [{ kind: 'burn', value: 8 }, { kind: 'detonate', value: 3 }],
     flavor: '先点火，再把火一口气全部引爆。',
   },
   {
@@ -336,7 +336,7 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'scale_guard', name: '炎鳞守卫', icon: '🛡️', art: 'hydra', race: 'dragon', size: 'm', orient: 'v', tier: 2, cd: 8, styles: ['burn', 'mixed'],
-    actions: [{ kind: 'shield', value: 13 }, { kind: 'burn', value: 3 }],
+    actions: [{ kind: 'shield', value: 18 }, { kind: 'burn', value: 4 }],
     flavor: '鳞片烧得发红，挡住刀剑的同时把热浪推回去。',
   },
   {
@@ -347,7 +347,7 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'flame_boar', name: '焰鬃野猪', icon: '🐗', art: 'bear-head', race: 'beast', size: 'm', orient: 'h', tier: 2, cd: 7, styles: ['attack', 'burn'],
-    actions: [{ kind: 'attack', value: 45 }, { kind: 'burn', value: 8 }],
+    actions: [{ kind: 'attack', value: 40 }, { kind: 'burn', value: 7 }],
     flavor: '鬃毛一抖就是一片火星，撞上来的时候连带着烧。',
   },
   {
@@ -367,7 +367,7 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'venom_lily', name: '毒百合', icon: '🌺', art: 'rose', race: 'plant', size: 'm', orient: 'v', tier: 2, cd: 7, styles: ['poison', 'regen'],
-    actions: [{ kind: 'poison', value: 6 }, { kind: 'regen', value: 3 }],
+    actions: [{ kind: 'poison', value: 5 }, { kind: 'regen', value: 3 }],
     flavor: '花香让同伴精神一振，也让敌人头晕目眩。',
   },
   {
@@ -383,7 +383,7 @@ export const PARTNERS: PartnerDef[] = [
   // ───────── v0.24：攻击吸血 / 暴击、护甲恢复成长、抗控 ─────────
   {
     id: 'blood_wolf', name: '血牙狼', icon: '🐺', art: 'wolf-howl', race: 'beast', size: 'm', orient: 'h', tier: 2, cd: 7, styles: ['attack'],
-    actions: [{ kind: 'attack', value: 26 }], lifesteal: 20,
+    actions: [{ kind: 'attack', value: 26 }], lifesteal: 15,
     flavor: '咬得越深，主人的伤口愈合得越快。',
   },
   {
@@ -408,15 +408,15 @@ export const PARTNERS: PartnerDef[] = [
     flavor: '每长高一寸，主人就多一分底气。',
   },
   {
-    id: 'ward_totem', name: '镇灵图腾', icon: '🗿', art: 'crystal-ball', race: 'neutral', size: 's', orient: 'v', tier: 2, cd: 8, styles: ['mixed'],
-    actions: [{ kind: 'shield', value: 10 }], controlResist: 50,
+    id: 'ward_totem', name: '镇灵图腾', icon: '🗿', art: 'crystal-ball', race: 'neutral', size: 's', orient: 'v', tier: 2, cd: 7, styles: ['mixed'],
+    actions: [{ kind: 'shield', value: 16 }], controlResist: 50,
     flavor: '图腾立着的地方，寒气和迟滞都散得快。专克冰冻和减速。',
   },
   // ───────── v0.25：龙族第二打法（控制 / 攻击），燃烧被克制时也有出路 ─────────
   {
     id: 'ember_herald', name: '焰语龙使', icon: '📜', art: 'dragon-head', race: 'dragon', size: 's', orient: 'h', tier: 2, styles: ['tempo', 'burn'],
     actions: [],
-    triggers: [{ on: 'allyActivate', from: 'adjacent', fromKind: 'burn', actions: [{ kind: 'haste', value: 1.2, sel: 'adjacent' }] }],
+    triggers: [{ on: 'allyActivate', from: 'adjacent', fromKind: 'burn', actions: [{ kind: 'haste', value: 1.6, sel: 'adjacent' }] }],
     flavor: '火一点起来，它就吹响龙哨，催着身边的同伴快些出手。',
   },
   {
@@ -437,7 +437,7 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'pawn_imp', name: '当铺小鬼', icon: '👺', art: 'imp-laugh', race: 'neutral', size: 's', orient: 'h', tier: 2, price: 4, styles: ['mixed'],
-    actions: [], triggers: [{ on: 'sell', gold: 4, buffs: [{ stat: 'attack', amount: 1, target: 'allAllies', permanent: true }] }],
+    actions: [], triggers: [{ on: 'sell', gold: 6, buffs: [{ stat: 'attack', amount: 2, target: 'allAllies', permanent: true }] }],
     flavor: '把自己当掉换钱，顺手给每个同伴塞一点好处。',
   },
   {
@@ -452,7 +452,7 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'pebble_golem', name: '小石像', icon: '🗿', art: 'rock-golem', race: 'neutral', size: 'm', orient: 'v', tier: 1, price: 3, cd: 8, styles: ['attack'],
-    starMult: [1, 2.6, 6], actions: [{ kind: 'attack', value: 21 }],
+    starMult: [1, 2.6, 6], actions: [{ kind: 'attack', value: 25 }],
     flavor: '小时候是块会走路的石头，长大了是座会走路的山。',
   },
   {
@@ -467,7 +467,7 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'sunflower', name: '向日葵', icon: '🌻', art: 'sunflower', race: 'plant', size: 's', orient: 'h', tier: 2, cd: 6, styles: ['regen'],
-    actions: [{ kind: 'regen', value: 7 }],
+    actions: [{ kind: 'regen', value: 6 }],
     triggers: [{ on: 'selfActivate', buffs: [{ stat: 'regen', amount: 1, target: 'raceAllies', raceFilter: 'plant' }, { stat: 'attack', amount: 1, target: 'raceAllies', raceFilter: 'plant' }] }],
     flavor: '把阳光分给每一株植物同伴。',
   },
@@ -500,8 +500,8 @@ export const PARTNERS: PartnerDef[] = [
     flavor: '一缕寒气，悄悄冻住敌人的关节。',
   },
   {
-    id: 'jellyfish', name: '冰霜水母', icon: '🪼', art: 'jellyfish', race: 'spirit', size: 'm', orient: 'v', tier: 2, cd: 6.5, styles: ['tempo'],
-    actions: [{ kind: 'freeze', value: 3, sel: 'random' }, { kind: 'slow', value: 1.5, sel: 'random' }],
+    id: 'jellyfish', name: '冰霜水母', icon: '🪼', art: 'jellyfish', race: 'spirit', size: 'm', orient: 'v', tier: 2, cd: 6, styles: ['tempo'],
+    actions: [{ kind: 'freeze', value: 3.5, sel: 'random' }, { kind: 'slow', value: 2.5, sel: 'random' }],
     flavor: '触须碰到的东西，都会结上一层霜。',
   },
   {
@@ -563,7 +563,7 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'wander_medic', name: '行脚医师', icon: '🩹', art: 'healing', race: 'neutral', size: 'm', orient: 'v', tier: 1, cd: 7, styles: ['regen'],
-    actions: [{ kind: 'heal', value: 14 }], cureBurn: 4,
+    actions: [{ kind: 'heal', value: 20 }], cureBurn: 6,
     flavor: '走遍荒原的医师，药箱里总有一块湿布，专门扑火。',
   },
 ];
