@@ -1011,5 +1011,404 @@ export const COMMUNITY_CHAMPIONS: Champion[] = [
   "difficulty": "normal",
   "date": "2026-11-28",
   "builtin": true
- }
+ },
+{
+ "id": "community-new-0",
+ "name": "【地狱】炼毒师·荆棘时龙",
+ "heroId": "alchemist",
+ "level": 12,
+ "board": [
+  {
+   "uid": 19,
+   "defId": "seed_sage",
+   "star": 3,
+   "r": 2,
+   "c": 0
+  },
+  {
+   "uid": 27,
+   "defId": "wind_chime",
+   "star": 1,
+   "r": 1,
+   "c": 2
+  },
+  {
+   "uid": 25,
+   "defId": "ancient_tree",
+   "star": 2,
+   "r": 0,
+   "c": 4
+  },
+  {
+   "uid": 1,
+   "defId": "spark_wisp",
+   "star": 2,
+   "r": 1,
+   "c": 3
+  },
+  {
+   "uid": 18,
+   "defId": "thorn_poison",
+   "star": 2,
+   "r": 0,
+   "c": 3
+  },
+  {
+   "uid": 29,
+   "defId": "chrono_dragon",
+   "star": 2,
+   "r": 2,
+   "c": 1
+  },
+  {
+   "uid": 22,
+   "defId": "maneater",
+   "star": 2,
+   "r": 0,
+   "c": 1
+  },
+  {
+   "uid": 13,
+   "defId": "repair_drone",
+   "star": 3,
+   "r": 0,
+   "c": 0,
+   "enchants": [
+    {
+     "k": "burn",
+     "lv": 2,
+     "q": 0.72
+    }
+   ]
+  },
+  {
+   "uid": 2,
+   "defId": "ember_whelp",
+   "star": 3,
+   "r": 1,
+   "c": 1,
+   "enchants": [
+    {
+     "k": "haste",
+     "lv": 2,
+     "q": 0.87
+    }
+   ]
+  },
+  {
+   "uid": 16,
+   "defId": "life_sapling",
+   "star": 3,
+   "r": 1,
+   "c": 0
+  }
+ ],
+ "relics": [
+  "fertile_soil",
+  "blight_tome",
+  "twin_venom",
+  "seed",
+  "herb",
+  "kings_board",
+  "hourglass"
+ ],
+ "cells": [
+  6,
+  7,
+  8,
+  2,
+  1,
+  3,
+  12,
+  13,
+  11,
+  10,
+  5,
+  0,
+  4,
+  9,
+  14
+ ],
+ "bonusHp": 160,
+ "mode": "classic",
+ "difficulty": "hell",
+ "date": "2026-11-30",
+ "builtin": true
+},
+{
+ "id": "community-new-1",
+ "name": "【地狱】时序法师·冰焰机关",
+ "heroId": "chronomancer",
+ "level": 11,
+ "board": [
+  {
+   "uid": 14,
+   "defId": "assembler",
+   "star": 3,
+   "r": 1,
+   "c": 2,
+   "enchants": [
+    {
+     "k": "burn",
+     "lv": 2,
+     "q": 0.65
+    }
+   ]
+  },
+  {
+   "uid": 6,
+   "defId": "frost_whelp",
+   "star": 2,
+   "r": 1,
+   "c": 0,
+   "enchants": [
+    {
+     "k": "burn",
+     "lv": 2,
+     "q": 1
+    }
+   ]
+  },
+  {
+   "uid": 16,
+   "defId": "frost_bear",
+   "star": 1,
+   "r": 0,
+   "c": 1
+  },
+  {
+   "uid": 1,
+   "defId": "ember_imp",
+   "star": 2,
+   "r": 1,
+   "c": 3
+  },
+  {
+   "uid": 4,
+   "defId": "ember_whelp",
+   "star": 3,
+   "r": 2,
+   "c": 3
+  },
+  {
+   "uid": 11,
+   "defId": "sunflower",
+   "star": 2,
+   "r": 2,
+   "c": 1
+  },
+  {
+   "uid": 18,
+   "defId": "wind_chime",
+   "star": 3,
+   "r": 1,
+   "c": 1
+  },
+  {
+   "uid": 19,
+   "defId": "ward_totem",
+   "star": 1,
+   "r": 2,
+   "c": 0
+  },
+  {
+   "uid": 21,
+   "defId": "frost_whelp",
+   "star": 1,
+   "r": 0,
+   "c": 4
+  },
+  {
+   "uid": 24,
+   "defId": "ice_fire_fox",
+   "star": 3,
+   "r": 0,
+   "c": 0
+  }
+ ],
+ "relics": [
+  "hourglass",
+  "kings_board",
+  "eye",
+  "herb",
+  "ice_crystal",
+  "first_light"
+ ],
+ "cells": [
+  6,
+  7,
+  8,
+  2,
+  3,
+  1,
+  13,
+  12,
+  11,
+  0,
+  5,
+  10,
+  4,
+  9
+ ],
+ "bonusHp": 40,
+ "mode": "classic",
+ "difficulty": "hell",
+ "date": "2026-11-30",
+ "builtin": true
+},
+{
+ "id": "community-new-2",
+ "name": "【地狱】炼毒师·腐林毒沼",
+ "heroId": "alchemist",
+ "level": 13,
+ "board": [
+  {
+   "uid": 8,
+   "defId": "dew_fairy",
+   "star": 3,
+   "r": 1,
+   "c": 0,
+   "enchants": [
+    {
+     "k": "shield",
+     "lv": 2,
+     "q": 0.43
+    }
+   ]
+  },
+  {
+   "uid": 21,
+   "defId": "thorn_poison",
+   "star": 3,
+   "r": 0,
+   "c": 0,
+   "enchants": [
+    {
+     "k": "poison",
+     "lv": 2,
+     "q": 0.91
+    }
+   ]
+  },
+  {
+   "uid": 22,
+   "defId": "maneater",
+   "star": 3,
+   "r": 2,
+   "c": 3,
+   "enchants": [
+    {
+     "k": "shield",
+     "lv": 2,
+     "q": 0.3
+    }
+   ]
+  },
+  {
+   "uid": 16,
+   "defId": "maneater",
+   "star": 3,
+   "r": 1,
+   "c": 3,
+   "enchants": [
+    {
+     "k": "shield",
+     "lv": 2,
+     "q": 0.58
+    }
+   ],
+   "perm": {
+    "attack": 27
+   }
+  },
+  {
+   "uid": 5,
+   "defId": "mushroom",
+   "star": 3,
+   "r": 1,
+   "c": 1
+  },
+  {
+   "uid": 33,
+   "defId": "miasma_bog",
+   "star": 2,
+   "r": 0,
+   "c": 2,
+   "enchants": [
+    {
+     "k": "heal",
+     "lv": 2,
+     "q": 0.86
+    }
+   ]
+  },
+  {
+   "uid": 7,
+   "defId": "wind_chime",
+   "star": 3,
+   "r": 0,
+   "c": 1,
+   "enchants": [
+    {
+     "k": "haste",
+     "lv": 2,
+     "q": 0.69
+    }
+   ]
+  },
+  {
+   "uid": 10,
+   "defId": "thorn_poison",
+   "star": 3,
+   "r": 2,
+   "c": 1,
+   "enchants": [
+    {
+     "k": "heal",
+     "lv": 2,
+     "q": 0.8
+    }
+   ]
+  },
+  {
+   "uid": 36,
+   "defId": "dandelion",
+   "star": 3,
+   "r": 2,
+   "c": 2
+  }
+ ],
+ "relics": [
+  "miasma",
+  "hourglass",
+  "undying_wick",
+  "herb",
+  "eye",
+  "fertile_soil",
+  "fate_dial",
+  "mud_bell"
+ ],
+ "cells": [
+  6,
+  7,
+  8,
+  2,
+  1,
+  3,
+  5,
+  0,
+  11,
+  10,
+  12,
+  13,
+  14,
+  9,
+  4
+ ],
+ "bonusHp": 160,
+ "mode": "story",
+ "difficulty": "hell",
+ "date": "2026-12-01",
+ "builtin": true
+}
 ];

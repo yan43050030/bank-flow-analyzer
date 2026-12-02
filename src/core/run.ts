@@ -399,8 +399,13 @@ export class Game {
     let cand = pool.filter((p) => p.tier === 1 && p.size === 's' && dmg(p));
     if (cand.length < 3) cand = pool.filter((p) => p.tier <= 2 && p.size === 's' && dmg(p));
     if (cand.length < 3) cand = pool.filter((p) => p.size === 's' && p.cd !== undefined);
-    const starters = g.rng.sample(cand, 3);
+    // 绑定种族的主角：困难及以下开局 3 个里有 2 个是本族伙伴；噩梦 / 地狱改为多给金币，开局自己去买
+    const hard = s.difficulty === 'nightmare' || s.difficulty === 'hell';
+    const raceCand = hr ? pool.filter((p) => p.race === hr && p.tier === 1 && p.size === 's' && dmg(p)) : [];
+    const raceStart = hr && !hard && !opts.versus ? g.rng.sample(raceCand.length ? raceCand : pool.filter((p) => p.race === hr && p.tier === 1 && p.cd !== undefined), 2) : [];
+    const starters = [...raceStart, ...g.rng.sample(cand.filter((p) => !raceStart.includes(p)), 3 - raceStart.length)];
     for (const d of starters) g.acquire(d.id);
+    if (hr && hard) s.gold += CONFIG.raceStartGold;
     g.genOptions();
     if (opts.blessing) BLESSING_MAP[opts.blessing]?.apply(g);
     if (s.mode === 'story' && opts.story?.length) s.story = opts.story;

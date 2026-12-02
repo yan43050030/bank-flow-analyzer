@@ -28,7 +28,7 @@ import { ParticleLayer, type Weather } from './particles';
 import { TALENTS, applyTalents, lampOilFor } from '../data/talents';
 import { gearCardHTML, newTowerMeta, packLimit, startFloors, sweep, todayKey, towerSetupHTML, towerStashHTML, towerTalentsHTML, type TowerMeta } from './towerHub';
 import { TOWER_TALENT_MAP } from '../data/towerTalents';
-import { GEAR_MAX_LV, gearName, gearRerollCost, gearSalvage, gearUpgradeCost, type Gear } from '../core/gear';
+import { GEAR_MAX_LV, GEAR_QUALITY_NAME, gearName, gearRerollCost, gearSalvage, gearUpgradeCost, type Gear } from '../core/gear';
 import { AFFIX_KINDS as GEAR_AFFIX_KINDS, rollAffixValue as gearAffixValue } from '../core/affix';
 import { zoneOf } from '../data/towerZones';
 import { Rng as GearRng } from '../core/rng';
@@ -823,7 +823,7 @@ export class App {
           ${ph.capture.length ? `<h3>俘获一个伙伴 <small>三选一 · 可以拖到格子 / 仓库，拖到顶部出售</small></h3><div class="mcards">${ph.capture.map((id) => miniCardHTML(id, 1, `<div class="mc-btns"><button class="btn sm pri" data-act="capture" data-id="${id}">带走</button><button class="btn sm" data-act="capture-sell" data-id="${id}">卖 ${g.captureSellPrice(id)} 金</button></div>`, this.owned1(id)).replace('<div class="mcard ', `<div data-cap="${id}" class="mcard `)).join('')}</div>` : ''}
           ${ph.skipped ? '<p class="muted small">烟雾弹：跳过了这场战斗，金币减半。</p>' : ''}
           ${ph.sand ? `<p class="good">星砂 +${ph.sand}（本局共 ${s.tower?.sand ?? 0}）</p>` : ''}
-          ${ph.gear ? `<p class="good">获得器物：</p>${gearCardHTML(ph.gear, `<button class="btn sm pri" data-act="gear-bag">去装备</button>`)}` : ''}
+          ${ph.gear ? `<p class="good">获得器物：</p>${(s.gearBag ?? []).some((x) => x.id === ph.gear!.id) ? gearCardHTML(ph.gear, `<button class="btn sm pri" data-act="gear-bag">去装备</button><button class="btn sm warn" data-act="gear-salvage" data-id="${ph.gear.id}">不要，拆解 +${gearSalvage(ph.gear)} 星砂</button>`) : '<p class="muted small">（已拆解）</p>'}` : ''}
           ${ph.stones ? `<p class="good">${svgIcon(UI_ICON.stone, 'ui-ic')} 获得升华石 ×${ph.stones}（现有 ${s.stones ?? 0} 块）</p>` : ''}
           ${ph.relics.length ? `<h3>选择一个秘宝</h3><div class="mcards">${ph.relics.map((id) => miniRelicHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">${g.s.relics.includes(id) ? `升到 Lv${g.relicLevel(id) + 1}` : '拿取'}</button>`)).join('')}</div>` : ''}
           <button class="btn pri wide" data-act="leave">${ph.capture.length || ph.relics.length ? '放弃剩余奖励，继续' : '继续'}</button>
@@ -1111,7 +1111,7 @@ export class App {
     const worn = g.s.board.filter((u) => u.gear?.length);
     this.modal(`<h3>器物背包 ${bag.length}</h3>
       <p class="small">点「装备」选一个阵上伙伴。每个伙伴 1 个器物槽，史诗及以上 2 个；伙伴被卖掉或合成时，器物自动回到背包。这一局结束后所有器物都会回到塔中仓库。</p>
-      ${bag.length ? `<div class="gear-list">${bag.map((x) => gearCardHTML(x, `<button class="btn sm pri" data-act="gear-equip-to" data-id="${x.id}"${g.s.board.length ? '' : ' disabled'}>装备</button>`)).join('')}</div>` : '<p class="muted">背包里没有器物。</p>'}
+      ${bag.length ? `<div class="gear-list">${bag.map((x) => gearCardHTML(x, `<button class="btn sm pri" data-act="gear-equip-to" data-id="${x.id}"${g.s.board.length ? '' : ' disabled'}>装备</button><button class="btn sm warn" data-act="gear-salvage" data-id="${x.id}">拆解 +${gearSalvage(x)} 星砂</button>`)).join('')}</div>` : '<p class="muted">背包里没有器物。</p>'}
       ${worn.length ? `<h4>已装备</h4><ul class="bag-list">${worn.map((u) => `<li><span><b>${esc(partnerDef(u.defId).name)}</b><small>${(u.gear ?? []).map((x) => esc(gearName(x))).join('、')}</small></span></li>`).join('')}</ul>` : ''}`);
   }
 
@@ -1238,7 +1238,7 @@ export class App {
         ${chip(`${g.s.stats.wins}/${g.s.stats.battles}`, '战斗胜场')}
         ${chip(g.s.stats.merges, '合成升星')}
       </div>
-      ${this.ui.towerGain ? `<div class="ach-new oil"><b>${this.ui.towerGain.summit ? '登顶！' : ''}星砂 +${this.ui.towerGain.sand}</b><span>共 ${this.tm.sand} 星砂 · 新找到 ${this.ui.towerGain.found} 件器物，${this.ui.towerGain.gear} 件器物已放回塔中仓库${this.ui.towerGain.camp ? ` · 解锁第 ${this.ui.towerGain.camp + 1} 层营地出发` : ''}</span></div>` : ''}
+      ${this.ui.towerGain ? `<div class="ach-new oil"><b>${this.ui.towerGain.summit ? '登顶！' : ''}星砂 +${this.ui.towerGain.sand}</b><span>共 ${this.tm.sand} 星砂 · 新找到 ${this.ui.towerGain.found} 件器物，${this.ui.towerGain.gear} 件器物已放回塔中仓库${this.ui.towerGain.summit ? ' · 已登顶，下次可以开启轮回（第 2 轮敌人更强、星砂更多）' : this.ui.towerGain.camp ? ` · 下次可以从第 ${this.ui.towerGain.camp + 1} 层营地出发` : ''}</span></div>` : ''}
       ${this.ui.oilGain ? `<div class="ach-new oil"><b>获得灯油 +${this.ui.oilGain}</b><span>共 ${this.meta.lampOil ?? 0} · 首页「灯油天赋」里学习开局加成</span></div>` : ''}
       ${this.ui.newAch?.length ? `<div class="ach-new"><b>解锁成就</b>${this.ui.newAch.map((a) => `<span>★ ${esc(a.name)}</span>`).join('')}</div>` : ''}
       <div class="over-board">${gridHTML(g.s.board, g.unlocked)}</div>
@@ -2118,6 +2118,20 @@ export class App {
       case 'gear-off':
         if (g!.unequipGear(Number(el.dataset.uid), el.dataset.id!)) { this.save(); this.render(); this.showUnitDetail(Number(el.dataset.uid)); }
         return;
+      case 'gear-salvage': {
+        const bag = g!.s.gearBag ?? [];
+        const i = bag.findIndex((x) => x.id === el.dataset.id);
+        if (i < 0 || !g!.s.tower) return;
+        const x = bag[i];
+        if (x.q >= 2 && !confirm(`拆解「${gearName(x)}」？${GEAR_QUALITY_NAME[x.q]}器物拆了就没了。`)) return;
+        bag.splice(i, 1);
+        g!.s.tower.sand += gearSalvage(x);
+        this.toast(`拆解得到 ${gearSalvage(x)} 星砂`);
+        this.save();
+        this.render();
+        if (this.root.querySelector('.modal:not([hidden])') || el.closest('.modal')) this.showGearBag();
+        return;
+      }
       case 'gear-equip-to': {
         const id = el.dataset.id!;
         const units = g!.s.board;

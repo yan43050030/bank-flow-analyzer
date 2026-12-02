@@ -18,5 +18,8 @@ export const BUILTIN_SCORES: Record<string, number> = {
  "community-0-2": 10,
  "community-0-1": 10,
  "community-0-3": 10,
- "community-0-4": 6
+ "community-0-4": 6,
+ "community-new-0": 10,
+ "community-new-1": 10,
+ "community-new-2": 10
 };

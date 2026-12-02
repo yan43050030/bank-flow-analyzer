@@ -30,6 +30,8 @@ export interface DiffSpec {
 
 export const DEFAULT_CONFIG = {
   startGold: 12,
+  /** 噩梦 / 地狱：绑定种族的主角不送本族伙伴，改为多给的开局金币 */
+  raceStartGold: 6,
   /** 双方主角生命倍率（越高战斗越久） */
   hpScale: 1.5,
   /** 主角每升一级的生命（再 ×hpScale） */
