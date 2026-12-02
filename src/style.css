@@ -2301,3 +2301,16 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .adv-a.busy { opacity: .7; font-style: italic; }
 .adv-ask { display: flex; flex-direction: column; gap: 6px; }
 .adv-ask textarea { width: 100%; box-sizing: border-box; background: #120e1c; color: var(--text, #eee); border: 1px solid #4a3d66; border-radius: 8px; padding: 6px; font-size: 13px; }
+.rt-whole { margin: 6px 0 2px; padding: 5px 8px; border-radius: 8px; background: rgba(240, 181, 77, .12); font-size: 13px; }
+.rt-whole small { opacity: .8; }
+.hall-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.hall-row { padding: 8px; border-radius: 10px; background: rgba(255,255,255,.06); display: flex; flex-direction: column; gap: 4px; }
+.hall-row > div:first-child { display: flex; justify-content: space-between; gap: 6px; }
+.hall-units { display: flex; flex-wrap: wrap; gap: 4px; }
+.hall-u { font-size: 11px; padding: 1px 6px; border-radius: 8px; border: 1px solid var(--q, #c9b89a); }
+/* v1.6 战斗性能：战斗中去掉常驻的流光 / 呼吸 / 闪烁动画（每一帧都要重画 30 张卡），
+   出手、受击、暴击等一次性特效保留；每张卡限制重绘范围 */
+.in-battle .tile .t-art { animation: none !important; }
+.in-battle .tile.s2 .t-frame, .in-battle .tile.s3 .t-frame { animation: none !important; background-position: 150% 0, 0 0; }
+.in-battle .tile.ready .cdbar { animation: none !important; }
+.in-battle .tile { contain: layout paint; }

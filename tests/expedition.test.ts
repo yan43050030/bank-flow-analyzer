@@ -59,3 +59,12 @@ describe('高塔远征', () => {
     expect(masteryLevel(400)).toBe(5);
   });
 });
+
+import { decodeHall, hallCode, type HallEntry } from '../src/ui/towerHub';
+describe('高塔名人堂', () => {
+  it('分享码可以还原', () => {
+    const e: HallEntry = { date: '2026-12-2', heroId: 'alchemist', difficulty: 'nightmare', floor: 60, cycle: 0, summit: true, board: [{ defId: 'toad', qual: 3, lv: 15, gear: ['燃火护符 +2'] }], relics: ['heart'] };
+    expect(decodeHall(hallCode(e))).toEqual(e);
+    expect(decodeHall('乱码')).toBeNull();
+  });
+});

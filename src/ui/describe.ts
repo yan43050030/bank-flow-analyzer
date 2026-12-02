@@ -44,8 +44,8 @@ export function actionText(a: Action): string {
     case 'detonate': return `引爆敌方全部燃烧，每层造成 ${a.value} 点伤害`;
     case 'shieldBash': return `造成等于我方当前护甲 ${a.value}% 的伤害`;
     case 'maxhp': return `我方最大生命 +${a.value}（同时回复）`;
-    case 'slow': return `随机 ${cnt}敌方伙伴减速 ${a.value} 秒`;
-    case 'freeze': return a.sel === 'all' ? `冻结所有敌方伙伴 ${a.value} 秒` : `冻结随机 ${cnt}敌方伙伴 ${a.value} 秒`;
+    case 'slow': return a.sel === 'slowest' ? `冷却最长的 ${cnt}敌方伙伴减速 ${a.value} 秒` : `随机 ${cnt}敌方伙伴减速 ${a.value} 秒`;
+    case 'freeze': return a.sel === 'all' ? `冻结所有敌方伙伴 ${a.value} 秒` : a.sel === 'slowest' ? `冻结冷却最长的 ${cnt}敌方伙伴 ${a.value} 秒` : `冻结随机 ${cnt}敌方伙伴 ${a.value} 秒`;
   }
   return '';
 }
@@ -122,6 +122,9 @@ export function describe(def: PartnerDef, star: Star): UnitDesc {
   if (def.lifesteal) lines.push(`此伙伴直接伤害的 ${def.lifesteal}% 转为我方生命`);
   if (def.healLowHp) lines.push(`我方生命低于一半时，治疗 +${def.healLowHp}%`);
   if (def.cureBurn) lines.push(`治疗时扑灭我方 ${def.cureBurn * star} 层燃烧`);
+  if (def.hitReduce) lines.push(`光环：我方主角每次受到直接攻击伤害 -${def.hitReduce * star}（克制高频小伤害）`);
+  if (def.shieldBreak) lines.push('破甲：此伙伴的攻击打在护甲上翻倍（克制叠护甲）');
+  if (def.actions.some((a) => a.sel === 'slowest')) lines.push('专挑冷却最长的敌人（克制出手慢、伤害高的大型伙伴）');
   if (def.actions.some((a) => a.kind === 'heal' || a.kind === 'regen')) lines.push('治疗 / 恢复随主角最大生命变强（每 600 点 ×1，最多 ×2.5）');
   if (def.controlResist) lines.push(`光环：我方所有伙伴受到的冰冻 / 减速时间 -${def.controlResist}%`);
   if (def.overhealMax) lines.push(`我方溢出的治疗 / 恢复，${def.overhealMax}% 变成最大生命上限`);

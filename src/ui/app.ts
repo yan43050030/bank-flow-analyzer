@@ -26,7 +26,7 @@ import { mountTales } from './tales';
 import { installPeek } from './peek';
 import { ParticleLayer, type Weather } from './particles';
 import { TALENTS, applyTalents, lampOilFor } from '../data/talents';
-import { gearCardHTML, newTowerMeta, packLimit, startFloors, sweep, todayKey, towerSetupHTML, towerStashHTML, towerTalentsHTML, type TowerMeta } from './towerHub';
+import { decodeHall, gearCardHTML, hallCode, hallHTML, newTowerMeta, packLimit, startFloors, sweep, todayKey, towerSetupHTML, towerStashHTML, towerTalentsHTML, type TowerMeta } from './towerHub';
 import { TOWER_TALENT_MAP } from '../data/towerTalents';
 import { GEAR_MAX_LV, GEAR_QUALITY_NAME, gearName, gearRerollCost, gearSalvage, gearUpgradeCost, type Gear } from '../core/gear';
 import { AFFIX_KINDS as GEAR_AFFIX_KINDS, rollAffixValue as gearAffixValue } from '../core/affix';
@@ -2183,6 +2183,20 @@ export class App {
         const units = g!.s.board;
         return this.modal(`<h3>装备给谁？</h3><div class="ev-opts">${units.map((u) => `<button class="btn ev-opt" data-act="gear-on" data-uid="${u.uid}" data-id="${id}"><b>${esc(partnerDef(u.defId).name)}</b><small>${(u.gear ?? []).length}/${g!.gearSlots(u)} 槽${(u.gear ?? []).length >= g!.gearSlots(u) ? '（会换下最早的一件）' : ''}</small></button>`).join('')}</div>`);
       }
+      case 'tw-hall':
+        return this.modal(hallHTML(this.tm));
+      case 'hall-share': {
+        const e = (this.tm.hall ?? [])[Number(el.dataset.i)];
+        if (!e) return;
+        const code = hallCode(e);
+        navigator.clipboard?.writeText(code).then(() => this.toast('已复制高塔分享码'), () => this.modal(`<h3>高塔分享码</h3><textarea rows="5" style="width:100%">${esc(code)}</textarea>`));
+        return;
+      }
+      case 'hall-import': {
+        const e = decodeHall((this.root.querySelector('#hall-code') as HTMLTextAreaElement | null)?.value ?? '');
+        if (!e) return this.toast('分享码不对', true);
+        return this.modal(`<h3>别人的高塔阵容</h3><ul class="hall-list">${`<li class="hall-row"><div><b>${e.summit ? '🏆 登顶' : `第 ${e.floor} 层`}${e.cycle ? ` · 第 ${e.cycle + 1} 轮` : ''} · ${esc(HERO_MAP[e.heroId]?.name ?? '')}</b><small>${esc(e.date)}</small></div><div class="hall-units">${e.board.map((u) => `<span class="hall-u">${esc(partnerDef(u.defId)?.name ?? u.defId)} ${['普通', '精良', '史诗', '传说'][u.qual] ?? ''} Lv${u.lv}${u.gear.length ? ` · ${esc(u.gear.join('、'))}` : ''}</span>`).join('')}</div><small>秘宝：${e.relics.map((id) => esc(RELIC_MAP[id]?.name ?? id)).join('、') || '无'}</small></li>`}</ul>`);
+      }
       case 'tw-talents':
         return this.modal(towerTalentsHTML(this.tm));
       case 'tw-talent-buy': {
@@ -2598,12 +2612,21 @@ export class App {
     if (g.isTower && g.s.tower) {
       const tw = g.s.tower;
       const tm = this.tm;
+      const hallBoard = g.s.board.map((u) => ({ defId: u.defId, qual: u.qual ?? 0, lv: u.lv ?? 1, gear: (u.gear ?? []).map((x) => gearName(x)) }));
       const gear = this.returnTowerGear(g);
       tm.sand += tw.sand;
       for (const [id, xp] of Object.entries(tw.mastery)) tm.mastery[id] = Math.max(tm.mastery[id] ?? 0, xp);
       tm.camp = Math.max(tm.camp, tw.camp ?? 0);
       for (const [f, snap] of Object.entries(tw.campSnaps ?? {})) (tm.camps ??= {})[Number(f)] = snap;
       if (tw.summit) tm.summits = Math.max(tm.summits, tw.cycle + 1);
+      // 名人堂：登顶或打到 30 层以上，记下最后的阵容（装备的器物按伙伴记）
+      const reached = tw.summit ? 60 : g.floor - 1;
+      if (tw.summit || reached >= 30) {
+        const d = new Date();
+        tm.hall = [...(tm.hall ?? []), { date: `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`, heroId: g.hero.id, difficulty: g.s.difficulty, floor: reached, cycle: tw.cycle, summit: !!tw.summit,
+          board: hallBoard, relics: [...g.s.relics] }]
+          .sort((a, b) => Number(b.summit) - Number(a.summit) || b.cycle - a.cycle || b.floor - a.floor).slice(0, 20);
+      }
       if (tw.trialDone) tm.trialDay = todayKey();
       this.ui.towerGain = { sand: tw.sand, gear, found: tw.found, camp: tw.camp, summit: !!tw.summit };
     }

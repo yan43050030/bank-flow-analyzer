@@ -797,7 +797,8 @@ export class Battle {
           const notFrozen = pool.filter((x) => x.frozen <= 0);
           if (notFrozen.length >= count) candidates = notFrozen;
         }
-        const targets = a?.sel === 'all' ? pool : this.rng.sample(candidates, count);
+        // slowest：专挑冷却最长的敌方伙伴（克制出手慢、单次伤害高的大型伙伴）
+        const targets = a?.sel === 'all' ? pool : a?.sel === 'slowest' ? [...candidates].sort((x, y) => (y.baseCd ?? 0) - (x.baseCd ?? 0)).slice(0, count) : this.rng.sample(candidates, count);
         for (const t of targets) {
           const secs = round1(v * this.controlScale(t));
           if (kind === 'slow') {
@@ -972,11 +973,23 @@ export class Battle {
       if (kind === 'reflect' && tr.has('mirror')) { amount = Math.round(amount * 0.4); id = 'mirror'; }
       if (id) this.stat(side, id, raw - amount);
     }
+    // 石肤光环：每次直接攻击减伤（最少剩 1 点）
+    if (kind === 'attack' && amount > 0) {
+      const red = this.units[side].reduce((n, x) => n + (x.dead ? 0 : (x.def.hitReduce ?? 0) * x.star), 0);
+      if (red) { const before = amount; amount = Math.max(1, amount - red); this.stat(side, 'hitReduce', before - amount); }
+    }
     let blocked = 0;
     if (!ignoreShield && h.shield > 0) {
-      // 燃烧 / 引爆：护甲只能挡一半
-      blocked = Math.min(h.shield, halfShield ? Math.ceil(amount / 2) : amount);
-      h.shield -= blocked;
+      // 燃烧 / 引爆：护甲只能挡一半；破甲攻击打在护甲上翻倍
+      const brk = kind === 'attack' && from?.def.shieldBreak;
+      if (brk) {
+        const want = Math.min(amount, Math.ceil(h.shield / 2));
+        h.shield = Math.max(0, h.shield - want * 2);
+        blocked = want;
+      } else {
+        blocked = Math.min(h.shield, halfShield ? Math.ceil(amount / 2) : amount);
+        h.shield -= blocked;
+      }
     }
     const dealt = amount - blocked;
     h.hp -= dealt;

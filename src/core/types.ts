@@ -23,7 +23,7 @@ export type ActionKind =
 export const DAMAGE_KINDS: ActionKind[] = ['attack', 'poison', 'burn'];
 
 /** 加速 / 减速 / 冰冻 的目标选择 */
-export type UnitSel = 'adjacent' | 'random' | 'all' | 'left' | 'right' | 'up' | 'down' | 'self' | 'row' | 'col';
+export type UnitSel = 'adjacent' | 'random' | 'all' | 'left' | 'right' | 'up' | 'down' | 'self' | 'row' | 'col' | 'slowest';
 
 export interface Action {
   kind: ActionKind;
@@ -119,6 +119,8 @@ export interface PartnerDef {
   reflectPer10Shield?: number; // 我方每获得 10 点护甲，对敌方造成 N 点伤害
   lifesteal?: number; // 自身直接伤害的 N% 转为我方生命
   healLowHp?: number; // 我方主角生命低于一半时，治疗 +N%
+  hitReduce?: number; // 光环：我方主角每次受到直接攻击伤害 -N（×星级，最少剩 1 点；克制高频小伤害）
+  shieldBreak?: boolean; // 此伙伴的直接攻击打在护甲上翻倍（克制叠护甲）
   cureBurn?: number; // 治疗时顺便扑灭我方 N 层燃烧（×星级）
   controlResist?: number; // 光环：我方全体受到的冰冻 / 减速时间 -N%（不叠加，取最高）
   overhealMax?: number; // 我方溢出治疗的 N% 变成最大生命上限

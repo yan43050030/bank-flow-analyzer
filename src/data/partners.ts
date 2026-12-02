@@ -566,6 +566,22 @@ export const PARTNERS: PartnerDef[] = [
     actions: [{ kind: 'heal', value: 20 }], cureBurn: 6,
     flavor: '走遍荒原的医师，药箱里总有一块湿布，专门扑火。',
   },
+  // ───── v1.6 克制伙伴：针对大爆发、高频小攻击、叠护甲 ─────
+  {
+    id: 'frost_sniper', name: '霜眸狙手', icon: '🎯', art: 'crystal-cluster', race: 'spirit', size: 's', orient: 'v', tier: 2, cd: 7, styles: ['tempo'],
+    actions: [{ kind: 'freeze', value: 2.5, sel: 'slowest' }, { kind: 'slow', value: 1.5, sel: 'slowest' }],
+    flavor: '它只盯着最笨重的那个家伙，一箭冻住。',
+  },
+  {
+    id: 'stone_skin', name: '石肤卫士', icon: '🪨', art: 'rock-golem', race: 'neutral', size: 'm', orient: 'h', tier: 2, cd: 9, styles: ['regen'],
+    actions: [{ kind: 'shield', value: 14 }], hitReduce: 3,
+    flavor: '皮肤像岩石一样硬，小刀小爪划上去只留下白印。',
+  },
+  {
+    id: 'breaker', name: '碎甲锤', icon: '🔨', art: 'gear-hammer', race: 'mech', size: 'm', orient: 'h', tier: 2, cd: 7, styles: ['attack'],
+    actions: [{ kind: 'attack', value: 29 }], shieldBreak: true,
+    flavor: '专门敲开乌龟壳的大锤，护甲越厚敲得越响。',
+  },
 ];
 
 export const PARTNER_MAP: Record<string, PartnerDef> = Object.fromEntries(PARTNERS.map((p) => [p.id, p]));

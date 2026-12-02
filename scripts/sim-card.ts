@@ -7,7 +7,7 @@ const shard = Number(process.argv[2] ?? 0), shards = Number(process.argv[3] ?? 1
 const diff = (process.argv[5] ?? 'hard') as any;
 const heroes = ['keeper', 'tamer', 'alchemist', 'dragonborn', 'chronomancer', 'machinist'];
 function play(card: string | null, race: string, i: number) {
-  const g = Game.newRun(heroes[i % 6], 7700 + i * 101, { mode: 'classic', difficulty: diff, championFight: false });
+  const g = Game.newRun(heroes[i % 6], 7700 + i * 101 + Number(process.env.SEED ?? 0) * 100003, { mode: 'classic', difficulty: diff, championFight: false });
   if (card) g.acquire(card);
   const prefer = { races: [race], ids: card ? [card] : [] };
   for (let k = 0; k < 2500 && g.s.phase.kind !== 'over'; k++) botStep(g, 2, prefer);
@@ -26,5 +26,5 @@ jobs.forEach((j, idx) => {
   const card = isRace ? null : j!;
   const race = isRace ? j!.slice(5) : cards.find((p) => p.id === j)!.race;
   for (let i = 0; i < N; i++) { const r = play(card, race, i); t += r.t; w += r.w; }
-  console.log(JSON.stringify({ id: j, race, t: t / N, w: w / N }));
+  console.log(JSON.stringify({ id: j, race, t: t / N, w: w / N, n: N }));
 });

@@ -30,6 +30,8 @@ export interface TowerMeta {
   cycle?: number;
   sweepDay?: string;
   trialDay?: string;
+  /** 高塔名人堂：登顶（或打到 30 层以上）的阵容 */
+  hall?: HallEntry[];
   /** 营地存档：打倒区首领时的整局快照（层数 → 快照），从营地出发就是从这里继续 */
   camps?: Record<number, RunState>;
 }
@@ -74,6 +76,7 @@ export function towerSetupHTML(tm: TowerMeta, chip: (k: string, v: string, on: b
   return `<div class="hs-row"><span>星砂</span><b class="gold">${tm.sand}</b>
       <button class="btn sm" data-act="tw-talents">星砂天赋</button>
       <button class="btn sm" data-act="tw-stash">塔中仓库 ${tm.stash.length}</button>
+      <button class="btn sm" data-act="tw-hall">名人堂 ${(tm.hall ?? []).length}</button>
       ${tm.camp >= ZONE_SIZE ? `<button class="btn sm${canSweep ? ' pri' : ''}" data-act="tw-sweep"${canSweep ? '' : ' disabled'}>${canSweep ? '扫荡' : '今天已扫荡'}</button>` : ''}</div>
     <div class="hs-row"><span>出发</span>${floors.map((f) => chip('twstart', String(f), f === sf, f === 1 ? '第 1 层' : `第 ${f} 层营地`)).join('')}</div>
     ${sf > 1 ? `<div class="hs-row"><span></span><small class="muted">营地存档：${esc(campLabel(tm, sf))}。从营地出发会用当时的队伍、主角和难度继续（上面选的主角和难度不生效），信心回满，器物按这次带的重新装备。</small></div>` : ''}
@@ -110,4 +113,38 @@ export function towerStashHTML(tm: TowerMeta) {
         <button class="btn sm warn" data-act="tw-salvage" data-id="${g.id}">拆解 +${gearSalvage(g)}</button>`;
       return gearCardHTML(g, btns);
     }).join('')}</div>` : '<p class="muted">还没有器物。在塔里打怪会掉落，精英和塔主掉得更多，区首领必掉史诗以上。</p>'}`;
+}
+
+export interface HallEntry {
+  date: string;
+  heroId: string;
+  difficulty: string;
+  floor: number;
+  cycle: number;
+  summit: boolean;
+  board: { defId: string; qual: number; lv: number; gear: string[] }[];
+  relics: string[];
+}
+
+const HALL_PREFIX = 'HDQXT1:';
+export const hallCode = (e: HallEntry) => HALL_PREFIX + btoa(unescape(encodeURIComponent(JSON.stringify(e))));
+export function decodeHall(code: string): HallEntry | null {
+  try {
+    const t = code.trim();
+    if (!t.startsWith(HALL_PREFIX)) return null;
+    const e = JSON.parse(decodeURIComponent(escape(atob(t.slice(HALL_PREFIX.length))))) as HallEntry;
+    return Array.isArray(e.board) && e.heroId ? e : null;
+  } catch {
+    return null;
+  }
+}
+
+export function hallHTML(tm: TowerMeta) {
+  const list = [...(tm.hall ?? [])].sort((a, b) => Number(b.summit) - Number(a.summit) || b.cycle - a.cycle || b.floor - a.floor);
+  const row = (e: HallEntry, i: number) => `<li class="hall-row"><div><b>${e.summit ? '🏆 登顶' : `第 ${e.floor} 层`}${e.cycle ? ` · 第 ${e.cycle + 1} 轮` : ''} · ${esc(HERO_MAP[e.heroId]?.name ?? '')} · ${CONFIG.difficulty[e.difficulty as keyof typeof CONFIG.difficulty]?.name ?? ''}</b><small>${e.date}</small></div>
+    <div class="hall-units">${e.board.map((u) => `<span class="hall-u" style="--q:${QUALITY_COLOR[u.qual]}">${esc(partnerDef(u.defId)?.name ?? u.defId)} Lv${u.lv}${u.gear.length ? ` · ${esc(u.gear.join('、'))}` : ''}</span>`).join('')}</div>
+    <button class="btn sm" data-act="hall-share" data-i="${(tm.hall ?? []).indexOf(e)}">复制分享码</button></li>`;
+  return `<h3>高塔名人堂</h3><p class="small">登顶或打到第 30 层以上的阵容会自动记在这里（最多 20 条）。分享码可以发给别人，在这里粘贴就能看到对方的阵容。</p>
+    ${list.length ? `<ul class="hall-list">${list.map(row).join('')}</ul>` : '<p class="muted">还没有记录。打到第 30 层或登顶就会出现在这里。</p>'}
+    <textarea id="hall-code" rows="2" placeholder="粘贴别人的高塔分享码（HDQXT1: 开头）"></textarea><button class="btn wide" data-act="hall-import">查看这个阵容</button>`;
 }
