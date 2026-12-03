@@ -61,7 +61,7 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'hawk', name: '裂空鹰', icon: '🦅', art: 'eagle-head', race: 'beast', size: 'm', orient: 'v', tier: 3, cd: 6, crit: 20, critDmg: 50, styles: ['attack'],
-    actions: [{ kind: 'attack', value: 30, hits: 2 }],
+    actions: [{ kind: 'attack', value: 27, hits: 2 }],
     flavor: '俯冲时撕开气流的声音，像布帛被扯裂。',
   },
   {
@@ -73,13 +73,13 @@ export const PARTNERS: PartnerDef[] = [
   {
     id: 'whetsmith', name: '磨刀獾', icon: '⚒️', art: 'anvil', race: 'beast', size: 's', orient: 'h', tier: 2, styles: ['attack'],
     actions: [],
-    triggers: [{ on: 'battleStart', buffs: [{ stat: 'attack', amount: 8, target: 'adjacent', kindFilter: 'attack' }] }],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'attack', amount: 10, target: 'adjacent', kindFilter: 'attack' }] }],
     flavor: '一言不发地替身边的伙伴把爪子磨亮。',
   },
   {
     id: 'war_horn', name: '号角牦牛', icon: '📯', art: 'hunting-horn', race: 'beast', size: 's', orient: 'h', tier: 2, styles: ['tempo'],
     actions: [],
-    triggers: [{ on: 'battleStart', buffs: [{ stat: 'cdPct', amount: 16, target: 'row' }] }],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'cdPct', amount: 20, target: 'row' }] }],
     flavor: '一声长号，同一排的伙伴都跟着加快脚步。',
   },
   {
@@ -204,8 +204,8 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'rocket_pod', name: '火箭炮台', icon: '🚀', art: 'missile-pod', race: 'mech', size: 's', orient: 'h', tier: 2, cd: 7, styles: ['attack', 'burn'],
-    actions: [{ kind: 'attack', value: 14, hits: 2 }],
-    durability: 2, deathActions: [{ kind: 'attack', value: 29 }, { kind: 'burn', value: 9 }], deathSpawn: 'gear_bug',
+    actions: [{ kind: 'attack', value: 12, hits: 2 }],
+    durability: 2, deathActions: [{ kind: 'attack', value: 24 }, { kind: 'burn', value: 9 }], deathSpawn: 'gear_bug',
     flavor: '打完两轮齐射，把剩下的燃料一起送出去。',
   },
   {
@@ -226,8 +226,8 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'assembler', name: '装配工匠', icon: '🦾', art: 'robot-grab', race: 'mech', size: 'm', orient: 'v', tier: 2, cd: 6, styles: ['tempo'],
-    actions: [{ kind: 'haste', value: 3, sel: 'adjacent' }, { kind: 'shield', value: 24 }],
-    triggers: [{ on: 'allyDestroyed', fromRace: 'mech', actions: [{ kind: 'shield', value: 39 }] }],
+    actions: [{ kind: 'haste', value: 2.5, sel: 'adjacent' }, { kind: 'shield', value: 20 }],
+    triggers: [{ on: 'allyDestroyed', fromRace: 'mech', actions: [{ kind: 'shield', value: 32 }] }],
     flavor: '机械同伴倒下时，它会抢回零件给主人做护甲。',
   },
   {
@@ -351,7 +351,7 @@ export const PARTNERS: PartnerDef[] = [
     flavor: '鬃毛一抖就是一片火星，撞上来的时候连带着烧。',
   },
   {
-    id: 'spark_wisp', name: '火花灵', icon: '✨', art: 'fire-ring', race: 'spirit', size: 's', orient: 'h', tier: 1, cd: 4.5, styles: ['burn', 'tempo'],
+    id: 'spark_wisp', name: '火花灵', icon: '✨', art: 'fire-ring', race: 'spirit', size: 's', orient: 'h', tier: 1, cd: 5, styles: ['burn', 'tempo'],
     actions: [{ kind: 'burn', value: 2, hits: 2 }],
     flavor: '一闪一闪的小火苗，跳到哪里，哪里就冒烟。',
   },
@@ -409,14 +409,14 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'ward_totem', name: '镇灵图腾', icon: '🗿', art: 'crystal-ball', race: 'neutral', size: 's', orient: 'v', tier: 2, cd: 7, styles: ['mixed'],
-    actions: [{ kind: 'shield', value: 16 }], controlResist: 50,
+    actions: [{ kind: 'shield', value: 22 }], controlResist: 50,
     flavor: '图腾立着的地方，寒气和迟滞都散得快。专克冰冻和减速。',
   },
   // ───────── v0.25：龙族第二打法（控制 / 攻击），燃烧被克制时也有出路 ─────────
   {
     id: 'ember_herald', name: '焰语龙使', icon: '📜', art: 'dragon-head', race: 'dragon', size: 's', orient: 'h', tier: 2, styles: ['tempo', 'burn'],
     actions: [],
-    triggers: [{ on: 'allyActivate', from: 'adjacent', fromKind: 'burn', actions: [{ kind: 'haste', value: 1.6, sel: 'adjacent' }] }],
+    triggers: [{ on: 'allyActivate', from: 'adjacent', fromKind: 'burn', actions: [{ kind: 'haste', value: 2, sel: 'adjacent' }] }],
     flavor: '火一点起来，它就吹响龙哨，催着身边的同伴快些出手。',
   },
   {
@@ -466,7 +466,7 @@ export const PARTNERS: PartnerDef[] = [
     flavor: '花瓣上的晨露滴进伤口，伤口会慢慢愈合。',
   },
   {
-    id: 'sunflower', name: '向日葵', icon: '🌻', art: 'sunflower', race: 'plant', size: 's', orient: 'h', tier: 2, cd: 6.5, styles: ['regen'],
+    id: 'sunflower', name: '向日葵', icon: '🌻', art: 'sunflower', race: 'plant', size: 's', orient: 'h', tier: 2, cd: 7, styles: ['regen'],
     actions: [{ kind: 'regen', value: 6 }],
     triggers: [{ on: 'selfActivate', buffs: [{ stat: 'regen', amount: 1, target: 'raceAllies', raceFilter: 'plant' }, { stat: 'attack', amount: 1, target: 'raceAllies', raceFilter: 'plant' }] }],
     flavor: '把阳光分给每一株植物同伴。',
@@ -491,23 +491,23 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'slime', name: '泥沼史莱姆', icon: '🫧', art: 'slime', race: 'spirit', size: 's', orient: 'h', tier: 1, cd: 6.5, styles: ['tempo'],
-    actions: [{ kind: 'slow', value: 4, sel: 'random' }],
+    actions: [{ kind: 'slow', value: 5, sel: 'random' }],
     flavor: '黏糊糊地缠住敌人的脚步。',
   },
   {
     id: 'frost_wisp', name: '霜灵', icon: '❄️', art: 'ice-spell-cast', race: 'spirit', size: 's', orient: 'h', tier: 1, cd: 6.5, styles: ['tempo'],
-    actions: [{ kind: 'freeze', value: 2, sel: 'random' }],
+    actions: [{ kind: 'freeze', value: 2.5, sel: 'random' }],
     flavor: '一缕寒气，悄悄冻住敌人的关节。',
   },
   {
-    id: 'jellyfish', name: '冰霜水母', icon: '🪼', art: 'jellyfish', race: 'spirit', size: 'm', orient: 'v', tier: 2, cd: 5.5, styles: ['tempo'],
-    actions: [{ kind: 'freeze', value: 3.5, sel: 'random' }, { kind: 'slow', value: 2.5, sel: 'random' }],
+    id: 'jellyfish', name: '冰霜水母', icon: '🪼', art: 'jellyfish', race: 'spirit', size: 'm', orient: 'v', tier: 2, cd: 5, styles: ['tempo'],
+    actions: [{ kind: 'freeze', value: 4, sel: 'random' }, { kind: 'slow', value: 3, sel: 'random' }],
     flavor: '触须碰到的东西，都会结上一层霜。',
   },
   {
     id: 'ice_fire_fox', name: '冰焰狐', icon: '🦊', art: 'fox', race: 'spirit', size: 's', orient: 'h', tier: 2, cd: 6, styles: ['mixed', 'tempo', 'burn'],
     actions: [{ kind: 'freeze', value: 1.5, sel: 'random' }],
-    triggers: [{ on: 'enemyFrozen', actions: [{ kind: 'burn', value: 6 }] }],
+    triggers: [{ on: 'enemyFrozen', actions: [{ kind: 'burn', value: 8 }] }],
     flavor: '冰与火在它的尾巴上同时燃烧。敌人一被冻住，它就点火。',
   },
   {
