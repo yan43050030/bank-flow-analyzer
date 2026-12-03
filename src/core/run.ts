@@ -279,6 +279,8 @@ export interface RunState {
   pendingRelic?: string; // 秘宝栏满时等待替换
   /** 秘宝等级（没有记录 = 1 级） */
   relicLv?: Record<string, number>;
+  /** 这一局买过几次秘宝精炼（越买越贵） */
+  refineBought?: number;
   /** 背包道具 */
   items?: ItemId[];
   /** 灯灵（DeepSeek）这一局定制的伙伴和道具：读档时重新登记 */
@@ -1785,9 +1787,9 @@ export class Game {
     this.s.pendingRelic = undefined;
   }
 
-  relicChoices(n: number, bonus = 0): string[] {
+  relicChoices(n: number, bonus = 0, maxTier = 3): string[] {
     // 已有的秘宝也可能再出现（拿到就升级），满级的不再出现；按进度决定普通 / 稀有 / 传说的比例
-    const pool = RELICS.filter((r) => !this.s.relics.includes(r.id) || this.relicLevel(r.id) < 3);
+    const pool = RELICS.filter((r) => r.tier <= maxTier && (!this.s.relics.includes(r.id) || this.relicLevel(r.id) < 3));
     const odds = RELIC_TIER_ODDS[Math.min(RELIC_TIER_ODDS.length - 1, this.relicStage + bonus)];
     const out: string[] = [];
     for (let i = 0; i < n; i++) {
@@ -1802,6 +1804,15 @@ export class Game {
   }
 
   /** 秘宝出现等级的进度档（0~4）：故事按章节、经典按段、爬塔按层 */
+  /** 商店 / 旅行商人能卖的最高秘宝品级：前期只有普通，中后期加稀有，永远不卖传说 */
+  get shopRelicTier(): 1 | 2 {
+    return this.relicStage >= 2 ? 2 : 1;
+  }
+  /** 可以用精炼升级的秘宝（传说秘宝不能精炼，只能再次获得升级） */
+  get refinable(): string[] {
+    return this.s.relics.filter((r) => this.relicLevel(r) < 3 && RELIC_MAP[r]?.tier < 3);
+  }
+
   get relicStage() {
     if (this.isTower) return Math.min(4, Math.floor(this.s.segment / 8));
     if (this.isStory) return Math.min(4, Math.floor(this.s.segment / SEGMENTS_PER_CHAPTER));
@@ -1842,7 +1853,8 @@ export class Game {
     }
     // 最后一格轮换：秘宝 / 附魔 / 道具 / 生命药剂（附魔不要太常见；经验只在常驻的「修行」里买，避免两个效果一样的书）
     const roll = this.rng.next();
-    const relic = this.relicChoices(1)[0];
+    // 商店只卖普通秘宝，中后期才有稀有；传说秘宝只能从宝箱、精英、首领拿
+    const relic = this.relicChoices(1, 0, this.shopRelicTier)[0];
     if (roll < 0.3 && relic) items.push({ type: 'relic', id: relic, price: CONFIG.relicPrice[RELIC_MAP[relic].tier] });
     else if (roll < 0.44) items.push({ type: 'mystery', id: 'mystery', price: ENCHANT_CFG.mysteryPrice });
     else if (roll < 0.8) items.push(this.itemItem());
@@ -1855,10 +1867,11 @@ export class Game {
         items.push({ type: 'stone', id: 'stone', price: STONE.price });
       }
     }
-    // 长期花钱的地方（每家商店都有，可以反复买，越买越贵）：修行（主角经验）、秘宝精炼
+    // 长期花钱的地方（每家商店都有，可以反复买，越买越贵）：修行（主角经验）
     const E = CONFIG.economy;
     items.push({ type: 'exp', id: 'exp_service', price: E.trainBase + E.trainPerLevel * this.s.level, repeat: true });
-    if (this.s.relics.some((r) => this.relicLevel(r) < 3)) items.push({ type: 'item', id: 'refine', price: E.refinePrice, repeat: true });
+    // 秘宝精炼：不是每家都有（35%），每家只卖一次，只能精炼普通 / 稀有秘宝，整局越买越贵
+    if (this.refinable.length && this.rng.chance(0.35)) items.push({ type: 'item', id: 'refine', price: E.refinePrice + E.refineStep * (this.s.refineBought ?? 0) });
     // 伙伴随旅程推进涨价（爬塔有自己的楼层涨价）
     if (!this.isTower) {
       const grow = 1 + Math.min(E.priceGrowthMax, this.s.segment * E.priceGrowth);
@@ -1887,7 +1900,7 @@ export class Game {
 
   private itemItem(): ShopItem {
     // 灯火对决没有路线：不出只能在路线上用的道具
-    const pool = Object.values(ITEM_MAP).filter((x) => !(this.s.vs?.kind === 'arena' && x.where === 'map') && ((x.id !== 'reforge' && x.id !== 'inherit') || this.isTower));
+    const pool = Object.values(ITEM_MAP).filter((x) => !(this.s.vs?.kind === 'arena' && x.where === 'map') && x.id !== 'refine' && ((x.id !== 'reforge' && x.id !== 'inherit') || this.isTower));
     const d = this.rng.pick(pool);
     return { type: 'item', id: d.id, price: d.price };
   }
@@ -1909,7 +1922,7 @@ export class Game {
     if (d.where === 'shop' && k !== 'shop') return '只能在商店里使用';
     if (id === 'smoke' && this.s.skipNext) return '已经准备好一颗烟雾弹了';
     if (id === 'scout' && (this.s.step >= this.steps && !this.s.detour)) return '前方是擂台 / 首领，没有别的路可选';
-    if (id === 'refine' && !this.s.relics.some((r) => this.relicLevel(r) < 3)) return '没有可以精炼的秘宝';
+    if (id === 'refine' && !this.refinable.length) return '没有可以精炼的秘宝（传说秘宝不能精炼）';
     if (id === 'whet' && !this.allUnits().some((u) => partnerDef(u.defId).actions.length)) return '没有可以强化的伙伴';
     return null;
   }
@@ -1973,8 +1986,9 @@ export class Game {
       }
       case 'refine': {
         const rid = typeof target === 'string' ? target : '';
-        if (!this.s.relics.includes(rid) || this.relicLevel(rid) >= 3) return null;
+        if (!this.refinable.includes(rid)) return null;
         (this.s.relicLv ??= {})[rid] = this.relicLevel(rid) + 1;
+        this.s.refineBought = (this.s.refineBought ?? 0) + 1;
         msg = `${RELIC_MAP[rid].name}升到 Lv${this.relicLevel(rid)}`;
         break;
       }
@@ -2598,7 +2612,7 @@ export class Game {
     const w3 = starPrice(top, tstar);
     deals.push({ type: 'partner', id: top.id, star: tstar, price: Math.round(w3 * TRAVELER_DISCOUNT), was: w3 });
     // 秘宝：比宝箱高一档的几率
-    const relic = this.relicChoices(1, 1)[0];
+    const relic = this.relicChoices(1, 1, this.shopRelicTier)[0];
     if (relic) {
       const wr = CONFIG.relicPrice[RELIC_MAP[relic].tier];
       deals.push({ type: 'relic', id: relic, price: Math.round(wr * TRAVELER_DISCOUNT), was: wr });

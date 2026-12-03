@@ -15,7 +15,7 @@ export const RELICS: RelicDef[] = [
   { id: 'feather', name: '疾风羽', icon: '🪶', art: 'feather', tier: 1, desc: '加速效果 +0.5 秒', effect: { hastePlus: 0.5 } },
   { id: 'heart', name: '巨人之心', icon: '❤️', art: 'heart-organ', tier: 1, desc: '最大生命 +12%', effect: { hpPct: 12 } },
   { id: 'eye', name: '鹰眼', icon: '👁️', art: 'eye-target', tier: 2, desc: '所有伙伴暴击率 +10%', effect: { critPlus: 10 } },
-  { id: 'ember_heart', name: '余烬之心', icon: '❤️‍🔥', art: 'fire-ring', tier: 2, desc: '燃烧每跳有 55% 几率不减层', effect: { burnKeep: 55 } },
+  { id: 'ember_heart', name: '余烬之心', icon: '❤️‍🔥', art: 'fire-ring', tier: 2, desc: '燃烧每跳有 40% 几率不减层', effect: { burnKeep: 40 } },
   { id: 'dragon_brazier', name: '龙鳞火盆', icon: '🔥', art: 'volcano', tier: 2, desc: '燃烧无视护甲，燃烧伤害 +20%', effect: { burnPierce: 1, burnPct: 20 } },
   { id: 'fuse', name: '引信', icon: '🧨', art: 'cannon', tier: 1, desc: '开战给敌方 6 层燃烧，引爆伤害 +50%', effect: { startEnemyBurn: 6, detonatePct: 50 } },
   { id: 'blight_tome', name: '枯萎法典', icon: '📕', art: 'skull-crossed-bones', tier: 2, desc: '剧毒伤害 +25%', effect: { poisonPct: 25 } },
@@ -25,7 +25,7 @@ export const RELICS: RelicDef[] = [
   { id: 'titan_belt', name: '泰坦腰带', icon: '🎗️', art: 'belt', tier: 3, desc: '大型伙伴数值 +40%', effect: { bigValuePct: 40 } },
   // ── 传说秘宝：每件都能撑起一种打法（最多带 2 件） ──
   { id: 'undying_wick', name: '不灭灯芯', icon: '🕯️', art: 'candle-flame', tier: 3, desc: '每场战斗第一次生命归零时，以 40% 最大生命复活，并清除身上的燃烧和剧毒', effect: { revive: 40 } },
-  { id: 'twin_venom', name: '双生毒焰', icon: '🧪', art: 'fire-ring', tier: 3, desc: '每次施加燃烧，同时施加一半层数的剧毒', effect: { burnToPoison: 50 } },
+  { id: 'twin_venom', name: '双生毒焰', icon: '🧪', art: 'fire-ring', tier: 3, desc: '每次施加燃烧，同时施加 30% 层数的剧毒', effect: { burnToPoison: 30 } },
   { id: 'fate_dial', name: '命运刻盘', icon: '⏱️', art: 'stopwatch', tier: 3, desc: '每个伙伴每第 4 次激活必定暴击', effect: { critEvery: 4 } },
   { id: 'first_light', name: '黎明号角', icon: '🌅', art: 'lantern-flame', tier: 3, desc: '开战时所有伙伴的冷却进度提前 50%', effect: { startProg: 50 } },
   { id: 'kings_board', name: '万象棋盘', icon: '♟️', art: 'crown', tier: 3, desc: '所有伙伴数值 +15%', effect: { allPct: 15 } },

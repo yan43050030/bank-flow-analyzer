@@ -434,7 +434,7 @@ export class Battle {
           const real = this.damageHero(side, dmg, 'burn', undefined, !!foeFx.burnPierce, false, true);
           this.creditDot(side, 'burn', real);
           // 每跳掉 1 层；超过 10 层时每跳掉 10%（避免大量叠层后伤害按平方暴涨）
-          if (!(foeFx.burnKeep && this.rng.next() * 100 < foeFx.burnKeep)) h.burn -= Math.max(1, Math.floor(h.burn * 0.1));
+          if (!(foeFx.burnKeep && this.rng.next() * 100 < foeFx.burnKeep)) h.burn -= Math.max(1, Math.floor(h.burn * 0.12));
         }
       }
       if (tm.regen >= 1 - 1e-9) {
@@ -617,6 +617,11 @@ export class Battle {
     if (tr.recast && u.actions.length) {
       // 连发：再执行一遍自身效果（不再触发连锁，避免无限循环）
       this.castActions(u, u.actions, 'recast');
+    }
+    if (tr.actions?.length && tr.on === 'selfActivate') {
+      // 自身出手时附带的效果（如火凤每第 3 次引爆）：自己正在出手，不受「同一连锁不重复」限制，也不再往下连锁
+      this.castActions(u, tr.actions, 'recast');
+      return;
     }
     if (tr.actions?.length) {
       if (depth >= MAX_CHAIN || chain.has(u.uid)) return;

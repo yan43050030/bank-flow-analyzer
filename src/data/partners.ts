@@ -181,13 +181,13 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'pyro_drake', name: '爆炎龙', icon: '💥', art: 'dragon-breath', race: 'dragon', size: 'm', orient: 'v', tier: 2, cd: 8, styles: ['burn'],
-    actions: [{ kind: 'detonate', value: 2 }, { kind: 'burn', value: 5 }],
+    actions: [{ kind: 'detonate', value: 3 }, { kind: 'burn', value: 5 }],
     flavor: '先把敌人身上的火一口气引爆，再点上新的一把。',
   },
   {
     id: 'phoenix', name: '火凤', icon: '🔥', art: 'egyptian-bird', race: 'dragon', size: 'm', orient: 'h', tier: 3, cd: 8, styles: ['burn'],
     actions: [{ kind: 'burn', value: 7 }],
-    triggers: [{ on: 'selfActivate', nth: 3, actions: [{ kind: 'detonate', value: 3 }] }],
+    triggers: [{ on: 'selfActivate', nth: 3, actions: [{ kind: 'detonate', value: 4 }] }],
     flavor: '每振翅三次，就让敌人身上的火焰一起炸开。',
   },
 

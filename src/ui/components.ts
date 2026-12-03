@@ -1,7 +1,7 @@
 import { bondsOf } from '../data/bonds';
 import type { Placed, Star, Unit } from '../core/types';
 import { RACE_INFO, partnerDef } from '../data/partners';
-import { RELIC_MAP } from '../data/relics';
+import { RELIC_MAP, relicDescAt } from '../data/relics';
 import { COLS, ROWS, cellKey, defSpan } from '../core/grid';
 import { isTimeKind, mainKind, scaleAction, scaledCd } from '../core/stats';
 import { AFFIX_CFG, QUALITY_COLOR, QUALITY_NAME, unitMaxLv, affixRoll, affixText, unitLevelPct, unitXpNeed, type Affix, type Quality } from '../core/affix';
@@ -288,13 +288,21 @@ export function affixLinesHTML(u: { qual?: number; affixes?: Affix[]; star: numb
   return `<div class="dt-affix qual-${q}">${lvLine}<b>${QUALITY_NAME[q]}品质</b>${(u.affixes ?? []).map((a) => `<div class="af-line"><span>${esc(affixText(a))}</span><i class="af-roll" style="--r:${Math.round(affixRoll(a, q) * 100)}%"></i></div>`).join('') || '<div class="muted small">没有词条（在词条工坊提升品质可获得）</div>'}</div>`;
 }
 
+/** 已拥有秘宝的等级（由界面在渲染前设置），用来在卡片上显示「升级后」的效果 */
+let ownedRelicLv: (id: string) => number = () => 0;
+export function setOwnedRelicLv(f: (id: string) => number) { ownedRelicLv = f; }
+
 export function miniRelicHTML(id: string, footer = '') {
   const r = RELIC_MAP[id];
-  return `<div class="mcard relic t${r.tier}" data-act="relic-info" data-id="${id}">
+  const lv = ownedRelicLv(id);
+  const text = lv > 0 && lv < 3
+    ? `<span class="mc-up">已有 Lv${lv} → <b>Lv${lv + 1}</b></span>${richText(relicDescAt(r, lv + 1))}`
+    : richText(r.desc);
+  return `<div class="mcard relic t${r.tier}${lv > 0 ? ' owned' : ''}" data-act="relic-info" data-id="${id}">
     <button class="mc-art" data-act="relic-info" data-id="${id}">${relicArt(id)}</button>
     <b class="mc-name">${esc(r.name)}</b>
     <span class="mc-tags">${RELIC_TIER_NAME[r.tier]}秘宝</span>
-    <span class="mc-text">${richText(r.desc)}</span>
+    <span class="mc-text">${text}</span>
     ${footer}
   </div>`;
 }

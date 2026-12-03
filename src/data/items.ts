@@ -18,7 +18,7 @@ export const ITEMS: ItemDef[] = [
   { id: 'armor_scroll', name: '护盾卷轴', icon: 'scroll-quill', price: 4, where: 'any', desc: '下一场战斗开局获得 60 点护甲（可以和主角技能叠加）' },
   { id: 'smoke', name: '烟雾弹', icon: 'smoke-bomb', price: 5, where: 'map', desc: '跳过下一场野怪或精英战斗：直接算作胜利，但金币、经验减半（擂台和首领不能跳过）' },
   { id: 'recruit', name: '招募令', icon: 'scroll-unfurled', price: 3, where: 'shop', desc: '在商店里使用：重新进货，伙伴都换成你阵上数量最多的种族；之后 3 次商店也只出这个种族（方便凑三连）' },
-  { id: 'refine', name: '秘宝精炼石', icon: 'crystal-shine', price: 7, where: 'any', target: 'relic', desc: '选一个秘宝升 1 级（Lv2 效果 ×1.5，Lv3 效果 ×2）' },
+  { id: 'refine', name: '秘宝精炼石', icon: 'crystal-shine', price: 7, where: 'any', target: 'relic', desc: '选一个普通或稀有秘宝升 1 级（Lv2 效果 ×1.5，Lv3 效果 ×2）。传说秘宝不能精炼；商店偶尔有卖，整局越买越贵' },
   { id: 'reforge', name: '洗练石', icon: 'gem-chain', price: 4, where: 'any', target: 'unit', desc: '（爬塔）选一个精良以上的伙伴，重新随机它词条的数值（种类不变）' },
   { id: 'inherit', name: '传承卷轴', icon: 'scroll-quill', price: 6, where: 'any', target: 'unit', desc: '（爬塔）先点一个伙伴、再点另一个：把前者的等级、经验和永久成长传给后者（前者回到 Lv1）。换伙伴时不浪费培养' },
   { id: 'scout', name: '探路罗盘', icon: 'compass', price: 3, where: 'map', desc: '在路线上使用：重新随机这一步的可选地点' },

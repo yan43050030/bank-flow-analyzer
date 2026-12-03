@@ -50,7 +50,7 @@ function dailyInfo() {
   for (const ch of 'hdqx-daily-' + date) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
   return { date, seed: h, heroId: HEROES[h % HEROES.length].id };
 }
-import { affixLinesHTML, avatarHTML, enchantLinesHTML, richText, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, RELIC_TIER_NAME, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
+import { affixLinesHTML, avatarHTML, enchantLinesHTML, richText, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, setOwnedRelicLv, RELIC_TIER_NAME, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
 import { mountBattle } from './battleView';
 import { AFFIX_CFG, QUALITY_COLOR, QUALITY_NAME } from '../core/affix';
 import { TRAITS, isTrait } from '../data/bossTraits';
@@ -389,6 +389,7 @@ export class App {
     this.wx = null;
     this.clearGhosts();
     const g = this.game;
+    setOwnedRelicLv((id) => (g && g.s.relics.includes(id) ? g.relicLevel(id) : 0));
     if (!g) return this.title();
     const s = g.s;
     if (s.phase.kind === 'battle') return this.renderBattle();
@@ -921,6 +922,20 @@ export class App {
   }
 
   // ───────── 弹窗 ─────────
+  private relicBrowse?: { ids: string[]; btns: Record<string, string> };
+  /** 秘宝详情弹窗：左右滑动切换 */
+  private bindRelicSwipe() {
+    const box = this.root.querySelector<HTMLElement>('.modal .relic-browse');
+    if (!box) return;
+    let x0 = 0, y0 = 0;
+    box.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    box.addEventListener('touchend', (e) => {
+      const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+      if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+      box.querySelectorAll<HTMLElement>('.rb-arrow')[dx < 0 ? 1 : 0]?.click();
+    });
+  }
+
   private modal(html: string, closeLabel = '关闭') {
     this.lastModal = { html, label: closeLabel };
     let m = this.root.querySelector('.modal') as HTMLElement | null;
@@ -2349,11 +2364,31 @@ export class App {
         return this.modal(`<div class="detail"><div class="dt-hero relic"><span class="relic-art t2 big">${artOrIcon(d.img ?? '', d.icon ?? '')}</span><div class="dt-name"><h2>${esc(d.name ?? '')}</h2><div class="muted">道具</div></div></div><p class="flavor rich">${richText(d.desc ?? '')}</p></div>`);
       }
       case 'relic-info': {
+        // 左右浏览：从卡片 / 秘宝栏点开时，记下同一排的秘宝（和它们的选择按钮），弹窗里可以左右滑动或点箭头切换
+        if (!el.closest('.modal')) {
+          const box = el.closest('.mcards, .hud-relics, .relic-row, .modal-body') ?? el.parentElement;
+          const ids: string[] = [], btns: Record<string, string> = {};
+          for (const x of Array.from(box?.querySelectorAll<HTMLElement>('[data-act="relic-info"][data-id]') ?? [])) {
+            const xid = x.dataset.id!;
+            if (!RELIC_MAP[xid] || ids.includes(xid)) continue;
+            ids.push(xid);
+            const b = x.closest('.mcard')?.querySelector<HTMLElement>('button.btn');
+            if (b) btns[xid] = b.outerHTML;
+          }
+          this.relicBrowse = { ids: ids.length ? ids : [el.dataset.id!], btns };
+        }
+        const rb = this.relicBrowse ?? { ids: [el.dataset.id!], btns: {} };
         const r = RELIC_MAP[el.dataset.id!];
         const owned = !!g && g.s.relics.includes(r.id);
         const lv = owned ? g!.relicLevel(r.id) : 1;
-        return this.modal(`<div class="detail"><div class="dt-hero relic">${relicArt(r.id, 'big')}<div class="dt-name"><h2>${esc(r.name)}${owned ? ` <small>Lv${lv}</small>` : ''}</h2><div class="muted"><span class="rtag t${r.tier}">${RELIC_TIER_NAME[r.tier]}秘宝</span></div></div></div><p class="flavor rich">${richText(relicDescAt(r, lv))}</p>${lv > 1 ? `<p class="muted small">Lv1 原始效果：${esc(r.desc)}</p>` : ''}
-          <p class="muted small">秘宝可以升级：再次获得同一个秘宝（商店、宝箱、精英奖励）或使用「秘宝精炼石」升 1 级。Lv2 效果 ×1.5，Lv3 效果 ×2。最多带 2 件传说秘宝、4 件稀有秘宝；越往后越容易遇到高等级秘宝，精英、首领和宝箱更容易出好秘宝。${owned ? `当前 Lv${lv}${lv > 1 ? `，效果 ×${[1, 1, 1.5, 2][lv]}` : ''}。` : ''}</p></div>`);
+        const i = Math.max(0, rb.ids.indexOf(r.id)), n = rb.ids.length;
+        const nav = n > 1 ? `<div class="rb-nav"><button class="rb-arrow" data-act="relic-info" data-id="${rb.ids[(i + n - 1) % n]}" aria-label="上一个">‹</button><span>${i + 1} / ${n} · 左右滑动切换</span><button class="rb-arrow" data-act="relic-info" data-id="${rb.ids[(i + 1) % n]}" aria-label="下一个">›</button></div>` : '';
+        const next = owned && lv < 3 ? `<p class="rb-next"><b>升到 Lv${lv + 1}</b>：${richText(relicDescAt(r, lv + 1))}</p>` : '';
+        const all = `<p class="muted small">各级效果：Lv1 ${esc(r.desc)}；Lv2 ${esc(relicDescAt(r, 2))}；Lv3 ${esc(relicDescAt(r, 3))}</p>`;
+        const out = this.modal(`<div class="detail relic-browse">${nav}<div class="dt-hero relic">${relicArt(r.id, 'big')}<div class="dt-name"><h2>${esc(r.name)}${owned ? ` <small>Lv${lv}</small>` : ''}</h2><div class="muted"><span class="rtag t${r.tier}">${RELIC_TIER_NAME[r.tier]}秘宝</span></div></div></div><p class="flavor rich">${richText(relicDescAt(r, lv))}</p>${next}${all}${rb.btns[r.id] ? `<div class="rb-act">${rb.btns[r.id]}</div>` : ''}
+          <p class="muted small">秘宝可以升级：再次获得同一个秘宝，或在商店偶尔买到的「秘宝精炼」升 1 级（精炼只能升普通 / 稀有秘宝，越买越贵）。商店不卖传说秘宝。Lv2 效果 ×1.5，Lv3 效果 ×2。最多带 2 件传说秘宝、4 件稀有秘宝。${owned ? `当前 Lv${lv}${lv > 1 ? `，效果 ×${[1, 1, 1.5, 2][lv]}` : ''}。` : ''}</p></div>`);
+        this.bindRelicSwipe();
+        return out;
       }
       case 'bag':
         return this.showBag();
@@ -2507,7 +2542,7 @@ export class App {
           return this.render();
         }
         if (d.target === 'relic') {
-          return this.modal(`<h3>精炼哪个秘宝？</h3><div class="ev-opts">${g!.s.relics.filter((r) => g!.relicLevel(r) < 3).map((r) => `<button class="btn ev-opt" data-act="refine-relic" data-i="${i}" data-id="${r}"><b>${esc(RELIC_MAP[r].name)} Lv${g!.relicLevel(r)} → Lv${g!.relicLevel(r) + 1}</b><small>${esc(relicDescAt(RELIC_MAP[r], g!.relicLevel(r)))} → ${esc(relicDescAt(RELIC_MAP[r], g!.relicLevel(r) + 1))}</small></button>`).join('')}</div>`);
+          return this.modal(`<h3>精炼哪个秘宝？</h3><div class="ev-opts">${g!.refinable.map((r) => `<button class="btn ev-opt" data-act="refine-relic" data-i="${i}" data-id="${r}"><b>${esc(RELIC_MAP[r].name)} Lv${g!.relicLevel(r)} → Lv${g!.relicLevel(r) + 1}</b><small>${esc(relicDescAt(RELIC_MAP[r], g!.relicLevel(r)))} → ${esc(relicDescAt(RELIC_MAP[r], g!.relicLevel(r) + 1))}</small></button>`).join('')}</div>`);
         }
         const msg = g!.useItem(i);
         this.closeModal();
