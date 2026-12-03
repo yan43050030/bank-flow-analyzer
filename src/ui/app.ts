@@ -142,6 +142,8 @@ export class App {
     });
     root.addEventListener('click', (e) => this.onClick(e));
     root.addEventListener('pointerdown', (e) => this.onPointerDown(e));
+    // 长按伙伴不要弹出系统菜单（会打断按住、让说明卡住）
+    root.addEventListener('contextmenu', (e) => { if ((e.target as HTMLElement).closest('.tile, .mcard')) e.preventDefault(); });
     window.addEventListener('pointermove', (e) => this.onPointerMove(e), { passive: false });
     window.addEventListener('pointerup', (e) => this.onPointerUp(e));
     window.addEventListener('pointercancel', () => {
@@ -859,7 +861,7 @@ export class App {
       case 'training':
         return `<div class="event"><h2>${svgIcon(UI_ICON.training, 'ui-ic gold')} 训练场</h2><p>教官愿意帮你训练一次。</p>
           ${ph.done ? '<p class="ev-result">训练完成。</p><button class="btn pri wide" data-act="leave">继续</button>' : `<div class="ev-opts">
-          <button class="btn ev-opt" data-act="train-star"><b>专项训练</b><small>${g.isTower ? '选择一个伙伴，品质提升一档（多一条词条）' : '选择一个普通品质的伙伴，直接升到精良'}</small></button>
+          <button class="btn ev-opt" data-act="train-star"><b>专项训练</b><small>${g.isTower ? '选择一个普通 / 精良伙伴，品质提升一档（多一条词条），最多到史诗' : '选择一个普通品质的伙伴，直接升到精良'}</small></button>
           <button class="btn ev-opt" data-act="train-exp"><b>体能训练</b><small>获得 5 点经验</small></button></div>`}</div>`;
       case 'treasure': {
         const fresh = ph.relics.length && this.ui.chestFor !== `${s.segment}-${s.step}`;
@@ -1340,6 +1342,7 @@ export class App {
       this.capDrag = { id: card.dataset.cap!, startX: e.clientX, startY: e.clientY, pointerId: e.pointerId, started: false };
       return;
     }
+    this.hideQuickTip();
     const tile = (e.target as HTMLElement).closest('.game .tile') as HTMLElement | null;
     if (!tile || e.button > 0) return;
     const uid = Number(tile.dataset.uid);
@@ -1547,6 +1550,9 @@ export class App {
   }
 
   private endDrag() {
+    // 长按说明：拖动被系统打断（滚动、系统菜单）时也要收起，计时器也要停掉
+    clearTimeout(this.drag?.tipTimer);
+    this.hideQuickTip();
     this.drag?.ghost?.remove();
     this.drag = null;
     this.root.querySelector('.game')?.classList.remove('dragging');
@@ -1621,7 +1627,7 @@ export class App {
         this.sfx('merge');
         this.toast(g.isTower ? '训练完成，品质提升！' : '训练完成，提升为精良！');
         this.save();
-      } else this.toast(g.isTower ? '已经是传说品质' : '只能选择普通品质的伙伴', true);
+      } else this.toast(g.isTower ? '训练最多升到史诗，传说要靠两张同名史诗合成' : '只能选择普通品质的伙伴', true);
       return this.render();
     }
     this.sfx('click');

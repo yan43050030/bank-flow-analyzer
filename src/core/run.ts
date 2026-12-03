@@ -2447,8 +2447,8 @@ export class Game {
     const f = this.findUnit(uid);
     if (!f) return false;
     if (this.isTower) {
-      // 爬塔：专项训练 = 品质 +1
-      if ((f.unit.qual ?? 0) >= 3) return false;
+      // 爬塔：专项训练 = 品质 +1，最多到史诗（和工坊一样，传说只能靠两张同名史诗合成）
+      if ((f.unit.qual ?? 0) >= 2) return false;
       this.qualUp(f.unit);
       ph.done = true;
       const twin = (f.unit.qual ?? 0) < 3 ? this.towerTwin(f.unit) : undefined;
@@ -2590,7 +2590,7 @@ export class Game {
         if (all.length < 2) { msg = '至少要有两个伙伴才能融合。'; break; }
         const w = (u: Placed) => partnerDef(u.defId).tier * 2 + u.star * 3;
         const weak = [...all].sort((a, b) => w(a) - w(b))[0];
-        const cands = all.filter((u) => u.uid !== weak.uid && (this.isTower ? (u.qual ?? 0) < 3 : u.star < 3));
+        const cands = all.filter((u) => u.uid !== weak.uid && (this.isTower ? (u.qual ?? 0) < 2 : u.star < 3));
         if (!cands.length) { msg = '其他伙伴都已经是最高品质了，祭坛没有反应。'; break; }
         const up = this.rng.pick(cands);
         if (this.isTower) {

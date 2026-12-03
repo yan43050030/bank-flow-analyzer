@@ -18,9 +18,15 @@ export function installPeek(root: HTMLElement) {
     cancel();
     shown?.remove();
     shown = null;
+    // 手机上长按松手后经常不补 click：只在松手后很短时间内吞掉，过期就恢复，免得下一次正常点击被吞
+    if (swallowClick) setTimeout(() => (swallowClick = false), 350);
   };
 
   root.addEventListener('pointerdown', (e) => {
+    // 新的一次按下：清掉上次没收起的预览，也不再吞点击
+    swallowClick = false;
+    if (shown) hide();
+    document.querySelectorAll('.peek').forEach((x) => x.remove());
     const card = (e.target as HTMLElement).closest<HTMLElement>('.mcard[data-def]');
     if (!card || e.button > 0 || (e.target as HTMLElement).closest('button.btn')) return;
     start = { x: e.clientX, y: e.clientY };
@@ -38,6 +44,9 @@ export function installPeek(root: HTMLElement) {
   });
   window.addEventListener('pointerup', hide);
   window.addEventListener('pointercancel', hide);
+  // 切到后台 / 失去焦点时也收起
+  window.addEventListener('blur', hide);
+  document.addEventListener('visibilitychange', () => document.hidden && hide());
   // 长按松手后浏览器还会补一个 click：吞掉，避免又打开详情页 / 买下
   root.addEventListener('click', (e) => {
     if (!swallowClick) return;
