@@ -2374,3 +2374,17 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .bc-grid line { stroke: rgba(255, 255, 255, .12); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .bc-axis { display: flex; justify-content: space-between; font-size: 10px; opacity: .6; }
 @media (prefers-reduced-motion: reduce) { .mvp-card.big img { animation: none; } }
+
+/* 灯灵（DeepSeek 局内助手） */
+.lamp-head { display: flex; gap: 10px; align-items: center; }
+.lamp-head h3 { margin: 0 0 2px; }
+.lamp-head p { margin: 0; }
+.lamp-ava { flex: none; width: 54px; height: 54px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; font-size: 30px; background: radial-gradient(circle, rgba(255, 190, 90, .45), rgba(60, 30, 20, .6)); border: 2px solid #ffc86a; box-shadow: 0 0 14px rgba(255, 180, 70, .55); }
+.lamp-ava img, .lamp-ava svg { width: 100%; height: 100%; object-fit: cover; }
+.lamp-note { margin: 6px 0 0; padding: 4px 8px; border-radius: 8px; background: rgba(255, 190, 90, .12); color: #ffd99a; }
+.lamp-quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 6px; }
+.lamp-quick .chip-opt { font-size: 13px; border: 1px solid rgba(255, 210, 140, .35); background: rgba(40, 25, 50, .6); }
+.lamp-res { margin-top: 6px; padding: 4px 8px; border-radius: 6px; font-size: 13px; background: rgba(120, 220, 140, .14); color: #bff0c8; }
+.lamp-res.bad { background: rgba(255, 120, 100, .14); color: #ffc0b4; }
+.lamp-btn { font-size: 20px; line-height: 1; filter: drop-shadow(0 0 6px rgba(255, 170, 60, .7)); }
+.bag-ic.gm-ic { display: grid; place-items: center; font-size: 26px; }

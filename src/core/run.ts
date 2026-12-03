@@ -1,5 +1,5 @@
 import type { EnchantKind, Loadout, PartnerDef, Placed, Race, RelicEffect, Star, Stat, TriggerOn, Unit } from './types';
-import { SHOP_PARTNERS as PARTNERS, PARTNER_MAP, partnerDef } from '../data/partners';
+import { SHOP_PARTNERS as PARTNERS, PARTNER_MAP, EXTRA_DEFS, registerExtraDef, partnerDef } from '../data/partners';
 import { COMMUNITY_GHOSTS } from '../data/lineupsCommunity';
 import { HERO_MAP, RELICS, RELIC_MAP } from '../data/relics';
 import { EVENTS } from '../data/events';
@@ -10,7 +10,7 @@ import { Rng, newSeed } from './rng';
 import { captureOptions, genEnemy } from './enemy';
 import { ENCHANT_BASE, ENCHANT_CFG, enchantDesc, enchantName, enchantSlots, enchantsOf, mergeEnchants, rollQuality, setEnchants, type EnchantLv } from './enchant';
 import { championLoadout, championScore, type Champion } from './champion';
-import { BAG_SIZE, ITEM_MAP, type ItemId } from '../data/items';
+import { BAG_SIZE, ITEM_MAP, GM_ITEMS, itemDef, isGmItem, type GmItemDef, type ItemId } from '../data/items';
 import { BLESSING_MAP } from '../data/blessings';
 import { CHAPTERS, SEGMENTS_PER_CHAPTER, STORY_STEPS, bossImg, isBossSegment, type Chapter } from '../data/story';
 import { Battle } from './battle';
@@ -281,6 +281,11 @@ export interface RunState {
   relicLv?: Record<string, number>;
   /** 背包道具 */
   items?: ItemId[];
+  /** 灯灵（DeepSeek）这一局定制的伙伴和道具：读档时重新登记 */
+  gmDefs?: PartnerDef[];
+  gmItems?: GmItemDef[];
+  /** 灯灵送过几次东西（送过的局不上传阵容、不进排行） */
+  gm?: { gifts: number; log: string[] };
   /** 起始祝福带来的额外信心上限 */
   bonusLives?: number;
   /** 金币倍率（每周挑战等） */
@@ -395,6 +400,8 @@ export class Game {
     state.skillCd ??= 0;
     state.mode ??= 'classic';
     state.foeSeed ??= (state.rng ^ 0x9e3779b9) >>> 0;
+    for (const d of state.gmDefs ?? []) if (!EXTRA_DEFS[d.id]) registerExtraDef(d);
+    for (const it of state.gmItems ?? []) GM_ITEMS[it.id] ??= it;
     if (!state.cells) {
       const lv = state.level;
       const h = HERO_MAP[state.heroId];
@@ -1888,9 +1895,16 @@ export class Game {
   // ───────── 背包道具 ─────────
   /** 能不能在当前位置用（不能用时返回原因） */
   itemBlock(id: ItemId): string | null {
-    const d = ITEM_MAP[id];
+    const d = itemDef(id);
     const k = this.s.phase.kind;
     if (k === 'battle' || k === 'over' || k === 'story') return '现在不能用';
+    if (isGmItem(id)) {
+      const g = GM_ITEMS[id];
+      if (!g) return '这件道具的数据丢失了';
+      if (g.fx.refresh && k !== 'shop') return '只能在商店里使用';
+      if (g.target === 'unit' && !this.allUnits().some((u) => partnerDef(u.defId).actions.length)) return '没有可以强化的伙伴';
+      return null;
+    }
     if (d.where === 'map' && k !== 'map') return '只能在路线上使用';
     if (d.where === 'shop' && k !== 'shop') return '只能在商店里使用';
     if (id === 'smoke' && this.s.skipNext) return '已经准备好一颗烟雾弹了';
@@ -1903,7 +1917,7 @@ export class Game {
   /** 使用背包第 index 个道具；需要目标的道具传 target（伙伴 uid 或秘宝 id）。返回提示文字，失败返回 null */
   /** 道具卖价：商店价格的一半（向下取整，至少 1） */
   itemSellPrice(id: ItemId): number {
-    return Math.max(1, Math.floor(ITEM_MAP[id].price / 2));
+    return Math.max(1, Math.floor(itemDef(id).price / 2));
   }
 
   /** 出售背包里的道具（用不上的道具也能换点金币） */
@@ -1920,6 +1934,12 @@ export class Game {
     const id = this.s.items?.[index];
     if (!id || this.itemBlock(id)) return null;
     let msg = '';
+    if (isGmItem(id)) {
+      const m = this.useGmItem(GM_ITEMS[id], target);
+      if (m === null) return null;
+      this.s.items!.splice(index, 1);
+      return m;
+    }
     switch (id) {
       case 'whet': {
         const f = typeof target === 'number' ? this.findUnit(target) : null;
@@ -1986,6 +2006,34 @@ export class Game {
     }
     this.s.items!.splice(index, 1);
     return msg;
+  }
+
+  /** 灯灵定制道具：按效果逐条生效 */
+  private useGmItem(d: GmItemDef | undefined, target?: number | string): string | null {
+    if (!d) return null;
+    const f = d.fx, out: string[] = [];
+    if (f.boostPct) {
+      const u = typeof target === 'number' ? this.findUnit(target)?.unit : undefined;
+      const a = u ? partnerDef(u.defId).actions[0] : undefined;
+      if (!u || !a) return null;
+      const add = Math.max(2, Math.round(scaleAction(a, u.star).value * f.boostPct / 100));
+      (u.perm ??= {})[a.kind as Stat] = (u.perm[a.kind as Stat] ?? 0) + add;
+      out.push(`${partnerDef(u.defId).name}主效果永久 +${add}`);
+    }
+    if (f.gold) { this.s.gold += f.gold; out.push(`金币 +${f.gold}`); }
+    if (f.maxHp) { this.s.bonusHp = (this.s.bonusHp ?? 0) + f.maxHp; out.push(`最大生命 +${f.maxHp}`); }
+    if (f.shield || f.enemyBurn || f.enemyPoison) {
+      const n = { ...(this.s.nextFx ?? {}) };
+      if (f.shield) n.startShield = (n.startShield ?? 0) + f.shield;
+      if (f.enemyBurn) n.startEnemyBurn = (n.startEnemyBurn ?? 0) + f.enemyBurn;
+      if (f.enemyPoison) n.startEnemyPoison = (n.startEnemyPoison ?? 0) + f.enemyPoison;
+      this.s.nextFx = n;
+      out.push('下一场战斗：' + [f.shield && `开局护甲 ${f.shield}`, f.enemyBurn && `敌人燃烧 ${f.enemyBurn}`, f.enemyPoison && `敌人剧毒 ${f.enemyPoison}`].filter(Boolean).join('、'));
+    }
+    if (f.exp) { this.gainExp(f.exp); out.push(`经验 +${f.exp}`); }
+    if (f.refresh) { this.s.freeRefresh = (this.s.freeRefresh ?? 0) + f.refresh; out.push(`免费刷新 ${f.refresh} 次`); }
+    if (f.lives) { const before = this.s.confidence; this.s.confidence = Math.min(this.maxConf, this.s.confidence + f.lives); out.push(`信心 +${this.s.confidence - before}`); }
+    return `${d.name}：${out.join('，') || '什么也没发生'}`;
   }
 
   private potionItem(): ShopItem {

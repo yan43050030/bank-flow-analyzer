@@ -145,10 +145,13 @@ export interface HallEntry {
   me?: boolean;
   /** 朋友的称呼（导入时填） */
   who?: string;
+  /** 这一局灯灵帮过忙 */
+  gm?: boolean;
 }
 
 const HALL_PREFIX = 'HDQXT1:';
-export const hallCode = (e: HallEntry) => HALL_PREFIX + btoa(unescape(encodeURIComponent(JSON.stringify(e))));
+// 灯灵定制的伙伴别人那里没有：分享时去掉
+export const hallCode = (e: HallEntry) => HALL_PREFIX + btoa(unescape(encodeURIComponent(JSON.stringify({ ...e, board: e.board.filter((u) => !u.defId.startsWith('gm_')) }))));
 export function decodeHall(code: string): HallEntry | null {
   try {
     const t = code.trim();
@@ -162,12 +165,12 @@ export function decodeHall(code: string): HallEntry | null {
 
 export function hallHTML(tm: TowerMeta) {
   const list = [...(tm.hall ?? [])].sort((a, b) => Number(b.summit) - Number(a.summit) || b.cycle - a.cycle || b.floor - a.floor);
-  const row = (e: HallEntry, i: number) => `<li class="hall-row"><div><b>${e.summit ? '🏆 登顶' : `第 ${e.floor} 层`}${e.cycle ? ` · 第 ${e.cycle + 1} 轮` : ''} · ${esc(HERO_MAP[e.heroId]?.name ?? '')} · ${CONFIG.difficulty[e.difficulty as keyof typeof CONFIG.difficulty]?.name ?? ''}</b><small>${e.date}</small></div>
+  const row = (e: HallEntry, i: number) => `<li class="hall-row"><div><b>${e.gm ? '🏮 ' : ''}${e.summit ? '🏆 登顶' : `第 ${e.floor} 层`}${e.cycle ? ` · 第 ${e.cycle + 1} 轮` : ''} · ${esc(HERO_MAP[e.heroId]?.name ?? '')} · ${CONFIG.difficulty[e.difficulty as keyof typeof CONFIG.difficulty]?.name ?? ''}</b><small>${e.date}</small></div>
     <div class="hall-units">${e.board.map((u) => `<span class="hall-u" style="--q:${QUALITY_COLOR[u.qual]}">${esc(partnerDef(u.defId)?.name ?? u.defId)} Lv${u.lv}${u.gear.length ? ` · ${esc(u.gear.join('、'))}` : ''}</span>`).join('')}</div>
     <button class="btn sm" data-act="hall-share" data-i="${(tm.hall ?? []).indexOf(e)}">复制分享码</button></li>`;
   const wt = weeklyTower();
   const wb = (tm.weeklyBoard ?? []).filter((e) => e.weekly === wt.week).sort((a, b) => b.floor - a.floor);
-  const wrow = (e: HallEntry, i: number) => `<li class="hall-row${e.me ? ' me' : ''}"><div><b>${i + 1}. ${e.me ? '你' : esc(e.who || '朋友')} · ${e.floor >= wt.cap ? `🏆 通关 ${wt.cap} 层` : `第 ${e.floor} 层`}</b><small>${e.date}</small></div>
+  const wrow = (e: HallEntry, i: number) => `<li class="hall-row${e.me ? ' me' : ''}"><div><b>${i + 1}. ${e.me ? '你' : esc(e.who || '朋友')}${e.gm ? ' 🏮' : ''} · ${e.floor >= wt.cap ? `🏆 通关 ${wt.cap} 层` : `第 ${e.floor} 层`}</b><small>${e.date}</small></div>
     <div class="hall-units">${e.board.map((u) => `<span class="hall-u" style="--q:${QUALITY_COLOR[u.qual]}">${esc(partnerDef(u.defId)?.name ?? u.defId)} Lv${u.lv}</span>`).join('')}</div>
     ${e.me ? `<button class="btn sm" data-act="hall-share" data-w="${(tm.weeklyBoard ?? []).indexOf(e)}">复制分享码</button>` : ''}</li>`;
   const weekly = tm.summits ? `<h3>每周塔战 · ${esc(wt.name)}</h3><p class="small muted">${esc(wt.week)} · 同一周大家打的是同一座塔。把分享码发给朋友，对方粘贴到下面就会加进这份排行。</p>

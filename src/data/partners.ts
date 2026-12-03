@@ -1,3 +1,4 @@
+import { IMAGES } from './images';
 import type { PartnerDef, Race } from '../core/types';
 
 export const RACE_INFO: Record<Race, { name: string; desc: string }> = {
@@ -586,8 +587,18 @@ export const PARTNERS: PartnerDef[] = [
 
 export const PARTNER_MAP: Record<string, PartnerDef> = Object.fromEntries(PARTNERS.map((p) => [p.id, p]));
 export const SHOP_PARTNERS = PARTNERS.filter((p) => !p.token && !p.retired);
+/** 灯灵（DeepSeek）给某一局定制的伙伴：不进商店 / 敌人池，只供拥有它的存档、回放和冠军阵容使用 */
+export const EXTRA_DEFS: Record<string, PartnerDef> = {};
+export function registerExtraDef(d: PartnerDef) {
+  EXTRA_DEFS[d.id] = d;
+  const look = d.look;
+  if (look && IMAGES[look]) {
+    IMAGES[d.id] ??= IMAGES[look];
+    if (IMAGES[look + '_full']) IMAGES[d.id + '_full'] ??= IMAGES[look + '_full'];
+  }
+}
 export const partnerDef = (id: string): PartnerDef => {
-  const d = PARTNER_MAP[id];
+  const d = PARTNER_MAP[id] ?? EXTRA_DEFS[id];
   if (!d) throw new Error('未知伙伴 ' + id);
   return d;
 };

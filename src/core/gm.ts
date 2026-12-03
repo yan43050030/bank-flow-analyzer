@@ -1,0 +1,154 @@
+// 灯灵：DeepSeek 在局内能做的事（调难度、定制伙伴、制作道具、提升品质、送伙伴 / 秘宝 / 金币）
+// 大模型只给出 JSON 指令，这里负责检查、限幅、真正改动存档。
+import type { Game } from './run';
+import type { PartnerDef, Star } from './types';
+import { EXTRA_DEFS, PARTNER_MAP, partnerDef, registerExtraDef } from '../data/partners';
+import { RELIC_MAP } from '../data/relics';
+import { GM_ITEMS, BAG_SIZE, type GmItemDef, type GmItemFx, type ItemId } from '../data/items';
+import { sanitizePartner } from './mods';
+import { rate } from './rating';
+import { rollAffixes, QUALITY_NAME, type Quality } from './affix';
+
+export type GmOp =
+  | { op: 'difficulty'; hp?: number; atk?: number }
+  | { op: 'card'; card: Partial<PartnerDef> & { look?: string }; star?: number }
+  | { op: 'item'; item: { name?: string; icon?: string; desc?: string; fx?: GmItemFx } }
+  | { op: 'upgrade'; unit: number }
+  | { op: 'give'; partner: string; star?: number }
+  | { op: 'relic'; id: string }
+  | { op: 'gold'; amount: number };
+
+export interface GmResult { ok: boolean; text: string }
+
+/** 定制伙伴的强度上限（相对「标准」强度的倍数）：比普通卡好一点，但不会一张卡打穿全局 */
+export const GM_CARD_MAX_RATIO = 1.5;
+const clamp = (v: unknown, lo: number, hi: number) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n))) : lo; };
+
+function gift(g: Game, text: string) {
+  const m = (g.s.gm ??= { gifts: 0, log: [] });
+  m.gifts++;
+  m.log = [...m.log, text].slice(-20);
+}
+
+/** 定制伙伴：检查字段、按强度标准限幅 */
+export function makeGmCard(g: Game, raw: Partial<PartnerDef> & { look?: string }): { def: PartnerDef; scaled: number } | null {
+  const n = (g.s.gmDefs?.length ?? 0) + 1;
+  const id = `gm_${(g.s.foeSeed ?? 0).toString(36)}_${n}`;
+  const look = typeof raw.look === 'string' && PARTNER_MAP[raw.look] ? raw.look : undefined;
+  const base = look ? PARTNER_MAP[look] : undefined;
+  const d = sanitizePartner({ ...raw, id, look, art: base?.art ?? '', icon: raw.icon ?? base?.icon ?? '✨', name: String(raw.name ?? '灯灵之礼') } as PartnerDef);
+  if (!d) return null;
+  // 不让大模型乱填的字段
+  delete d.price; delete d.token; delete d.retired; delete d.deathSpawn; delete d.expire;
+  if (d.cd !== undefined) d.cd = Math.max(2, d.cd);
+  d.flavor = (d.flavor ? d.flavor + ' ' : '') + '（灯灵为这一局定制）';
+  // 先登记才能算强度；太强就按比例把数值压下来（最多压 4 次）
+  if (look) d.look = look;
+  registerExtraDef(d);
+  let scaled = 1;
+  for (let i = 0; i < 4; i++) {
+    let r;
+    try { r = rate(d.id, 1); } catch { break; }
+    if (!(r.ratio > GM_CARD_MAX_RATIO)) break;
+    const k = (GM_CARD_MAX_RATIO * 0.95) / r.ratio;
+    scaled *= k;
+    for (const a of d.actions) a.value = Math.max(1, Math.round(a.value * k));
+    for (const t of d.triggers ?? []) {
+      for (const a of t.actions ?? []) a.value = Math.max(1, Math.round(a.value * k));
+      for (const b of t.buffs ?? []) if (b.amount > 0) b.amount = Math.max(1, Math.round(b.amount * k));
+    }
+  }
+  return { def: d, scaled };
+}
+
+/** 执行灯灵的一条指令 */
+export function applyGmOp(g: Game, op: GmOp): GmResult {
+  const s = g.s;
+  try {
+    switch (op.op) {
+      case 'difficulty': {
+        const hp = clamp(op.hp ?? s.adjust?.hp ?? 0, -30, 200), atk = clamp(op.atk ?? s.adjust?.atk ?? 0, -30, 200);
+        g.setAdjust(hp, atk, '灯灵调整');
+        return { ok: true, text: `难度调整：之后的敌人生命 ${hp >= 0 ? '+' : ''}${hp}%、效果 ${atk >= 0 ? '+' : ''}${atk}%` };
+      }
+      case 'card': {
+        const made = makeGmCard(g, op.card ?? {});
+        if (!made) return { ok: false, text: '定制伙伴失败：设计不完整（至少要有一个效果）' };
+        const star = clamp(op.star ?? 1, 1, 2) as Star;
+        if (!g.acquire(made.def.id, star)) { delete EXTRA_DEFS[made.def.id]; return { ok: false, text: '定制伙伴失败：阵上和仓库都满了，先卖掉或腾出位置' }; }
+        s.gmDefs = [...(s.gmDefs ?? []), made.def];
+        gift(g, '定制伙伴 ' + made.def.name);
+        return { ok: true, text: `获得定制伙伴「${made.def.name}」${star > 1 ? '（精良）' : ''}${made.scaled < 0.98 ? `（太强了，数值按标准压到原来的 ${Math.round(made.scaled * 100)}%）` : ''}` };
+      }
+      case 'item': {
+        if ((s.items?.length ?? 0) >= BAG_SIZE) return { ok: false, text: `制作道具失败：背包满了（最多 ${BAG_SIZE} 个）` };
+        const f = op.item?.fx ?? {};
+        const fx: GmItemFx = {};
+        if (f.gold) fx.gold = clamp(f.gold, 0, 30);
+        if (f.maxHp) fx.maxHp = clamp(f.maxHp, 0, 80);
+        if (f.shield) fx.shield = clamp(f.shield, 0, 150);
+        if (f.enemyBurn) fx.enemyBurn = clamp(f.enemyBurn, 0, 30);
+        if (f.enemyPoison) fx.enemyPoison = clamp(f.enemyPoison, 0, 20);
+        if (f.boostPct) fx.boostPct = clamp(f.boostPct, 5, 40);
+        if (f.exp) fx.exp = clamp(f.exp, 0, 12);
+        if (f.refresh) fx.refresh = clamp(f.refresh, 0, 5);
+        if (f.lives) fx.lives = clamp(f.lives, 0, 1);
+        for (const k of Object.keys(fx) as (keyof GmItemFx)[]) if (!fx[k]) delete fx[k];
+        if (!Object.keys(fx).length) return { ok: false, text: '制作道具失败：没有可用的效果' };
+        const id = `gm_${(s.foeSeed ?? 0).toString(36)}_i${(s.gmItems?.length ?? 0) + 1}` as ItemId;
+        const name = String(op.item?.name ?? '灯灵锦囊').slice(0, 10);
+        const auto = [fx.boostPct && `选一个伙伴，主效果永久 +${fx.boostPct}%`, fx.gold && `金币 +${fx.gold}`, fx.maxHp && `最大生命永久 +${fx.maxHp}`, fx.shield && `下一场开局护甲 ${fx.shield}`, fx.enemyBurn && `下一场敌人开局燃烧 ${fx.enemyBurn}`, fx.enemyPoison && `下一场敌人开局剧毒 ${fx.enemyPoison}`, fx.exp && `经验 +${fx.exp}`, fx.refresh && `商店免费刷新 ${fx.refresh} 次（商店里用）`, fx.lives && '信心 +1'].filter(Boolean).join('；');
+        const def: GmItemDef = { id, name, icon: 'magic-lamp', emoji: String(op.item?.icon ?? '🏮').slice(0, 4), price: 4, where: fx.refresh ? 'shop' : 'any', target: fx.boostPct ? 'unit' : undefined, desc: `${op.item?.desc ? String(op.item.desc).slice(0, 40) + '。' : ''}${auto}`, fx };
+        GM_ITEMS[id] = def;
+        s.gmItems = [...(s.gmItems ?? []), def];
+        s.items = [...(s.items ?? []), id];
+        gift(g, '制作道具 ' + name);
+        return { ok: true, text: `获得道具「${name}」：${auto}（放进背包了）` };
+      }
+      case 'upgrade': {
+        const f = g.findUnit(Number(op.unit));
+        if (!f) return { ok: false, text: `提升品质失败：找不到 #${op.unit}` };
+        const u = f.unit, name = partnerDef(u.defId).name;
+        if (g.isTower) {
+          if ((u.qual ?? 0) >= 3) return { ok: false, text: `${name}已经是传说品质了` };
+          const q = ((u.qual ?? 0) + 1) as Quality;
+          u.qual = q;
+          u.affixes = rollAffixes(g.rng, q);
+          gift(g, '提升品质 ' + name);
+          return { ok: true, text: `${name}升为${QUALITY_NAME[u.qual]}品质（词条重新随机）` };
+        }
+        if (u.star >= 3) return { ok: false, text: `${name}已经是史诗了` };
+        u.star = (u.star + 1) as Star;
+        gift(g, '升星 ' + name);
+        return { ok: true, text: `${name}升为${['', '普通', '精良', '史诗'][u.star]}` };
+      }
+      case 'give': {
+        const d = PARTNER_MAP[op.partner];
+        if (!d || d.token) return { ok: false, text: `没有叫 ${op.partner} 的伙伴` };
+        const star = clamp(op.star ?? 1, 1, 2) as Star;
+        if (!g.acquire(d.id, star)) return { ok: false, text: '送伙伴失败：阵上和仓库都满了' };
+        gift(g, '赠送伙伴 ' + d.name);
+        return { ok: true, text: `获得伙伴「${d.name}」${star > 1 ? '（精良）' : ''}` };
+      }
+      case 'relic': {
+        const r = RELIC_MAP[op.id];
+        if (!r) return { ok: false, text: `没有这个秘宝：${op.id}` };
+        const res = g.addRelic(r.id);
+        if (res === 'full') return { ok: false, text: '秘宝栏满了（或同级秘宝已达上限），先在秘宝页卖掉一个' };
+        if (res === 'max') return { ok: false, text: `${r.name}已经满级` };
+        gift(g, '赠送秘宝 ' + r.name);
+        return { ok: true, text: res === 'up' ? `${r.name}升了一级` : `获得秘宝「${r.name}」` };
+      }
+      case 'gold': {
+        const n = clamp(op.amount, 0, 30);
+        if (!n) return { ok: false, text: '没有金币' };
+        s.gold += n;
+        gift(g, `金币 ${n}`);
+        return { ok: true, text: `金币 +${n}` };
+      }
+    }
+  } catch (e) {
+    return { ok: false, text: '执行失败：' + (e instanceof Error ? e.message : String(e)) };
+  }
+  return { ok: false, text: '看不懂的指令' };
+}

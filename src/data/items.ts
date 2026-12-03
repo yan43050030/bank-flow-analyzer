@@ -1,5 +1,5 @@
 // 背包道具：商店购买，放进背包，需要时使用
-export type ItemId = 'whet' | 'armor_scroll' | 'smoke' | 'recruit' | 'refine' | 'scout' | 'reforge' | 'inherit';
+export type ItemId = 'whet' | 'armor_scroll' | 'smoke' | 'recruit' | 'refine' | 'scout' | 'reforge' | 'inherit' | `gm_${string}`;
 
 export interface ItemDef {
   id: ItemId;
@@ -25,4 +25,29 @@ export const ITEMS: ItemDef[] = [
 ];
 
 export const ITEM_MAP = Object.fromEntries(ITEMS.map((i) => [i.id, i])) as Record<ItemId, ItemDef>;
+
+/** 灯灵定制道具的效果（用一次就没了） */
+export interface GmItemFx {
+  gold?: number;
+  /** 永久增加主角最大生命 */
+  maxHp?: number;
+  /** 下一场战斗开局护甲 */
+  shield?: number;
+  /** 下一场战斗开局给敌人燃烧 / 剧毒 */
+  enemyBurn?: number;
+  enemyPoison?: number;
+  /** 选一个伙伴：主效果永久 +N%（需要目标） */
+  boostPct?: number;
+  exp?: number;
+  /** 本次商店免费刷新次数 */
+  refresh?: number;
+  /** 恢复信心（命） */
+  lives?: number;
+}
+export interface GmItemDef extends ItemDef { fx: GmItemFx; emoji: string }
+/** 灯灵定制道具（按 id 登记；存档里也存一份，读档时重新登记） */
+export const GM_ITEMS: Record<string, GmItemDef> = {};
+export const isGmItem = (id: string) => id.startsWith('gm_');
+/** 背包道具的说明（内置或灯灵定制） */
+export const itemDef = (id: ItemId): ItemDef => ITEM_MAP[id] ?? GM_ITEMS[id] ?? { id, name: '失效的道具', icon: 'cracked-ball-dunk', price: 2, where: 'any', desc: '这件灯灵道具的数据丢失了，只能卖掉' };
 export const BAG_SIZE = 5;

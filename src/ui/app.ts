@@ -17,7 +17,7 @@ import { clearData, DATA_KINDS, deleteReplay, exportSave, importSave, type DataK
 import { liveStatsOf, previewUnit } from '../core/preview';
 import { BLESSINGS, blessingFor } from '../data/blessings';
 import { PARTNERS } from '../data/partners';
-import { BAG_SIZE, ITEM_MAP, type ItemId } from '../data/items';
+import { BAG_SIZE, ITEM_MAP, GM_ITEMS, itemDef, isGmItem, type ItemId } from '../data/items';
 import { decodeChampion, encodeChampion, championScore, type Champion } from '../core/champion';
 import { BUILTIN_CHAMPIONS } from '../data/champions';
 import { applyAllContent } from './contentStore';
@@ -59,7 +59,8 @@ import { RULES_HTML, CREDITS_HTML } from './rules';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
 import { audio, TRACKS, type Sfx } from './audio';
 import { setKeepAwake, watchAppState } from './lifecycle';
-import { ADVISOR_PROMPT, buildAdvisorState } from './advisor';
+import { askLamp, loadGmDefs, saveGmDefs, type LampTurn } from './lampSpirit';
+import { applyGmOp } from '../core/gm';
 import { askDeepseek, askDeepseekChat, askDeepseekWith, buildRaceState, buildState, parsePlan, parseRacePlan, RACE_PROMPT, testKey } from './deepseek';
 import { IMAGES } from '../data/images';
 import { APP_VERSION, applyUpdate, checkUpdate, isNewer, latestVersion, RELEASES_URL, fmtBytes, isNative, markAppReady, rankMirrors, type UpdateInfo } from './updater';
@@ -126,6 +127,7 @@ export class App {
 
   constructor(private root: HTMLElement) {
     applyAllContent(); // 模组 + 数值调整
+    loadGmDefs(); // 灯灵定制过的伙伴（回放 / 冠军阵容里会用到）
     // 新手提示：老玩家（玩过 3 局以上）默认不弹
     if (!this.meta.tips) { this.meta.tips = []; if (this.meta.runs >= 3) this.meta.tipsOff = true; saveMeta(this.meta); }
     audio.setMusic(this.meta.music);
@@ -406,7 +408,7 @@ export class App {
       <section class="board-panel">
         ${s.pendingUnlocks > 0 ? `<div class="pending unlock">🔓 升级了！点任意一个带锁的格子解锁（还可解锁 ${s.pendingUnlocks} 个）</div>` : ''}
         ${s.pendingEnchant ? `<div class="pending">✨ 点一个伙伴施加「${enchantName(s.pendingEnchant, s.pendingEnchantLv)}」（${enchantDesc(s.pendingEnchant, s.pendingEnchantLv)}） <button class="btn sm ghost" data-act="drop-enchant">放弃</button></div>` : ''}
-        ${this.ui.mode === 'item' ? `<div class="pending">🎒 ${s.items?.[this.ui.itemIdx ?? -1] === 'inherit' ? (this.ui.inheritFrom === undefined ? '先点要<b>交出</b>培养的伙伴' : '再点<b>接收</b>培养的伙伴') : '点一个伙伴使用'}「${ITEM_MAP[s.items?.[this.ui.itemIdx ?? -1] ?? 'whet'].name}」 <button class="btn sm ghost" data-act="train-cancel">取消</button></div>` : ''}
+        ${this.ui.mode === 'item' ? `<div class="pending">🎒 ${s.items?.[this.ui.itemIdx ?? -1] === 'inherit' ? (this.ui.inheritFrom === undefined ? '先点要<b>交出</b>培养的伙伴' : '再点<b>接收</b>培养的伙伴') : '点一个伙伴使用'}「${itemDef(s.items?.[this.ui.itemIdx ?? -1] ?? 'whet').name}」 <button class="btn sm ghost" data-act="train-cancel">取消</button></div>` : ''}
         ${this.ui.mode === 'train' ? `<div class="pending">🏋️ 点一个普通品质的伙伴升到精良 <button class="btn sm ghost" data-act="train-cancel">取消</button></div>` : ''}
         ${gridHTML(s.board, unl, { id: 'myboard', unlockable: s.pendingUnlocks > 0, live: liveStatsOf(g.playerLoadout()) })}
         <div class="hud hud2">
@@ -427,6 +429,7 @@ export class App {
             <div class="hud-bottom">
               <div class="hud-relics">${relicSlotsHTML(s.relics, g.relicSlots, '', s.relicLv ?? {})}</div>
               ${g.s.tower ? `<button class="bench-btn icon gear-btn" data-act="gear-bag" aria-label="器物">${svgIcon('gem-pendant', 'ui-ic gold')}${(s.gearBag ?? []).length ? `<i>${(s.gearBag ?? []).length}</i>` : ''}</button>` : ''}
+              ${s.vs ? '' : `<button class="bench-btn icon lamp-btn" data-act="advisor" aria-label="灯灵" title="灯灵（DeepSeek）">🏮</button>`}
               <button class="bench-btn icon bag-btn" data-act="bag" aria-label="背包">${svgIcon(UI_ICON.bag, 'ui-ic gold')}${(s.items ?? []).length ? `<i>${(s.items ?? []).length}</i>` : ''}</button>
               <button class="bench-btn icon${this.ui.benchOpen ? ' on' : ''}" data-act="toggle-bench" aria-label="仓库">${svgIcon(UI_ICON.treasure, 'ui-ic gold')}<i>${g.benchUsed()}</i></button>
               <button class="hud-menu icon" data-act="menu" aria-label="菜单">${svgIcon(UI_ICON.tuner, 'ui-ic gold')}</button>
@@ -1027,7 +1030,7 @@ export class App {
       seed: ph.seed,
     };
     // 困难以上赢下擂台 / 首领时的阵容：收集起来，以后做高难度的真实对手
-    const snap = (ph.node === 'arena' || ph.node === 'boss') && !g.isTower && !g.isVersus && ['hard', 'nightmare', 'hell'].includes(g.s.difficulty) && !g.s.custom && !g.s.story?.length
+    const snap = (ph.node === 'arena' || ph.node === 'boss') && !g.isTower && !g.isVersus && ['hard', 'nightmare', 'hell'].includes(g.s.difficulty) && !g.s.custom && !g.s.gm && !g.s.story?.length
       ? { ...g.ghostSnapshot(), cells: [...g.s.cells], bonusHp: g.s.bonusHp } : undefined;
     this.playBattle(rec, false, (won) => {
       saveReplay({ ...rec, won });
@@ -1161,40 +1164,58 @@ export class App {
   }
 
   /** 背包 */
-  /** AI 参谋：对话记录（只在这一局里保留） */
-  private advisorLog: { game: Game | null; items: { q: string; a: string }[]; busy: boolean } = { game: null, items: [], busy: false };
+  /** 灯灵：对话记录（只在这一局里保留） */
+  private advisorLog: { game: Game | null; items: LampTurn[]; busy: boolean } = { game: null, items: [], busy: false };
 
   private showAdvisor() {
     const g = this.game!;
     if (this.advisorLog.game !== g) this.advisorLog = { game: g, items: [], busy: false };
     const log = this.advisorLog;
     const fmt = (t: string) => esc(t).replace(/\n/g, '<br>');
-    this.modal(`<h3>AI 参谋</h3>
-      <p class="muted small">把当前局面（阵容、商店、秘宝、器物、本层塔主等）发给 DeepSeek，它只给建议，不会替你操作。每问一次消耗一点 DeepSeek 额度。</p>
-      <div class="adv-log">${log.items.map((x) => `<div class="adv-q">${esc(x.q || '分析当前局面')}</div><div class="adv-a">${fmt(x.a)}</div>`).join('') || '<p class="muted small">还没有问过。</p>'}${log.busy ? '<div class="adv-a busy">参谋正在看你的阵容……</div>' : ''}</div>
-      <div class="adv-ask"><button class="btn pri wide" data-act="advisor-ask" data-mode="auto"${log.busy ? ' disabled' : ''}>分析当前局面</button>
-      <textarea id="adv-q" rows="2" placeholder="也可以直接问，例如：这个塔主怎么打？要不要卖掉蟾蜍？"></textarea>
-      <button class="btn wide" data-act="advisor-ask" data-mode="free"${log.busy ? ' disabled' : ''}>提问</button></div>`);
+    const quick: [string, string][] = [
+      ['🔍 分析局面', '帮我看看现在的局面，下一步该怎么做？'],
+      ['⬆️ 调难一点', '现在太简单了，把这一局剩下的难度调高一点'],
+      ['⬇️ 调简单点', '现在太难了，把这一局剩下的难度调低一点'],
+      ['🃏 定制卡牌', '根据我现在的阵容，给我定制一张能配合的伙伴卡'],
+      ['🎁 做个道具', '给我做一个适合现在用的道具'],
+      ['✨ 提升品质', '把我阵上最核心的那张伙伴提升一档品质'],
+    ];
+    this.modal(`<div class="lamp-head"><span class="lamp-ava">${artOrIcon('guide_lamp', 'lantern-flame', '', '🏮')}</span><div><h3>灯灵</h3><p class="muted small">这一局有什么事都可以找我：出主意、调难度、定制卡牌、做道具、提升品质……（每次消耗一点 DeepSeek 额度）</p></div></div>
+      ${g.s.gm?.gifts ? `<p class="lamp-note small">🏮 灯灵已帮忙 ${g.s.gm.gifts} 次：这一局的阵容不会上传、不进排行。</p>` : ''}
+      <div class="adv-log">${log.items.map((x) => `<div class="adv-q">${esc(x.q)}</div><div class="adv-a">${fmt(x.a)}${(x.results ?? []).map((r) => `<div class="lamp-res ${r.ok ? 'ok' : 'bad'}">${r.ok ? '✅' : '⚠️'} ${esc(r.text)}</div>`).join('')}</div>`).join('') || '<p class="muted small">还没有说过话。点下面的快捷按钮，或者直接打字。</p>'}${log.busy ? '<div class="adv-a busy">灯灵正在想……</div>' : ''}</div>
+      <div class="lamp-quick">${quick.map(([l, q]) => `<button class="chip-opt" data-act="advisor-ask" data-q="${esc(q)}"${log.busy ? ' disabled' : ''}>${l}</button>`).join('')}</div>
+      <div class="adv-ask"><textarea id="adv-q" rows="2" placeholder="例如：给我做一张会喷火的龙，冷却短一点 / 把敌人血量调高 30% / 这个首领怎么打？"></textarea>
+      <button class="btn pri wide" data-act="advisor-ask"${log.busy ? ' disabled' : ''}>告诉灯灵</button></div>`);
+    const box = this.root.querySelector('.adv-log');
+    if (box) box.scrollTop = box.scrollHeight;
   }
 
   private async askAdvisor(question: string) {
     const g = this.game!;
     const log = this.advisorLog;
-    if (log.busy || !this.meta.deepseekKey) return;
+    const q = question.trim();
+    if (log.busy || !this.meta.deepseekKey || !q) return;
     log.busy = true;
-    const q = question;
     this.showAdvisor();
-    const msgs: { role: 'system' | 'user' | 'assistant'; content: string }[] = [{ role: 'system', content: ADVISOR_PROMPT }];
-    for (const x of log.items.slice(-3)) msgs.push({ role: 'user', content: x.q || '分析当前局面' }, { role: 'assistant', content: x.a });
-    msgs.push({ role: 'user', content: `当前局面：\n${buildAdvisorState(g)}\n\n${q || '请分析当前局面并给建议。'}` });
+    let turn: LampTurn;
     try {
-      const a = await askDeepseekChat(this.meta.deepseekKey, msgs, 60000, 900);
-      log.items.push({ q, a: a.trim() });
+      const r = await askLamp(this.meta.deepseekKey, g, log.items, q);
+      const results = this.game === g ? r.ops.map((op) => applyGmOp(g, op)) : [];
+      if (results.some((x) => x.ok)) {
+        if (g.s.gmDefs?.length) saveGmDefs(g.s.gmDefs);
+        this.sfx('levelup');
+        this.save();
+      }
+      turn = { q, a: r.reply || (results.length ? '好啦！' : '……'), results };
     } catch (e) {
-      log.items.push({ q, a: '参谋没有回应：' + (e instanceof Error ? e.message : String(e)) });
+      turn = { q, a: '灯灵没有回应：' + (e instanceof Error ? e.message : String(e)) };
     }
+    log.items.push(turn);
     log.busy = false;
-    if (this.game === g && this.root.querySelector('.adv-log')) this.showAdvisor();
+    if (this.game !== g) return;
+    // 有改动时先刷新画面（阵容、金币、背包），再把对话框打开
+    if (turn.results?.some((x) => x.ok) && g.s.phase.kind !== 'battle') this.render();
+    if (this.root.querySelector('.adv-log') || turn.results?.length) this.showAdvisor();
   }
 
   /** 高塔：背包里的器物 */
@@ -1223,7 +1244,7 @@ export class App {
     const g = this.game!;
     const items = g.s.items ?? [];
     this.modal(`<h3>背包 ${items.length} / ${BAG_SIZE}</h3>
-      ${items.length ? `<ul class="bag-list">${items.map((id, i) => { const d = ITEM_MAP[id]; const block = g.itemBlock(id); return `<li>${svgIcon(UI_ICON[('item_' + id) as keyof typeof UI_ICON], 'bag-ic')}<span><b>${esc(d.name)}</b><small>${esc(d.desc)}</small>${block ? `<small class="bad">${esc(block)}</small>` : ''}</span><span class="bag-btns"><button class="btn sm ${block ? '' : 'pri'}" data-act="use-item" data-i="${i}"${block ? ' disabled' : ''}>使用</button><button class="btn sm warn" data-act="sell-item" data-i="${i}">出售 +${g.itemSellPrice(id)}</button></span></li>`; }).join('')}</ul>` : '<p class="muted">背包是空的。商店里有时会卖道具（强化石、护盾卷轴、烟雾弹、招募令、秘宝精炼石、探路罗盘）。</p>'}
+      ${items.length ? `<ul class="bag-list">${items.map((id, i) => { const d = itemDef(id); const block = g.itemBlock(id); return `<li>${isGmItem(id) ? `<span class="bag-ic gm-ic">${esc(GM_ITEMS[id]?.emoji ?? '🏮')}</span>` : svgIcon(UI_ICON[('item_' + id) as keyof typeof UI_ICON], 'bag-ic')}<span><b>${esc(d.name)}</b><small>${esc(d.desc)}</small>${block ? `<small class="bad">${esc(block)}</small>` : ''}</span><span class="bag-btns"><button class="btn sm ${block ? '' : 'pri'}" data-act="use-item" data-i="${i}"${block ? ' disabled' : ''}>使用</button><button class="btn sm warn" data-act="sell-item" data-i="${i}">出售 +${g.itemSellPrice(id)}</button></span></li>`; }).join('')}</ul>` : '<p class="muted">背包是空的。商店里有时会卖道具（强化石、护盾卷轴、烟雾弹、招募令、秘宝精炼石、探路罗盘）。</p>'}
       ${g.s.skipNext ? '<p class="good small">烟雾弹已准备：下一场野怪 / 精英会被跳过。</p>' : ''}`);
   }
 
@@ -2060,7 +2081,7 @@ export class App {
               ${row('toggle-voice', this.meta.voice !== false ? UI_ICON.speaker : UI_ICON.speakerOff, '语音', '剧情对白、主角战斗台词', sw(this.meta.voice !== false))}
             </div>
             <div class="set-group"><div class="set-title">游戏</div>
-              ${inRun && !g!.s.vs ? row('advisor', UI_ICON.duel, 'AI 参谋', this.meta.deepseekKey ? '让 DeepSeek 看当前局面：买什么、怎么摆、器物和秘宝怎么配' : '需要先填写 DeepSeek API Key') : ''}
+              ${inRun && !g!.s.vs ? row('advisor', UI_ICON.duel, '灯灵（DeepSeek）', this.meta.deepseekKey ? '有事找灯灵：出主意、调这一局难度、定制卡牌、做道具、提升品质' : '需要先填写 DeepSeek API Key') : ''}
               ${inRun && !g!.s.vs ? row('adjust', UI_ICON.boss, '难度微调', g!.s.adjust && (g!.s.adjust.hp || g!.s.adjust.atk) ? `之后的敌人：生命 ${g!.s.adjust.hp >= 0 ? '+' : ''}${g!.s.adjust.hp}%、效果 ${g!.s.adjust.atk >= 0 ? '+' : ''}${g!.s.adjust.atk}%` : '觉得太简单 / 太难？直接调整剩下关卡的敌人，或问 DeepSeek') : ''}
               ${row('rules', UI_ICON.rules, '玩法说明', '规则、种族、附魔、模式')}
               ${row('replays', UI_ICON.replay, '战斗回放', '重看最近 10 场战斗')}
@@ -2342,8 +2363,9 @@ export class App {
         if (!this.meta.deepseekKey) return this.act('deepseek', el);
         return this.showAdvisor();
       case 'advisor-ask': {
-        const q = ((this.root.querySelector('#adv-q') as HTMLTextAreaElement | null)?.value ?? '').trim();
-        void this.askAdvisor(el.dataset.mode === 'free' ? q : '');
+        const q = el.dataset.q ?? ((this.root.querySelector('#adv-q') as HTMLTextAreaElement | null)?.value ?? '').trim();
+        if (!q) return this.toast('先写点什么吧', true);
+        void this.askAdvisor(q);
         return;
       }
       case 'gear-bag':
@@ -2474,7 +2496,7 @@ export class App {
         const i = Number(el.dataset.i);
         const id = g!.s.items?.[i];
         if (!id) return;
-        const d = ITEM_MAP[id];
+        const d = itemDef(id);
         const block = g!.itemBlock(id);
         if (block) return this.toast(block, true);
         if (d.target === 'unit') {
@@ -2839,13 +2861,13 @@ export class App {
         const mine = (tm.weeklyBoard ?? []).find((e) => e.me && e.weekly === wk.week);
         if (!mine || mine.floor < floor) {
           tm.weeklyBoard = [...(tm.weeklyBoard ?? []).filter((e) => !(e.me && e.weekly === wk.week)),
-            { date: `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`, heroId: g.hero.id, difficulty: g.s.difficulty, floor, cycle: 0, summit: false, board: hallBoard, relics: [...g.s.relics], weekly: wk.week, me: true }]
+            { date: `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`, heroId: g.hero.id, difficulty: g.s.difficulty, floor, cycle: 0, summit: false, board: hallBoard, relics: [...g.s.relics], weekly: wk.week, me: true, gm: !!g.s.gm || undefined }]
             .slice(-40);
         }
       } else if (tw.summit || reached >= 30) {
         const d = new Date();
         tm.hall = [...(tm.hall ?? []), { date: `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`, heroId: g.hero.id, difficulty: g.s.difficulty, floor: reached, cycle: tw.cycle, summit: !!tw.summit,
-          board: hallBoard, relics: [...g.s.relics] }]
+          board: hallBoard, relics: [...g.s.relics], gm: !!g.s.gm || undefined }]
           .sort((a, b) => Number(b.summit) - Number(a.summit) || b.cycle - a.cycle || b.floor - a.floor).slice(0, 20);
       }
       if (tw.trialDone) tm.trialDay = todayKey();
@@ -2855,7 +2877,7 @@ export class App {
     if (won && g.s.board.length && !g.isVersus && !g.isTower) {
       this.ui.lastChampion = g.championSnapshot();
       saveChampion(this.ui.lastChampion);
-      if (!g.s.custom) queueLineup({ kind: 'champion', code: encodeChampion(this.ui.lastChampion), difficulty: g.s.difficulty, mode: g.isStory ? 'story' : 'classic' }, this.meta.uploadLineups !== false);
+      if (!g.s.custom && !g.s.gm) queueLineup({ kind: 'champion', code: encodeChampion(this.ui.lastChampion), difficulty: g.s.difficulty, mode: g.isStory ? 'story' : 'classic' }, this.meta.uploadLineups !== false);
     }
     if (g.s.rival) {
       const r = this.meta.rival?.week === g.s.rival.week && this.meta.rival.id === g.s.rival.id ? this.meta.rival : { week: g.s.rival.week, id: g.s.rival.id, tries: 0, beat: false };

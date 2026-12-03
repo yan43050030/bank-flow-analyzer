@@ -11,6 +11,7 @@ import { TRAITS, isTrait } from '../data/bossTraits';
 import { cellKey, cellsAt } from '../core/grid';
 import { partnerLine } from './deepseek';
 import { zoneOf } from '../data/towerZones';
+import { itemDef } from '../data/items';
 
 export const ADVISOR_PROMPT = `你是自动战斗卡牌游戏《荒灯棋匣》的资深玩家，现在当玩家的参谋。玩家会把当前局面发给你，你用简体中文给出具体、可执行的建议。
 游戏要点：3×5 格子摆伙伴，伙伴按冷却自动出手，伤害打对方主角；相邻 / 同行 / 同列有联动；同名 2 张普通合成精良，2 张精良 + 1 块升华石合成史诗（高塔模式没有星级，2 张同名同品质合成升一档，最高传说，器物装在伙伴身上）；秘宝分普通 / 稀有 / 传说，传说最多 2 件、稀有最多 4 件；剧毒无视护甲、被治疗减半；燃烧每跳减层、护甲挡一半；冰冻 / 减速有递减，大型伙伴抗控；40 秒后疲劳。
@@ -47,7 +48,7 @@ export function buildAdvisorState(g: Game): string {
   if (!s.board.length) L.push('  （空）');
   if (s.bench.length) { L.push('仓库：'); for (const u of s.bench) L.push(unitLine(u)); }
   L.push(`秘宝（${s.relics.length}/${g.relicSlots}）：` + (s.relics.map((id) => `${RELIC_MAP[id]?.name}（${relicDescAt(RELIC_MAP[id], g.relicLevel(id))}）`).join('；') || '无'));
-  if (s.items?.length) L.push('背包道具：' + s.items.join('、'));
+  if (s.items?.length) L.push('背包道具：' + s.items.map((id) => { const d = itemDef(id); return `${d.name}（${d.desc}）`; }).join('；'));
   if (s.gearBag?.length) L.push('器物背包：' + s.gearBag.map((x) => `${gearName(x)}（${gearLines(x).join('，')}）`).join('；'));
   if (g.needStone && g.ascendable().length) L.push('可以升华成史诗的：' + g.ascendable().map((id) => partnerDef(id).name).join('、'));
   const ph = s.phase;

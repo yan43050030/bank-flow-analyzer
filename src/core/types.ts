@@ -126,6 +126,7 @@ export interface PartnerDef {
   overhealMax?: number; // 我方溢出治疗的 N% 变成最大生命上限
   enemyCdPer10Poison?: number; // 敌方每有 10 层剧毒，敌方伙伴冷却 +N%
   flavor?: string; // 背景介绍
+  look?: string; // 借用哪个伙伴的立绘（灯灵定制伙伴）
 }
 
 export type EnchantKind = 'poison' | 'burn' | 'heal' | 'shield' | 'haste' | 'slow' | 'freeze';
