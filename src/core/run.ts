@@ -1,5 +1,6 @@
 import type { EnchantKind, Loadout, PartnerDef, Placed, Race, RelicEffect, Star, Stat, TriggerOn, Unit } from './types';
-import { SHOP_PARTNERS as PARTNERS, partnerDef } from '../data/partners';
+import { SHOP_PARTNERS as PARTNERS, PARTNER_MAP, partnerDef } from '../data/partners';
+import { COMMUNITY_GHOSTS } from '../data/lineupsCommunity';
 import { HERO_MAP, RELICS, RELIC_MAP } from '../data/relics';
 import { EVENTS } from '../data/events';
 import { canPlace, cellsAt, findSpot, occupancy, unlockedSet, cellKey, UNLOCK_ORDER, buildAdjacency } from './grid';
@@ -53,6 +54,8 @@ export type Where = 'board' | 'bench';
 export const BASE_RELIC_SLOTS = 6;
 /** 神秘旅人的特价（商店里稀有伙伴 5 金起） */
 export const TRAVELER_PRICE = 4;
+/** 旅人特价折扣 */
+export const TRAVELER_DISCOUNT = 0.65;
 /** 塔主生成规则的版本：数值曲线改了就加 1，旧存档里预先生成的塔主会重新生成 */
 export const TOWER_BOSS_VER = 4;
 /** 升华石：精英掉落几率、商店价格、商店额外出现几率 */
@@ -196,7 +199,7 @@ export type Phase =
   | { kind: 'battle'; node: NodeType; enemy: Loadout; enemyLevel: number; seed: number; ghost?: boolean; champion?: boolean }
   | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number; skipped?: boolean; unitUps?: string[]; unitXp?: number; partialPct?: number; stones?: number; gear?: Gear; sand?: number }
   | { kind: 'shop'; items: ShopItem[]; refreshes: number; variant?: 'enchanter'; enchBought?: number }
-  | { kind: 'event'; eventId: string; result?: string; offer?: string[] }
+  | { kind: 'event'; eventId: string; result?: string; offer?: string[]; deals?: TravelerDeal[] }
   | { kind: 'training'; done?: boolean }
   | { kind: 'forge'; uses: number; upgraded?: boolean }
   | { kind: 'treasure'; relics: string[]; stone?: boolean }
@@ -204,12 +207,19 @@ export type Phase =
   | { kind: 'vsResult'; won: boolean; dmg: number; round: number; gold?: number; note?: string }
   | { kind: 'over'; won: boolean; note?: string };
 
+/** 神秘旅人的特价货：精良稀有伙伴 / 顶级伙伴 / 高一档秘宝，三选一 */
+export interface TravelerDeal { type: 'partner' | 'relic'; id: string; star?: Star; price: number; was: number }
+
 export interface Ghost {
   arena: number;
   heroId: string;
   level: number;
   board: Placed[];
   relics: string[];
+  /** 玩家上传的真实阵容：来自哪个难度 */
+  difficulty?: string;
+  community?: boolean;
+  bonusHp?: number;
 }
 
 export interface RunState {
@@ -296,6 +306,8 @@ export interface RunState {
   bossLosses?: number;
   /** 连败次数（连败时下一个对手变弱，赢一场清零） */
   loseStreak?: number;
+  /** 刚输了一场：下一步只出发育地点（商店 / 训练 / 附魔 / 宝箱 / 奇遇） */
+  recover?: boolean;
   /** 本段旅程走过的地点 */
   trail?: NodeType[]; // 首领战失败，下一步继续挑战
   bosses?: number; // 已击败首领数
@@ -708,6 +720,12 @@ export class Game {
       this.s.options = [...new Set<NodeType>(['wild', fight, grow])];
       return;
     }
+    if (this.s.recover) {
+      // 刚输了一场：只出发育地点，必有商店
+      const rest = this.rng.sample(['training', 'enchanter', 'treasure', 'event'] as NodeType[], 2);
+      this.s.options = ['shop', ...rest];
+      return;
+    }
     if (this.s.detour) {
       // 整顿：保证有一个能发育的地方（商店 / 附魔 / 训练），再随机两个，不出精英
       const grow: NodeType[] = this.rng.sample(['shop', 'shop', 'training', 'enchanter', 'treasure'] as NodeType[], 1);
@@ -742,6 +760,7 @@ export class Game {
   chooseNode(t: NodeType, ghosts: Ghost[] = [], champions: Champion[] = []) {
     if (this.s.phase.kind !== 'map' || !this.s.options.includes(t)) return;
     // 足迹：记下这一段走过的地点（地图上显示）
+    this.s.recover = undefined;
     const trail = (this.s.trail ??= []);
     trail[this.s.step] = t;
     trail.length = this.s.step + 1;
@@ -775,10 +794,7 @@ export class Game {
       case 'event':
         this.s.phase = { kind: 'event', eventId: this.rng.pick(EVENTS.filter((e) => !e.special)).id };
         // 神秘旅人：先摆出两个稀有伙伴，看清楚再买
-        if (this.s.phase.eventId === 'traveler') {
-          const rares = this.pool.filter((p) => p.tier === 2);
-          this.s.phase.offer = this.rng.sample(rares.length ? rares : this.pool, 2).map((p) => p.id);
-        }
+        if (this.s.phase.eventId === 'traveler') this.s.phase.deals = this.travelerDeals();
         break;
       case 'training':
         this.s.phase = { kind: 'training' };
@@ -821,6 +837,16 @@ export class Game {
       this.s.phase = { kind: 'map' };
       this.genOptions();
       return;
+    }
+    // 输了一场（首领战另有整顿）：下一步先发育；如果下一步本来就是擂台 / 首领，多给一步，不消耗路程
+    const ph0 = this.s.phase;
+    if (ph0.kind === 'reward' && !ph0.won && ph0.node !== 'boss') {
+      this.s.recover = true;
+      if (this.s.step + 1 >= this.steps && this.s.step < this.steps) {
+        this.s.phase = { kind: 'map' };
+        this.genOptions();
+        return;
+      }
     }
     if (this.s.step >= this.steps) {
       const wasBoss = this.goal === 'boss';
@@ -1304,7 +1330,12 @@ export class Game {
       this.s.phase = { kind: 'battle', node, enemy, enemyLevel: c.level, seed: this.rng.int(2 ** 31), champion: true };
       return;
     }
-    const ghostPool = node === 'arena' && !this.isStory ? ghosts.filter((g) => g.arena === this.s.arenas && HERO_MAP[g.heroId]) : [];
+    // 噩梦 / 地狱：擂台优先用玩家上传的真实阵容（同一座擂台、来自同级或更高难度）
+    const DR = ['easy', 'normal', 'hard', 'nightmare', 'hell'];
+    const real = node === 'arena' && !this.isStory && DR.indexOf(this.s.difficulty) >= 3 && !this.s.custom
+      ? COMMUNITY_GHOSTS.filter((g) => g.arena === this.s.arenas && HERO_MAP[g.heroId] && g.board.every((b) => PARTNER_MAP[b.defId]) && DR.indexOf(g.difficulty ?? 'hard') >= DR.indexOf(this.s.difficulty) - 1)
+      : [];
+    const ghostPool = real.length ? real : node === 'arena' && !this.isStory ? ghosts.filter((g) => g.arena === this.s.arenas && HERO_MAP[g.heroId]) : [];
     // 过去的自己：只挑和这座擂台正常对手实力相当的（和正常对手打 4 场赢 1~3 场），避免突然出现一个特别强的
     const ghostOk = (gh: Ghost) => {
       const hh = HERO_MAP[gh.heroId];
@@ -1312,18 +1343,19 @@ export class Game {
       const ref = genEnemy(new Rng(this.s.segment * 131 + 7), power, 'arena', this.diff, this.pool, { bias }).loadout;
       let w = 0;
       for (let i = 1; i <= 4; i++) if (new Battle(lo, ref, i * 4421).runToEnd() === 0) w++;
-      return w >= 1 && w <= 3;
+      // 真实阵容：只排除太弱的（4 场全输）；自己的幽灵：只挑实力相当的
+      return gh.community ? w >= 1 : w >= 1 && w <= 3;
     };
-    const fairGhosts = ghostPool.length && this.rng.chance(0.5) ? this.rng.shuffle([...ghostPool]).slice(0, 3).filter(ghostOk) : [];
+    const fairGhosts = ghostPool.length && this.rng.chance(real.length ? 0.85 : 0.5) ? this.rng.shuffle([...ghostPool]).slice(0, 3).filter(ghostOk) : [];
     if (fairGhosts.length) {
       const g = fairGhosts[0];
       const h = HERO_MAP[g.heroId];
       const enemy: Loadout = {
-        name: '过去的' + h.name,
+        name: (g.community ? '挑战者·' : '过去的') + h.name,
         icon: h.icon,
         art: h.art,
         img: 'hero_' + h.id,
-        maxHp: Math.round((h.hp + CONFIG.hpPerLevel * (g.level - 1)) * CONFIG.hpScale),
+        maxHp: Math.round((h.hp + CONFIG.hpPerLevel * (g.level - 1)) * CONFIG.hpScale) + (g.bonusHp ?? 0),
         board: g.board.map((b, i) => ({ ...b, uid: 2000 + i })),
         effects: [h.effect, ...(g.level >= 5 ? [h.lv5Effect] : []), ...g.relics.filter((id) => RELIC_MAP[id]).map((id) => RELIC_MAP[id].effect)],
         relicIds: g.relics,
@@ -2444,6 +2476,28 @@ export class Game {
   }
 
   // ───────── 奇遇 ─────────
+  /** 旅人的三件特价货（比商店便宜约三到四成，但只能买一件） */
+  travelerDeals(): TravelerDeal[] {
+    const pool = this.pool;
+    const of = (t: number) => pool.filter((p) => p.tier === t);
+    const deals: TravelerDeal[] = [];
+    const rare = this.rng.pick(of(2).length ? of(2) : pool);
+    const w2 = starPrice(rare, 2);
+    deals.push({ type: 'partner', id: rare.id, star: 2, price: Math.round(w2 * TRAVELER_DISCOUNT), was: w2 });
+    // 等级 4 起有顶级（T3）伙伴，之前换成另一个精良稀有伙伴
+    const top = this.s.level >= 4 && of(3).length ? this.rng.pick(of(3)) : this.rng.pick(of(2).filter((p) => p.id !== rare.id).length ? of(2).filter((p) => p.id !== rare.id) : pool);
+    const tstar: Star = top.tier >= 3 ? 1 : 2;
+    const w3 = starPrice(top, tstar);
+    deals.push({ type: 'partner', id: top.id, star: tstar, price: Math.round(w3 * TRAVELER_DISCOUNT), was: w3 });
+    // 秘宝：比宝箱高一档的几率
+    const relic = this.relicChoices(1, 1)[0];
+    if (relic) {
+      const wr = CONFIG.relicPrice[RELIC_MAP[relic].tier];
+      deals.push({ type: 'relic', id: relic, price: Math.round(wr * TRAVELER_DISCOUNT), was: wr });
+    }
+    return deals;
+  }
+
   resolveEvent(optionId: string): string {
     const ph = this.s.phase;
     if (ph.kind !== 'event' || ph.result) return '';
@@ -2452,7 +2506,22 @@ export class Game {
     const common = () => this.rng.pick(pool.filter((p) => p.tier === 1).length ? pool.filter((p) => p.tier === 1) : pool).id;
     let msg = '';
     switch (ph.eventId + ':' + optionId) {
-      case 'traveler:buy': case 'traveler:buy0': case 'traveler:buy1':
+      case 'traveler:buy0': case 'traveler:buy1': case 'traveler:buy2':
+        if (ph.deals?.length) {
+          const d = ph.deals[Number(optionId.slice(3))];
+          if (!d) break;
+          if (this.s.gold < d.price) { msg = '金币不够，旅人摇摇头走了。'; break; }
+          if (d.type === 'relic') {
+            const r = this.addRelic(d.id);
+            if (r === 'full' || r === 'max') { msg = r === 'max' ? '这件秘宝已经满级了。' : '秘宝栏满了（或同档秘宝已带满），装不下。'; break; }
+            this.s.gold -= d.price;
+            msg = r === 'up' ? `${RELIC_MAP[d.id].name} 升到了 Lv${this.relicLevel(d.id)}！` : `获得了秘宝 ${RELIC_MAP[d.id].name}！`;
+          } else if (this.acquire(d.id, d.star ?? 1)) { this.s.gold -= d.price; msg = `获得了 ${partnerDef(d.id).name}！`; }
+          else msg = '仓库满了，装不下。';
+          break;
+        }
+      // falls through（旧存档：两个稀有伙伴）
+      case 'traveler:buy':
         if (this.s.gold < TRAVELER_PRICE) { msg = '金币不够，旅人摇摇头走了。'; break; }
         { const pick = ph.offer?.[optionId === 'buy1' ? 1 : 0]; const id = pick ?? rare(); if (this.acquire(id)) { this.s.gold -= TRAVELER_PRICE; msg = `获得了 ${partnerDef(id).name}！`; } else msg = '仓库满了，装不下。'; }
         break;

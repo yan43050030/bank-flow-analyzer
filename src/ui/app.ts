@@ -26,6 +26,7 @@ import { mountTales } from './tales';
 import { installPeek } from './peek';
 import { ParticleLayer, type Weather } from './particles';
 import { fxGLOn } from './fxGL';
+import { clearLineupQueue, exportLineups, flushLineups, lineupQueue, lineupSent, queueLineup, uploadEndpoint } from './upload';
 import { TALENTS, applyTalents, lampOilFor } from '../data/talents';
 import { decodeHall, gearCardHTML, hallCode, hallHTML, newTowerMeta, packLimit, startFloors, sweep, todayKey, towerSetupHTML, towerStashHTML, towerTalentsHTML, type TowerMeta } from './towerHub';
 import { TOWER_TALENT_MAP } from '../data/towerTalents';
@@ -168,6 +169,8 @@ export class App {
     this.ui.lampIntro = true; // 进入游戏：灯慢慢亮起
     this.title();
     void markAppReady();
+    // 把之前没传上去的阵容补传（配了收集地址时）
+    setTimeout(() => void flushLineups(), 5000);
     // App 内每天自动检查一次更新
     if (isNative() && Date.now() - (this.meta.lastCheck ?? 0) > 20 * 3600 * 1000) setTimeout(() => void this.checkForUpdate(false), 1500);
   }
@@ -834,6 +837,14 @@ export class App {
       }
       case 'event': {
         const ev = EVENT_MAP[ph.eventId];
+        if (ev.id === 'traveler' && ph.deals?.length && !ph.result) {
+          const btn = (i: number, price: number, was: number) => `<button class="btn sm pri" data-act="event" data-id="buy${i}"${s.gold < price ? ' disabled' : ''}>${price} 金 <s class="muted">${was}</s></button>`;
+          return `<div class="event merchant"${IMAGES['event_' + ev.id] ? ` style="--mbg:url('${IMAGES['event_' + ev.id]}')"` : ''}>
+            <h2>${ev.icon} ${ev.title} <span class="ev-badge">流动货摊 · 特价</span></h2>
+            <p class="small">和商店不一样：<b>精良伙伴、顶级伙伴、高档秘宝</b>，都比商店便宜三成多，但<b>只能买一件</b>；离开后就找不到他了。</p>
+            <div class="mcards">${ph.deals.map((d, i) => d.type === 'relic' ? miniRelicHTML(d.id, btn(i, d.price, d.was)) : miniCardHTML(d.id, d.star ?? 1, btn(i, d.price, d.was))).join('')}</div>
+            <button class="btn ghost wide" data-act="event" data-id="leave">都不要，离开</button></div>`;
+        }
         if (ev.id === 'traveler' && ph.offer?.length && !ph.result) {
           return `<div class="event merchant"${IMAGES['event_' + ev.id] ? ` style="--mbg:url('${IMAGES['event_' + ev.id]}')"` : ''}>
             <h2>${ev.icon} ${ev.title} <span class="ev-badge">流动货摊 · 特价</span></h2>
@@ -977,8 +988,12 @@ export class App {
       playerLevel: g.s.level,
       seed: ph.seed,
     };
+    // 困难以上赢下擂台 / 首领时的阵容：收集起来，以后做高难度的真实对手
+    const snap = (ph.node === 'arena' || ph.node === 'boss') && !g.isTower && !g.isVersus && ['hard', 'nightmare', 'hell'].includes(g.s.difficulty) && !g.s.custom
+      ? { ...g.ghostSnapshot(), cells: [...g.s.cells], bonusHp: g.s.bonusHp } : undefined;
     this.playBattle(rec, false, (won) => {
       saveReplay({ ...rec, won });
+      if (won && snap) queueLineup({ kind: 'stage', ghost: snap, difficulty: g.s.difficulty, mode: g.isStory ? 'story' : 'classic', segment: g.s.segment, arena: snap.arena, node: ph.node }, this.meta.uploadLineups !== false);
       this.track(() => g.finishBattle(won));
       this.save();
       this.render();
@@ -1188,6 +1203,17 @@ export class App {
     return [...loadChampions(), ...BUILTIN_CHAMPIONS];
   }
 
+  /** 阵容收集：待上传数量、导出收集码 */
+  private lineupBoxHTML() {
+    const n = lineupQueue().length, sent = lineupSent();
+    const auto = !!uploadEndpoint();
+    return `<div class="lineup-box"><h4>阵容收集 ${this.meta.uploadLineups === false ? '<small class="muted">（已关闭）</small>' : ''}</h4>
+      <p class="small muted">通关的冠军阵容，以及困难以上赢下擂台 / 首领时的阵容，会收集起来做成之后版本里高难度的<b>真实对手</b>。只有阵容和难度，没有任何个人信息。${auto ? '有网时自动上传。' : '目前还没有开通自动上传：点下面的按钮复制收集码，发给开发者即可。'}</p>
+      <p class="small">待${auto ? '上传' : '发送'}：<b>${n}</b> 条 · 已${auto ? '上传' : '发出'}：${sent} 条</p>
+      ${n ? `<button class="btn wide pri" data-act="lineup-export">复制收集码（${n} 条）</button>` : ''}
+      ${n && !auto ? `<button class="btn wide ghost" data-act="lineup-clear" data-n="${n}">已经发给开发者了，清空</button>` : ''}</div>`;
+  }
+
   private showChampions() {
     const mine = loadChampions();
     const dn = (d: string) => CONFIG.difficulty[d as Difficulty]?.name ?? d;
@@ -1199,6 +1225,7 @@ export class App {
       <h4>内置（${BUILTIN_CHAMPIONS.length}）</h4>
       ${(['easy', 'normal', 'hard', 'nightmare', 'hell'] as Difficulty[]).map((d) => { const l = BUILTIN_CHAMPIONS.filter((c) => c.difficulty === d); return l.length ? `<p class="small muted">${dn(d)}（${l.length}）</p><ul class="champ-list">${l.map(row).join('')}</ul>` : ''; }).join('')}
       ${mine.length ? '<button class="btn wide" data-act="champ-export-all">复制全部本机阵容码</button>' : ''}
+      ${this.lineupBoxHTML()}
       <h4>导入阵容码</h4><textarea id="champ-code" rows="2" placeholder="粘贴 HDQX1: 开头的阵容码"></textarea>
       <button class="btn wide" data-act="champ-import">导入</button>`);
   }
@@ -1814,6 +1841,18 @@ export class App {
         if (c) this.showShare(c);
         return;
       }
+      case 'lineup-export': {
+        const code = exportLineups();
+        navigator.clipboard?.writeText(code).then(() => this.toast(`已复制 ${lineupQueue().length} 条阵容的收集码，直接粘贴发给开发者`), () => this.modal(`<h3>收集码</h3><textarea rows="6" readonly>${esc(code)}</textarea>`));
+        return;
+      }
+      case 'lineup-clear':
+        clearLineupQueue(Number(el.dataset.n ?? 0));
+        return this.showChampions();
+      case 'toggle-upload':
+        this.meta.uploadLineups = this.meta.uploadLineups === false;
+        saveMeta(this.meta);
+        return this.act(g && this.root.querySelector('.game') ? 'menu' : 'settings', el);
       case 'champ-export-all': {
         const txt = loadChampions().map((c) => `【${CONFIG.difficulty[c.difficulty as Difficulty]?.name ?? c.difficulty}】${c.name}\n${encodeChampion(c)}`).join('\n\n');
         navigator.clipboard?.writeText(txt).then(() => this.toast(`已复制 ${loadChampions().length} 个阵容码，可以一次全部发出去`), () => this.toast('复制失败，请逐个分享', true));
@@ -1868,6 +1907,7 @@ export class App {
               ${row('music-menu', UI_ICON.music, '背景音乐', this.meta.music ? '内置音乐 · 点这里选曲' : '已关闭 · 可以边用音乐 App 听歌', `<span class="set-val">${this.meta.music ? '开' : '关'}</span><i class="set-arrow">›</i>`)}
               ${row('toggle-sfx', this.meta.sfx ? UI_ICON.speaker : UI_ICON.speakerOff, '音效', '攻击、合成、金币等声音', sw(this.meta.sfx))}
               ${row('toggle-awake', UI_ICON.flame, '屏幕常亮', '玩游戏时手机不自动熄屏', sw(this.meta.awake !== false))}
+              ${row('toggle-upload', UI_ICON.duel, '收集我的阵容', '把通关 / 高难度擂台的阵容（匿名）收集起来，做成更强的真实对手', sw(this.meta.uploadLineups !== false))}
               ${row('toggle-glfx', UI_ICON.flame, 'GPU 战斗特效', '用显卡（WebGL）画弹道和粒子；手机上反而卡时可以关掉', sw(fxGLOn()))}
               ${row('toggle-voice', this.meta.voice !== false ? UI_ICON.speaker : UI_ICON.speakerOff, '语音', '剧情对白、主角战斗台词', sw(this.meta.voice !== false))}
             </div>
@@ -2641,6 +2681,7 @@ export class App {
     if (won && g.s.board.length && !g.isVersus && !g.isTower) {
       this.ui.lastChampion = g.championSnapshot();
       saveChampion(this.ui.lastChampion);
+      if (!g.s.custom) queueLineup({ kind: 'champion', code: encodeChampion(this.ui.lastChampion), difficulty: g.s.difficulty, mode: g.isStory ? 'story' : 'classic' }, this.meta.uploadLineups !== false);
     }
     if (g.s.weekly && this.meta.weekly?.week === g.s.weekly) {
       this.meta.weekly.trophies = Math.max(this.meta.weekly.trophies, g.s.trophies);

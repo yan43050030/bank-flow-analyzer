@@ -18,9 +18,9 @@ export interface EventDef {
 export const EVENTS: EventDef[] = [
   {
     id: 'traveler', title: '神秘旅人', icon: '🧳',
-    text: '一个裹着斗篷的旅人拦住你，掀开货箱：“两个稀罕的伙伴，挑一个，只要 4 枚金币。”',
+    text: '一个裹着斗篷的旅人拦住你，掀开货箱：“精良的伙伴、少见的强者、好秘宝，都比城里便宜。不过我只卖你一件。”',
     options: [
-      { id: 'buy', label: '买下', hint: '花 4 金，获得一个稀有伙伴（普通品质）' },
+      { id: 'buy', label: '买下', hint: '花 4 金，获得一个稀有伙伴' },
       { id: 'leave', label: '离开', hint: '什么也不发生' },
     ],
   },

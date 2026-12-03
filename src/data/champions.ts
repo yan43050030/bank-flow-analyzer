@@ -2,6 +2,7 @@
 import type { Champion } from '../core/champion';
 
 import { COMMUNITY_CHAMPIONS } from './champions-community';
+import { UPLOADED_CHAMPIONS } from './lineupsCommunity';
 
 const GENERATED: Champion[] = [
  {
@@ -1502,4 +1503,4 @@ const GENERATED: Champion[] = [
 ];
 
 /** 内置冠军 = 机器人生成的 + 玩家上传收录的 */
-export const BUILTIN_CHAMPIONS: Champion[] = [...GENERATED, ...COMMUNITY_CHAMPIONS];
+export const BUILTIN_CHAMPIONS: Champion[] = [...GENERATED, ...COMMUNITY_CHAMPIONS, ...UPLOADED_CHAMPIONS];

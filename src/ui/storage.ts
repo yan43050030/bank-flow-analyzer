@@ -64,6 +64,8 @@ export interface Meta {
   sfx: boolean;
   /** 剧情 / 战斗语音 */
   voice?: boolean;
+  /** 收集阵容（默认开） */
+  uploadLineups?: boolean;
   /** 屏幕常亮（默认开） */
   awake?: boolean;
   /** DeepSeek API Key（只存在本机） */
