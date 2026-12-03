@@ -72,9 +72,12 @@ export interface Meta {
   deepseekKey?: string;
   lastCheck?: number;
   /** 上次开局选择 */
-  setup?: { mode: 'classic' | 'story' | 'versus' | 'tower'; vsKind?: 'arena' | 'race'; vsAi?: 0 | 1 | 2 | 3; difficulty: 'easy' | 'normal' | 'hard' | 'nightmare' | 'hell'; races: string[]; raceMode?: 'all' | 'rand3' | 'rand4' | 'custom'; blessing?: string };
+  setup?: { mode: 'classic' | 'story' | 'versus' | 'tower'; vsKind?: 'arena' | 'race' | 'rival'; vsAi?: 0 | 1 | 2 | 3; difficulty: 'easy' | 'normal' | 'hard' | 'nightmare' | 'hell'; races: string[]; raceMode?: 'all' | 'rand3' | 'rand4' | 'custom'; blessing?: string };
   /** 图鉴：拥有过的伙伴 */
   seen?: string[];
+  /** 看过的新手提示 */
+  tips?: string[];
+  tipsOff?: boolean;
   storyWins?: number;
   /** 爬塔最高层 */
   towerBest?: number;
@@ -86,6 +89,8 @@ export interface Meta {
   daily?: { date: string; trophies: number; won: boolean; tries: number };
   /** 每周挑战记录 */
   weekly?: { week: string; trophies: number; won: boolean; tries: number };
+  /** 本周擂主战绩 */
+  rival?: { week: string; id: string; tries: number; beat: boolean };
   /** 灯油（天赋货币）和已学天赋等级 */
   lampOil?: number;
   talents?: Record<string, number>;

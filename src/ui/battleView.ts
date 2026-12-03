@@ -545,6 +545,73 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     }
   }
 
+  /** 种族招牌特效（仅 WebGL）：龙息扫过、兽爪抓痕、毒雾蔓延、机械火花、灵体符环 */
+  const sigAt = new Map<string, number>();
+  function signature(side: Side, uid: number) {
+    if (!gl.ready || reduced || speed >= 4 || busy(30)) return;
+    const t = tiles[side].get(uid);
+    const u = b.unitByUid(side, uid);
+    if (!t || !u) return;
+    const d = u.def;
+    if (d.race === 'neutral') return;
+    const key = side + ':' + uid, now = performance.now();
+    // 节流：同一伙伴 1.6 秒内只放一次；低阶伙伴一半概率
+    if (now - (sigAt.get(key) ?? -1e9) < 1600 / Math.min(speed, 2)) return;
+    if ((d.tier ?? 1) < 2 && Math.random() < 0.5) return;
+    sigAt.set(key, now);
+    const kind = d.actions[0]?.kind ?? d.triggers?.find((x) => x.actions?.length)?.actions?.[0]?.kind;
+    const hostile = kind === 'attack' || kind === 'burn' || kind === 'poison' || kind === 'detonate' || kind === 'freeze' || kind === 'slow';
+    const a = rel(t), tg = rel(heroAva((1 - side) as Side));
+    const k = Math.min(speed, 2);
+    const dx = tg.x - a.x, dy = tg.y - a.y, ang = (Math.atan2(dy, dx) * 180) / Math.PI;
+    const em = (spec: Parameters<FxGL['emit']>[0]) => gl.emit({ ...spec, dur: spec.dur / k, delay: (spec.delay ?? 0) / k });
+    if (d.race === 'dragon' && hostile) {
+      // 龙息：一道扇形火焰从伙伴喷向对面，再在落点横扫
+      for (let i = 0; i < 9; i++) {
+        const sp = (i - 4) * 0.06;
+        const ex = dx * 0.9 - dy * sp, ey = dy * 0.9 + dx * sp;
+        em({ tex: 'flame', tint: [0xff7a2a, 0xffb040, 0xff4a20][i % 3], w: 30 + i * 2, add: true, x: a.x, y: a.y, ease: 'out', delay: i * 22,
+          keys: [{ s: 0.4, o: 0.9, r: ang + 90 }, { x: ex * 0.55, y: ey * 0.55, s: 1.3, o: 0.85, r: ang + 90, at: 0.55 }, { x: ex, y: ey, s: 2, o: 0, r: ang + 90 }], dur: 520 });
+      }
+      for (let i = 0; i < 5; i++) em({ tex: 'flame', tint: 0xffa040, w: 40, add: true, x: tg.x + (i - 2) * 26, y: tg.y + 6, delay: 380 + Math.abs(i - 2) * 50,
+        keys: [{ s: 0.3, o: 0 }, { s: 1.2, o: 0.9, at: 0.3 }, { y: -26, s: 0.6, o: 0 }], dur: 520 });
+    } else if (d.race === 'beast' && hostile) {
+      // 兽爪：三道斜向抓痕
+      for (let i = 0; i < 3; i++) em({ tex: 'slash', tint: i === 1 ? 0xffffff : 0xffd0a0, w: 90, add: true, x: tg.x + (i - 1) * 16, y: tg.y + (i - 1) * 4, delay: 230 + i * 55,
+        keys: [{ sx: 0.1, sy: 0.9, o: 1, r: 62 }, { sx: 1.15, sy: 0.8, o: 1, r: 62, at: 0.35 }, { sx: 1.2, sy: 0.4, o: 0, r: 62 }], dur: 360 });
+      em({ tex: 'glow', tint: 0xff6040, w: 80, add: true, x: tg.x, y: tg.y, delay: 260, keys: [{ s: 0.5, o: 0.6 }, { s: 1.4, o: 0 }], dur: 360 });
+    } else if (d.race === 'plant' && (kind === 'poison' || kind === 'slow' || hostile)) {
+      // 毒雾：落点一团绿雾慢慢向四周蔓开
+      const c = kind === 'poison' ? [0x5fd35f, 0x9be05a, 0x3fa84a] : [0x9ad86a, 0xc8f080, 0x6fbf5a];
+      for (let i = 0; i < 8; i++) {
+        const r = Math.random() * Math.PI * 2, v = 30 + Math.random() * 40;
+        em({ tex: 'glow', tint: c[i % 3], w: 50 + Math.random() * 30, add: true, x: tg.x, y: tg.y, delay: 260 + i * 40, ease: 'out',
+          keys: [{ s: 0.3, o: 0 }, { x: Math.cos(r) * v * 0.5, y: Math.sin(r) * v * 0.4, s: 1.1, o: 0.55, at: 0.35 }, { x: Math.cos(r) * v, y: Math.sin(r) * v * 0.6 - 10, s: 1.8, o: 0 }], dur: 1100 });
+      }
+      for (let i = 0; i < 4; i++) em({ tex: 'bubble', tint: c[0], w: 12, add: true, x: tg.x + rnd(-24, 24), y: tg.y + rnd(-6, 10), delay: 400 + i * 90,
+        keys: [{ s: 0.5, o: 0.9 }, { y: -30, s: 1, o: 0 }], dur: 700 });
+    } else if (d.race === 'mech') {
+      // 机械：枪口火花 + 一道电弧；命中处再迸一点火星
+      const nx = dx / (Math.hypot(dx, dy) || 1), ny = dy / (Math.hypot(dx, dy) || 1);
+      for (let i = 0; i < 8; i++) {
+        const s2 = rnd(-0.7, 0.7), v = rnd(30, 60);
+        const vx = (nx - ny * s2) * v, vy = (ny + nx * s2) * v;
+        em({ tex: 'spark', tint: [0xffe07a, 0x9be7ff, 0xffffff][i % 3], w: 10, add: true, x: a.x, y: a.y, ease: 'out', keys: [{ o: 1 }, { x: vx, y: vy + 10, s: 0.4, o: 0 }], dur: 300 });
+      }
+      em({ tex: 'bolt', tint: 0x9be7ff, w: 44, add: true, x: a.x, y: a.y, keys: [{ s: 0.6, o: 1, r: ang }, { s: 1.1, o: 0, r: ang + 20 }], dur: 220 });
+      if (hostile) for (let i = 0; i < 6; i++) em({ tex: 'spark', tint: 0xffd060, w: 9, add: true, x: tg.x, y: tg.y, delay: 260, ease: 'out',
+        keys: [{ o: 1 }, { x: rnd(-40, 40), y: rnd(-30, 20), s: 0.3, o: 0 }], dur: 320 });
+    } else if (d.race === 'spirit') {
+      // 灵体：脚下一圈旋转符环 + 三颗环绕的光球
+      em({ tex: 'ring', tint: 0xc8a0ff, w: 70, add: true, x: a.x, y: a.y, keys: [{ s: 0.4, o: 0, r: 0 }, { s: 1, o: 0.8, r: 90, at: 0.4 }, { s: 1.3, o: 0, r: 200 }], dur: 600, ease: 'linear' });
+      for (let i = 0; i < 3; i++) {
+        const keys: FxKey[] = [];
+        for (let j = 0; j <= 4; j++) { const q = ((i / 3) + j / 4) * Math.PI * 2; keys.push({ x: Math.cos(q) * 28, y: Math.sin(q) * 16, o: j === 4 ? 0 : 0.9, s: 0.8 }); }
+        em({ tex: 'orb', tint: 0xe0d0ff, w: 14, add: true, x: a.x, y: a.y, keys, dur: 600, ease: 'linear' });
+      }
+    }
+  }
+
   // ───────── 命中特效：按种类生成粒子 ─────────
   const rnd = (a: number, b: number) => a + Math.random() * (b - a);
   function part(x: number, y: number, cls: string, keys: FxKey[], dur: number, delay = 0) {
@@ -703,6 +770,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       }
       case 'activate':
         act(ev.side, ev.uid);
+        signature(ev.side, ev.uid);
         if (ev.via) tag(tiles[ev.side].get(ev.uid), ev.via === 'chain' ? '联动' : '连发', ev.via === 'chain' ? 'chain' : 'recast');
         break;
       case 'note':
@@ -1041,8 +1109,41 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     const mvpHTML = mvp && mvp.dmg + mvp.sup > 0 ? (() => {
       const d = partnerDef(mvp.def.id);
       const img = IMAGES[d.id + '_full'] ?? IMAGES[d.id];
-      return `<div class="mvp-card">${img ? `<img src="${img}" alt="" draggable="false">` : `<span class="mvp-ic">${artOrIcon(d.id, d.art, '', d.icon)}</span>`}<div class="mvp-txt"><span class="mvp-tag">MVP</span><b>${esc(d.name)}</b><small>伤害 ${rnd(mvp.dmg)}${mvp.sup >= 1 ? ` · 治疗/护甲 ${rnd(mvp.sup)}` : ''} · 出手 ${mvp.activations} 次</small></div></div>`;
+      const full = !!IMAGES[d.id + '_full'];
+      return `<div class="mvp-card${full ? ' big' : ''}">${img ? `<img src="${img}" alt="" draggable="false">` : `<span class="mvp-ic">${artOrIcon(d.id, d.art, '', d.icon)}</span>`}<div class="mvp-txt"><span class="mvp-tag">MVP</span><b>${esc(d.name)}</b><small>伤害 ${rnd(mvp.dmg)}${mvp.sup >= 1 ? ` · 治疗/护甲 ${rnd(mvp.sup)}` : ''} · 出手 ${mvp.activations} 次</small></div></div>`;
     })() : '';
+    // 伤害曲线：双方累计造成的伤害随时间变化
+    const curveHTML = (() => {
+      const T = Math.max(1, b.t);
+      const pts: [number, number][][] = [[[0, 0]], [[0, 0]]];
+      const sum = [0, 0];
+      for (const ev of b.events) {
+        if (ev.type !== 'damage' || ev.amount <= 0) continue;
+        const sd = 1 - ev.side;
+        sum[sd] += ev.amount;
+        const arr = pts[sd], last = arr[arr.length - 1];
+        if (last[0] === ev.t) last[1] = sum[sd]; else arr.push([ev.t, sum[sd]]);
+      }
+      if (sum[0] + sum[1] <= 0) return '';
+      for (const sd of [0, 1]) pts[sd].push([T, sum[sd]]);
+      const W = 300, H = 84, top = Math.max(sum[0], sum[1]) * 1.08;
+      const path = (arr: [number, number][]) => {
+        // 阶梯线：伤害是一下一下打出来的
+        let d = '', py = H;
+        for (const [t, v] of arr) {
+          const x = (t / T) * W, y = H - (v / top) * H;
+          d += d ? `H${x.toFixed(1)}V${y.toFixed(1)}` : `M${x.toFixed(1)} ${y.toFixed(1)}`;
+          py = y;
+        }
+        return { d, py };
+      };
+      const me = path(pts[0]), foe = path(pts[1]);
+      const ticks = [0.25, 0.5, 0.75].map((f) => `<line x1="${f * W}" y1="0" x2="${f * W}" y2="${H}"/>`).join('');
+      return `<div class="br-curve"><div class="bc-head"><b>伤害曲线</b><span><i class="me"></i>我方 ${rnd(sum[0])}</span><span><i class="foe"></i>敌方 ${rnd(sum[1])}</span></div>
+        <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="双方累计伤害随时间变化"><g class="bc-grid">${ticks}</g>
+        <path class="bc-foe" d="${foe.d}"/><path class="bc-me" d="${me.d}"/></svg>
+        <div class="bc-axis"><span>0s</span><span>${(T / 2).toFixed(0)}s</span><span>${T.toFixed(1)}s</span></div></div>`;
+    })();
     setTimeout(() => {
       audio.play(won ? 'win' : 'lose');
       setTimeout(() => o.onVoice?.(won ? 'win' : 'lose'), 700);
@@ -1054,6 +1155,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         <p class="br-sub">用时 ${b.t.toFixed(1)} 秒${b.draw ? ' · 双方同归于尽，算作失败' : ''}</p>
         ${insights.length ? `<ul class="br-why">${insights.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
         <div class="br-vs">${side(o.player, b.heroes[0], 'me')}<span class="br-x">VS</span>${side(o.enemy, b.heroes[1], 'foe')}</div>
+        ${curveHTML}
         <div class="stats"><div class="st-head"><span class="st-tabs"><button class="st-tab on" data-sd="0">我方</button><button class="st-tab" data-sd="1">敌方</button><button class="st-tab" data-sd="log">过程</button></span><small>造成伤害（含燃烧/剧毒跳伤）· 激活次数</small></div><div class="st-rows">${rowsOf(0)}</div></div>
         <div class="br-btns">${o.onReplay ? '<button class="btn" id="b-replay">回放</button>' : ''}<button class="btn pri" id="b-continue">${o.replay ? '返回' : '继续'}</button></div>
       </div>`;

@@ -135,6 +135,8 @@ export interface RunOptions {
   story?: Chapter[];
   /** AI 挑战：DeepSeek 设计的 7 座擂台 */
   custom?: AiChallenge;
+  /** 本周擂主：最后一座奖杯擂台固定对阵这支真实冠军阵容 */
+  rival?: { id: string; week: string };
   /** 高塔远征：跨局的成长带进这一局 */
   tower?: TowerStart;
   /** 故事模式二周目：每章随机章节规则 */
@@ -155,7 +157,11 @@ export interface TowerStart {
   cycle: number;
   /** 今天的试炼层还没打 */
   trial: boolean;
+  /** 每周塔战：固定种子 / 主角 / 规则，打到第 cap 层算通关 */
+  weekly?: TowerWeekly;
 }
+
+export interface TowerWeekly { week: string; rule?: string; miasma?: number; cap: number; name: string }
 
 /** 这一局在塔里的收获（结束时写回存档） */
 export interface TowerRun {
@@ -177,6 +183,7 @@ export interface TowerRun {
   trialFloor?: number;
   /** 营地存档（层数 → 当时的整局快照），结束时存进高塔存档 */
   campSnaps?: Record<number, RunState>;
+  weekly?: TowerWeekly;
 }
 
 export interface ShopItem {
@@ -220,6 +227,9 @@ export interface Ghost {
   difficulty?: string;
   community?: boolean;
   bonusHp?: number;
+  /** 故事模式的擂台阵容：第几段（经典模式按第几座擂台匹配） */
+  mode?: 'classic' | 'story';
+  segment?: number;
 }
 
 export interface RunState {
@@ -277,6 +287,8 @@ export interface RunState {
   goldMul?: number;
   /** 每周挑战（ISO 周，例如 2026-W48） */
   weekly?: string;
+  /** 本周擂主（对战模式里的一种玩法） */
+  rival?: { id: string; week: string };
   /** 烟雾弹：跳过下一场野怪 / 精英 */
   skipNext?: boolean;
   difficulty: Difficulty;
@@ -304,6 +316,8 @@ export interface RunState {
   detour?: number;
   /** 本章首领输了几次（每次削弱首领） */
   bossLosses?: number;
+  /** 关键战（擂台 / 首领）专用随机种子：同一段旅程里怎么走都遇到同一个对手，所以能提前侦察 */
+  foeSeed?: number;
   /** 连败次数（连败时下一个对手变弱，赢一场清零） */
   loseStreak?: number;
   /** 刚输了一场：下一步只出发育地点（商店 / 训练 / 附魔 / 宝箱 / 奇遇） */
@@ -380,6 +394,7 @@ export class Game {
     state.pendingUnlocks ??= 0;
     state.skillCd ??= 0;
     state.mode ??= 'classic';
+    state.foeSeed ??= (state.rng ^ 0x9e3779b9) >>> 0;
     if (!state.cells) {
       const lv = state.level;
       const h = HERO_MAP[state.heroId];
@@ -438,6 +453,7 @@ export class Game {
     if (opts.tower && s.mode === 'tower') g.initTower(opts.tower, true);
     // 冠军安排随机：一半是传统的最后一座，其余是中途加一场或车轮战
     if (s.championFight && s.mode === 'classic') s.champPlan = g.rng.pick(['final', 'final', 'twin', 'gauntlet'] as const);
+    if (opts.rival && s.mode === 'classic') { s.rival = opts.rival; s.championFight = true; s.champPlan = 'final'; }
     if (opts.versus) {
       const v = opts.versus;
       const others = Object.keys(HERO_MAP).filter((id) => id !== heroId);
@@ -633,7 +649,7 @@ export class Game {
   initTower(t: TowerStart, fresh: boolean, seed?: number) {
     const s = this.s;
     const tl = (id: string) => t.talents[id] ?? 0;
-    s.tower = { talents: { ...t.talents }, mastery: { ...t.mastery }, cycle: t.cycle, startFloor: t.startFloor, trial: t.trial, sand: 0, found: 0 };
+    s.tower = { talents: { ...t.talents }, mastery: { ...t.mastery }, cycle: t.cycle, startFloor: t.startFloor, trial: t.trial, sand: 0, found: 0, ...(t.weekly ? { weekly: { ...t.weekly } } : {}) };
     s.gearBag = t.gear.map((x) => ({ ...x, affixes: x.affixes.map((a) => ({ ...a })) }));
     for (const u of this.allUnits()) u.gear = [];
     if (fresh) {
@@ -755,6 +771,19 @@ export class Game {
       opts.add(t);
     }
     this.s.options = [...opts];
+  }
+
+  /** 战前侦察：复制一份本局推演，看看走进这个关键战会遇到谁（不动本局的随机数） */
+  previewFoe(t: NodeType, ghosts: Ghost[] = [], champions: Champion[] = []): Loadout | undefined {
+    if (!this.isGoalFight(t)) return;
+    try {
+      const tmp = new Game(JSON.parse(JSON.stringify({ ...this.s, rng: this.rng.state })) as RunState);
+      tmp.startBattle(t, t === 'boss' ? [] : ghosts, t === 'boss' ? [] : champions);
+      const ph = tmp.s.phase;
+      return ph.kind === 'battle' ? ph.enemy : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   chooseNode(t: NodeType, ghosts: Ghost[] = [], champions: Champion[] = []) {
@@ -889,7 +918,12 @@ export class Game {
       const passed = this.floor - 1;
       if (this.s.tower && isZoneBoss(passed)) {
         this.s.tower.camp = Math.max(this.s.tower.camp ?? 0, passed);
-        if (passed < TOWER_FLOORS) this.s.tower.campSnaps = { ...(this.s.tower.campSnaps ?? {}), [passed]: this.campSnapshot() };
+        const wk = this.s.tower.weekly;
+        if (wk && passed >= wk.cap) {
+          this.s.phase = { kind: 'over', won: true, note: `每周塔战通关！打穿了 ${wk.cap} 层（${wk.name}）` };
+          return;
+        }
+        if (passed < TOWER_FLOORS && !wk) this.s.tower.campSnaps = { ...(this.s.tower.campSnaps ?? {}), [passed]: this.campSnapshot() };
         if (passed >= TOWER_FLOORS) {
           this.s.tower.summit = true;
           this.s.phase = { kind: 'over', won: true, note: `登顶！通过了全部 ${TOWER_FLOORS} 层${this.s.tower.cycle ? `（第 ${this.s.tower.cycle + 1} 轮）` : ''}` };
@@ -1209,8 +1243,24 @@ export class Game {
     return sorted[a + this.rng.int(b - a)];
   }
 
+  /** 这一段旅程的关键战：用独立的随机数生成，和路上做了什么无关 */
+  private isGoalFight(node: NodeType) {
+    return !this.isTower && !this.s.vs && (node === 'boss' || node === 'arena');
+  }
+
+  private goalRng() {
+    let h = ((this.s.foeSeed ?? 1) ^ Math.imul(this.s.segment + 1, 0x85ebca6b) ^ Math.imul((this.s.bossLosses ?? 0) + 1, 0xc2b2ae35)) >>> 0;
+    h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0;
+    return new Rng(h);
+  }
+
   private startBattle(node: NodeType, ghosts: Ghost[], champions: Champion[] = []) {
-    this.startBattleRaw(node, ghosts, champions);
+    if (this.isGoalFight(node)) {
+      const main = this.rng;
+      this.rng = this.goalRng();
+      try { this.startBattleRaw(node, ghosts, champions); } finally { this.rng = main; }
+      this.rng.next(); // 主随机数照常往前走一步
+    } else this.startBattleRaw(node, ghosts, champions);
     const ph = this.s.phase;
     if (ph.kind === 'battle' && ph.node !== 'duel') {
       this.applyAdjust(ph.enemy);
@@ -1315,9 +1365,11 @@ export class Game {
     }
     const slot = node === 'arena' ? this.championSlot : null;
     if (slot && champions.length) {
-      // 按难度挑实力合适的冠军阵容（不再随机挑到一支特别强或特别弱的）
-      const c = this.pickChampion(champions, slot === 'weak' ? 'weak' : 'main');
+      // 按难度挑实力合适的冠军阵容（不再随机挑到一支特别强或特别弱的）；本周擂主固定是那一支
+      const rival = this.s.rival && slot === 'main' ? champions.find((x) => x.id === this.s.rival!.id) : undefined;
+      const c = rival ?? this.pickChampion(champions, slot === 'weak' ? 'weak' : 'main');
       const enemy = championLoadout(c, this.diff);
+      if (rival) enemy.name = `本周擂主 · ${enemy.name.replace(/^冠军阵容·/, '')}`;
       if (slot === 'gauntlet' && champions.length > 1) {
         // 车轮战：先打一支较弱的冠军，打赢后第二支满血上场
         const first = this.pickChampion(champions.filter((x) => x.id !== c.id), 'weak');
@@ -1332,8 +1384,10 @@ export class Game {
     }
     // 噩梦 / 地狱：擂台优先用玩家上传的真实阵容（同一座擂台、来自同级或更高难度）
     const DR = ['easy', 'normal', 'hard', 'nightmare', 'hell'];
-    const real = node === 'arena' && !this.isStory && DR.indexOf(this.s.difficulty) >= 3 && !this.s.custom
-      ? COMMUNITY_GHOSTS.filter((g) => g.arena === this.s.arenas && HERO_MAP[g.heroId] && g.board.every((b) => PARTNER_MAP[b.defId]) && DR.indexOf(g.difficulty ?? 'hard') >= DR.indexOf(this.s.difficulty) - 1)
+    // 故事模式（v1.10 起）：同一段旅程的擂台也用；首领是剧情角色，不换
+    const sameStage = (g: Ghost) => (this.isStory ? !this.s.story?.length && g.mode === 'story' && g.segment === this.s.segment : (g.mode ?? 'classic') === 'classic' && g.arena === this.s.arenas);
+    const real = node === 'arena' && DR.indexOf(this.s.difficulty) >= 3 && !this.s.custom
+      ? COMMUNITY_GHOSTS.filter((g) => sameStage(g) && HERO_MAP[g.heroId] && g.board.every((b) => PARTNER_MAP[b.defId]) && DR.indexOf(g.difficulty ?? 'hard') >= DR.indexOf(this.s.difficulty) - 1)
       : [];
     const ghostPool = real.length ? real : node === 'arena' && !this.isStory ? ghosts.filter((g) => g.arena === this.s.arenas && HERO_MAP[g.heroId]) : [];
     // 过去的自己：只挑和这座擂台正常对手实力相当的（和正常对手打 4 场赢 1~3 场），避免突然出现一个特别强的
@@ -1466,11 +1520,13 @@ export class Game {
     if (this.s.tower && isZoneBoss(f)) {
       const z = zoneOf(f);
       spec.loadout.name = `${z.name}之主 · ${z.boss}`;
+      spec.loadout.img = `boss_tower_z${zoneIdxOf(f) + 1}`;
       spec.loadout.traits = this.addTraits(spec.loadout.traits, 1);
       for (const u of spec.loadout.board) u.affixes = [...(u.affixes ?? []), { k: 'power', v: 15 }];
       if (!spec.loadout.phase2) {
         const p2 = this.genTowerEnemy('arena', this.segPower(this.s.segment) + CONFIG.tower.bossPower + 0.4, z.race);
         p2.loadout.name = `${z.boss}·真身`;
+        p2.loadout.img = `boss_tower_z${zoneIdxOf(f) + 1}`;
         p2.loadout.phase2 = undefined;
         spec.loadout.phase2 = this.asPhase2(p2.loadout);
       }
@@ -1550,6 +1606,10 @@ export class Game {
       if (z.rule && !(x.traits ?? []).includes(z.rule)) x.traits = [...(x.traits ?? []), z.rule];
     }
     if (z.miasma) lo.effects = [...lo.effects, { startEnemyPoison: z.miasma + Math.max(0, Math.floor((this.floor - 21) / 3)) }];
+    // 每周塔战：整座塔都套上本周规则
+    const wk = this.s.tower.weekly;
+    if (wk?.rule) for (const x of [lo, ...(lo.phase2 ? [lo.phase2] : [])]) if (!(x.traits ?? []).includes(wk.rule)) x.traits = [...(x.traits ?? []), wk.rule];
+    if (wk?.miasma) lo.effects = [...lo.effects, { startEnemyPoison: wk.miasma }];
   }
 
   /** 战斗结束后结算 */

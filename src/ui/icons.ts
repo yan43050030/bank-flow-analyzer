@@ -4,6 +4,7 @@ import { IMAGES } from '../data/images';
 /** 界面用到的 game-icons 图标名（被 scripts/extract-art.mjs 扫描） */
 const gi = (n: string) => n;
 export const UI_ICON = {
+  scout: gi('spyglass'),
   wild: gi('crossed-swords'),
   elite: gi('daemon-skull'),
   shop: gi('shop'),

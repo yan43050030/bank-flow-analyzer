@@ -8,23 +8,8 @@ import { rateAll, TYPE_INFO } from '../core/rating';
 import { KIND_NAME } from './describe';
 import { esc } from './components';
 
-const TUNE_KEY = 'hdqx-tune-v1';
-
-export function loadTune(): Tuning {
-  try {
-    return JSON.parse(localStorage.getItem(TUNE_KEY) ?? '{}') as Tuning;
-  } catch {
-    return {};
-  }
-}
-
-export function saveTune(t: Tuning) {
-  try {
-    localStorage.setItem(TUNE_KEY, JSON.stringify(t));
-  } catch {
-    /* 忽略 */
-  }
-}
+export { loadTune, saveTune } from './contentStore';
+import { loadTune, saveTune } from './contentStore';
 
 const LABEL: Record<string, string> = {
   startGold: '开局金币', partnerPrice: '伙伴价格(按梯队)', sizePrice: '体型加价', relicPrice: '秘宝价格(按梯队)', potionPrice: '药剂起价', potionStep: '药剂每瓶涨价', potionHp: '药剂加血',

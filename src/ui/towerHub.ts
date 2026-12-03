@@ -11,6 +11,7 @@ import { partnerDef } from '../data/partners';
 import { Rng } from '../core/rng';
 import { svgIcon } from './icons';
 import { esc } from './components';
+import { weeklyTower } from '../data/weekly';
 
 export interface TowerMeta {
   sand: number;
@@ -34,6 +35,12 @@ export interface TowerMeta {
   hall?: HallEntry[];
   /** 营地存档：打倒区首领时的整局快照（层数 → 快照），从营地出发就是从这里继续 */
   camps?: Record<number, RunState>;
+  /** 选了每周塔战 */
+  weeklyMode?: boolean;
+  /** 每周塔战：本周战绩 */
+  weeklyRec?: { week: string; best: number; cleared: boolean; tries: number };
+  /** 每周塔战排行（自己的 + 朋友发来的分享码） */
+  weeklyBoard?: HallEntry[];
 }
 
 export const newTowerMeta = (): TowerMeta => ({ sand: 0, talents: {}, stash: [], pack: [], mastery: {}, camp: 0, summits: 0 });
@@ -73,7 +80,15 @@ export function towerSetupHTML(tm: TowerMeta, chip: (k: string, v: string, on: b
   const floors = startFloors(tm);
   const sf = floors.includes(tm.startFloor ?? 1) ? tm.startFloor ?? 1 : 1;
   const canSweep = tm.camp >= ZONE_SIZE && tm.sweepDay !== todayKey();
-  return `<div class="hs-row"><span>星砂</span><b class="gold">${tm.sand}</b>
+  const wt = weeklyTower();
+  const wr = tm.weeklyRec?.week === wt.week ? tm.weeklyRec : undefined;
+  const weeklyRow = tm.summits ? `<div class="hs-row"><span>玩法</span>${chip('twmode', 'normal', !tm.weeklyMode, '高塔远征')}${chip('twmode', 'weekly', !!tm.weeklyMode, '每周塔战')}</div>` : '';
+  if (tm.summits && tm.weeklyMode) {
+    return `${weeklyRow}
+    <div class="hs-row"><span></span><small class="muted"><b>本周：${esc(wt.name)}</b>——${esc(wt.desc)}。所有人同一座塔：固定的随机种子、主角「${esc(HERO_MAP[wt.heroId]?.name ?? '')}」、困难难度，<b>不带器物、不用天赋</b>，从第 1 层打到第 ${wt.cap} 层算通关；没有营地，输光信心就结束。${wr ? `<br>本周最好：第 ${wr.best} 层${wr.cleared ? ' 🏆 通关' : ''}（挑战 ${wr.tries} 次）` : ''}</small></div>
+    <div class="hs-row"><span></span><button class="btn sm" data-act="tw-hall">本周排行</button></div>`;
+  }
+  return `${weeklyRow}<div class="hs-row"><span>星砂</span><b class="gold">${tm.sand}</b>
       <button class="btn sm" data-act="tw-talents">星砂天赋</button>
       <button class="btn sm" data-act="tw-stash">塔中仓库 ${tm.stash.length}</button>
       <button class="btn sm" data-act="tw-hall">名人堂 ${(tm.hall ?? []).length}</button>
@@ -124,6 +139,12 @@ export interface HallEntry {
   summit: boolean;
   board: { defId: string; qual: number; lv: number; gear: string[] }[];
   relics: string[];
+  /** 每周塔战的成绩（ISO 周） */
+  weekly?: string;
+  /** 自己打的（朋友的分享码导入时为 false） */
+  me?: boolean;
+  /** 朋友的称呼（导入时填） */
+  who?: string;
 }
 
 const HALL_PREFIX = 'HDQXT1:';
@@ -144,7 +165,14 @@ export function hallHTML(tm: TowerMeta) {
   const row = (e: HallEntry, i: number) => `<li class="hall-row"><div><b>${e.summit ? '🏆 登顶' : `第 ${e.floor} 层`}${e.cycle ? ` · 第 ${e.cycle + 1} 轮` : ''} · ${esc(HERO_MAP[e.heroId]?.name ?? '')} · ${CONFIG.difficulty[e.difficulty as keyof typeof CONFIG.difficulty]?.name ?? ''}</b><small>${e.date}</small></div>
     <div class="hall-units">${e.board.map((u) => `<span class="hall-u" style="--q:${QUALITY_COLOR[u.qual]}">${esc(partnerDef(u.defId)?.name ?? u.defId)} Lv${u.lv}${u.gear.length ? ` · ${esc(u.gear.join('、'))}` : ''}</span>`).join('')}</div>
     <button class="btn sm" data-act="hall-share" data-i="${(tm.hall ?? []).indexOf(e)}">复制分享码</button></li>`;
-  return `<h3>高塔名人堂</h3><p class="small">登顶或打到第 30 层以上的阵容会自动记在这里（最多 20 条）。分享码可以发给别人，在这里粘贴就能看到对方的阵容。</p>
+  const wt = weeklyTower();
+  const wb = (tm.weeklyBoard ?? []).filter((e) => e.weekly === wt.week).sort((a, b) => b.floor - a.floor);
+  const wrow = (e: HallEntry, i: number) => `<li class="hall-row${e.me ? ' me' : ''}"><div><b>${i + 1}. ${e.me ? '你' : esc(e.who || '朋友')} · ${e.floor >= wt.cap ? `🏆 通关 ${wt.cap} 层` : `第 ${e.floor} 层`}</b><small>${e.date}</small></div>
+    <div class="hall-units">${e.board.map((u) => `<span class="hall-u" style="--q:${QUALITY_COLOR[u.qual]}">${esc(partnerDef(u.defId)?.name ?? u.defId)} Lv${u.lv}</span>`).join('')}</div>
+    ${e.me ? `<button class="btn sm" data-act="hall-share" data-w="${(tm.weeklyBoard ?? []).indexOf(e)}">复制分享码</button>` : ''}</li>`;
+  const weekly = tm.summits ? `<h3>每周塔战 · ${esc(wt.name)}</h3><p class="small muted">${esc(wt.week)} · 同一周大家打的是同一座塔。把分享码发给朋友，对方粘贴到下面就会加进这份排行。</p>
+    ${wb.length ? `<ol class="hall-list weekly">${wb.map(wrow).join('')}</ol>` : '<p class="muted small">本周还没有成绩。</p>'}` : '';
+  return `${weekly}<h3>高塔名人堂</h3><p class="small">登顶或打到第 30 层以上的阵容会自动记在这里（最多 20 条）。分享码可以发给别人，在这里粘贴就能看到对方的阵容。</p>
     ${list.length ? `<ul class="hall-list">${list.map(row).join('')}</ul>` : '<p class="muted">还没有记录。打到第 30 层或登顶就会出现在这里。</p>'}
-    <textarea id="hall-code" rows="2" placeholder="粘贴别人的高塔分享码（HDQXT1: 开头）"></textarea><button class="btn wide" data-act="hall-import">查看这个阵容</button>`;
+    <textarea id="hall-code" rows="2" placeholder="粘贴别人的高塔分享码（HDQXT1: 开头）"></textarea><input id="hall-who" placeholder="朋友的称呼（可选，加进每周排行时显示）"><button class="btn wide" data-act="hall-import">查看这个阵容</button>`;
 }

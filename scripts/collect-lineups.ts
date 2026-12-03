@@ -39,17 +39,18 @@ async function main() {
 
   // 关卡阵容
   const ghosts: Ghost[] = [...COMMUNITY_GHOSTS];
-  const seen = new Set(ghosts.map((g) => key(g) + g.arena));
+  const seen = new Set(ghosts.map((g) => key(g) + (g.mode ?? 'classic') + (g.mode === 'story' ? g.segment : g.arena)));
   let addG = 0;
   for (const it of items) {
     if (it.kind !== 'stage' || !it.ghost) continue;
-    if (it.mode !== 'classic' || it.node !== 'arena') continue; // 目前只有经典擂台用真实阵容
+    if ((it.mode !== 'classic' && it.mode !== 'story') || it.node !== 'arena') continue; // 经典 / 故事的擂台用真实阵容（首领不换）
+    if (it.mode === 'story' && typeof it.segment !== 'number') continue;
     const g = it.ghost as Ghost;
     if (!HERO_MAP[g.heroId] || !okBoard(g.board) || !okRelics(g.relics ?? [])) continue;
-    const k = key(g) + g.arena;
+    const k = key(g) + it.mode + (it.mode === 'story' ? it.segment : g.arena);
     if (seen.has(k)) continue;
     seen.add(k);
-    ghosts.push({ arena: g.arena, heroId: g.heroId, level: g.level, board: g.board, relics: g.relics ?? [], bonusHp: g.bonusHp, difficulty: it.difficulty, community: true });
+    ghosts.push({ arena: g.arena, heroId: g.heroId, level: g.level, board: g.board, relics: g.relics ?? [], bonusHp: g.bonusHp, difficulty: it.difficulty, community: true, ...(it.mode === 'story' ? { mode: 'story' as const, segment: it.segment } : {}) });
     addG++;
   }
 
@@ -72,7 +73,7 @@ async function main() {
   const head = readFileSync('src/data/lineupsCommunity.ts', 'utf8').split('export const COMMUNITY_GHOSTS')[0];
   writeFileSync('src/data/lineupsCommunity.ts', `${head}export const COMMUNITY_GHOSTS: Ghost[] = ${JSON.stringify(ghosts, null, 1)};\n\nexport const UPLOADED_CHAMPIONS: Champion[] = ${JSON.stringify(champs, null, 1)};\n`);
   const byArena = new Map<string, number>();
-  for (const g of ghosts) byArena.set(`${g.difficulty} 第${g.arena + 1}座`, (byArena.get(`${g.difficulty} 第${g.arena + 1}座`) ?? 0) + 1);
+  for (const g of ghosts) { const k = g.mode === 'story' ? `${g.difficulty} 故事第${(g.segment ?? 0) + 1}段` : `${g.difficulty} 第${g.arena + 1}座`; byArena.set(k, (byArena.get(k) ?? 0) + 1); }
   console.log(`读到 ${items.length} 条收集、${champCodes.length} 个冠军码`);
   console.log(`新增关卡阵容 ${addG}（共 ${ghosts.length}），新增冠军 ${addC}（太弱跳过 ${weak}，共 ${champs.length}）`);
   console.log([...byArena].sort().map(([k, n]) => `${k}: ${n}`).join('\n'));

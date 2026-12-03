@@ -19,3 +19,17 @@
 **推荐做法（改动最小）：** 只把**特效层**改成一块覆盖在卡牌上方的 PixiJS 画布（`pointer-events: none`），卡牌、血条、UI 继续用 DOM。现有的 `projectile` / `burst` / `floatText` / `sweep` 等特效函数改为向画布发指令即可，战斗逻辑和卡牌不用动。
 
 **提出时机：** 讨论画面升级、战斗特效、动画、性能，或用户提出"游戏升级 / 大版本"时，主动提出这条。
+
+## iOS 版（v1.10 记下，等用户准备好再做）
+
+**需要用户准备：**
+- 一台 Mac（macOS 14 以上，装 Xcode 16 以上，免费）。没有 Mac 也可以租云端 Mac（如 MacinCloud，约 1 美元/小时），或用 GitHub Actions 的 macOS 机器自动打包。
+- Apple 开发者账号：99 美元/年（个人），用于装到真机长期使用、TestFlight 内测和上架 App Store。只装自己手机测试可以用免费 Apple ID，但 7 天后要重新安装。
+
+**Claude 这边要做的（约半天）：**
+1. `npm i @capacitor/ios && npx cap add ios`，生成 `ios/` 工程并提交。
+2. 补图标和启动图（`@capacitor/assets` 从现有图标生成）、竖屏锁定、刘海安全区（CSS 已用 `env(safe-area-inset-*)`）。
+3. 联网升级插件换成 iOS 也支持的版本（现在的 OTA 插件需确认 iOS 端可用；App Store 规定只能热更网页内容，不能改原生代码——本游戏符合）。
+4. 写一个 GitHub Actions（macos-latest）自动出 `.ipa`，用户在 App Store Connect 里上传证书后就能一键出 TestFlight 包。
+
+**提出时机：** 用户说要上 iPhone / iPad、或者有朋友用苹果手机想玩时。在此之前，苹果用户可以直接用 Safari 打开网页版，并「添加到主屏幕」当 App 用（已支持离线）。

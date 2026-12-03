@@ -14,8 +14,7 @@ import { arenaLoadout, sanitizeChallenge, type AiChallenge } from '../core/aiCha
 import { sanitizePartner, sanitizeRelic } from '../core/mods';
 import type { PartnerDef, RelicDef } from '../core/types';
 import { askDeepseekChat } from './deepseek';
-import { applyAllContent, loadMod, saveMod } from './modEditor';
-import { loadTune, saveTune } from './tuner';
+import { applyAllContent, loadMod, saveMod, loadTune, saveTune } from './contentStore';
 import { clearData } from './storage';
 import { getPath, numericLeaves, setPath } from '../core/tuning';
 import { ENCHANT_CFG } from '../core/enchant';

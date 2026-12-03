@@ -3,7 +3,8 @@ import type { AiStory } from '../core/aiStory';
 import { BARKS, speakerOf, voiceKey, type BarkKind } from '../data/barks';
 import { CONFIG, type Difficulty } from '../core/config';
 import { ENCHANT_BASE, enchantDesc, enchantName, enchantSlots, enchantsOf } from '../core/enchant';
-import { RACE_INFO } from '../data/partners';
+import { RACE_INFO, PARTNER_MAP } from '../data/partners';
+import { scoutFoe, type ScoutTag } from '../core/scout';
 import type { Race } from '../core/types';
 import { Game, ALL_RACES, NODE_INFO, ENCHANTS, BENCH_SIZE, BENCH_CELLS, TROPHIES_TO_WIN, expToNext, sellPrice, starPrice, TRAVELER_PRICE, MAX_LEVEL, VS_LAMP, VS_LEVEL_NAME, VS_MAX_ROUNDS, VS_PREP_SECONDS, type NodeType } from '../core/run';
 import type { Loadout, Placed, Star, Unit } from '../core/types';
@@ -17,16 +18,13 @@ import { liveStatsOf, previewUnit } from '../core/preview';
 import { BLESSINGS, blessingFor } from '../data/blessings';
 import { PARTNERS } from '../data/partners';
 import { BAG_SIZE, ITEM_MAP, type ItemId } from '../data/items';
-import { decodeChampion, encodeChampion, type Champion } from '../core/champion';
+import { decodeChampion, encodeChampion, championScore, type Champion } from '../core/champion';
 import { BUILTIN_CHAMPIONS } from '../data/champions';
-import { loadTune, mountTuner } from './tuner';
-import { applyAllContent, mountModEditor } from './modEditor';
-import { addMemo, mountAiStudio } from './aiStudio';
-import { mountTales } from './tales';
+import { applyAllContent } from './contentStore';
 import { installPeek } from './peek';
 import { ParticleLayer, type Weather } from './particles';
 import { fxGLOn } from './fxGL';
-import { clearLineupQueue, exportLineups, flushLineups, lineupQueue, lineupSent, queueLineup, uploadEndpoint } from './upload';
+import { clearLineupQueue, exportLineups, flushLineups, lineupQueue, lineupSent, queueLineup, uploadEndpoint, testEndpoint, setLocalEndpoint } from './upload';
 import { TALENTS, applyTalents, lampOilFor } from '../data/talents';
 import { decodeHall, gearCardHTML, hallCode, hallHTML, newTowerMeta, packLimit, startFloors, sweep, todayKey, towerSetupHTML, towerStashHTML, towerTalentsHTML, type TowerMeta } from './towerHub';
 import { TOWER_TALENT_MAP } from '../data/towerTalents';
@@ -34,7 +32,7 @@ import { GEAR_MAX_LV, GEAR_QUALITY_NAME, gearName, gearRerollCost, gearSalvage, 
 import { AFFIX_KINDS as GEAR_AFFIX_KINDS, rollAffixValue as gearAffixValue } from '../core/affix';
 import { zoneOf } from '../data/towerZones';
 import { Rng as GearRng } from '../core/rng';
-import { weeklyInfo } from '../data/weekly';
+import { weeklyInfo, weeklyRival, weeklyTower } from '../data/weekly';
 import { remember } from './aiMemory';
 import { askAdjust } from './aiAdjust';
 import type { AiChallenge } from '../core/aiChallenge';
@@ -128,6 +126,8 @@ export class App {
 
   constructor(private root: HTMLElement) {
     applyAllContent(); // 模组 + 数值调整
+    // 新手提示：老玩家（玩过 3 局以上）默认不弹
+    if (!this.meta.tips) { this.meta.tips = []; if (this.meta.runs >= 3) this.meta.tipsOff = true; saveMeta(this.meta); }
     audio.setMusic(this.meta.music);
     if (this.meta.musicPrefs) audio.setPrefs(this.meta.musicPrefs);
     audio.setSfx(this.meta.sfx);
@@ -333,10 +333,10 @@ export class App {
       </div>
       <div class="hs-thumbs">${HEROES.map((x) => `<button class="hs-thumb${x.id === h.id ? ' on' : ''}" data-act="pick-hero" data-hero="${x.id}" aria-label="${esc(x.name)}">${avatarHTML(x.art, x.icon, '', 'hero_' + x.id)}</button>`).join('')}</div>
       <div class="hs-opts">
-        ${st.mode === 'versus' ? `<div class="hs-row"><span>玩法</span>${chip('vskind', 'arena', (st.vsKind ?? 'arena') === 'arena', '灯火对决')}${chip('vskind', 'race', st.vsKind === 'race', '竞速对决')}</div>
-        <div class="hs-row"><span></span><small class="muted">${(st.vsKind ?? 'arena') === 'arena' ? `每回合 ${VS_PREP_SECONDS} 秒备战（买伙伴、布阵，金币每回合重发），然后和对手对战；输的一方扣灯火，先扣完 ${VS_LAMP} 点灯火的输。` : `双方各自走经典模式的路线，每到一次奖杯擂台后和对手对决一场，输的扣灯火；先拿到奖杯的一方多 3 金。灯火扣完、或信心耗尽就输。`}</small></div>
-        <div class="hs-row"><span>对手</span>${VS_LEVEL_NAME.map((n, i) => chip('vsai', String(i), (st.vsAi ?? 1) === i, '电脑·' + n)).join('')}${chip('vsai', '3', st.vsAi === 3, 'DeepSeek')}</div>
-        ${st.vsAi === 3 ? `<div class="hs-row"><span></span><small class="muted">大模型对手：${(st.vsKind ?? 'arena') === 'arena' ? '每回合把局面发给 DeepSeek，由它决定买卖和站位。' : '每段旅程 DeepSeek 在后台定发展方向（主力种族、想要的伙伴），电脑照着走，不用等它。'}${this.meta.deepseekKey ? '已设置 API Key。' : '<b class="bad">还没有设置 API Key</b>，'}<button class="btn sm" data-act="deepseek">${this.meta.deepseekKey ? '修改 Key' : '去设置'}</button></small></div>` : ''}` : ''}
+        ${st.mode === 'versus' ? `<div class="hs-row"><span>玩法</span>${chip('vskind', 'arena', (st.vsKind ?? 'arena') === 'arena', '灯火对决')}${chip('vskind', 'race', st.vsKind === 'race', '竞速对决')}${chip('vskind', 'rival', st.vsKind === 'rival', '本周擂主')}</div>
+        <div class="hs-row"><span></span><small class="muted">${st.vsKind === 'rival' ? this.rivalInfoHTML() : (st.vsKind ?? 'arena') === 'arena' ? `每回合 ${VS_PREP_SECONDS} 秒备战（买伙伴、布阵，金币每回合重发），然后和对手对战；输的一方扣灯火，先扣完 ${VS_LAMP} 点灯火的输。` : `双方各自走经典模式的路线，每到一次奖杯擂台后和对手对决一场，输的扣灯火；先拿到奖杯的一方多 3 金。灯火扣完、或信心耗尽就输。`}</small></div>
+        ${st.vsKind === 'rival' ? '' : `<div class="hs-row"><span>对手</span>${VS_LEVEL_NAME.map((n, i) => chip('vsai', String(i), (st.vsAi ?? 1) === i, '电脑·' + n)).join('')}${chip('vsai', '3', st.vsAi === 3, 'DeepSeek')}</div>`}
+        ${st.vsAi === 3 && st.vsKind !== 'rival' ? `<div class="hs-row"><span></span><small class="muted">大模型对手：${(st.vsKind ?? 'arena') === 'arena' ? '每回合把局面发给 DeepSeek，由它决定买卖和站位。' : '每段旅程 DeepSeek 在后台定发展方向（主力种族、想要的伙伴），电脑照着走，不用等它。'}${this.meta.deepseekKey ? '已设置 API Key。' : '<b class="bad">还没有设置 API Key</b>，'}<button class="btn sm" data-act="deepseek">${this.meta.deepseekKey ? '修改 Key' : '去设置'}</button></small></div>` : ''}` : ''}
         ${st.mode === 'versus' && (st.vsKind ?? 'arena') === 'arena' ? '' : `<div class="hs-row"><span>难度</span>${(['easy', 'normal', 'hard', 'nightmare', 'hell'] as Difficulty[]).map((dd) => chip('diff', dd, st.difficulty === dd, CONFIG.difficulty[dd].name)).join('')}</div>
         <div class="hs-row"><span></span><small class="muted">${esc(CONFIG.difficulty[st.difficulty].desc)} · 信心 ${CONFIG.difficulty[st.difficulty].lives}${(() => { const bonus = (st.blessing === 'conf' || st.blessing === 'hellfire' ? 1 : 0) + (this.meta.useTalents !== false && (this.meta.talents?.resolve ?? 0) > 0 ? 1 : 0); return bonus ? ` + ${bonus}（祝福 / 天赋）` : ''; })()}</small></div>`}
         <div class="hs-row"><span>种族</span>${chip('rmode', 'all', rm === 'all', '全部')}${chip('rmode', 'rand4', rm === 'rand4', '随机4')}${chip('rmode', 'rand3', rm === 'rand3', '随机3')}${chip('rmode', 'custom', rm === 'custom', '自选')}</div>
@@ -440,6 +440,41 @@ export class App {
     if (s.pendingRelic) this.showRelicReplace();
     this.syncVsTimer();
     this.syncLlm();
+    this.coach();
+  }
+
+  // ───────── 新手分步提示（引导角色「小灯」） ─────────
+  private coachTip(): [string, string] | undefined {
+    const g = this.game;
+    if (!g || this.meta.tipsOff || g.s.vs) return undefined;
+    const s = g.s, ph = s.phase, seen = new Set(this.meta.tips ?? []);
+    const owned = new Set(g.allUnits().map((u) => u.defId));
+    const list: [string, string, boolean][] = [
+      ['battle', '战斗是<b>自动</b>进行的：每个伙伴冷却转满就出手。<b>长按</b>任意卡牌看详情，右上角可以加速或跳过。', ph.kind === 'battle'],
+      ['lose', '输了一场会扣一颗 ♥。别急：接下来会先给你<b>商店 / 训练</b>发育，再打关键战斗。', ph.kind === 'reward' && !(ph as { won?: boolean }).won],
+      ['unlock', '升级了！点棋盘上一个<b>带锁的格子</b>解锁，就能多放伙伴。', s.pendingUnlocks > 0],
+      ['map', g.isTower ? '这是高塔：每层打赢塔主就能上楼，营地会帮你存进度。' : g.isStory ? '选一条路线往前走。每段旅程的终点是<b>擂台或首领</b>，路上的商店、训练、奇遇都是为它做准备。' : `选一条路线往前走。终点的<b>擂台</b>赢了拿奖杯，集齐 ${TROPHIES_TO_WIN} 个就通关；路上的商店、训练、奇遇都是为它做准备。`, ph.kind === 'map'],
+      ['scout', '地图上方的<b>「前方擂台 / 首领」</b>是侦察：这段旅程终点的对手已经定了，点开看它的打法，提前在商店买<b>克制伙伴</b>。', ph.kind === 'map' && !!this.scoutCache?.tags.length],
+      ['shop', '这是商店：<b>点卡片</b>看详情，把卡片<b>拖到棋盘</b>的空格上就买下了。拖到下方「出售」区可以卖掉。', ph.kind === 'shop' && (ph as { variant?: string }).variant !== 'enchanter'],
+      ['merge', '商店里有你<b>已经拥有</b>的伙伴：再买一张同名的会<b>自动升星</b>，数值大幅提高。', ph.kind === 'shop' && ((ph as { items?: { type: string; id: string }[] }).items ?? []).some((it) => it && it.type === 'partner' && owned.has(it.id))],
+      ['relic', '拿到<b>秘宝</b>了：它整局一直生效。点下方秘宝栏可以看效果，栏位满了要替换。', s.relics.length > 0],
+      ['event', '奇遇：每个选项都写清了得失，<b>红字</b>是代价，量力而行。', ph.kind === 'event'],
+      ['stone', '你有<b>升华石</b>：两个同名精良伙伴 + 1 块升华石 → 史诗。点金币旁边的石头图标使用。', !!g.needStone && (s.stones ?? 0) > 0],
+      ['skill', '左下角的圆球是<b>主角技能</b>：亮起时点一下，下一场战斗生效，用完要冷却几场。', s.segment >= 1 && s.skillCd === 0 && ph.kind === 'map'],
+    ];
+    const hit = list.find(([id, , on]) => on && !seen.has(id));
+    return hit ? [hit[0], hit[1]] : undefined;
+  }
+
+  private coach() {
+    this.root.querySelector('.coach')?.remove();
+    const t = this.coachTip();
+    if (!t) return;
+    const el = document.createElement('div');
+    el.className = 'coach';
+    el.dataset.id = t[0];
+    el.innerHTML = `<span class="coach-ava">${artOrIcon('guide_lamp', undefined, 'coach-img', '🏮')}</span><div class="coach-body"><b>小灯</b><p>${t[1]}</p><div class="coach-btns"><button class="btn sm pri" data-act="coach-ok">知道了</button><button class="btn sm ghost" data-act="coach-off">不再提示</button></div></div>`;
+    this.root.appendChild(el);
   }
 
   /** 竞速对决：每次对决后（新的一段开始）在后台问一次发展方向 */
@@ -571,14 +606,14 @@ export class App {
   /** AI 工坊（DeepSeek 设计挑战 / 对话改内容） */
   private openAiStudio(tab: 'challenge' | 'chat' | 'story' = 'challenge') {
     this.stopBattle?.();
-    mountAiStudio(this.root, {
+    void import('./aiStudio').then(({ mountAiStudio }) => mountAiStudio(this.root, {
       key: this.meta.deepseekKey,
       onBack: () => this.title(),
       onNeedKey: () => { this.title(); this.act('deepseek', document.body); },
       toast: (m, bad) => this.toast(m, bad),
       onStart: (spec: AiChallenge) => this.startAiChallenge(spec),
       onStartStory: (story, heroId, diff) => this.startAiStory(story, heroId, diff as Difficulty),
-    }, tab);
+    }, tab), () => this.toast('加载失败，请检查网络后重试', true));
   }
 
   private startAiStory(story: AiStory, heroId: string, difficulty: Difficulty) {
@@ -774,6 +809,7 @@ export class App {
           : `<div class="map-node goal n-${g.goal}" style="left:50%;top:${goalY}%"><span class="mn-ic">${artOrIcon('node_' + g.goal, UI_ICON[g.goal], 'node-ic')}</span><b>${isBoss ? g.chapter.boss.name : g.isTower ? '守层者' : '奖杯擂台'}</b></div>`;
         return `<div class="map scroll-map${IMAGES.map_scroll ? ' has-art' : ''}"${IMAGES.map_scroll ? ` style="--scroll:url('${new URL(IMAGES.map_scroll, location.href).href}')"` : ''}>
           <div class="sm-roll top"></div>
+          ${this.scoutStripHTML()}
           <div class="sm-head"><span>${head}</span><small>${s.detour ? `整顿发育：还有 ${s.detour} 步回到${goalName}面前（首领已被削弱 ${(s.bossLosses ?? 0) * 10}%）` : atGoal ? `前方就是${goalName}，赢下它！` : `还有 ${N - s.step} 步到达${goalName}`}</small></div>
           <div class="sm-field">
             <div class="sm-scene"${bgStyle(this.mapBg())}></div>
@@ -991,7 +1027,7 @@ export class App {
       seed: ph.seed,
     };
     // 困难以上赢下擂台 / 首领时的阵容：收集起来，以后做高难度的真实对手
-    const snap = (ph.node === 'arena' || ph.node === 'boss') && !g.isTower && !g.isVersus && ['hard', 'nightmare', 'hell'].includes(g.s.difficulty) && !g.s.custom
+    const snap = (ph.node === 'arena' || ph.node === 'boss') && !g.isTower && !g.isVersus && ['hard', 'nightmare', 'hell'].includes(g.s.difficulty) && !g.s.custom && !g.s.story?.length
       ? { ...g.ghostSnapshot(), cells: [...g.s.cells], bonusHp: g.s.bonusHp } : undefined;
     this.playBattle(rec, false, (won) => {
       saveReplay({ ...rec, won });
@@ -1017,8 +1053,9 @@ export class App {
     this.wx = null;
     this.root.innerHTML = '<div class="battle-root"></div>';
     let result: boolean | null = null;
+    if (!replay) window.setTimeout(() => { if (this.root.querySelector('.battle-root')) this.coach(); }, 900);
     this.stopBattle = mountBattle(this.root.querySelector('.battle-root') as HTMLElement, {
-      boss: !!rec.enemy.img?.startsWith('boss_') || /冠军阵容|^传说·|之主 · /.test(rec.enemy.name),
+      boss: !!rec.enemy.img?.startsWith('boss_') || /冠军阵容|^传说·|之主 · |^本周擂主/.test(rec.enemy.name),
       // 战斗背景：故事按章节、高塔按区域（有图才换）
       bg: (() => { const g = this.game; if (!g) return undefined; if (g.isStory) return `battle_ch${Math.min(5, g.chapters.indexOf(g.chapter) + 1)}`; if (g.isTower) return `battle_z${Math.min(6, Math.floor((g.floor - 1) / 10) + 1)}`; return undefined; })(),
       loot: replay ? 0 : this.game?.battleLoot() ?? 0,
@@ -1206,6 +1243,50 @@ export class App {
   }
 
   /** 阵容收集：待上传数量、导出收集码 */
+  private rivalInfoHTML() {
+    const pick = weeklyRival(this.allChampions(), championScore);
+    if (!pick) return '还没有冠军阵容。';
+    const c = pick.champion;
+    const r = this.meta.rival?.week === pick.week && this.meta.rival.id === c.id ? this.meta.rival : undefined;
+    const dn = CONFIG.difficulty[c.difficulty as Difficulty]?.name ?? c.difficulty;
+    return `本周擂主：<b>${esc(c.name)}</b>（${esc(HERO_MAP[c.heroId]?.name ?? '')} Lv${c.level} · ${c.board.length} 个伙伴 · 原本${dn}通关）。打一局经典模式，<b>最后一座奖杯擂台的对手就是它</b>（强度按你选的难度调整）。每周一换，来自玩家通关的真实阵容。${r ? `<br>本周已挑战 ${r.tries} 次${r.beat ? '，<b>已击败</b> 🏆' : ''}` : ''} <button class="btn sm" data-act="rival-view">看阵容</button>`;
+  }
+
+  // ───────── 战前侦察 ─────────
+  private scoutCache?: { key: string; foe?: Loadout; tags: ScoutTag[] };
+  private scoutInfo() {
+    const g = this.game;
+    if (!g || g.s.phase.kind !== 'map' || g.isTower || g.s.vs) return undefined;
+    const key = `${g.s.segment}|${g.s.loseStreak ?? 0}|${g.s.bossLosses ?? 0}|${g.s.arenas}|${g.goal}`;
+    if (this.scoutCache?.key !== key) {
+      const foe = g.previewFoe(g.goal, loadGhosts(), this.allChampions());
+      const pool = new Set(g.pool.map((p) => p.id));
+      this.scoutCache = { key, foe, tags: foe ? scoutFoe(foe, (id) => pool.has(id)) : [] };
+    }
+    return this.scoutCache;
+  }
+
+  private scoutStripHTML() {
+    const sc = this.scoutInfo();
+    if (!sc?.foe || !sc.tags.length) return '';
+    return `<button class="scout-strip" data-act="scout">${svgIcon(UI_ICON.scout, 'ui-ic gold')}<span>前方${this.game!.goal === 'boss' ? '首领' : '擂台'}：${sc.tags.map((t) => `<b>${t.icon}${esc(t.name)}</b>`).join(' ')}</span><small>应对 ›</small></button>`;
+  }
+
+  private showScout() {
+    const sc = this.scoutInfo();
+    const g = this.game;
+    if (!sc?.foe || !g) return;
+    const foe = sc.foe;
+    const mine = new Set(g.allUnits().map((u) => u.defId));
+    const ctr = (id: string) => { const p = PARTNER_MAP[id]; return p ? `<button class="sc-ctr r-${p.race}" data-act="detail" data-def="${id}" data-star="1">${artOrIcon(id, p.art, 'sc-art', p.icon)}<b>${esc(p.name)}</b>${mine.has(id) ? '<i>已有</i>' : ''}</button>` : ''; };
+    const top = [...foe.board].sort((a, b) => (partnerDef(b.defId).tier ?? 1) * (b.star ?? 1) - (partnerDef(a.defId).tier ?? 1) * (a.star ?? 1)).slice(0, 4);
+    this.modal(`<div class="foe-info scout"><div class="fi-head">${avatarHTML(foe.art, foe.icon, 'fi-ava', foe.img)}<div><h2>${esc(foe.name)}</h2><small>生命 ${foe.maxHp} · ${foe.board.length} 个伙伴${foe.phase2 ? ' · 有第二形态' : ''}</small></div></div>
+      ${(foe.traits ?? []).length ? `<ul class="fi-traits">${(foe.traits ?? []).filter(isTrait).map((id) => `<li><b>${TRAITS[id].icon} ${esc(TRAITS[id].name)}</b>：${esc(TRAITS[id].desc)}</li>`).join('')}</ul>` : ''}
+      <p class="small">主力：${top.map((u) => `${esc(partnerDef(u.defId).name)}${'★'.repeat(u.star ?? 1)}`).join('、')}</p>
+      ${sc.tags.map((t) => `<div class="sc-tag"><h4>${t.icon} ${esc(t.name)}</h4><p class="small">${esc(t.tip)}</p>${t.counters.length ? `<div class="sc-ctrs">${t.counters.map(ctr).join('')}</div>` : '<p class="small muted">你这局的种族里没有专门克制它的伙伴，按上面的思路调整阵容。</p>'}</div>`).join('')}
+      <p class="muted small">这一段旅程不管怎么走，${g.goal === 'boss' ? '首领' : '擂台'}都是这支队伍；路上再输一场，它会稍微变弱。</p></div>`);
+  }
+
   private lineupBoxHTML() {
     const n = lineupQueue().length, sent = lineupSent();
     const auto = !!uploadEndpoint();
@@ -1213,7 +1294,11 @@ export class App {
       <p class="small muted">通关的冠军阵容，以及困难以上赢下擂台 / 首领时的阵容，会收集起来做成之后版本里高难度的<b>真实对手</b>。只有阵容和难度，没有任何个人信息。${auto ? '有网时自动上传。' : '目前还没有开通自动上传：点下面的按钮复制收集码，发给开发者即可。'}</p>
       <p class="small">待${auto ? '上传' : '发送'}：<b>${n}</b> 条 · 已${auto ? '上传' : '发出'}：${sent} 条</p>
       ${n ? `<button class="btn wide pri" data-act="lineup-export">复制收集码（${n} 条）</button>` : ''}
-      ${n && !auto ? `<button class="btn wide ghost" data-act="lineup-clear" data-n="${n}">已经发给开发者了，清空</button>` : ''}</div>`;
+      ${n && !auto ? `<button class="btn wide ghost" data-act="lineup-clear" data-n="${n}">已经发给开发者了，清空</button>` : ''}
+      <details class="lineup-url"><summary class="small">收集服务器地址${auto ? `：<code>${esc(uploadEndpoint())}</code>` : '（开发者用）'}</summary>
+        <p class="small muted">按 docs/lineup-upload.md 建好 Cloudflare 服务后，把地址粘贴在这里测试。测试通过后本机马上开始自动上传，再把地址发给 Claude，下个版本所有玩家都会用上。</p>
+        <input id="lineup-url" type="url" placeholder="https://hdqx-lineups.xxx.workers.dev" value="${esc(localStorage.getItem('hdqx-upload-url') ?? '')}">
+        <button class="btn wide" data-act="lineup-url-test">测试并保存</button></details></div>`;
   }
 
   private showChampions() {
@@ -1664,7 +1749,7 @@ export class App {
         const st = this.meta.setup!;
         const k = el.dataset.k!, v = el.dataset.v!;
         if (k === 'mode') st.mode = v as 'classic' | 'story' | 'versus' | 'tower';
-        else if (k === 'vskind') st.vsKind = v as 'arena' | 'race';
+        else if (k === 'vskind') st.vsKind = v as 'arena' | 'race' | 'rival';
         else if (k === 'vsai') st.vsAi = Number(v) as 0 | 1 | 2 | 3;
         else if (k === 'diff') st.difficulty = v as Difficulty;
         else if (k === 'champ') this.meta.championFight = v === 'on';
@@ -1672,6 +1757,7 @@ export class App {
         else if (k === 'bless') st.blessing = v || undefined;
         else if (k === 'twstart') this.tm.startFloor = Number(v);
         else if (k === 'twcycle') this.tm.cycle = Number(v);
+        else if (k === 'twmode') this.tm.weeklyMode = v === 'weekly';
         else if (k === 'rmode') {
           st.raceMode = v as 'all' | 'rand3' | 'rand4' | 'custom';
           if (v === 'custom' && st.races.length >= ALL_RACES.length) st.races = [...ALL_RACES];
@@ -1691,12 +1777,27 @@ export class App {
         const races: Race[] = rm === 'all' ? [...ALL_RACES]
           : rm === 'custom' ? (st.races as Race[])
           : [...ALL_RACES].sort(() => Math.random() - 0.5).slice(0, rm === 'rand3' ? 3 : 4);
-        const vsKind = st.vsKind ?? 'arena';
+        const rivalPick = st.mode === 'versus' && st.vsKind === 'rival' ? weeklyRival(this.allChampions(), championScore) : undefined;
+        if (st.mode === 'versus' && st.vsKind === 'rival' && !rivalPick) return this.toast('还没有冠军阵容可以当擂主', true);
+        const vsKind = (st.vsKind === 'rival' ? 'arena' : st.vsKind ?? 'arena') as 'arena' | 'race';
         const useLlm = st.mode === 'versus' && st.vsAi === 3;
         if (useLlm && !this.meta.deepseekKey) return this.act('deepseek', el);
-        const versus = st.mode === 'versus' ? { kind: vsKind, aiLevel: (useLlm ? 2 : Math.min(2, st.vsAi ?? 1)) as 0 | 1 | 2, llm: useLlm } : undefined;
+        const versus = st.mode === 'versus' && !rivalPick ? { kind: vsKind, aiLevel: (useLlm ? 2 : Math.min(2, st.vsAi ?? 1)) as 0 | 1 | 2, llm: useLlm } : undefined;
         // 高塔远征：旧存档里的器物先收回仓库，再把要带的器物拿出来
         let tower: import('../core/run').TowerStart | undefined;
+        const wkTower = st.mode === 'tower' && !versus && this.tm.weeklyMode && this.tm.summits > 0 ? weeklyTower() : undefined;
+        if (wkTower) {
+          const old = this.slotSummary('tower') ? this.loadSlot('tower') : null;
+          if (old) this.returnTowerGear(old);
+          tower = { gear: [], talents: {}, mastery: {}, startFloor: 1, cycle: 0, trial: false, weekly: { week: wkTower.week, rule: wkTower.rule, miasma: wkTower.miasma, cap: wkTower.cap, name: wkTower.name } };
+          this.game = Game.newRun(wkTower.heroId, wkTower.seed, { tower, mode: 'tower', difficulty: 'hard' });
+          this.meta.runs++;
+          saveMeta(this.meta);
+          this.ui = { mode: 'normal', toast: '', benchOpen: false };
+          this.save();
+          this.render();
+          return this.toast(`每周塔战 · ${wkTower.name}：${wkTower.desc}`);
+        }
         if (st.mode === 'tower' && !versus) {
           const tm = this.tm;
           const old = this.slotSummary('tower') ? this.loadSlot('tower') : null;
@@ -1707,7 +1808,7 @@ export class App {
           const sf = startFloors(tm).includes(tm.startFloor ?? 1) ? tm.startFloor ?? 1 : 1;
           tower = { gear: pack, talents: { ...tm.talents }, mastery: { ...tm.mastery }, startFloor: sf, cycle: Math.min(tm.cycle ?? 0, tm.summits), trial: tm.trialDay !== todayKey() };
         }
-        this.game = Game.newRun(this.ui.newHero!, undefined, { tower, remix: st.mode === 'story' && !!this.meta.storyWins && this.meta.storyRemix !== false, mode: versus ? (vsKind === 'arena' ? 'versus' : 'classic') : st.mode, difficulty: versus && vsKind === 'arena' ? 'normal' : st.difficulty, races, raceRandom: rm === 'rand3' || rm === 'rand4', versus, championFight: !versus && st.mode === 'classic' && this.meta.championFight !== false, blessing: st.blessing && BLESSINGS.some((b) => b.id === st.blessing && (this.meta.ach ?? []).includes(b.ach)) ? st.blessing : undefined });
+        this.game = Game.newRun(this.ui.newHero!, undefined, { tower, remix: st.mode === 'story' && !!this.meta.storyWins && this.meta.storyRemix !== false, mode: rivalPick ? 'classic' : versus ? (vsKind === 'arena' ? 'versus' : 'classic') : st.mode, rival: rivalPick ? { id: rivalPick.champion.id, week: rivalPick.week } : undefined, difficulty: versus && vsKind === 'arena' ? 'normal' : st.difficulty, races, raceRandom: rm === 'rand3' || rm === 'rand4', versus, championFight: !!rivalPick || (!versus && st.mode === 'classic' && this.meta.championFight !== false), blessing: st.blessing && BLESSINGS.some((b) => b.id === st.blessing && (this.meta.ach ?? []).includes(b.ach)) ? st.blessing : undefined });
         // 从营地出发：用营地存档继续
         const campSnap = tower && tower.startFloor > 1 ? this.tm.camps?.[tower.startFloor - 1] : undefined;
         if (tower && campSnap) {
@@ -1738,13 +1839,13 @@ export class App {
         this.pushScreen();
         this.stopBattle?.();
         audio.music(null);
-        mountTales(this.root, { onBack: () => this.title(), awakeDefault: this.meta.awake !== false, deepseekKey: this.meta.deepseekKey, onNeedKey: () => { this.title(); this.act('deepseek', document.body); } });
+        void import('./tales').then(({ mountTales }) => mountTales(this.root, { onBack: () => this.title(), awakeDefault: this.meta.awake !== false, deepseekKey: this.meta.deepseekKey, onNeedKey: () => { this.title(); this.act('deepseek', document.body); } }), () => this.toast('加载失败，请检查网络后重试', true));
         return;
       case 'ai-studio':
         this.pushScreen();
         return this.openAiStudio((el.dataset.tab as 'story' | undefined) ?? 'challenge');
       case 'ai-fb': {
-        addMemo(el.dataset.v!);
+        remember(el.dataset.v!, 'auto');
         el.closest('.ai-over')?.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = true));
         return this.toast('已记下，下次生成挑战时 DeepSeek 会参考');
       }
@@ -1835,12 +1936,14 @@ export class App {
       case 'mods': {
         this.stopBattle?.();
         const inRun = !!this.game && this.game.s.phase.kind !== 'over';
-        return mountModEditor(this.root, () => (inRun ? this.render() : this.title()));
+        void import('./modEditor').then(({ mountModEditor }) => mountModEditor(this.root, () => (inRun ? this.render() : this.title())), () => this.toast('加载失败，请检查网络后重试', true));
+        return;
       }
       case 'tuner': {
         this.stopBattle?.();
         const inRun = !!this.game && this.game.s.phase.kind !== 'over';
-        return mountTuner(this.root, () => (inRun ? this.render() : this.title()));
+        void import('./tuner').then(({ mountTuner }) => mountTuner(this.root, () => (inRun ? this.render() : this.title())), () => this.toast('加载失败，请检查网络后重试', true));
+        return;
       }
       case 'champ-share': {
         const c = this.allChampions().find((x) => x.id === el.dataset.id) ?? this.ui.lastChampion;
@@ -1850,6 +1953,44 @@ export class App {
       case 'lineup-export': {
         const code = exportLineups();
         navigator.clipboard?.writeText(code).then(() => this.toast(`已复制 ${lineupQueue().length} 条阵容的收集码，直接粘贴发给开发者`), () => this.modal(`<h3>收集码</h3><textarea rows="6" readonly>${esc(code)}</textarea>`));
+        return;
+      }
+      case 'scout':
+        return this.showScout();
+      case 'rival-view': {
+        const pick = weeklyRival(this.allChampions(), championScore);
+        if (!pick) return;
+        const c = pick.champion;
+        const unl = new Set(c.board.flatMap((u) => cellsAt(partnerDef(u.defId), u.r, u.c).map(([r, cc]) => cellKey(r, cc))));
+        return this.modal(`<div class="foe-info"><div class="fi-head">${avatarHTML(HERO_MAP[c.heroId]?.art, HERO_MAP[c.heroId]?.icon ?? '', 'fi-ava', 'hero_' + c.heroId)}<div><h2>本周擂主 · ${esc(c.name)}</h2><small>${esc(HERO_MAP[c.heroId]?.name ?? '')} Lv${c.level} · 秘宝 ${c.relics.map((id) => RELIC_MAP[id]?.name).filter(Boolean).join('、') || '无'}</small></div></div>${gridHTML(c.board, unl)}<p class="muted small">真正上场时强度会按你选的难度调整。</p></div>`);
+      }
+      case 'coach-ok': {
+        const id = (el.closest('.coach') as HTMLElement | null)?.dataset.id;
+        if (id) { this.meta.tips = [...new Set([...(this.meta.tips ?? []), id])]; saveMeta(this.meta); }
+        return this.coach();
+      }
+      case 'coach-off':
+        this.meta.tipsOff = true;
+        saveMeta(this.meta);
+        this.root.querySelector('.coach')?.remove();
+        return this.toast('新手提示已关闭，可以在设置里重新打开');
+      case 'toggle-tips':
+        this.meta.tipsOff = !this.meta.tipsOff;
+        if (!this.meta.tipsOff) this.meta.tips = [];
+        saveMeta(this.meta);
+        return this.act(g && this.root.querySelector('.game') ? 'menu' : 'settings', el);
+      case 'lineup-url-test': {
+        const inp = this.root.querySelector<HTMLInputElement>('#lineup-url');
+        const url = inp?.value.trim() ?? '';
+        if (!url) { setLocalEndpoint(''); this.toast('已清除本机地址'); return this.showChampions(); }
+        this.toast('正在测试…');
+        void testEndpoint(url).then((err) => {
+          if (err) return this.modal(`<h3>没连上</h3><p>${esc(err)}</p>`);
+          setLocalEndpoint(url);
+          void flushLineups();
+          this.toast('连上了！本机开始自动上传。记得把地址发给 Claude');
+          this.showChampions();
+        });
         return;
       }
       case 'lineup-clear':
@@ -1913,6 +2054,7 @@ export class App {
               ${row('music-menu', UI_ICON.music, '背景音乐', this.meta.music ? '内置音乐 · 点这里选曲' : '已关闭 · 可以边用音乐 App 听歌', `<span class="set-val">${this.meta.music ? '开' : '关'}</span><i class="set-arrow">›</i>`)}
               ${row('toggle-sfx', this.meta.sfx ? UI_ICON.speaker : UI_ICON.speakerOff, '音效', '攻击、合成、金币等声音', sw(this.meta.sfx))}
               ${row('toggle-awake', UI_ICON.flame, '屏幕常亮', '玩游戏时手机不自动熄屏', sw(this.meta.awake !== false))}
+              ${row('toggle-tips', UI_ICON.book, '新手提示', '第一次遇到商店、合成、秘宝等系统时，小灯会讲一句怎么用（重新打开会从头再讲）', sw(!this.meta.tipsOff))}
               ${row('toggle-upload', UI_ICON.duel, '收集我的阵容', '把通关 / 高难度擂台的阵容（匿名）收集起来，做成更强的真实对手', sw(this.meta.uploadLineups !== false))}
               ${row('toggle-glfx', UI_ICON.flame, 'GPU 战斗特效', '用显卡（WebGL）画弹道和粒子；手机上反而卡时可以关掉', sw(fxGLOn()))}
               ${row('toggle-voice', this.meta.voice !== false ? UI_ICON.speaker : UI_ICON.speakerOff, '语音', '剧情对白、主角战斗台词', sw(this.meta.voice !== false))}
@@ -2239,7 +2381,7 @@ export class App {
       case 'tw-hall':
         return this.modal(hallHTML(this.tm));
       case 'hall-share': {
-        const e = (this.tm.hall ?? [])[Number(el.dataset.i)];
+        const e = el.dataset.w !== undefined ? (this.tm.weeklyBoard ?? [])[Number(el.dataset.w)] : (this.tm.hall ?? [])[Number(el.dataset.i)];
         if (!e) return;
         const code = hallCode(e);
         navigator.clipboard?.writeText(code).then(() => this.toast('已复制高塔分享码'), () => this.modal(`<h3>高塔分享码</h3><textarea rows="5" style="width:100%">${esc(code)}</textarea>`));
@@ -2248,6 +2390,16 @@ export class App {
       case 'hall-import': {
         const e = decodeHall((this.root.querySelector('#hall-code') as HTMLTextAreaElement | null)?.value ?? '');
         if (!e) return this.toast('分享码不对', true);
+        if (e.weekly) {
+          if (e.weekly !== weeklyTower().week) return this.toast('这是别的周的塔战成绩，排行只收本周的', true);
+          const who = ((this.root.querySelector('#hall-who') as HTMLInputElement | null)?.value ?? '').trim().slice(0, 12);
+          const entry = { ...e, me: false, who: who || e.who || '朋友' };
+          const tm = this.tm;
+          tm.weeklyBoard = [...(tm.weeklyBoard ?? []).filter((x) => !(x.me === false && x.weekly === e.weekly && x.who === entry.who)), entry].slice(-40);
+          saveMeta(this.meta);
+          this.toast(`已把「${entry.who}」第 ${e.floor} 层加进本周排行`);
+          return this.modal(hallHTML(tm));
+        }
         return this.modal(`<h3>别人的高塔阵容</h3><ul class="hall-list">${`<li class="hall-row"><div><b>${e.summit ? '🏆 登顶' : `第 ${e.floor} 层`}${e.cycle ? ` · 第 ${e.cycle + 1} 轮` : ''} · ${esc(HERO_MAP[e.heroId]?.name ?? '')}</b><small>${esc(e.date)}</small></div><div class="hall-units">${e.board.map((u) => `<span class="hall-u">${esc(partnerDef(u.defId)?.name ?? u.defId)} ${['普通', '精良', '史诗', '传说'][u.qual] ?? ''} Lv${u.lv}${u.gear.length ? ` · ${esc(u.gear.join('、'))}` : ''}</span>`).join('')}</div><small>秘宝：${e.relics.map((id) => esc(RELIC_MAP[id]?.name ?? id)).join('、') || '无'}</small></li>`}</ul>`);
       }
       case 'tw-talents':
@@ -2674,7 +2826,23 @@ export class App {
       if (tw.summit) tm.summits = Math.max(tm.summits, tw.cycle + 1);
       // 名人堂：登顶或打到 30 层以上，记下最后的阵容（装备的器物按伙伴记）
       const reached = tw.summit ? 60 : g.floor - 1;
-      if (tw.summit || reached >= 30) {
+      const wk = tw.weekly;
+      if (wk) {
+        // 每周塔战：记本周战绩和排行（打到哪层都记）
+        const floor = won ? wk.cap : reached;
+        const rec = tm.weeklyRec?.week === wk.week ? tm.weeklyRec : { week: wk.week, best: 0, cleared: false, tries: 0 };
+        rec.tries++;
+        rec.best = Math.max(rec.best, floor);
+        rec.cleared ||= won;
+        tm.weeklyRec = rec;
+        const d = new Date();
+        const mine = (tm.weeklyBoard ?? []).find((e) => e.me && e.weekly === wk.week);
+        if (!mine || mine.floor < floor) {
+          tm.weeklyBoard = [...(tm.weeklyBoard ?? []).filter((e) => !(e.me && e.weekly === wk.week)),
+            { date: `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`, heroId: g.hero.id, difficulty: g.s.difficulty, floor, cycle: 0, summit: false, board: hallBoard, relics: [...g.s.relics], weekly: wk.week, me: true }]
+            .slice(-40);
+        }
+      } else if (tw.summit || reached >= 30) {
         const d = new Date();
         tm.hall = [...(tm.hall ?? []), { date: `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`, heroId: g.hero.id, difficulty: g.s.difficulty, floor: reached, cycle: tw.cycle, summit: !!tw.summit,
           board: hallBoard, relics: [...g.s.relics] }]
@@ -2688,6 +2856,12 @@ export class App {
       this.ui.lastChampion = g.championSnapshot();
       saveChampion(this.ui.lastChampion);
       if (!g.s.custom) queueLineup({ kind: 'champion', code: encodeChampion(this.ui.lastChampion), difficulty: g.s.difficulty, mode: g.isStory ? 'story' : 'classic' }, this.meta.uploadLineups !== false);
+    }
+    if (g.s.rival) {
+      const r = this.meta.rival?.week === g.s.rival.week && this.meta.rival.id === g.s.rival.id ? this.meta.rival : { week: g.s.rival.week, id: g.s.rival.id, tries: 0, beat: false };
+      r.tries++;
+      r.beat ||= won;
+      this.meta.rival = r;
     }
     if (g.s.weekly && this.meta.weekly?.week === g.s.weekly) {
       this.meta.weekly.trophies = Math.max(this.meta.weekly.trophies, g.s.trophies);

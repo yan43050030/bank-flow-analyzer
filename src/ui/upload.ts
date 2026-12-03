@@ -28,6 +28,27 @@ const BATCH_PREFIX = 'HDQXB1:';
 const read = <T>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? '') as T; } catch { return d; } };
 const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 存储满 */ } };
 
+/** 测试一个收集服务器地址：能打开首页并返回正确名字才算通 */
+export async function testEndpoint(url: string): Promise<string | null> {
+  const u = url.trim().replace(/\/$/, '');
+  if (!/^https:\/\/[\w.-]+(\/[\w./-]*)?$/.test(u)) return '地址要以 https:// 开头，例如 https://hdqx-lineups.xxx.workers.dev';
+  try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 8000);
+    const r = await fetch(u + '/', { signal: ctl.signal });
+    clearTimeout(timer);
+    const j = (await r.json()) as { ok?: boolean; name?: string };
+    return j.ok && j.name === '荒灯棋匣阵容收集' ? null : '打开了，但不是阵容收集服务（检查第 4 步代码是否粘贴完整并点了部署）';
+  } catch {
+    return '连不上这个地址：检查地址是否拼对；如果在国内用手机流量也打不开，说明 workers.dev 被拦了，需要按说明第 8 步绑定自己的域名';
+  }
+}
+
+/** 本机自己配置的地址（优先于内置地址） */
+export function setLocalEndpoint(url: string) {
+  try { if (url) localStorage.setItem('hdqx-upload-url', url.trim().replace(/\/$/, '')); else localStorage.removeItem('hdqx-upload-url'); } catch { /* 忽略 */ }
+}
+
 export function uploadEndpoint(): string {
   try { return localStorage.getItem('hdqx-upload-url') || LINEUP_ENDPOINT; } catch { return LINEUP_ENDPOINT; }
 }

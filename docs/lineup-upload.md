@@ -1,37 +1,142 @@
-# 阵容收集：怎么开通自动上传
+# 阵容收集：开通自动上传（详细步骤）
 
-游戏里已经在收集两种阵容（设置里「收集我的阵容」，默认开）：
+游戏已经在收集两种阵容（设置里「收集我的阵容」，默认开）：
 
 - **冠军阵容**：任何难度通关时的阵容。
 - **关卡阵容**：困难 / 噩梦 / 地狱赢下擂台或首领战时的阵容（记录是第几座擂台）。
 
-只有阵容、难度、版本号，没有任何个人信息。
+上传的只有阵容、难度、版本号，没有任何个人信息。
 
-## 现在就能用（不用任何设置）
+## 不开通也能用
 
-「冠军阵容」页最下面有 **阵容收集** 一栏：点「复制收集码」，把 `HDQXB1:` 开头的一整段粘贴到和 Claude 的对话里。下次发版本时会收进游戏。确认发出去后点「已经发给开发者了，清空」。
+「冠军阵容」页最下面有 **阵容收集** 一栏：点「复制收集码」，把 `HDQXB1:` 开头的一整段粘贴到和 Claude 的对话里，下次发版本时收进游戏。确认发出去后点「已经发给开发者了，清空」。
 
-## 开通自动上传（约 5 分钟，免费）
+自动上传的好处是：所有玩家的阵容都会自己汇总过来，不用一个个发收集码。
 
-需要一个免费的 Cloudflare 账号，做一个小服务器（Worker）专门收阵容。免费额度每天 10 万次请求，够用。
+---
 
-1. 打开 https://dash.cloudflare.com ，注册 / 登录。
-2. 左边菜单 **Storage & Databases → KV**（旧界面叫 Workers & Pages → KV），点 **Create**，名字填 `hdqx-lineups`。
-3. 左边菜单 **Compute (Workers) → Workers & Pages**，点 **Create → Create Worker**，名字填 `hdqx-lineups`，点 **Deploy**。
-4. 部署好后点 **Edit code**，把仓库里 `server/lineup-worker.js` 的全部内容粘贴进去替换原来的代码，点 **Deploy**。
-5. 回到这个 Worker 的 **Settings → Bindings**，点 **Add → KV namespace**：变量名（Variable name）填 `LINEUPS`，命名空间选第 2 步建的 `hdqx-lineups`，保存。
-6. 页面上方会显示地址，类似 `https://hdqx-lineups.你的名字.workers.dev`。在浏览器打开它，看到 `{"ok":true,"name":"荒灯棋匣阵容收集"}` 就成功了。
-7. 把这个地址发给 Claude。
+## 开通自动上传
 
-之后 Claude 会：
+要做的事：在 Cloudflare（一家提供免费服务器的公司）上建一个很小的「收集服务」。**免费，不用绑银行卡**，约 10 分钟。最好用电脑浏览器操作（手机也行，但粘贴代码不方便）。
 
-- 把地址填进游戏（`src/ui/upload.ts` 的 `LINEUP_ENDPOINT`），联网升级后所有玩家有网时自动上传，之前攒在手机里的也会补传；
-- 每次发版本前运行 `npx vite-node scripts/collect-lineups.ts --url 地址`，把新阵容收进 `src/data/lineupsCommunity.ts`（去重、检查当前版本里伙伴 / 秘宝都还在、太弱的冠军不收），再跑 `scripts/champion-scores.ts` 给新冠军算强度。
+> Cloudflare 的网页偶尔改版，按钮名字可能和下面写的略有不同，找意思相近的按钮即可。网页是英文的，下面每一步都写了要点的英文按钮名。
 
-> 这个会话的网络如果拦了 workers.dev，Claude 会先申请把你的 Worker 地址加进允许列表。
+### 第 1 步：注册 Cloudflare 账号
+
+1. 打开 <https://dash.cloudflare.com/sign-up>。
+2. 填邮箱和密码，点 **Sign up**。
+3. 去邮箱点验证链接。
+4. 登录后如果让你选「添加网站 / 域名」之类的，直接跳过（点左上角 Cloudflare 标志回到首页即可）。
+
+### 第 2 步：建一个存数据的「KV 仓库」
+
+KV 就是一个简单的云端小仓库，阵容存在这里。
+
+1. 左边菜单找 **Storage & Databases**（存储和数据库），展开后点 **KV**（有时写作 **Workers KV**）。
+   - 找不到的话，在左上角搜索框搜 `KV`。
+2. 点蓝色按钮 **Create**（或 **Create namespace** / **Create instance**）。
+3. 名字（Namespace name）填：`hdqx-lineups`
+4. 点 **Add** / **Create** 保存。列表里出现 `hdqx-lineups` 就好了。
+
+### 第 3 步：建一个 Worker（收集服务）
+
+1. 左边菜单找 **Compute (Workers)**，点 **Workers & Pages**。
+2. 点 **Create**（或 **Create application**）。
+3. 选 **Start with Hello World!**（或 **Create Worker**）。
+4. 名字（Worker name）改成：`hdqx-lineups`
+5. 点 **Deploy**（部署）。等几秒，显示成功。
+
+### 第 4 步：把收集代码粘贴进去
+
+1. 部署成功的页面上点 **Edit code**（编辑代码）。会打开一个在线代码编辑器，左边是文件 `worker.js`（或 `index.js`），右边是预览。
+2. 点进代码区，**全选（Ctrl+A，Mac 是 ⌘+A）然后删除**原来的代码。
+3. 把本仓库 `server/lineup-worker.js` 的**全部内容**粘贴进去。
+   - 打开方式：在 GitHub 上打开仓库 → `server` 文件夹 → `lineup-worker.js` → 右上角「复制」按钮（Copy raw file）。
+   - 也可以直接跟 Claude 说「把 worker 代码发我」，我会把整段代码发在对话里。
+   - 开头第一行应该是 `// 荒灯棋匣 · 阵容收集服务`，最后一行是 `};`。
+4. 点右上角 **Deploy**（部署），弹窗里再点一次 **Deploy** / **Save and deploy**。
+
+### 第 5 步：把仓库「插」到 Worker 上（最容易漏）
+
+代码里用 `LINEUPS` 这个名字找仓库，需要告诉 Cloudflare 它对应第 2 步建的仓库。
+
+1. 回到这个 Worker 的页面（左上角返回，或 Workers & Pages → 点 `hdqx-lineups`）。
+2. 点上方的 **Bindings** 标签（旧界面在 **Settings → Bindings** 或 **Settings → Variables → KV Namespace Bindings**）。
+3. 点 **Add binding**（或 **Add**），选 **KV namespace**。
+4. 填写：
+   - **Variable name**（变量名）：`LINEUPS`（必须全大写，一字不差）
+   - **KV namespace**：下拉选 `hdqx-lineups`
+5. 点 **Add binding** / **Save** / **Deploy** 保存。
+
+### 第 6 步：确认能用
+
+1. Worker 页面上方能看到地址，类似：`https://hdqx-lineups.你的用户名.workers.dev`（在 **Domains & Routes** 或页面顶部 **Visit** 旁边）。
+2. 在浏览器里打开这个地址，看到下面这一行就成功了：
+
+   ```
+   {"ok":true,"name":"荒灯棋匣阵容收集"}
+   ```
+
+3. 再打开 `地址/stats`（例如 `https://hdqx-lineups.xxx.workers.dev/stats`）：
+   - 看到 `{"batches":0,"more":false}`，说明仓库也接好了。
+   - 看到报错（比如 `Error 1101` 或 `Cannot read properties of undefined`），说明第 5 步没做好，回去检查变量名是不是 `LINEUPS`。
+
+### 第 7 步：在游戏里测试，然后发给 Claude
+
+1. 打开游戏 → **冠军阵容** 页 → 最下面「阵容收集」→ 展开「收集服务器地址」。
+2. 粘贴第 6 步的地址，点 **测试并保存**。
+   - 显示「连上了」：你这台手机马上开始自动上传（攒着的也会补传）。
+   - 显示「连不上」：看第 8 步。
+3. 把地址发给 Claude。下个版本我会把它写进游戏，**所有玩家**都会自动上传。
+
+### 第 8 步（可能需要）：国内网络打不开 workers.dev 怎么办
+
+`workers.dev` 这个域名在中国大陆经常被拦截。判断方法：**手机关掉 Wi-Fi、用流量、不开代理**，打开第 6 步的地址：
+
+- 能打开：不用管这一步。
+- 打不开：国内玩家没法上传。有两个办法：
+  - **办法 A（推荐，约 70 元一年）**：给 Worker 绑一个自己的域名。
+    1. Cloudflare 左边菜单 **Domain Registration → Register Domains**，买一个便宜域名（例如 `.com` 约 10 美元一年；需要绑卡）。
+    2. 买好后回到 Worker → **Settings → Domains & Routes → Add → Custom domain**，填 `lineups.你的域名.com`，保存。等几分钟生效。
+    3. 用新地址重复第 6、7 步。
+  - **办法 B（不花钱）**：不开自动上传，继续用「复制收集码」发给我。海外玩家和开代理的玩家照样能自动上传。
+
+---
+
+## 免费额度够不够
+
+| 项目 | 免费额度（每天） | 本服务的用量 |
+|---|---|---|
+| 请求次数 | 10 万次 | 每次上传 1 次 |
+| KV 写入 | 1000 次 | 每批（最多 30 条阵容）2 次 |
+| KV 读取 | 10 万次 | 开发者收集时才读 |
+
+每天能收约 500 批、上万条阵容，小游戏完全够用。额度用完当天会上传失败，阵容留在玩家手机里第二天再传，不会丢。
+
+## 安全和隐私
+
+- 不记录 IP。限流只用「当天日期 + IP」算出的一串乱码计数，两天后自动删除。
+- 每个网络每天最多上传 300 条，每条最多 12 KB，防止有人刷爆。
+- 查看收到的阵容（`/list`）不需要密码，但里面只有阵容，没有个人信息。
+
+## 之后 Claude 会做什么
+
+- 把地址填进游戏（`src/ui/upload.ts` 的 `LINEUP_ENDPOINT`）。
+- 每次发版本前运行 `npx vite-node scripts/collect-lineups.ts --url 地址`，把新阵容收进 `src/data/lineupsCommunity.ts`（去重、检查伙伴 / 秘宝都还在、太弱的冠军不收），再跑 `scripts/champion-scores.ts` 给新冠军算强度。
+- 如果这个会话的网络拦了你的地址，我会先申请加进允许列表。
 
 ## 收到的阵容怎么用
 
 - **冠军阵容** → 并入内置冠军（冠军擂台按强度分档出场）。
-- **关卡阵容** → 噩梦 / 地狱的经典模式擂台，同一座擂台有真实阵容时，85% 的场次用它做对手（名字显示「挑战者·主角名」），只排除和正常对手打 4 场全输的太弱阵容。困难难度上传的阵容也可以用在噩梦。
-- 故事模式的首领是剧情角色，暂时不用真实阵容。
+- **关卡阵容** → 噩梦 / 地狱的经典模式擂台，同一座擂台有真实阵容时，85% 的场次用它做对手（名字显示「挑战者·主角名」）；故事模式噩梦 / 地狱的普通擂台也会用（v1.10 起）。只排除和正常对手打 4 场全输的太弱阵容。
+- **对决模式「本周对手」** 从真实阵容池里每周抽一支（v1.10 起）。
+- 故事模式的章节首领是剧情角色，不用真实阵容。
+
+## 出问题时
+
+| 现象 | 原因 | 解决 |
+|---|---|---|
+| 打开地址显示 Hello World | 第 4 步没部署新代码 | 重新粘贴代码，点 Deploy |
+| `/stats` 报错 1101 | 第 5 步没绑仓库或变量名不对 | 变量名必须是 `LINEUPS` |
+| 游戏里「连不上」，电脑能打开 | 手机网络拦了 workers.dev | 看第 8 步 |
+| 「待上传」一直不减 | 没网、额度用完，或地址错了 | 冠军阵容页重新「测试并保存」 |

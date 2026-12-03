@@ -2,7 +2,8 @@
 // 部署方法见 docs/lineup-upload.md。需要绑定一个 KV 命名空间，变量名 LINEUPS。
 //
 // POST /submit   { items: LineupItem[] }   游戏自动上传（每次最多 30 条，每条最大 12 KB）
-// GET  /list?cursor=...                     开发者收集（返回最多 1000 条）
+// GET  /list?cursor=...                     开发者收集（每页最多 200 批）
+// GET  /stats                               大致收到了多少批
 //
 // 不记录 IP、不记录任何个人信息；限流只用当天 + IP 的哈希做计数，1 天后自动过期。
 
@@ -46,17 +47,25 @@ export default {
       const used = Number((await env.LINEUPS.get(rk)) ?? 0);
       if (used + items.length > MAX_PER_DAY) return json({ error: 'too many today' }, 429);
       await env.LINEUPS.put(rk, String(used + items.length), { expirationTtl: 86400 * 2 });
-      for (const it of items) {
-        const key = `L:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 8)}`;
-        await env.LINEUPS.put(key, JSON.stringify({ ...it, at: Date.now() }));
-      }
+      // 一批存成一条（免费额度每天 1000 次写入，按批存能多收很多）
+      const at = Date.now();
+      const key = `B:${at.toString(36)}:${Math.random().toString(36).slice(2, 8)}`;
+      await env.LINEUPS.put(key, JSON.stringify(items.map((it) => ({ ...it, at }))));
       return json({ ok: true, saved: items.length });
     }
 
     if (req.method === 'GET' && url.pathname === '/list') {
-      const res = await env.LINEUPS.list({ prefix: 'L:', cursor: url.searchParams.get('cursor') ?? undefined, limit: 1000 });
-      const items = await Promise.all(res.keys.map(async (k) => JSON.parse((await env.LINEUPS.get(k.name)) ?? 'null')));
-      return json({ items: items.filter(Boolean), cursor: res.list_complete ? null : res.cursor });
+      // 每页最多 200 批（每批最多 30 条）；旧版单条记录（L: 开头）也一起返回
+      const prefix = url.searchParams.get('old') ? 'L:' : 'B:';
+      const res = await env.LINEUPS.list({ prefix, cursor: url.searchParams.get('cursor') ?? undefined, limit: 200 });
+      const vals = await Promise.all(res.keys.map(async (k) => JSON.parse((await env.LINEUPS.get(k.name)) ?? 'null')));
+      const items = vals.flatMap((v) => (Array.isArray(v) ? v : v ? [v] : []));
+      return json({ items, cursor: res.list_complete ? null : res.cursor });
+    }
+
+    if (req.method === 'GET' && url.pathname === '/stats') {
+      const res = await env.LINEUPS.list({ prefix: 'B:', limit: 1000 });
+      return json({ batches: res.keys.length, more: !res.list_complete });
     }
 
     return json({ ok: true, name: '荒灯棋匣阵容收集' });

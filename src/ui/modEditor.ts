@@ -8,33 +8,10 @@ import { KIND_NAME } from './describe';
 import { detailHTML, esc } from './components';
 import { artOrIcon } from './icons';
 import { budgetCheck } from '../core/balance';
-import { loadTune } from './tuner';
+import { loadTune } from './contentStore';
 
-const MOD_KEY = 'hdqx-mod-v1';
-
-export function loadMod(): ModPack {
-  try {
-    return decodeMod(localStorage.getItem(MOD_KEY) ?? '') ?? emptyMod();
-  } catch {
-    return emptyMod();
-  }
-}
-
-export function saveMod(m: ModPack): boolean {
-  try {
-    localStorage.setItem(MOD_KEY, JSON.stringify(m));
-    return true;
-  } catch {
-    return false; // 多半是图片太多、存储满了
-  }
-}
-
-/** 启动时调用：模组 → 数值调整 */
-export function applyAllContent() {
-  applyMods(loadMod());
-  refreshTuneBase();
-  applyTuning(loadTune());
-}
+export { loadMod, saveMod, applyAllContent } from './contentStore';
+import { loadMod, saveMod } from './contentStore';
 
 const KINDS: ActionKind[] = ['attack', 'poison', 'burn', 'heal', 'shield', 'regen', 'haste', 'slow', 'freeze', 'detonate', 'shieldBash', 'maxhp'];
 const SELS: [string, string][] = [['random', '随机'], ['adjacent', '相邻'], ['all', '全部'], ['self', '自己'], ['left', '左边'], ['right', '右边'], ['up', '上方'], ['down', '下方'], ['row', '同一行'], ['col', '同一列']];
