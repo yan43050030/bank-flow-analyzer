@@ -19,7 +19,7 @@
 
 要做的事：在 Cloudflare（一家提供免费服务器的公司）上建一个很小的「收集服务」。**免费，不用绑银行卡**，约 10 分钟。最好用电脑浏览器操作（手机也行，但粘贴代码不方便）。
 
-> Cloudflare 的网页偶尔改版，按钮名字可能和下面写的略有不同，找意思相近的按钮即可。网页是英文的，下面每一步都写了要点的英文按钮名。
+> Cloudflare 的网页偶尔改版，按钮名字可能和下面写的略有不同，找意思相近的按钮即可。网页可能是中文也可能是英文，下面写成「中文（English）」两种都标上。
 
 ### 第 1 步：注册 Cloudflare 账号
 
@@ -32,7 +32,7 @@
 
 KV 就是一个简单的云端小仓库，阵容存在这里。
 
-1. 左边菜单找 **Storage & Databases**（存储和数据库），展开后点 **KV**（有时写作 **Workers KV**）。
+1. 左边菜单找 **存储和数据库（Storage & Databases）**，展开后点 **Workers KV**。
    - 找不到的话，在左上角搜索框搜 `KV`。
 2. 点蓝色按钮 **Create**（或 **Create namespace** / **Create instance**）。
 3. 名字（Namespace name）填：`hdqx-lineups`
@@ -40,37 +40,38 @@ KV 就是一个简单的云端小仓库，阵容存在这里。
 
 ### 第 3 步：建一个 Worker（收集服务）
 
-1. 左边菜单找 **Compute (Workers)**，点 **Workers & Pages**。
-2. 点 **Create**（或 **Create application**）。
-3. 选 **Start with Hello World!**（或 **Create Worker**）。
-4. 名字（Worker name）改成：`hdqx-lineups`
-5. 点 **Deploy**（部署）。等几秒，显示成功。
+1. 左边菜单最上面点 **计算（Compute）** 展开，点 **Workers 和 Pages（Workers & Pages）**。
+   - 注意：是「计算」，不是现在看到的「存储和数据库」。
+2. 点右上角蓝色按钮 **创建应用程序 / 创建（Create application / Create）**。
+3. 选 **从 Hello World! 开始（Start with Hello World!）**。如果先看到「导入存储库 / 使用模板」等选项，找带 Hello World 的那个。
+4. 名字（Worker 名称 / Worker name）改成：`hdqx-lineups`
+5. 点 **部署（Deploy）**。等几秒，显示成功。
 
 ### 第 4 步：把收集代码粘贴进去
 
-1. 部署成功的页面上点 **Edit code**（编辑代码）。会打开一个在线代码编辑器，左边是文件 `worker.js`（或 `index.js`），右边是预览。
+1. 部署成功的页面上点 **编辑代码（Edit code）**，在右上角。会打开一个在线代码编辑器，左边是文件 `worker.js`（或 `index.js`），右边是预览。
 2. 点进代码区，**全选（Ctrl+A，Mac 是 ⌘+A）然后删除**原来的代码。
 3. 把本仓库 `server/lineup-worker.js` 的**全部内容**粘贴进去。
    - 打开方式：在 GitHub 上打开仓库 → `server` 文件夹 → `lineup-worker.js` → 右上角「复制」按钮（Copy raw file）。
    - 也可以直接跟 Claude 说「把 worker 代码发我」，我会把整段代码发在对话里。
    - 开头第一行应该是 `// 荒灯棋匣 · 阵容收集服务`，最后一行是 `};`。
-4. 点右上角 **Deploy**（部署），弹窗里再点一次 **Deploy** / **Save and deploy**。
+4. 点右上角 **部署（Deploy）**，弹窗里再点一次 **部署 / 保存并部署（Save and deploy）**。
 
 ### 第 5 步：把仓库「插」到 Worker 上（最容易漏）
 
 代码里用 `LINEUPS` 这个名字找仓库，需要告诉 Cloudflare 它对应第 2 步建的仓库。
 
-1. 回到这个 Worker 的页面（左上角返回，或 Workers & Pages → 点 `hdqx-lineups`）。
-2. 点上方的 **Bindings** 标签（旧界面在 **Settings → Bindings** 或 **Settings → Variables → KV Namespace Bindings**）。
-3. 点 **Add binding**（或 **Add**），选 **KV namespace**。
+1. 回到这个 Worker 的页面（左边 **计算 → Workers 和 Pages**，在列表里点 `hdqx-lineups`）。
+2. 点上方的 **绑定（Bindings）** 标签（旧界面在 **设置（Settings）→ 绑定**）。
+3. 点 **添加绑定（Add binding）**，在列表里选 **KV 命名空间（KV namespace）**，再点 **添加绑定**。
 4. 填写：
-   - **Variable name**（变量名）：`LINEUPS`（必须全大写，一字不差）
-   - **KV namespace**：下拉选 `hdqx-lineups`
-5. 点 **Add binding** / **Save** / **Deploy** 保存。
+   - **变量名称（Variable name）**：`LINEUPS`（必须全大写，一字不差）
+   - **KV 命名空间（KV namespace）**：下拉选 `hdqx-lineups`
+5. 点 **添加绑定 / 保存 / 部署（Add binding / Save / Deploy）**。
 
 ### 第 6 步：确认能用
 
-1. Worker 页面上方能看到地址，类似：`https://hdqx-lineups.你的用户名.workers.dev`（在 **Domains & Routes** 或页面顶部 **Visit** 旁边）。
+1. Worker 页面上方能看到地址，类似：`https://hdqx-lineups.你的用户名.workers.dev`（在 **域和路由（Domains & Routes）** 里，或页面顶部 **访问（Visit）** 按钮旁边）。
 2. 在浏览器里打开这个地址，看到下面这一行就成功了：
 
    ```
