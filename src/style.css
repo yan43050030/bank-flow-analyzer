@@ -2541,3 +2541,11 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .hs-thumbs::-webkit-scrollbar { display: none; }
 .hs-thumb { flex: none; scroll-snap-align: center; }
 .swipe-hint { text-align: center; font-size: 11px; color: #bba98a; opacity: .8; margin: -4px 0 4px; letter-spacing: 1px; }
+/* v1.13.2：选主角页不允许横向偏移；缩略图条不被压扁；状态图标不换行 */
+.hero-select { overflow-x: hidden; }
+.hero-select > * { flex-shrink: 0; max-width: 100%; }
+.hero-select > .hs-stage { flex-shrink: 1; }
+.hs-thumbs { flex: none; min-height: 50px; }
+.hs-cont { box-sizing: border-box; width: auto; align-self: stretch; margin: 4px 0 0 !important; white-space: normal; }
+.h-status { flex-wrap: wrap; row-gap: 3px; }
+.h-status > .chip, .h-status > .h-trait { flex: none; white-space: nowrap; }

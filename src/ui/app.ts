@@ -366,7 +366,10 @@ export class App {
     const stage = this.root.querySelector('.hs-stage') as HTMLElement;
     bindSwipe(stage, (d) => this.stepHero(d));
     if (this.ui.heroDir) { stage.classList.add(this.ui.heroDir > 0 ? 'from-r' : 'from-l'); this.ui.heroDir = 0; }
-    this.root.querySelector('.hs-thumb.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    // 只横向滚动缩略图条本身（scrollIntoView 会把整页也横移）
+    const strip = this.root.querySelector<HTMLElement>('.hs-thumbs');
+    const on = strip?.querySelector<HTMLElement>('.hs-thumb.on');
+    if (strip && on && strip.scrollWidth > strip.clientWidth) strip.scrollLeft = on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
   }
 
   private stepHero(d: number) {
