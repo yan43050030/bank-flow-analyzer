@@ -1,3 +1,4 @@
+import { EVOS } from '../core/evolve';
 import { bondsOf } from '../data/bonds';
 import type { Placed, Star, Unit } from '../core/types';
 import { RACE_INFO, partnerDef } from '../data/partners';
@@ -103,6 +104,7 @@ export function tileHTML(u: Unit, opts: { selected?: boolean; battle?: boolean; 
     ${u.qual === undefined && u.star > 1 ? `<span class="t-qc" title="${TIER_NAME[u.star]}"></span>` : ''}
     ${u.qual ? `<span class="t-qc" title="${['', '精良', '史诗', '传说'][u.qual]}"></span>` : ''}
     ${(u.lv ?? 1) > 1 ? `<span class="t-lv2"><small>Lv</small>${u.lv}</span>` : ''}
+    ${u.evo ? `<span class="t-evo" title="进化 · ${EVOS[u.evo].name}">${EVOS[u.evo].icon}</span>` : ''}
     ${es.length ? `<span class="t-ench2">${es.map((e) => `<span title="${enchantName(e.k, e.lv)}" class="elv${e.lv}">${ENCHANT_BASE[e.k].icon}</span>`).join('')}</span>` : ''}
     <span class="t-kind ${k}"></span>
     ${cdGem(def, u.star, opts.live)}

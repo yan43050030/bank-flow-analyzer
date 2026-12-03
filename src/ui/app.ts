@@ -9,7 +9,7 @@ import type { Race } from '../core/types';
 import { Game, ALL_RACES, NODE_INFO, ENCHANTS, BENCH_SIZE, BENCH_CELLS, TROPHIES_TO_WIN, expToNext, sellPrice, starPrice, TRAVELER_PRICE, MAX_LEVEL, VS_LAMP, VS_LEVEL_NAME, VS_MAX_ROUNDS, VS_PREP_SECONDS, type NodeType } from '../core/run';
 import type { Loadout, Placed, Star, Unit } from '../core/types';
 import { describe } from './describe';
-import { canPlace, cellsAt, ROWS, COLS, cellKey, defSpan } from '../core/grid';
+import { canPlace, cellsAt, ROWS, COLS, cellKey, defSpan, unlockedSet } from '../core/grid';
 import { partnerDef } from '../data/partners';
 import { HEROES, HERO_MAP, RELIC_MAP, relicDescAt } from '../data/relics';
 import { EVENT_MAP } from '../data/events';
@@ -50,7 +50,10 @@ function dailyInfo() {
   for (const ch of 'hdqx-daily-' + date) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
   return { date, seed: h, heroId: HEROES[h % HEROES.length].id };
 }
-import { affixLinesHTML, avatarHTML, enchantLinesHTML, richText, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, setOwnedRelicLv, RELIC_TIER_NAME, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
+import { EVOS, evoChoices, type EvoId } from '../core/evolve';
+import { bindSwipe } from './swipe';
+import { makePuzzle, puzzleLoadout, type Puzzle } from '../core/puzzle';
+import { shapeHTML, affixLinesHTML, avatarHTML, enchantLinesHTML, richText, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, setOwnedRelicLv, RELIC_TIER_NAME, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
 import { mountBattle } from './battleView';
 import { AFFIX_CFG, QUALITY_COLOR, QUALITY_NAME } from '../core/affix';
 import { TRAITS, isTrait } from '../data/bossTraits';
@@ -72,6 +75,7 @@ interface UiState {
   toast: string;
   benchOpen: boolean;
   newHero?: string;
+  heroDir?: number;
   chestFor?: string;
   lightsOff?: boolean;
   lampIntro?: boolean;
@@ -261,6 +265,7 @@ export class App {
     this.drag = null;
     this.capDrag = null;
     this.clearGhosts();
+    this.hideQuickTip();
     this.stopBattle?.();
     audio.music('town');
     // 首页不再有"继续"：进入各模式后再选择继续该模式的存档
@@ -290,7 +295,10 @@ export class App {
           ${item('weekly', UI_ICON.boss, '每周挑战', `${wk.mod.name} · ${HERO_MAP[wk.heroId].name}${wr ? (wr.won ? ' · 已通关' : ` · 最佳 ${wr.trophies} 杯`) : ''}`)}
           ${item('talents', UI_ICON.relic, '灯油天赋', `灯油 ${this.meta.lampOil ?? 0}`)}
         </div>
-        ${item('daily', UI_ICON.treasure, '每日挑战', `今日主角 ${HERO_MAP[d.heroId].name}${dr ? (dr.won ? ' · 已通关' : ` · 最佳 ${dr.trophies} 杯`) : ''}`)}
+        <div class="menu-row">
+          ${item('daily', UI_ICON.treasure, '每日挑战', `今日主角 ${HERO_MAP[d.heroId].name}${dr ? (dr.won ? ' · 已通关' : ` · 最佳 ${dr.trophies} 杯`) : ''}`)}
+          ${item('puzzle', UI_ICON.book, '每日灯谜', (() => { const pm = this.meta.puzzle; const today = dailyInfo().date; return pm?.date === today && pm.solved ? `今天已解开 · 连续 ${pm.streak} 天` : `摆对位置一场打赢${pm?.streak && pm.last ? ` · 连续 ${pm.streak} 天` : ''}`; })())}
+        </div>
         <div class="menu-row">
           ${item('champions', UI_ICON.elite, '冠军阵容', `${loadChampions().length} 本机 · ${BUILTIN_CHAMPIONS.length} 内置`)}
           ${item('achievements', UI_ICON.relic, '成就', `${(this.meta.ach ?? []).length} / ${ACHIEVEMENTS.length}`)}
@@ -354,17 +362,19 @@ export class App {
       <div class="toast${this.ui.toast ? ' show' : ''}">${esc(this.ui.toast)}</div>
       <div class="modal" hidden></div>
     </div>`;
-    // 左右滑动切换主角
+    // 左右滑动切换主角（整块立绘区域都能划）
     const stage = this.root.querySelector('.hs-stage') as HTMLElement;
-    let x0 = 0;
-    stage.addEventListener('touchstart', (e) => (x0 = e.touches[0].clientX), { passive: true });
-    stage.addEventListener('touchend', (e) => {
-      const dx = e.changedTouches[0].clientX - x0;
-      if (Math.abs(dx) < 50) return;
-      const i = HEROES.findIndex((x) => x.id === this.ui.newHero);
-      this.ui.newHero = HEROES[(i + (dx < 0 ? 1 : -1) + HEROES.length) % HEROES.length].id;
-      this.heroSelect();
-    });
+    bindSwipe(stage, (d) => this.stepHero(d));
+    if (this.ui.heroDir) { stage.classList.add(this.ui.heroDir > 0 ? 'from-r' : 'from-l'); this.ui.heroDir = 0; }
+    this.root.querySelector('.hs-thumb.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }
+
+  private stepHero(d: number) {
+    const i = HEROES.findIndex((x) => x.id === this.ui.newHero);
+    this.ui.newHero = HEROES[(i + d + HEROES.length) % HEROES.length].id;
+    this.ui.heroDir = d;
+    this.sfx('click');
+    this.heroSelect();
   }
 
   // ───────── 主界面 ─────────
@@ -385,6 +395,7 @@ export class App {
   }
 
   render() {
+    this.hideQuickTip();
     this.wx?.destroy();
     this.wx = null;
     this.clearGhosts();
@@ -442,6 +453,10 @@ export class App {
       <div class="modal" hidden></div>
     </div>`;
     if (s.pendingRelic) this.showRelicReplace();
+    else {
+      g.syncEvo();
+      if (s.pendingEvo?.length && (s.phase.kind === 'shop' || s.phase.kind === 'map' || s.phase.kind === 'reward' || s.phase.kind === 'treasure' || s.phase.kind === 'event')) this.showEvo(s.pendingEvo[0]);
+    }
     this.syncVsTimer();
     this.syncLlm();
     this.coach();
@@ -470,14 +485,40 @@ export class App {
     return hit ? [hit[0], hit[1]] : undefined;
   }
 
+  /** 灯灵战前提醒：下一步只能去擂台 / 首领时，提醒一次对手打法、克制和可用资源 */
+  private nudged = '';
+  private nudgeKey = '';
+  private nudgeTip(): [string, string] | undefined {
+    const g = this.game;
+    if (!g || this.meta.nudgeOff || g.s.vs || g.isTower || g.s.phase.kind !== 'map') return undefined;
+    if (g.s.options.length !== 1 || g.s.options[0] !== g.goal) return undefined;
+    const key = `${g.s.segment}|${g.s.bossLosses ?? 0}|${g.s.arenas}`;
+    if (this.nudged === key) return undefined;
+    const sc = this.scoutInfo();
+    if (!sc?.foe) return undefined;
+    this.nudgeKey = key;
+    const owned = new Set(g.allUnits().map((u) => u.defId));
+    const lines: string[] = [];
+    for (const t of sc.tags.slice(0, 2)) {
+      const have = t.counters.filter((id) => owned.has(id)).map((id) => partnerDef(id).name);
+      lines.push(`${t.icon}<b>${esc(t.name)}</b>：${esc(t.tip)}${have.length ? `（你已有 ${esc(have.slice(0, 2).join('、'))}）` : t.counters.length ? `（可以留意 ${esc(partnerDef(t.counters[0]).name)}）` : ''}`);
+    }
+    if (g.s.skillCd === 0) lines.push('主角技能<b>已就绪</b>，这一场记得用。');
+    if (g.s.items?.length) lines.push(`背包里还有 <b>${g.s.items.length}</b> 个道具。`);
+    if (!lines.length) return undefined;
+    return ['nudge', `下一场是<b>${g.goal === 'boss' ? '首领' : '擂台'}</b>：${esc(sc.foe.name)}。<br>${lines.join('<br>')}`];
+  }
+
   private coach() {
     this.root.querySelector('.coach')?.remove();
-    const t = this.coachTip();
+    const tip = this.coachTip();
+    const nudge = tip ? undefined : this.nudgeTip();
+    const t = tip ?? nudge;
     if (!t) return;
     const el = document.createElement('div');
     el.className = 'coach';
     el.dataset.id = t[0];
-    el.innerHTML = `<span class="coach-ava">${artOrIcon('guide_lamp', undefined, 'coach-img', '🏮')}</span><div class="coach-body"><b>小灯</b><p>${t[1]}</p><div class="coach-btns"><button class="btn sm pri" data-act="coach-ok">知道了</button><button class="btn sm ghost" data-act="coach-off">不再提示</button></div></div>`;
+    el.innerHTML = `<span class="coach-ava">${artOrIcon('guide_lamp', undefined, 'coach-img', '🏮')}</span><div class="coach-body"><b>${nudge ? '灯灵提醒' : '小灯'}</b><p>${t[1]}</p><div class="coach-btns"><button class="btn sm pri" data-act="${nudge ? 'nudge-ok' : 'coach-ok'}">知道了</button><button class="btn sm ghost" data-act="${nudge ? 'nudge-off' : 'coach-off'}">${nudge ? '不再提醒' : '不再提示'}</button></div></div>`;
     this.root.appendChild(el);
   }
 
@@ -922,18 +963,102 @@ export class App {
   }
 
   // ───────── 弹窗 ─────────
+  // ───────── 每日灯谜 ─────────
+  private pz?: { p: Puzzle; board: Placed[]; sel?: number; hints: number };
+  private puzzleMeta() {
+    const date = dailyInfo().date;
+    if (this.meta.puzzle?.date !== date) this.meta.puzzle = { date, solved: false, tries: 0, streak: this.meta.puzzle?.streak ?? 0, last: this.meta.puzzle?.last, total: this.meta.puzzle?.total };
+    return this.meta.puzzle;
+  }
+  private showPuzzle() {
+    const date = dailyInfo().date;
+    if (this.pz?.p.date !== date) {
+      try { this.pz = { p: makePuzzle(date), board: [], hints: 0 }; } catch { return this.toast('今天的灯谜出题失败了，明天再来', true); }
+    }
+    this.closeModal();
+    this.renderPuzzle();
+  }
+  private renderPuzzle(msg = '') {
+    const pz = this.pz!;
+    const pm = this.puzzleMeta();
+    audio.music('town');
+    const placed = new Set(pz.board.map((b) => b.uid));
+    const tray = pz.p.pieces.filter((x) => !placed.has(x.uid)).map((x) => {
+      const d = partnerDef(x.defId);
+      return `<button class="pz-piece${pz.sel === x.uid ? ' on' : ''}" data-pz-piece="${x.uid}">${artOrIcon(d.id, d.art, 'pz-ava', d.icon)}<b>${esc(d.name)}</b>${shapeHTML(d, 8)}</button>`;
+    }).join('');
+    const hintCells = new Set<number>();
+    if (pz.sel !== undefined) {
+      const pc = pz.p.pieces.find((x) => x.uid === pz.sel)!;
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++) if (canPlace(pz.board, new Set(pz.p.cells), pc.defId, r, c, [pc.uid])) hintCells.add(cellKey(r, c));
+    }
+    this.root.innerHTML = `<div class="puzzle-screen"${bgStyle('title')}>
+      <header class="pz-head"><button class="btn sm ghost" data-act="to-title">‹ 返回</button><div><h2>每日灯谜 · ${esc(pz.p.theme)}</h2><small>${pz.p.date} · ${pm.solved ? `已解开 ✅ · 连续 ${pm.streak} 天` : `尝试 ${pm.tries} 次`}${pm.total ? ` · 共解开 ${pm.total} 题` : ''}</small></div></header>
+      <section class="pz-foe"><div class="pz-label">对面：${esc(pz.p.enemy.name)} · 生命 ${pz.p.enemy.maxHp}<small>点伙伴看详情</small></div>${gridHTML(pz.p.enemy.board, unlockedSet(15), { battle: true, side: 1, id: 'pzfoe' })}</section>
+      <p class="pz-goal">${msg ? `<b>${msg}</b>` : `把下面 ${pz.p.pieces.length} 个伙伴摆进你的棋盘（生命 ${pz.p.hp}），一场打赢对面。<br>点伙伴、再点格子放下；点棋盘上的伙伴收回。同一种摆法结果永远一样。`}</p>
+      <section class="pz-me"><div class="pz-label">你的棋盘 · ${pz.p.cells.length} 格</div>${gridHTML(pz.board, new Set(pz.p.cells), { selected: pz.sel, hints: hintCells, id: 'pzboard' })}</section>
+      <div class="pz-tray">${tray || '<span class="muted small">全部摆好了，开战吧！</span>'}</div>
+      <div class="pz-btns"><button class="btn" data-act="pz-reset">清空</button><button class="btn" data-act="pz-hint">提示${pz.hints ? ` (${pz.hints})` : ''}</button><button class="btn pri big" data-act="pz-fight">开战</button></div>
+      <div class="modal" hidden></div>
+    </div>`;
+  }
+  /** 灯谜里的点击：选伙伴、放到格子、收回、看敌方详情 */
+  private pzTap(t: HTMLElement) {
+    const pz = this.pz!;
+    const piece = t.closest('[data-pz-piece]') as HTMLElement | null;
+    if (piece) {
+      const uid = Number(piece.dataset.pzPiece);
+      pz.sel = pz.sel === uid ? undefined : uid;
+      return this.renderPuzzle();
+    }
+    const foeTile = t.closest('#pzfoe .tile') as HTMLElement | null;
+    if (foeTile) return void this.modal(detailHTML(foeTile.dataset.def!, 2));
+    const tile = t.closest('#pzboard .tile') as HTMLElement | null;
+    if (tile) {
+      const uid = Number(tile.dataset.uid);
+      if (pz.sel === undefined) {
+        // 点已放的伙伴：收回并选中，方便直接换位置
+        pz.board = pz.board.filter((b) => b.uid !== uid);
+        pz.sel = uid;
+        return this.renderPuzzle();
+      }
+    }
+    const cell = (t.closest('#pzboard .cell') ?? null) as HTMLElement | null;
+    let r: number | undefined, c: number | undefined;
+    if (cell) { r = Number(cell.dataset.r); c = Number(cell.dataset.c); }
+    else if (tile && pz.sel !== undefined) {
+      // 点在别的伙伴上：按点击位置换算格子
+      const grid = this.root.querySelector('#pzboard') as HTMLElement;
+      const rc = grid.getBoundingClientRect();
+      const ev = window.event as MouseEvent | undefined;
+      if (ev) { c = Math.floor(((ev.clientX - rc.left) / rc.width) * 5); r = Math.floor(((ev.clientY - rc.top) / rc.height) * 3); }
+    }
+    if (r === undefined || c === undefined || pz.sel === undefined) return;
+    const pc = pz.p.pieces.find((x) => x.uid === pz.sel)!;
+    const unl = new Set(pz.p.cells);
+    // 放不下时，自动往左 / 上挪一点（点大伙伴的右下格也能放）
+    const d = partnerDef(pc.defId);
+    const { w, h } = defSpan(d);
+    for (let dr = 0; dr < h; dr++) for (let dc = 0; dc < w; dc++) {
+      const rr = r - dr, cc = c - dc;
+      // 被占的格子：把占位的伙伴退回
+      const others = pz.board.filter((b) => b.uid !== pc.uid);
+      if (rr < 0 || cc < 0) continue;
+      const blockers = others.filter((b) => cellsAt(partnerDef(b.defId), b.r, b.c).some(([a, b2]) => cellsAt(d, rr, cc).some(([x, y]) => x === a && y === b2)));
+      if (canPlace(others.filter((b) => !blockers.includes(b)), unl, pc.defId, rr, cc)) {
+        pz.board = [...others.filter((b) => !blockers.includes(b)), { uid: pc.uid, defId: pc.defId, star: pc.star, r: rr, c: cc }];
+        pz.sel = blockers[0]?.uid;
+        return this.renderPuzzle();
+      }
+    }
+    this.toast('这里放不下（注意它占几格、横还是竖）', true);
+  }
+
   private relicBrowse?: { ids: string[]; btns: Record<string, string> };
   /** 秘宝详情弹窗：左右滑动切换 */
   private bindRelicSwipe() {
     const box = this.root.querySelector<HTMLElement>('.modal .relic-browse');
-    if (!box) return;
-    let x0 = 0, y0 = 0;
-    box.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
-    box.addEventListener('touchend', (e) => {
-      const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
-      if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
-      box.querySelectorAll<HTMLElement>('.rb-arrow')[dx < 0 ? 1 : 0]?.click();
-    });
+    if (box) bindSwipe(box, (d) => box.querySelectorAll<HTMLElement>('.rb-arrow')[d > 0 ? 1 : 0]?.click());
   }
 
   private modal(html: string, closeLabel = '关闭') {
@@ -997,6 +1122,18 @@ export class App {
     }
   }
 
+  /** ★3 进化：选一条路线 */
+  private showEvo(uid: number) {
+    const g = this.game!;
+    const f = g.findUnit(uid);
+    if (!f) return;
+    const d = partnerDef(f.unit.defId);
+    const img = IMAGES[d.id + '_full'] ?? IMAGES[d.id];
+    this.modal(`<div class="evo-pick"><div class="evo-hero">${img ? `<img src="${img}" alt="" draggable="false">` : artOrIcon(d.id, d.art, 'evo-ic', d.icon)}<div><small>史诗进化</small><h3>${esc(d.name)}</h3></div></div>
+      <p class="muted small">升到史诗了！选一条进化路线（选了就不能改，效果整局有效）：</p>
+      <div class="evo-opts">${evoChoices(d).map((id) => `<button class="evo-opt" data-act="evo" data-uid="${uid}" data-id="${id}"><span class="evo-ic">${EVOS[id].icon}</span><b>${EVOS[id].name}</b><small>${EVOS[id].desc}</small></button>`).join('')}</div></div>`, '');
+  }
+
   private showRelicReplace() {
     const g = this.game!;
     const id = g.s.pendingRelic!;
@@ -1019,12 +1156,21 @@ export class App {
       ${(u.gear ?? []).map((x) => gearCardHTML(x, `<button class="btn sm" data-act="gear-off" data-uid="${uid}" data-id="${x.id}">卸下</button>`)).join('')}
       ${(g.s.gearBag ?? []).length ? `<button class="btn sm pri" data-act="gear-pick" data-uid="${uid}">从背包装备</button>` : '<small class="muted">背包里没有器物</small>'}
       ${partnerDef(u.defId).cd === undefined ? '<small class="muted">（触发型伙伴：「每次激活」类器物只在被触发时生效）</small>' : ''}</div>` : '';
-    const ench = affixLinesHTML(u) + enchantLinesHTML(u, u.star) + gearSec + this.livePreviewHTML(uid, f.where === 'board');
+    const evoLine = u.evo && !g.isTower ? `<div class="evo-line"><span>${EVOS[u.evo].icon}</span><b>进化 · ${EVOS[u.evo].name}</b><small>${EVOS[u.evo].desc}</small></div>` : '';
+    const ench = evoLine + affixLinesHTML(u) + enchantLinesHTML(u, u.star) + gearSec + this.livePreviewHTML(uid, f.where === 'board');
     const actions = `<div class="info-btns">
       ${f.where === 'board' ? `<button class="btn" data-act="to-bench" data-uid="${uid}">放回仓库</button>` : `<button class="btn" data-act="auto-place" data-uid="${uid}">上阵</button>`}
       <button class="btn warn" data-act="sell" data-uid="${uid}">出售 +${sellPrice(u)} 金</button>
       ${u.star === 2 && g.ascendable().includes(u.defId) ? `<button class="btn pri" data-act="${(g.s.stones ?? 0) > 0 ? 'ascend' : 'stones'}" data-id="${u.defId}">${(g.s.stones ?? 0) > 0 ? '用升华石升到史诗' : '可升华（缺升华石）'}</button>` : ''}</div>`;
     this.modal(detailHTML(u.defId, u.star, { enchant: ench, actions, owned: true, qual: g.isTower ? u.qual ?? 0 : undefined }));
+    // 左右滑动：看同一处（棋盘 / 仓库）的上一个 / 下一个伙伴
+    const list = [...(f.where === 'board' ? g.s.board : g.s.bench)].sort((a, b) => a.r - b.r || a.c - b.c).map((x) => x.uid);
+    const card = this.root.querySelector<HTMLElement>('.modal .modal-card');
+    const at = list.indexOf(uid);
+    if (card && list.length > 1 && at >= 0) {
+      card.insertAdjacentHTML('afterbegin', `<div class="swipe-hint">‹ 左右滑动看其他伙伴 · ${at + 1}/${list.length} ›</div>`);
+      bindSwipe(card, (d) => this.showUnitDetail(list[(at + d + list.length) % list.length]));
+    }
   }
 
   // ───────── 战斗 ─────────
@@ -1086,6 +1232,7 @@ export class App {
       title: (replay ? '回放 · ' : '') + rec.title.split(' · ')[0],
       replay,
       speed: this.meta.speed,
+      cutIn: this.meta.cutIn !== false,
       onSpeed: (sp) => {
         this.meta.speed = sp;
         saveMeta(this.meta);
@@ -1502,6 +1649,11 @@ export class App {
       <ul>${d.lines.map((l) => `<li>${richText(l)}</li>`).join('')}${(u.affixes ?? []).map((a) => `<li style="color:#d8ccff">${esc(AFFIX_CFG[a.k].fmt(a.v))}</li>`).join('')}${es.map((e) => `<li>${ENCHANT_BASE[e.k].icon} ${esc(enchantName(e.k, e.lv))}</li>`).join('')}</ul>
       <div class="qt-sub">松手关闭 · 点一下看完整详情</div>`;
     document.body.appendChild(tip);
+    // 松手事件丢了（切后台、系统手势）也不会一直挂着：再点一下屏幕或 6 秒后自动消失
+    const kill = () => { tip.remove(); document.removeEventListener('pointerdown', kill, true); };
+    setTimeout(() => document.addEventListener('pointerdown', kill, true), 50);
+    setTimeout(kill, 6000);
+    window.addEventListener('blur', kill, { once: true });
     const r = anchor.getBoundingClientRect();
     const tr = tip.getBoundingClientRect();
     const x = Math.max(6, Math.min(innerWidth - tr.width - 6, r.left + r.width / 2 - tr.width / 2));
@@ -1690,6 +1842,7 @@ export class App {
       return;
     }
     if (target.classList.contains('modal')) this.closeModal();
+    if (this.pz && target.closest('.puzzle-screen')) return this.pzTap(target);
     const cell = target.closest('#myboard .cell.lock') as HTMLElement | null;
     if (cell && this.game) {
       if (this.game.s.pendingUnlocks > 0 && this.game.unlockCell(Number(cell.dataset.r), Number(cell.dataset.c))) {
@@ -1771,11 +1924,8 @@ export class App {
       case 'pick-hero':
         this.ui.newHero = el.dataset.hero!;
         return this.heroSelect();
-      case 'hero-nav': {
-        const i = HEROES.findIndex((x) => x.id === this.ui.newHero);
-        this.ui.newHero = HEROES[(i + Number(el.dataset.d) + HEROES.length) % HEROES.length].id;
-        return this.heroSelect();
-      }
+      case 'hero-nav':
+        return this.stepHero(Number(el.dataset.d));
       case 'lamp':
         this.ui.lightsOff = !this.ui.lightsOff;
         this.root.querySelector('.title-screen')?.classList.toggle('lit', !this.ui.lightsOff);
@@ -1949,6 +2099,56 @@ export class App {
           ${this.game && this.game.s.phase.kind !== 'over' ? '<p class="bad small">开始挑战会覆盖当前未完成的冒险。</p>' : ''}
           <button class="btn pri wide big" data-act="daily-start">开始挑战</button>`);
       }
+      case 'puzzle':
+        return this.showPuzzle();
+      case 'evo': {
+        if (g?.chooseEvo(Number(el.dataset.uid), el.dataset.id as EvoId)) {
+          this.sfx('levelup');
+          this.toast(`进化为「${EVOS[el.dataset.id as EvoId].name}」：${EVOS[el.dataset.id as EvoId].desc}`);
+          this.save();
+        }
+        this.closeModal();
+        return this.render();
+      }
+      case 'pz-reset':
+        if (this.pz) { this.pz.board = []; this.pz.sel = undefined; this.renderPuzzle(); }
+        return;
+      case 'pz-hint': {
+        const pz = this.pz;
+        if (!pz) return;
+        const done = pz.board.filter((b) => pz.p.solution.some((x) => x.uid === b.uid && x.r === b.r && x.c === b.c)).length;
+        const h = pz.p.solution.find((x) => !pz.board.some((b) => b.uid === x.uid && b.r === x.r && b.c === x.c));
+        if (!h) return this.toast('现在的摆法已经和答案一样了，开战吧！');
+        // 把提示的伙伴直接摆到答案位置（占了它位置的伙伴退回待放区）
+        const occupied = new Set(cellsAt(partnerDef(h.defId), h.r, h.c).map(([r, c]) => cellKey(r, c)));
+        pz.board = pz.board.filter((b) => b.uid !== h.uid && !cellsAt(partnerDef(b.defId), b.r, b.c).some(([r, c]) => occupied.has(cellKey(r, c))));
+        pz.board.push({ ...h });
+        pz.hints++;
+        this.toast(`提示：${partnerDef(h.defId).name}放在这里（已对 ${done + 1} / ${pz.p.solution.length}）`);
+        return this.renderPuzzle();
+      }
+      case 'pz-fight': {
+        const pz = this.pz;
+        if (!pz) return;
+        if (pz.board.length < pz.p.pieces.length) return this.toast('还有伙伴没摆上棋盘', true);
+        const pm = this.puzzleMeta();
+        pm.tries++;
+        saveMeta(this.meta);
+        const rec = { id: Date.now(), time: Date.now(), title: `每日灯谜 · ${pz.p.theme}`, player: puzzleLoadout(pz.p, pz.board), enemy: pz.p.enemy, playerCells: pz.p.cells, enemyLevel: 3, playerLevel: 3, seed: pz.p.seed };
+        return this.playBattle(rec, false, (won) => {
+          if (won && !pm.solved) {
+            pm.solved = true;
+            const y = new Date(pz.p.date + 'T00:00:00'); y.setDate(y.getDate() - 1);
+            const yd = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
+            pm.streak = pm.last === yd ? pm.streak + 1 : 1;
+            pm.last = pz.p.date;
+            pm.total = (pm.total ?? 0) + 1;
+            pm.hints = pz.hints;
+            saveMeta(this.meta);
+          }
+          this.renderPuzzle(won ? `🎉 解开了！${pz.hints ? `（用了 ${pz.hints} 次提示）` : ''}第 ${pm.tries} 次尝试 · 连续 ${pm.streak} 天` : '没打过，换个摆法再试试（相邻、同行、同列的伙伴会互相联动）');
+        });
+      }
       case 'daily-start': {
         const d = dailyInfo();
         this.game = Game.newRun(d.heroId, d.seed, { mode: 'classic', difficulty: 'normal', championFight: true, daily: d.date });
@@ -2000,6 +2200,15 @@ export class App {
         const unl = new Set(c.board.flatMap((u) => cellsAt(partnerDef(u.defId), u.r, u.c).map(([r, cc]) => cellKey(r, cc))));
         return this.modal(`<div class="foe-info"><div class="fi-head">${avatarHTML(HERO_MAP[c.heroId]?.art, HERO_MAP[c.heroId]?.icon ?? '', 'fi-ava', 'hero_' + c.heroId)}<div><h2>本周擂主 · ${esc(c.name)}</h2><small>${esc(HERO_MAP[c.heroId]?.name ?? '')} Lv${c.level} · 秘宝 ${c.relics.map((id) => RELIC_MAP[id]?.name).filter(Boolean).join('、') || '无'}</small></div></div>${gridHTML(c.board, unl)}<p class="muted small">真正上场时强度会按你选的难度调整。</p></div>`);
       }
+      case 'nudge-ok':
+        this.nudged = this.nudgeKey;
+        this.root.querySelector('.coach')?.remove();
+        return;
+      case 'nudge-off':
+        this.meta.nudgeOff = true;
+        saveMeta(this.meta);
+        this.root.querySelector('.coach')?.remove();
+        return this.toast('灯灵不再战前提醒（设置 → 新手提示 重新打开）');
       case 'coach-ok': {
         const id = (el.closest('.coach') as HTMLElement | null)?.dataset.id;
         if (id) { this.meta.tips = [...new Set([...(this.meta.tips ?? []), id])]; saveMeta(this.meta); }
@@ -2012,7 +2221,7 @@ export class App {
         return this.toast('新手提示已关闭，可以在设置里重新打开');
       case 'toggle-tips':
         this.meta.tipsOff = !this.meta.tipsOff;
-        if (!this.meta.tipsOff) this.meta.tips = [];
+        if (!this.meta.tipsOff) { this.meta.tips = []; this.meta.nudgeOff = false; }
         saveMeta(this.meta);
         return this.act(g && this.root.querySelector('.game') ? 'menu' : 'settings', el);
       case 'lineup-url-test': {
@@ -2093,6 +2302,7 @@ export class App {
               ${row('toggle-tips', UI_ICON.book, '新手提示', '第一次遇到商店、合成、秘宝等系统时，小灯会讲一句怎么用（重新打开会从头再讲）', sw(!this.meta.tipsOff))}
               ${row('toggle-upload', UI_ICON.duel, '收集我的阵容', '把通关 / 高难度擂台的阵容（匿名）收集起来，做成更强的真实对手', sw(this.meta.uploadLineups !== false))}
               ${row('toggle-glfx', UI_ICON.flame, 'GPU 战斗特效', '用显卡（WebGL）画弹道和粒子；手机上反而卡时可以关掉', sw(fxGLOn()))}
+              ${row('toggle-cutin', UI_ICON.flame, '史诗登场演出', '史诗 / 塔内高品质伙伴第一次出手时，放大立绘亮相（每场最多 3 次，不是暴击）', sw(this.meta.cutIn !== false))}
               ${row('toggle-voice', this.meta.voice !== false ? UI_ICON.speaker : UI_ICON.speakerOff, '语音', '剧情对白、主角战斗台词', sw(this.meta.voice !== false))}
             </div>
             <div class="set-group"><div class="set-title">游戏</div>
@@ -2241,6 +2451,10 @@ export class App {
         return this.toast('已清除 API Key');
       case 'toggle-glfx':
         try { localStorage.setItem('hdqx-fx', fxGLOn() ? 'dom' : 'gl'); } catch { /* 无存储 */ }
+        return this.act(g && this.root.querySelector('.game') ? 'menu' : 'settings', el);
+      case 'toggle-cutin':
+        this.meta.cutIn = this.meta.cutIn === false;
+        saveMeta(this.meta);
         return this.act(g && this.root.querySelector('.game') ? 'menu' : 'settings', el);
       case 'toggle-awake':
         this.meta.awake = this.meta.awake === false;

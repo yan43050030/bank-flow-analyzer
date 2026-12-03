@@ -1,3 +1,4 @@
+import { evoChoices } from './evolve';
 // 电脑玩家：对战模式里的本地对手。skill 0 = 新手（随手买）、1 = 老手、2 = 大师（凑合成、凑种族、换掉弱卡）
 import { Battle } from './battle';
 import type { Game, ShopItem } from './run';
@@ -161,6 +162,12 @@ export function botGear(g: Game) {
 
 export function botStep(g: Game, skill: BotSkill, prefer?: BotPrefer) {
   botAscend(g);
+  // ★3 进化：电脑总选第一条（破军）
+  g.syncEvo();
+  for (const uid of [...(g.s.pendingEvo ?? [])]) {
+    const f = g.findUnit(uid);
+    if (f) g.chooseEvo(uid, evoChoices(partnerDef(f.unit.defId))[0]);
+  }
   botGear(g);
   g.autoUnlock();
   const ph = g.s.phase;

@@ -12,6 +12,8 @@ export interface EventDef {
   options: EventOption[];
   /** 特殊事件：不进随机池（比如爬塔每 5 层的岔路） */
   special?: boolean;
+  /** 属于哪条事件链 */
+  chain?: string;
 }
 
 // 效果在 core/run.ts 的 resolveEvent 中实现
@@ -155,6 +157,81 @@ export const EVENTS: EventDef[] = [
       { id: 'supply', label: '翻翻补给箱', hint: '金币 +25，再捡一块洗练石' },
     ],
   },
+  // ───── 事件链：三段式小故事，跨旅程延续（第一段从随机奇遇里出现，之后每段旅程的奇遇接着讲）─────
+  {
+    id: 'lamp_1', title: '路边的灯匠 · 一', icon: '🏮', special: true, chain: 'lamp',
+    text: '一位老灯匠坐在路边，手里的风灯碎了一角，荒原的风正往里灌。“能帮我补一下吗？这盏灯我提了四十年。”',
+    options: [
+      { id: 'help', label: '帮他补灯', hint: '花 4 金；故事会继续' },
+      { id: 'leave', label: '赶路', hint: '什么也不发生，故事结束' },
+    ],
+  },
+  {
+    id: 'lamp_2', title: '路边的灯匠 · 二', icon: '🏮', special: true, chain: 'lamp',
+    text: '又遇到了那位灯匠，他的灯亮得很稳。“上回多谢你。我没什么好东西，这瓶灯油你收着——或者，让我跟你走一段？”',
+    options: [
+      { id: 'oil', label: '收下灯油', hint: '获得 6 经验；故事会继续' },
+      { id: 'join', label: '请他同行', hint: '现在没有奖励，下次见面回报更大' },
+    ],
+  },
+  {
+    id: 'lamp_3', title: '路边的灯匠 · 终', icon: '🏮', special: true, chain: 'lamp',
+    text: '灯匠的作坊藏在一棵枯树里，满墙都是灯。“挑一样吧，算是我这把老骨头的谢礼。”',
+    options: [
+      { id: 'relic', label: '一件秘宝', hint: '获得一件随机秘宝（同行过：必定是稀有）' },
+      { id: 'leave', label: '一袋金币', hint: '获得 10 金（同行过：16 金）' },
+    ],
+  },
+  {
+    id: 'egg_1', title: '无主的龙蛋 · 一', icon: '🥚', special: true, chain: 'egg',
+    text: '灰烬堆里埋着一颗温热的蛋，蛋壳上有细细的金纹。四周没有巢，也没有母龙的影子。',
+    options: [
+      { id: 'take', label: '带走它', hint: '故事会继续' },
+      { id: 'leave', label: '不碰它', hint: '捡走旁边的 3 金，故事结束' },
+    ],
+  },
+  {
+    id: 'egg_2', title: '无主的龙蛋 · 二', icon: '🥚', special: true, chain: 'egg',
+    text: '夜里，背包里的蛋越来越烫，偶尔还会轻轻晃一下。',
+    options: [
+      { id: 'warm', label: '用金币烧火暖它', hint: '花 5 金；孵出来的龙更强' },
+      { id: 'leave', label: '随它去', hint: '不花钱；故事继续' },
+    ],
+  },
+  {
+    id: 'egg_3', title: '无主的龙蛋 · 终', icon: '🐉', special: true, chain: 'egg',
+    text: '“咔”的一声，蛋壳裂开，一只小龙探出脑袋，冲着你喷了一小口火。',
+    options: [
+      { id: 'leave', label: '欢迎新伙伴', hint: '获得一只龙族伙伴（暖过：精良）' },
+    ],
+  },
+  {
+    id: 'cart_1', title: '翻倒的商队 · 一', icon: '🛒', special: true, chain: 'cart',
+    text: '一辆商队马车翻在沟里，货物撒了一地。车主急得直跺脚，远处已经有野兽的叫声。',
+    options: [
+      { id: 'help', label: '帮忙扶车', hint: '故事会继续' },
+      { id: 'leave', label: '顺手捡点货', hint: '获得 6 金，故事结束' },
+    ],
+  },
+  {
+    id: 'cart_2', title: '翻倒的商队 · 二', icon: '🛒', special: true, chain: 'cart',
+    text: '商队老板认出了你：“恩人！生意刚缓过来。要现钱，还是收下商队的信物？信物到了总号能换好东西。”',
+    options: [
+      { id: 'token', label: '收下信物', hint: '故事会继续' },
+      { id: 'leave', label: '要现钱', hint: '获得 8 金，故事结束' },
+    ],
+  },
+  {
+    id: 'cart_3', title: '翻倒的商队 · 终', icon: '🏪', special: true, chain: 'cart',
+    text: '商队总号灯火通明。掌柜看了看信物，把你领进后库：“老板吩咐过，随便挑。”',
+    options: [
+      { id: 'partner', label: '挑一个伙伴', hint: '获得一个精良的稀有伙伴' },
+      { id: 'leave', label: '挑一件秘宝', hint: '获得一件随机秘宝' },
+    ],
+  },
 ];
+
+/** 事件链：每局最多遇到其中两条 */
+export const CHAINS = ['lamp', 'egg', 'cart'];
 
 export const EVENT_MAP: Record<string, EventDef> = Object.fromEntries(EVENTS.map((e) => [e.id, e]));

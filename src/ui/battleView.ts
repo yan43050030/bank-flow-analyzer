@@ -1,3 +1,4 @@
+import { bindSwipe } from './swipe';
 import { Battle, CONTROL_DR, FATIGUE_START, TICK, type UnitState } from '../core/battle';
 import type { BattleEvent, Loadout, Side } from '../core/types';
 import { unlockedSet } from '../core/grid';
@@ -33,6 +34,8 @@ export interface BattleViewOpts {
   onSpeed: (s: number) => void;
   onDone: (won: boolean) => void;
   /** 主角台词：start 开战 / win / lose */
+  /** 史诗伙伴大立绘演出，false 关闭 */
+  cutIn?: boolean;
   onVoice?: (kind: 'start' | 'win' | 'lose') => void;
   /** 战斗背景图 id（章节 / 高塔区域），没有图就用默认战斗背景 */
   bg?: string;
@@ -550,7 +553,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   function epicCutIn(side: Side, uid: number): boolean {
     const u = b.unitByUid(side, uid);
     const t = tiles[side].get(uid);
-    if (!u || !t || reduced || speed >= 4 || epicCount >= 3) return false;
+    if (!u || !t || reduced || o.cutIn === false || speed >= 4 || epicCount >= 3) return false;
     const pl = (side === 0 ? o.player : b.phase2Used && side === 1 && o.enemy.phase2 ? o.enemy.phase2 : o.enemy).board.find((x) => x.uid === uid);
     const epic = pl ? (pl.qual !== undefined ? pl.qual >= 2 : pl.star >= 3) : false;
     const key = 'e' + side + ':' + uid;
@@ -562,7 +565,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     const img = IMAGES[d.id + '_full'] ?? IMAGES[d.id];
     const ov = document.createElement('div');
     ov.className = 'epic-cut side' + side;
-    ov.innerHTML = `<i class="ec-band"></i><div class="ec-art">${img ? `<img src="${img}" alt="" draggable="false">` : artOrIcon(d.id, d.art, '', d.icon)}</div><div class="ec-name"><small>${pl?.qual !== undefined ? ['', '精良', '史诗', '传说'][pl.qual] : '史诗'} · ${side === 0 ? '我方' : '敌方'}</small><b>${esc(d.name)}</b></div>`;
+    ov.innerHTML = `<i class="ec-band"></i><div class="ec-art">${img ? `<img src="${img}" alt="" draggable="false">` : artOrIcon(d.id, d.art, '', d.icon)}</div><div class="ec-name"><small>${pl?.qual !== undefined ? ['', '精良', '史诗', '传说'][pl.qual] : '史诗'}登场 · ${side === 0 ? '我方' : '敌方'}</small><b>${esc(d.name)}</b></div>`;
     el.appendChild(ov);
     stopUntil = Math.max(stopUntil, performance.now() + 1050);
     speedLines(side);
@@ -1267,7 +1270,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         <div class="br-vs">${side(o.player, b.heroes[0], 'me')}<span class="br-x">VS</span>${side(o.enemy, b.heroes[1], 'foe')}</div>
         ${curveHTML}
         <div class="stats"><div class="st-head"><span class="st-tabs"><button class="st-tab on" data-sd="0">我方</button><button class="st-tab" data-sd="1">敌方</button><button class="st-tab" data-sd="log">过程</button></span><small>造成伤害（含燃烧/剧毒跳伤）· 激活次数</small></div><div class="st-rows">${rowsOf(0)}</div></div>
-        <div class="br-btns">${o.onReplay ? '<button class="btn" id="b-replay">回放</button>' : ''}<button class="btn pri" id="b-continue">${o.replay ? '返回' : '继续'}</button></div>
+        <div class="br-btns">${o.onReplay ? '<button class="btn" id="b-replay">回放</button>' : ''}<button class="btn" id="b-share">战报图</button><button class="btn pri" id="b-continue">${o.replay ? '返回' : '继续'}</button></div>
       </div>`;
       res.querySelector('#b-continue')!.addEventListener('click', () => o.onDone(won));
       // 我方 / 敌方 贡献切换
@@ -1275,7 +1278,43 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         res.querySelectorAll('.st-tab').forEach((x) => x.classList.toggle('on', x === tb));
         (res.querySelector('.st-rows') as HTMLElement).innerHTML = tb.dataset.sd === 'log' ? logHTML() : rowsOf(Number(tb.dataset.sd) as Side);
       }));
+      // 在统计区左右滑动切换 我方 / 敌方 / 过程
+      const statsBox = res.querySelector<HTMLElement>('.stats');
+      if (statsBox) bindSwipe(statsBox, (d) => {
+        const tabs = [...res.querySelectorAll<HTMLButtonElement>('.st-tab')];
+        const at = tabs.findIndex((x) => x.classList.contains('on'));
+        tabs[Math.max(0, Math.min(tabs.length - 1, at + d))]?.click();
+      });
       res.querySelector('#b-replay')?.addEventListener('click', () => o.onReplay!(won));
+      res.querySelector('#b-share')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget as HTMLButtonElement;
+        btn.disabled = true;
+        btn.textContent = '生成中…';
+        try {
+          const { drawBattleCard, shareCanvas } = await import('./shareCard');
+          const pts: [number, number][][] = [[[0, 0]], [[0, 0]]];
+          const sum = [0, 0];
+          for (const ev of b.events) {
+            if (ev.type !== 'damage' || ev.amount <= 0) continue;
+            const sd = 1 - ev.side;
+            sum[sd] += ev.amount;
+            pts[sd].push([ev.t, sum[sd]]);
+          }
+          for (const sd of [0, 1]) pts[sd].push([Math.max(1, b.t), sum[sd]]);
+          const row = (x: typeof b.roster[0][number]) => ({ name: x.def.name, img: IMAGES[x.def.id], dmg: x.dmg, sup: x.sup, act: x.activations });
+          const rows = [...b.roster[0]].sort((x, y) => y.dmg + y.sup - (x.dmg + x.sup)).map(row);
+          const cv = await drawBattleCard({
+            won, draw: b.draw, title: o.title, time: b.t,
+            me: { name: o.player.name, hp: b.heroes[0].hp, maxHp: b.heroes[0].maxHp, img: o.player.img ? IMAGES[o.player.img] : undefined },
+            foe: { name: o.enemy.name, hp: b.heroes[1].hp, maxHp: b.heroes[1].maxHp, img: o.enemy.img ? IMAGES[o.enemy.img] : undefined },
+            mvp: mvp && mvp.dmg + mvp.sup > 0 ? { ...row(mvp), full: IMAGES[mvp.def.id + '_full'] } : undefined,
+            rows, curve: { me: pts[0], foe: pts[1], T: Math.max(1, b.t) }, version: __APP_VERSION__,
+          });
+          await shareCanvas(cv, `荒灯棋匣战报-${Date.now()}.png`, res);
+        } catch { /* 生成失败就算了 */ }
+        btn.disabled = false;
+        btn.textContent = '战报图';
+      });
     }, 500);
   }
 

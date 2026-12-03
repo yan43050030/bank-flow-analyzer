@@ -64,6 +64,8 @@ export interface Meta {
   sfx: boolean;
   /** 剧情 / 战斗语音 */
   voice?: boolean;
+  /** 史诗伙伴首次出手的大立绘演出（默认开） */
+  cutIn?: boolean;
   /** 收集阵容（默认开） */
   uploadLineups?: boolean;
   /** 屏幕常亮（默认开） */
@@ -78,6 +80,8 @@ export interface Meta {
   /** 看过的新手提示 */
   tips?: string[];
   tipsOff?: boolean;
+  /** 关闭灯灵的战前提醒 */
+  nudgeOff?: boolean;
   storyWins?: number;
   /** 爬塔最高层 */
   towerBest?: number;
@@ -87,6 +91,8 @@ export interface Meta {
   ach?: string[];
   /** 每日挑战记录 */
   daily?: { date: string; trophies: number; won: boolean; tries: number };
+  /** 每日灯谜 */
+  puzzle?: { date: string; solved: boolean; tries: number; streak: number; last?: string; total?: number; hints?: number };
   /** 每周挑战记录 */
   weekly?: { week: string; trophies: number; won: boolean; tries: number };
   /** 本周擂主战绩 */

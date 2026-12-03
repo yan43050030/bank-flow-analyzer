@@ -10,20 +10,27 @@ const MAX_W = 560;
 export function fitApp(app: HTMLElement) {
   const w = window.innerWidth, h = window.innerHeight;
   const phone = matchMedia('(pointer: coarse)').matches && w < 620;
+  // 横屏（平板横放 / 手机横屏 / 电脑宽窗口）：局内改成左右两栏，左边地图 / 商店，右边棋盘
+  const land = w / h >= 1.3 && w >= 640 && h <= 1100;
+  app.classList.toggle('land', land);
   let nk = 1;
-  if (!phone) {
+  if (land) {
+    nk = Math.max(0.5, Math.min(1.6, Math.min(h / 600, w / 980)));
+    if (Math.abs(nk - 1) < 0.04) nk = 1;
+  } else if (!phone) {
     nk = Math.min(h / BASE_H, w / MIN_W);
     nk = Math.max(0.5, Math.min(1.6, nk));
     if (Math.abs(nk - 1) < 0.04) nk = 1;
   }
   k = nk;
   const H = h / k;
-  const W = Math.min(MAX_W, w / k);
+  const W = land ? Math.min(1280, w / k) : Math.min(MAX_W, w / k);
   const root = document.documentElement.style;
   root.setProperty('--vh', H / 100 + 'px');
-  root.setProperty('--vw', W / 100 + 'px');
+  // 横屏时各种按宽度算的尺寸（棋盘格子等）按右栏宽度算
+  root.setProperty('--vw', (land ? Math.min(MAX_W, W * 0.44) : W) / 100 + 'px');
   root.setProperty('--ui-k', String(k));
-  if (k === 1) {
+  if (k === 1 && !land) {
     app.classList.remove('scaled');
     app.style.cssText = '';
     return;

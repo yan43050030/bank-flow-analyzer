@@ -152,6 +152,8 @@ export interface Unit {
   /** 爬塔：伙伴等级和经验（打赢战斗获得，每级所有效果 +6%） */
   lv?: number;
   xp?: number;
+  /** ★3 进化分支（经典 / 故事） */
+  evo?: import('./evolve').EvoId;
 }
 
 export interface Placed extends Unit {

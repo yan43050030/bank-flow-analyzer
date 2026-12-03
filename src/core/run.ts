@@ -1,8 +1,9 @@
+import { EVOS, evoChoices, type EvoId } from './evolve';
 import type { EnchantKind, Loadout, PartnerDef, Placed, Race, RelicEffect, Star, Stat, TriggerOn, Unit } from './types';
 import { SHOP_PARTNERS as PARTNERS, PARTNER_MAP, EXTRA_DEFS, registerExtraDef, partnerDef } from '../data/partners';
 import { COMMUNITY_GHOSTS } from '../data/lineupsCommunity';
 import { HERO_MAP, RELICS, RELIC_MAP } from '../data/relics';
-import { EVENTS } from '../data/events';
+import { CHAINS, EVENTS, EVENT_MAP } from '../data/events';
 import { canPlace, cellsAt, findSpot, occupancy, unlockedSet, cellKey, UNLOCK_ORDER, buildAdjacency } from './grid';
 import { scaleAction, scaleTrigger } from './stats';
 import { CONFIG, type Difficulty } from './config';
@@ -277,6 +278,11 @@ export interface RunState {
   pact?: number;
   potions?: number; // 已买药剂数（涨价用）
   pendingRelic?: string; // 秘宝栏满时等待替换
+  /** 刚升到史诗、等着选进化路线的伙伴 */
+  pendingEvo?: number[];
+  /** 进行中的事件链：下一段在之后旅程的奇遇里出现 */
+  chain?: { id: string; step: number; seg: number; flag?: string };
+  chainsDone?: string[];
   /** 秘宝等级（没有记录 = 1 级） */
   relicLv?: Record<string, number>;
   /** 这一局买过几次秘宝精炼（越买越贵） */
@@ -829,11 +835,19 @@ export class Game {
       case 'enchanter':
         this.s.phase = { kind: 'shop', items: this.genEnchanter(), refreshes: 0, variant: 'enchanter' };
         break;
-      case 'event':
-        this.s.phase = { kind: 'event', eventId: this.rng.pick(EVENTS.filter((e) => !e.special)).id };
+      case 'event': {
+        // 事件链：进行中的链在下一段旅程接着讲；否则有一定几率开始一条新链
+        const ch = this.s.chain;
+        const fresh = CHAINS.filter((c) => !(this.s.chainsDone ?? []).includes(c));
+        let eid: string;
+        if (ch && this.s.segment > ch.seg && !this.isTower && !this.s.vs) eid = `${ch.id}_${ch.step}`;
+        else if (!ch && fresh.length && (this.s.chainsDone?.length ?? 0) < 2 && !this.isTower && !this.s.vs && this.rng.chance(0.35)) eid = `${this.rng.pick(fresh)}_1`;
+        else eid = this.rng.pick(EVENTS.filter((e) => !e.special)).id;
+        this.s.phase = { kind: 'event', eventId: eid };
         // 神秘旅人：先摆出两个稀有伙伴，看清楚再买
         if (this.s.phase.eventId === 'traveler') this.s.phase.deals = this.travelerDeals();
         break;
+      }
       case 'training':
         this.s.phase = { kind: 'training' };
         break;
@@ -2375,6 +2389,25 @@ export class Game {
     return [...n].filter(([, c]) => c >= 2).map(([id]) => id);
   }
 
+  /** ★3 进化：找出刚升到史诗、还没选路线的伙伴（高塔和对战不用） */
+  syncEvo() {
+    if (this.isTower || this.s.vs) return;
+    const want = this.allUnits().filter((u) => u.star === 3 && !u.evo && !partnerDef(u.defId).token).map((u) => u.uid);
+    const cur = (this.s.pendingEvo ?? []).filter((x) => want.includes(x));
+    for (const x of want) if (!cur.includes(x)) cur.push(x);
+    this.s.pendingEvo = cur.length ? cur : undefined;
+  }
+
+  chooseEvo(uid: number, id: EvoId): boolean {
+    const f = this.findUnit(uid);
+    if (!f || f.unit.star !== 3 || f.unit.evo || !evoChoices(partnerDef(f.unit.defId)).includes(id)) return false;
+    f.unit.evo = id;
+    f.unit.affixes = [...(f.unit.affixes ?? []), ...EVOS[id].affixes.map((a) => ({ ...a }))];
+    this.s.pendingEvo = (this.s.pendingEvo ?? []).filter((x) => x !== uid);
+    if (!this.s.pendingEvo.length) this.s.pendingEvo = undefined;
+    return true;
+  }
+
   /** 用一块升华石把两个同名精良合成史诗 */
   ascend(defId: string): boolean {
     if ((this.s.stones ?? 0) <= 0 || !this.ascendable().includes(defId)) return false;
@@ -2415,6 +2448,7 @@ export class Game {
     this.s.stats.merges++;
     this.lastMerge = { defId: keep.defId, star: keep.star };
     this.runTriggers(keep, 'starUp');
+    if (keep.star === 3) this.syncEvo();
     // 升星后可能凑够继续合成
     if (keep.star < 3 && !(keep.star === 2 && this.needStone)) {
       const again = this.allUnits().filter((x) => x.defId === keep.defId && x.star === keep.star && x.uid !== keep.uid);
@@ -2627,6 +2661,57 @@ export class Game {
     const rare = () => this.rng.pick(pool.filter((p) => p.tier === 2).length ? pool.filter((p) => p.tier === 2) : pool).id;
     const common = () => this.rng.pick(pool.filter((p) => p.tier === 1).length ? pool.filter((p) => p.tier === 1) : pool).id;
     let msg = '';
+    // 事件链
+    const chain = EVENT_MAP[ph.eventId]?.chain;
+    if (chain) {
+      const step = Number(ph.eventId.split('_')[1]);
+      const flag = this.s.chain?.flag;
+      const next = (f?: string) => { this.s.chain = { id: chain, step: step + 1, seg: this.s.segment, flag: f ?? flag }; };
+      const end = () => { this.s.chain = undefined; this.s.chainsDone = [...(this.s.chainsDone ?? []), chain]; };
+      const relic = (maxTier: number, minTier = 1) => {
+        const id = this.relicChoices(6, 1, maxTier).find((r) => RELIC_MAP[r].tier >= minTier) ?? this.relicChoices(1, 0, maxTier)[0];
+        if (!id) { this.s.gold += 8; return '秘宝都满级了，换成 8 金。'; }
+        const r = this.addRelic(id);
+        if (r === 'full' || r === 'max') { this.s.gold += 8; return '秘宝栏满了，换成 8 金。'; }
+        return r === 'up' ? `${RELIC_MAP[id].name} 升到了 Lv${this.relicLevel(id)}！` : `获得了秘宝 ${RELIC_MAP[id].name}！`;
+      };
+      switch (ph.eventId + ':' + optionId) {
+        case 'lamp_1:help':
+          if (this.s.gold < 4) { msg = '你没有足够的金币，只能帮他把灯捂在怀里挡挡风。他还是谢了你。'; next(); break; }
+          this.s.gold -= 4; next(); msg = '灯补好了，火苗稳了下来。老灯匠记下了你的样子。'; break;
+        case 'lamp_2:oil': this.gainExp(6); next(); msg = '获得 6 经验。灯匠说他的作坊就在前面。'; break;
+        case 'lamp_2:join': next('join'); msg = '灯匠提着灯跟在后面，一路给你讲荒原的故事。'; break;
+        case 'lamp_3:relic': msg = relic(flag === 'join' ? 2 : 3, flag === 'join' ? 2 : 1); end(); break;
+        case 'lamp_3:leave': { const n = flag === 'join' ? 16 : 10; this.s.gold += n; msg = `获得 ${n} 金。`; end(); break; }
+        case 'egg_1:take': next(); msg = '你把蛋裹进披风，塞进了背包。'; break;
+        case 'egg_2:warm':
+          if (this.s.gold < 5) { msg = '金币不够，只能抱着它睡了一夜。'; next('cold'); break; }
+          this.s.gold -= 5; next('warm'); msg = '火堆烧了一整夜，蛋壳上的金纹越来越亮。'; break;
+        case 'egg_2:leave': next('cold'); msg = '蛋安静了下来。'; break;
+        case 'egg_3:leave': {
+          const dragons = this.pool.filter((p) => p.race === 'dragon' && p.tier <= 2);
+          const id = dragons.length ? this.rng.pick(dragons).id : common();
+          const star = flag === 'warm' ? 2 : 1;
+          msg = this.acquire(id, star as Star) ? `${partnerDef(id).name}${star > 1 ? '（精良）' : ''}加入了队伍！` : '仓库满了，小龙恋恋不舍地飞走了，留下 6 金的鳞片。';
+          if (msg.includes('飞走')) this.s.gold += 6;
+          end();
+          break;
+        }
+        case 'cart_1:help': next(); msg = '你们一起把车推了上来，野兽的叫声也远了。'; break;
+        case 'cart_2:token': next(); msg = '你收下了一枚刻着商队徽记的铜牌。'; break;
+        case 'cart_2:leave': this.s.gold += 8; msg = '获得 8 金。'; end(); break;
+        case 'cart_3:partner': { const id = rare(); msg = this.acquire(id, 2) ? `${partnerDef(id).name}（精良）加入了队伍！` : '仓库满了，掌柜给了你 10 金。'; if (msg.includes('掌柜')) this.s.gold += 10; end(); break; }
+        case 'cart_3:leave': msg = relic(2); end(); break;
+        default:
+          // 第一段选了「离开」等结束选项
+          if (optionId === 'leave' && ph.eventId === 'egg_1') { this.s.gold += 3; msg = '获得 3 金。'; }
+          else if (optionId === 'leave' && ph.eventId === 'cart_1') { this.s.gold += 6; msg = '获得 6 金。'; }
+          else msg = '你继续赶路。';
+          end();
+      }
+      ph.result = msg;
+      return msg;
+    }
     switch (ph.eventId + ':' + optionId) {
       case 'traveler:buy0': case 'traveler:buy1': case 'traveler:buy2':
         if (ph.deals?.length) {
