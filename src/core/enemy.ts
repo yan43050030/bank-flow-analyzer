@@ -43,6 +43,8 @@ export const WILD_FOES: EnemyLook[] = [
 
 /** v1.14：敌人伙伴更多更强、布阵更聪明，血量相应下调 */
 export const ENEMY_HP_K = 0.8;
+/** 敌人伙伴的效果加成：基础 + 每级 */
+export const ENEMY_POWER: [number, number] = [8, 2.5];
 
 export interface EnemyOpts {
   /** 本章种族：该种族伙伴出现概率 ×3 */
@@ -53,6 +55,8 @@ export interface EnemyOpts {
   look?: { name: string; icon: string; art: string; img: string };
   hpMul?: number;
   relicIds?: string[];
+  /** 不加"敌人强化"词条（高塔敌人有自己的品质 / 词条体系） */
+  noPower?: boolean;
   /** 指定卡组主题（不指定则随机挑一个适合本局的） */
   deck?: EnemyDeck | null;
 }
@@ -131,6 +135,9 @@ export function genEnemy(
   // 布阵：按联动重新摆（磨刀獾贴着攻击伙伴、号角放在伙伴多的一排……）
   const arranged = smartArrange(board, unlocked, new Rng(rng.int(1e9)));
   board.splice(0, board.length, ...arranged);
+  // 敌人强化：相当于玩家的附魔 / 进化，等级越高越强（伤害、护甲、治疗都算）
+  const pw = opts.noPower ? 0 : Math.round(ENEMY_POWER[0] + ENEMY_POWER[1] * level);
+  if (pw > 0) for (const u of board) u.affixes = [...(u.affixes ?? []), { k: 'power', v: pw }];
   const relicCount = Math.max(0, Math.min(6, Math.floor(p / 2.5) + (kind === 'elite' ? 1 : 0) + (kind === 'arena' ? 1 : 0) + diff.relics));
   const fixedRelics = (opts.relicIds ?? []).map((id) => RELICS.find((r) => r.id === id)!).filter(Boolean);
   // 秘宝：先放卡组主题偏好的，再随机补齐

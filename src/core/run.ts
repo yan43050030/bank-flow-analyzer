@@ -1586,7 +1586,7 @@ export class Game {
 
   /** 生成塔里的敌人：带品质词条，高层有威压；塔主在高难度有第二形态 */
   private genTowerEnemy(node: NodeType, power: number, bias: Race | undefined): { loadout: Loadout; level: number } {
-    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias, hpMul: Math.pow(CONFIG.tower.hpGrowth, Math.max(0, this.s.segment - (CONFIG.tower.hpFrom - 1))) * (1 + (this.s.tower ? zoneIdxOf(this.floor) * CONFIG.tower.zoneHp : 0)) });
+    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias, noPower: true, hpMul: Math.pow(CONFIG.tower.hpGrowth, Math.max(0, this.s.segment - (CONFIG.tower.hpFrom - 1))) * (1 + (this.s.tower ? zoneIdxOf(this.floor) * CONFIG.tower.zoneHp : 0)) });
     {
       // 塔里的敌人也带品质和词条，越往上越好；守层者额外加一档
       const boost = node === 'arena' ? Math.min(3, this.floor / 4) : node === 'elite' ? Math.min(1, this.floor / 8) : -2; // 前几层塔主别太早出史诗
@@ -1605,7 +1605,7 @@ export class Game {
         // 第二形态：噩梦难度每层塔主都有，困难难度第 10 层起每 5 层一次
         if (this.s.difficulty === 'hell' || (this.s.difficulty === 'nightmare' && this.floor % 3 === 0) || (this.s.difficulty === 'hard' && this.floor >= 10 && this.floor % 5 === 0)) {
           const nm = this.s.difficulty === 'nightmare' || this.s.difficulty === 'hell';
-          const p2 = genEnemy(this.rng, power + (nm ? 0.5 : 0.3), 'arena', this.diff, this.pool, { bias, hpMul: Math.pow(CONFIG.tower.hpGrowth, Math.max(0, this.s.segment - (CONFIG.tower.hpFrom - 1))) * (nm ? 0.75 : 0.6) });
+          const p2 = genEnemy(this.rng, power + (nm ? 0.5 : 0.3), 'arena', this.diff, this.pool, { bias, noPower: true, hpMul: Math.pow(CONFIG.tower.hpGrowth, Math.max(0, this.s.segment - (CONFIG.tower.hpFrom - 1))) * (nm ? 0.75 : 0.6) });
           for (const u of p2.loadout.board) {
             const q = Math.min(3, rollQual(this.rng, this.s.segment, 5) + (u.star - 1)) as Quality;
             u.star = 1;
