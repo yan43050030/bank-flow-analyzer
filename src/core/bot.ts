@@ -1,3 +1,5 @@
+import { smartArrange } from './arrange';
+import { Rng } from './rng';
 import { evoChoices } from './evolve';
 // 电脑玩家：对战模式里的本地对手。skill 0 = 新手（随手买）、1 = 老手、2 = 大师（凑合成、凑种族、换掉弱卡）
 import { Battle } from './battle';
@@ -100,6 +102,8 @@ export function botArrange(g: Game, skill: BotSkill) {
     }
     for (const u of [...g.s.bench]) g.autoPlace(u.uid);
   }
+  // 熟练机器人：按联动重新布阵（模拟会摆位置的玩家）
+  if (skill >= 2 && g.s.board.length > 1) g.s.board = smartArrange(g.s.board, new Set(g.s.cells), new Rng(g.s.nextUid * 7919 + g.s.segment));
   // 仓库太满时卖掉最弱的
   while (g.s.bench.length > 6) {
     const worst = [...g.s.bench].sort((a, b) => unitPower(a) - unitPower(b))[0];

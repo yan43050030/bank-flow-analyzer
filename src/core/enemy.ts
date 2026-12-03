@@ -4,6 +4,7 @@ import { SHOP_PARTNERS as PARTNERS, partnerDef } from '../data/partners';
 import { RELICS } from '../data/relics';
 import { findSpot, unlockedSet } from './grid';
 import { Rng } from './rng';
+import { smartArrange } from './arrange';
 import { ENEMY_DECKS, type EnemyDeck } from '../data/enemyDecks';
 
 export interface EnemyLook {
@@ -39,6 +40,9 @@ export const WILD_FOES: EnemyLook[] = [
   { id: 'cyclops', name: '独眼巨人', icon: '👁️', art: 'cyclops', desc: '笨拙的独眼巨人，一只大眼睛，扛着石块' },
   { id: 'gargoyle', name: '石像鬼', icon: '🗿', art: 'gargoyle', desc: '蹲在屋檐上的石像鬼，石质翅膀，眼睛发着红光' },
 ];
+
+/** v1.14：敌人伙伴更多更强、布阵更聪明，血量相应下调 */
+export const ENEMY_HP_K = 0.8;
 
 export interface EnemyOpts {
   /** 本章种族：该种族伙伴出现概率 ×3 */
@@ -82,13 +86,14 @@ export function genEnemy(
   // 敌人格子：野怪 1+等级，精英 / 擂台 2+等级，再按难度增减
   // 难度带来的额外格子随进度逐步加满（开局不至于太难）
   const extra = Math.round(diff.extraUnits * Math.min(1, p / 5));
-  const cells = Math.max(2, Math.min(15, (kind === 'wild' ? 1 : 2) + level + extra));
+  // 精英 / 擂台从 3 级起多 1 格：敌人的强度更多放在伙伴上，而不是血量上
+  const cells = Math.max(2, Math.min(15, (kind === 'wild' ? 1 : 2) + level + extra + (kind !== 'wild' && level >= 3 ? 1 : 0)));
   const unlocked = unlockedSet(cells);
   const board: Placed[] = [];
   const maxTier = p < 3 ? 1 : p < 6 ? 2 : 3;
   let pool = available.filter((d) => d.tier <= maxTier);
   if (pool.length < 3) pool = available.length ? available : PARTNERS;
-  const starChance = Math.max(0, Math.min(0.75, (p - 2.5) * 0.12 + (kind === 'elite' ? 0.1 : 0) + diff.star));
+  const starChance = Math.max(0, Math.min(0.8, (p - 2) * 0.13 + (kind === 'elite' ? 0.1 : 0) + diff.star));
   const star3Chance = Math.max(0, (p - 7) * 0.05 + diff.star / 2);
   let uid = 1000;
   let attempts = 0;
@@ -123,6 +128,9 @@ export function genEnemy(
     board.push({ uid: uid++, defId: def.id, star, r: spot[0], c: spot[1] });
     used += sizeOf(def);
   }
+  // 布阵：按联动重新摆（磨刀獾贴着攻击伙伴、号角放在伙伴多的一排……）
+  const arranged = smartArrange(board, unlocked, new Rng(rng.int(1e9)));
+  board.splice(0, board.length, ...arranged);
   const relicCount = Math.max(0, Math.min(6, Math.floor(p / 2.5) + (kind === 'elite' ? 1 : 0) + (kind === 'arena' ? 1 : 0) + diff.relics));
   const fixedRelics = (opts.relicIds ?? []).map((id) => RELICS.find((r) => r.id === id)!).filter(Boolean);
   // 秘宝：先放卡组主题偏好的，再随机补齐
@@ -140,7 +148,7 @@ export function genEnemy(
       art: foe.art,
       img: foe.img,
       // 血量随等级加速增长：后期伙伴伤害很高，敌人要扛得住几轮，才有来回拉锯
-      maxHp: Math.round((baseHp + 25 * (level - 1) + 3 * (level - 1) ** 2) * diff.hp * (opts.hpMul ?? 1) * CONFIG.hpScale),
+      maxHp: Math.round((baseHp + 25 * (level - 1) + 3 * (level - 1) ** 2) * ENEMY_HP_K * diff.hp * (opts.hpMul ?? 1) * CONFIG.hpScale),
       board,
       cells: [...unlocked],
       effects: relics.map((r) => r.effect),
