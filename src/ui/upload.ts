@@ -4,7 +4,7 @@
 import { APP_VERSION } from './updater';
 
 /** 收集服务器地址（Cloudflare Worker，见 docs/lineup-upload.md）。空 = 只存本机 */
-export const LINEUP_ENDPOINT = '';
+export const LINEUP_ENDPOINT = 'https://hdqx-lineups.yan-1118.workers.dev';
 
 export interface LineupItem {
   kind: 'champion' | 'stage';
@@ -76,7 +76,10 @@ export async function flushLineups() {
   flushing = true;
   try {
     const batch = q.slice(0, 30);
-    const r = await fetch(url.replace(/\/$/, '') + '/submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: batch }) });
+    // 国内网络可能拦截：15 秒没响应就放弃，阵容留在本机下次再传
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 15000);
+    const r = await fetch(url.replace(/\/$/, '') + '/submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: batch }), signal: ctl.signal }).finally(() => clearTimeout(timer));
     if (r.ok) {
       write(QKEY, lineupQueue().slice(batch.length));
       write(SENT, lineupSent() + batch.length);
