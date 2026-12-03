@@ -208,7 +208,7 @@ export class FxGL {
       this.app = app;
       // 自己决定什么时候重画（没有特效时不画）
       app.ticker.remove(app.render, app);
-      app.ticker.add(() => this.tick(performance.now()));
+      app.ticker.add(() => this.tick(this.clock()));
       // 预热：把所有贴图和两种混合模式各画一次，第一次出手时不卡（上传贴图、编译着色器）
       const warm = (Object.keys(TEX) as FxTex[]).map((id, i) => {
         const sp = new PIXI.Sprite(this.tex[id]);
@@ -252,14 +252,14 @@ export class FxGL {
       at: q.at ?? (n > 1 ? i / (n - 1) : 0),
     }));
     this.stage.addChild(sp);
-    this.live.push({ sp, spec, t0: performance.now() + (spec.delay ?? 0), k, trailAt: 0, tw: TEX[spec.tex][0] });
+    this.live.push({ sp, spec, t0: this.clock() + (spec.delay ?? 0), k, trailAt: 0, tw: TEX[spec.tex][0] });
   }
 
   /** 全屏闪光（叠加混合） */
   flash(color: number, alpha = 0.55, dur = 260) {
     if (!this.ready || !this.flashSp) return false;
     this.flashSp.tint = color;
-    this.flashT0 = performance.now();
+    this.flashT0 = this.clock();
     this.flashDur = dur;
     this.flashA = alpha;
     this.flashSp.visible = true;
@@ -311,6 +311,17 @@ export class FxGL {
     if (L.length || this.flashSp?.visible) this.dirty = true;
   }
   private dirty = false;
+  /** 慢镜头：特效时间按倍率流逝（1 = 正常） */
+  timeScale = 1;
+  private vt = 0;
+  private lastReal = 0;
+  private clock() {
+    const now = performance.now();
+    if (!this.lastReal) { this.lastReal = now; this.vt = now; }
+    this.vt += (now - this.lastReal) * this.timeScale;
+    this.lastReal = now;
+    return this.vt;
+  }
 
   private release(sp: Sprite) {
     sp.removeFromParent();

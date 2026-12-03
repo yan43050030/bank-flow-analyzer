@@ -544,7 +544,7 @@ export class Battle {
   /** 执行一次激活：先掷暴击，暴击时本次所有数值效果翻倍（攻击按暴击伤害计算） */
   private castActions(u: UnitState, actions: Action[], via?: 'chain' | 'recast') {
     u.activations++;
-    this.emit({ t: this.t, type: 'activate', side: u.side, uid: u.uid, ...(via ? { via } : {}) });
+    this.emit({ t: this.t, type: 'activate', side: u.side, uid: u.uid, ...(via ? { via } : {}), ...(via === 'chain' && this.linkSrc !== undefined && this.linkSrc !== u.uid ? { src: this.linkSrc } : {}) });
     const critChance = (u.bonus.crit ?? 0) + (this.heroes[u.side].fx.critPlus ?? 0);
     const every = this.heroes[u.side].fx.critEvery;
     const forced = !!every && u.activations % every === 0 && actions.some((a) => !isTimeKind(a.kind));
@@ -552,12 +552,12 @@ export class Battle {
     for (const a of actions) this.doAction(u, a, crit);
   }
 
-  /** 引爆：消耗敌方 stacks 层燃烧，每层造成 per 点伤害（护甲只挡一半） */
+  /** 引爆：按敌方 stacks 层燃烧每层造成 per 点伤害（护甲只挡一半），只烧掉其中一半层数——剩下的继续烧，引爆不会亏掉持续伤害 */
   private detonate(u: UnitState, stacks: number, per: number) {
     const foe = (1 - u.side) as Side;
     const n = Math.min(stacks, this.heroes[foe].burn);
     if (n <= 0) return;
-    this.heroes[foe].burn -= n;
+    this.heroes[foe].burn -= Math.ceil(n / 2);
     const pct = this.heroes[u.side].fx.detonatePct ?? 0;
     // 单次引爆最多打掉目标最大生命的 25%（保留爽感，避免一下秒掉首领）
     const dmg = Math.min(Math.round(n * per * (1 + pct / 100)), Math.round(this.heroes[foe].maxHp * 0.25));
@@ -580,10 +580,16 @@ export class Battle {
         if (tr.fromGroup === 'support' && u.isDamage) continue;
         if (tr.fromKind && !u.actions.some((a) => a.kind === tr.fromKind)) continue;
         if (tr.fromRace && tr.fromRace !== u.def.race) continue;
+        const prev = this.linkSrc;
+        this.linkSrc = u.uid;
         this.fireTrigger(other, tr, depth, chain);
+        this.linkSrc = prev;
       }
     }
   }
+
+  /** 正在处理哪个伙伴引发的联动（只用于画面上的连线） */
+  private linkSrc?: number;
 
   /** 触发嵌套层数（加速附魔 ↔ "被加速时"触发之类的互相触发，防止无限循环） */
   private nest = 0;

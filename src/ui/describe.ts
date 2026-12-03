@@ -41,7 +41,7 @@ export function actionText(a: Action): string {
       if (a.sel === 'col') return `同一列的伙伴加速 ${a.value} 秒`;
       if (a.sel === 'all') return `所有伙伴加速 ${a.value} 秒`;
       return `随机 ${cnt}伙伴加速 ${a.value} 秒`;
-    case 'detonate': return `引爆敌方全部燃烧，每层造成 ${a.value} 点伤害`;
+    case 'detonate': return `引爆敌方燃烧：每层造成 ${a.value} 点伤害，烧掉一半层数（剩下的继续烧）`;
     case 'shieldBash': return `造成等于我方当前护甲 ${a.value}% 的伤害`;
     case 'maxhp': return `我方最大生命 +${a.value}（同时回复）`;
     case 'slow': return a.sel === 'slowest' ? `冷却最长的 ${cnt}敌方伙伴减速 ${a.value} 秒` : `随机 ${cnt}敌方伙伴减速 ${a.value} 秒`;

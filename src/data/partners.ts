@@ -181,8 +181,8 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'pyro_drake', name: '爆炎龙', icon: '💥', art: 'dragon-breath', race: 'dragon', size: 'm', orient: 'v', tier: 2, cd: 8, styles: ['burn'],
-    actions: [{ kind: 'burn', value: 8 }, { kind: 'detonate', value: 3 }],
-    flavor: '先点火，再把火一口气全部引爆。',
+    actions: [{ kind: 'detonate', value: 2 }, { kind: 'burn', value: 5 }],
+    flavor: '先把敌人身上的火一口气引爆，再点上新的一把。',
   },
   {
     id: 'phoenix', name: '火凤', icon: '🔥', art: 'egyptian-bird', race: 'dragon', size: 'm', orient: 'h', tier: 3, cd: 8, styles: ['burn'],

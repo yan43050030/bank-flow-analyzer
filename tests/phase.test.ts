@@ -56,7 +56,7 @@ describe('partial gold on loss', () => {
 });
 
 describe('counter traits', () => {
-  const burnTeam = () => lo('火', 2000, ['ember_whelp', 'ember_whelp', 'ember_whelp', 'pyro_drake']);
+  const burnTeam = () => lo('火', 2000, ['ember_whelp', 'ember_whelp', 'ember_whelp', 'ember_whelp', 'pyro_drake']);
   it('quench puts out a big burn stack at most twice', () => {
     const foe = { ...lo('靶', 5000, ['mantis'], 50), traits: ['quench'] };
     const b = new Battle(burnTeam(), foe, 3);

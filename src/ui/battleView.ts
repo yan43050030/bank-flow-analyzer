@@ -545,6 +545,112 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     }
   }
 
+  /** 史诗大招：史诗（★3 / 高塔史诗以上）伙伴第一次出手，全屏切入立绘 + 名字，战斗停一下（每场最多 3 次） */
+  let epicCount = 0;
+  function epicCutIn(side: Side, uid: number): boolean {
+    const u = b.unitByUid(side, uid);
+    const t = tiles[side].get(uid);
+    if (!u || !t || reduced || speed >= 4 || epicCount >= 3) return false;
+    const pl = (side === 0 ? o.player : b.phase2Used && side === 1 && o.enemy.phase2 ? o.enemy.phase2 : o.enemy).board.find((x) => x.uid === uid);
+    const epic = pl ? (pl.qual !== undefined ? pl.qual >= 2 : pl.star >= 3) : false;
+    const key = 'e' + side + ':' + uid;
+    if (!epic || shown.has(key)) return false;
+    shown.add(key);
+    shown.add(side + ':' + uid); // 不再放普通的 T3 横扫
+    epicCount++;
+    const d = partnerDef(u.def.id);
+    const img = IMAGES[d.id + '_full'] ?? IMAGES[d.id];
+    const ov = document.createElement('div');
+    ov.className = 'epic-cut side' + side;
+    ov.innerHTML = `<i class="ec-band"></i><div class="ec-art">${img ? `<img src="${img}" alt="" draggable="false">` : artOrIcon(d.id, d.art, '', d.icon)}</div><div class="ec-name"><small>${pl?.qual !== undefined ? ['', '精良', '史诗', '传说'][pl.qual] : '史诗'} · ${side === 0 ? '我方' : '敌方'}</small><b>${esc(d.name)}</b></div>`;
+    el.appendChild(ov);
+    stopUntil = Math.max(stopUntil, performance.now() + 1050);
+    speedLines(side);
+    audio.play('levelup');
+    if (gl.ready) {
+      const p = rel(t);
+      const c = side === 0 ? 0xffd060 : 0xff7060;
+      gl.emit({ tex: 'rays', tint: c, w: 260, add: true, x: p.x, y: p.y, keys: [{ s: 0.3, o: 0 }, { s: 1.2, r: 40, o: 0.9, at: 0.4 }, { s: 1.6, r: 90, o: 0 }], dur: 1100, ease: 'linear' });
+      gl.emit({ tex: 'shock', tint: c, w: 110, add: true, x: p.x, y: p.y, delay: 820, keys: [{ s: 0.2, o: 1 }, { s: 3, o: 0 }], dur: 500 });
+    }
+    setTimeout(() => { ov.classList.add('out'); shake(1.6); }, 820);
+    setTimeout(() => ov.remove(), 1150);
+    return true;
+  }
+
+  /** 联动连线：A 激活引发 B 联动时，两张卡之间闪一道光链 */
+  let linkN = 0;
+  function linkLine(side: Side, from: number, to: number) {
+    if (!gl.ready || reduced || speed >= 4 || busy(36)) return;
+    const a = tiles[side].get(from), z = tiles[side].get(to);
+    if (!a || !z) return;
+    const p = rel(a), q = rel(z);
+    const dx = q.x - p.x, dy = q.y - p.y, len = Math.hypot(dx, dy);
+    if (len < 4) return;
+    const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
+    const c = side === 0 ? 0x9be7ff : 0xffa090;
+    const k = Math.min(speed, 2);
+    gl.emit({ tex: 'line', tint: c, w: len, add: true, x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, keys: [{ sx: 0.2, sy: 1.6, o: 0, r: ang }, { sx: 1, sy: 1.2, o: 0.95, r: ang, at: 0.25 }, { sx: 1, sy: 0.5, o: 0, r: ang }], dur: 420 / k });
+    // 一颗光点沿链子跑过去
+    gl.emit({ tex: 'glow', tint: 0xffffff, w: 26, add: true, x: p.x, y: p.y, ease: 'linear', keys: [{ s: 0.6, o: 1 }, { x: dx, y: dy, s: 1, o: 0.9 }], dur: 260 / k });
+    gl.emit({ tex: 'ring', tint: c, w: 46, add: true, x: q.x, y: q.y, delay: 240 / k, keys: [{ s: 0.3, o: 1 }, { s: 1.4, o: 0 }], dur: 320 / k });
+    linkN++;
+  }
+
+  /** 首领变身：黑屏 + 裂纹 + 新形态立绘逼近，战斗停一下 */
+  function phaseCut() {
+    if (reduced || speed >= 4) return;
+    const p2 = o.enemy.phase2;
+    if (!p2) return;
+    const ov = document.createElement('div');
+    ov.className = 'phase-cut';
+    ov.innerHTML = `<svg class="pc-crack" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M50 0 L46 18 L55 30 L44 47 L53 60 L47 78 L52 100 M46 18 L30 25 L22 40 M55 30 L72 28 L84 16 M44 47 L28 58 L12 62 M53 60 L70 70 L90 74 M47 78 L34 90"/></svg>
+      <div class="pc-ava">${avatarHTML(p2.art, p2.icon, '', p2.img ?? o.enemy.img)}</div><div class="pc-name"><small>第二形态</small><b>${esc(p2.name)}</b></div>`;
+    el.appendChild(ov);
+    stopUntil = Math.max(stopUntil, performance.now() + 1700);
+    audio.play('explode');
+    if (gl.ready) {
+      const { w, h } = gl.size;
+      gl.emit({ tex: 'rays', tint: 0xff3020, w: w * 1.3, add: true, x: w / 2, y: h * 0.32, keys: [{ s: 0.2, o: 0 }, { s: 1, r: 30, o: 0.85, at: 0.4 }, { s: 1.3, r: 70, o: 0 }], dur: 1600, ease: 'linear' });
+      setTimeout(() => gl.flash(0xff4030, 0.45, 300), 1200);
+    }
+    setTimeout(() => { ov.classList.add('out'); shake(2.6); }, 1250);
+    setTimeout(() => ov.remove(), 1700);
+  }
+
+  /** 终结一击：慢镜头 + 推近被击败的一方 + 裂屏，然后再出结算 */
+  function finale(then: () => void) {
+    const loser: Side | null = b.draw ? null : b.winner === 0 ? 1 : 0;
+    if (reduced || speed >= 4 || loser === null) return then();
+    const ava = heroAva(loser);
+    const anims = el.getAnimations({ subtree: true });
+    for (const a of anims) a.playbackRate = 0.25;
+    gl.timeScale = 0.25;
+    el.classList.add('finale', 'fl-side' + loser);
+    const tag = document.createElement('div');
+    tag.className = 'finale-tag side' + loser;
+    tag.textContent = loser === 1 ? '击 败！' : '倒 下…';
+    el.appendChild(tag);
+    pulse(ava as HTMLElement, 'hurt big');
+    setTimeout(() => {
+      if (gl.ready) {
+        const p = rel(ava);
+        gl.emit({ tex: 'shock', tint: loser === 1 ? 0xffd060 : 0xff5040, w: 140, add: true, x: p.x, y: p.y, keys: [{ s: 0.2, o: 1 }, { s: 4, o: 0 }], dur: 700 });
+        gl.emit({ tex: 'flare', tint: 0xffffff, w: 460, add: true, x: p.x, y: p.y, keys: [{ sx: 0.2, sy: 1.4, o: 1 }, { sx: 1.3, sy: 0.4, o: 0 }], dur: 500 });
+      }
+      pburst(ava, 'explode', 40);
+      audio.play('explode');
+    }, 250);
+    setTimeout(() => {
+      for (const a of el.getAnimations({ subtree: true })) a.playbackRate = 1;
+      gl.timeScale = 1;
+      shake(2.2);
+      el.classList.remove('finale', 'fl-side' + loser);
+      tag.remove();
+      then();
+    }, 1300);
+  }
+
   /** 种族招牌特效（仅 WebGL）：龙息扫过、兽爪抓痕、毒雾蔓延、机械火花、灵体符环 */
   const sigAt = new Map<string, number>();
   function signature(side: Side, uid: number) {
@@ -748,6 +854,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         break;
       }
       case 'phase': {
+        phaseCut();
         pburst(heroAva(1), 'explode', 70);
         // 首领第二形态：换上新阵容
         const p2 = o.enemy.phase2!;
@@ -769,7 +876,9 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         break;
       }
       case 'activate':
+        if (!ev.via) epicCutIn(ev.side, ev.uid);
         act(ev.side, ev.uid);
+        if (ev.src !== undefined) linkLine(ev.side, ev.src, ev.uid);
         signature(ev.side, ev.uid);
         if (ev.via) tag(tiles[ev.side].get(ev.uid), ev.via === 'chain' ? '联动' : '连发', ev.via === 'chain' ? 'chain' : 'recast');
         break;
@@ -973,13 +1082,14 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       flush();
       update();
       if (b.over) {
-        finish();
+        if (!finaleOn) { finaleOn = true; finale(finish); }
         return;
       }
     }
     raf = requestAnimationFrame(frame);
   }
 
+  let finaleOn = false;
   function finish() {
     if (done) return;
     done = true;

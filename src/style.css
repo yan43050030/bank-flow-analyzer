@@ -2388,3 +2388,65 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .lamp-res.bad { background: rgba(255, 120, 100, .14); color: #ffc0b4; }
 .lamp-btn { font-size: 20px; line-height: 1; filter: drop-shadow(0 0 6px rgba(255, 170, 60, .7)); }
 .bag-ic.gm-ic { display: grid; place-items: center; font-size: 26px; }
+
+/* ───── v1.12 华丽打斗 ───── */
+/* 史诗大招切入 */
+.epic-cut { position: absolute; inset: 0; z-index: 40; pointer-events: none; display: grid; place-items: center; }
+.epic-cut .ec-band { position: absolute; left: -10%; right: -10%; top: 34%; height: 32%; transform: skewY(-6deg); background: linear-gradient(90deg, rgba(20, 8, 30, .0), rgba(20, 8, 30, .92) 18%, rgba(20, 8, 30, .92) 82%, rgba(20, 8, 30, 0)); box-shadow: 0 0 0 2px rgba(255, 210, 110, .7), 0 0 40px rgba(255, 180, 60, .5); animation: ec-band .35s ease-out both; }
+.epic-cut.side1 .ec-band { box-shadow: 0 0 0 2px rgba(255, 110, 90, .75), 0 0 40px rgba(255, 70, 50, .5); }
+.epic-cut .ec-art { position: absolute; top: 28%; height: 44%; max-width: 52%; aspect-ratio: 3 / 4; overflow: hidden; border-radius: 14px; box-shadow: 0 0 30px rgba(255, 200, 90, .7); animation: ec-art .9s cubic-bezier(.2, .9, .3, 1) both; }
+.epic-cut.side0 .ec-art { left: 5%; }
+.epic-cut.side1 .ec-art { right: 5%; animation-name: ec-art1; }
+.epic-cut .ec-art img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+.epic-cut .ec-art svg { width: 100%; height: 100%; }
+.epic-cut .ec-name { position: absolute; z-index: 2; top: 44%; max-width: 44%; display: flex; flex-direction: column; text-shadow: 0 2px 8px #000; animation: ec-name .9s ease-out both; }
+.epic-cut.side0 .ec-name { right: 5%; text-align: right; }
+.epic-cut.side1 .ec-name { left: 5%; }
+.epic-cut .ec-name small { font-size: 13px; letter-spacing: 3px; color: #ffd98a; }
+.epic-cut.side1 .ec-name small { color: #ffb0a0; }
+.epic-cut .ec-name b { font-family: var(--title-font, inherit); font-size: 30px; color: #fff3d0; letter-spacing: 4px; }
+.epic-cut.out { animation: ec-out .3s ease-in forwards; }
+@keyframes ec-band { from { transform: skewY(-6deg) scaleY(0); } to { transform: skewY(-6deg) scaleY(1); } }
+@keyframes ec-art { from { transform: translateX(-60%) scale(1.25); opacity: 0; } 35% { transform: translateX(0) scale(1.05); opacity: 1; } to { transform: scale(1); } }
+@keyframes ec-art1 { from { transform: translateX(60%) scale(1.25); opacity: 0; } 35% { transform: translateX(0) scale(1.05); opacity: 1; } to { transform: scale(1); } }
+@keyframes ec-name { from { opacity: 0; letter-spacing: 18px; } 40% { opacity: 1; } to { opacity: 1; } }
+@keyframes ec-out { to { opacity: 0; transform: scale(1.08); } }
+
+/* 首领变身 */
+.phase-cut { position: absolute; inset: 0; z-index: 41; pointer-events: none; background: radial-gradient(circle at 50% 35%, rgba(90, 0, 0, .55), rgba(0, 0, 0, .94) 70%); display: grid; place-items: center; animation: pc-in .25s ease-out both; }
+.phase-cut .pc-crack { position: absolute; inset: 0; width: 100%; height: 100%; }
+.phase-cut .pc-crack path { fill: none; stroke: #ff6a4a; stroke-width: .6; filter: drop-shadow(0 0 2px #ff3020); stroke-dasharray: 300; stroke-dashoffset: 300; animation: pc-crack .9s .15s ease-out forwards; vector-effect: non-scaling-stroke; stroke-width: 2.5px; }
+.phase-cut .pc-ava { width: 46%; max-width: 220px; aspect-ratio: 1; border-radius: 50%; overflow: hidden; border: 3px solid #ff5a3a; box-shadow: 0 0 40px rgba(255, 60, 30, .8); animation: pc-ava 1.3s cubic-bezier(.3, .8, .3, 1) both; }
+.phase-cut .pc-ava > * { width: 100%; height: 100%; object-fit: cover; }
+.phase-cut .pc-name { position: absolute; top: 64%; text-align: center; display: flex; flex-direction: column; text-shadow: 0 2px 10px #000; }
+.phase-cut .pc-name small { color: #ff9a80; letter-spacing: 6px; }
+.phase-cut .pc-name b { font-family: var(--title-font, inherit); font-size: 32px; color: #ffe0d0; letter-spacing: 4px; }
+.phase-cut.out { animation: ec-out .4s ease-in forwards; }
+@keyframes pc-in { from { opacity: 0; } }
+@keyframes pc-crack { to { stroke-dashoffset: 0; } }
+@keyframes pc-ava { from { transform: scale(.4); filter: brightness(3) saturate(0); opacity: 0; } 50% { opacity: 1; filter: brightness(1.4); } to { transform: scale(1.05); filter: none; } }
+
+/* 终结慢镜头 */
+.battle.finale { transition: transform 1.1s cubic-bezier(.2, .8, .3, 1), filter 1.1s; filter: saturate(1.25) contrast(1.08); }
+.battle.finale.fl-side1 { transform: scale(1.06); transform-origin: 50% 12%; }
+.battle.finale.fl-side0 { transform: scale(1.06); transform-origin: 50% 88%; filter: saturate(.6) contrast(1.1); }
+.battle.finale::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 39; background: radial-gradient(circle, transparent 45%, rgba(0, 0, 0, .65)); }
+.finale-tag { position: absolute; left: 0; right: 0; z-index: 42; text-align: center; pointer-events: none; font-family: var(--title-font, inherit); font-size: 44px; letter-spacing: 8px; color: #fff0c0; text-shadow: 0 0 18px #ffb030, 0 3px 6px #000; animation: ft-in .5s cubic-bezier(.2, 1.5, .4, 1) both; }
+.finale-tag.side1 { top: 30%; }
+.finale-tag.side0 { top: 58%; color: #ffd0c8; text-shadow: 0 0 18px #ff4030, 0 3px 6px #000; }
+@keyframes ft-in { from { transform: scale(2.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+/* 伙伴动起来：备战时立绘轻轻呼吸（战斗中不放，省性能） */
+.board-panel .tile .t-art { animation: idle-breathe 3.6s ease-in-out infinite; transform-origin: 50% 85%; }
+.board-panel .tile:nth-child(3n) .t-art { animation-delay: -1.2s; }
+.board-panel .tile:nth-child(3n+1) .t-art { animation-delay: -2.4s; }
+.board-panel .tile.r-dragon .t-art, .board-panel .tile.r-beast .t-art { animation-duration: 3s; }
+.board-panel .tile.r-mech .t-art { animation-name: idle-hum; animation-duration: 2.2s; }
+.board-panel .tile.r-spirit .t-art { animation-name: idle-float; animation-duration: 4.2s; }
+@keyframes idle-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035) translateY(-1px); } }
+@keyframes idle-hum { 0%, 100% { transform: none; } 50% { transform: translateY(-.5px) scale(1.01); } }
+@keyframes idle-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) {
+  .board-panel .tile .t-art, .epic-cut *, .phase-cut, .phase-cut *, .finale-tag { animation: none !important; }
+  .battle.finale { transform: none; transition: none; }
+}
