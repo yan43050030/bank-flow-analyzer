@@ -2316,3 +2316,13 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .in-battle .tile { contain: layout paint; }
 .th-zone { margin: 4px 0 6px; padding: 5px 8px; border-radius: 8px; background: rgba(140, 90, 200, .18); font-size: 12px; line-height: 1.4; }
 .ch-rule { display: block; margin-top: 2px; font-size: 11px; color: #ffd9a0; font-weight: 400; }
+
+/* v1.9 战斗特效：大招压暗、色差、首领登场遮幅 */
+.ult-dim { position: absolute; inset: 0; z-index: 5; pointer-events: none; background: radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, .15) 20%, rgba(0, 0, 0, .62) 100%); }
+.chroma { filter: drop-shadow(var(--ca, 3px) 0 0 rgba(255, 40, 80, .6)) drop-shadow(calc(-1 * var(--ca, 3px)) 0 0 rgba(40, 220, 255, .6)) !important; }
+.boss-intro .bi-bar { position: absolute; left: 0; right: 0; height: 11%; background: #000; z-index: 2; animation: bi-bar .45s cubic-bezier(.2, .8, .3, 1) both; }
+.boss-intro .bi-bar.top { top: 0; transform-origin: top; }
+.boss-intro .bi-bar.bot { bottom: 0; transform-origin: bottom; }
+.boss-intro.out .bi-bar { animation: bi-bar .4s reverse both; }
+@keyframes bi-bar { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .chroma { filter: none !important; } }

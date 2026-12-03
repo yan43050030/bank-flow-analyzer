@@ -332,9 +332,14 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         const m = PJ_GL[cls] ?? PJ_GL['pj-attack'];
         // 弹道外面套一层光晕
         if (m[4]) gl.emit({ tex: 'glow', tint: m[4], w: m[2] * 1.05, add: true, x: a.x, y: a.y, keys: keys.map((k) => ({ ...k, o: 0.4 })), dur, delay: i * 60, ease: 'flight' });
+        const lightTrail = cls === 'pj-attack' || cls === 'pj-crit';
+        const lt = cls === 'pj-crit' ? 0xffb000 : 0xffd27a;
         gl.emit({
           tex: m[0], tint: m[1], w: m[2], add: m[3], x: a.x, y: a.y, keys, dur, delay: i * 60, ease: 'flight',
-          trail: tcls && !busy(FX_MAX / 2) ? (x, y) => part(x + rnd(-4, 4), y + rnd(-4, 4), 'trail ' + tcls, [{ s: 1, o: 0.9 }, { y: fall, s: 0.3, o: 0 }], 420) : undefined,
+          // 拖尾光：攻击弹道每帧留下一团渐隐的光，连起来是一条光带
+          trail: lightTrail ? (x, y) => gl.emit({ tex: 'glow', tint: lt, w: cls === 'pj-crit' ? 22 : 15, add: true, x, y, keys: [{ s: 1, o: 0.75 }, { s: 0.25, o: 0 }], dur: 240 })
+            : tcls && !busy(FX_MAX / 2) ? (x, y) => part(x + rnd(-4, 4), y + rnd(-4, 4), 'trail ' + tcls, [{ s: 1, o: 0.9 }, { y: fall, s: 0.3, o: 0 }], 420) : undefined,
+          trailMs: lightTrail ? 16 : undefined,
           done: i === n - 1 ? land : undefined,
         });
         continue;
@@ -388,12 +393,67 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   let lastShake = 0;
 
   /** 屏幕震动（大伤害 / 大型伙伴冲锋），有冷却避免一直抖 */
-  function shake() {
+  function shake(power = 1) {
     if (reduced || speed >= 4) return;
     const now = performance.now();
-    if (now - lastShake < 400) return;
+    if (now - lastShake < 400 && power <= 1) return;
     lastShake = now;
-    el.animate([{ transform: 'translate(0,0)' }, { transform: 'translate(-4px,2px)' }, { transform: 'translate(4px,-2px)' }, { transform: 'translate(-2px,1px)' }, { transform: 'translate(0,0)' }], { duration: 260 });
+    const k = power;
+    el.animate([{ transform: 'translate(0,0)' }, { transform: `translate(${-4 * k}px,${2 * k}px)` }, { transform: `translate(${4 * k}px,${-2 * k}px)` }, { transform: `translate(${-3 * k}px,${-1 * k}px)` }, { transform: `translate(${2 * k}px,${1 * k}px)` }, { transform: 'translate(0,0)' }], { duration: 220 + 80 * k });
+  }
+
+  /** 色差：受重击时画面红蓝错开一下（只在很短时间里加滤镜） */
+  let lastChroma = 0;
+  function chroma(targets: HTMLElement[], px = 3, ms = 180) {
+    const now = performance.now();
+    if (reduced || speed >= 4 || now - lastChroma < 400) return;
+    lastChroma = now;
+    for (const t of targets) {
+      t.style.setProperty('--ca', px + 'px');
+      t.classList.add('chroma');
+      setTimeout(() => t.classList.remove('chroma'), ms);
+    }
+  }
+
+  /** 全屏大招：压暗 → 放射光芒 + 两道冲击波 + 爆发粒子 → 白闪、重震、色差（真实时间限频） */
+  let lastUlt = -1e9;
+  function ultimate(target: Element, side: Side, color: number) {
+    const now = performance.now();
+    if (reduced || speed >= 4 || now - lastUlt < 2500) return false;
+    lastUlt = now;
+    const p = rel(target);
+    const dim = document.createElement('div');
+    dim.className = 'ult-dim';
+    el.appendChild(dim);
+    dim.animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.55 }, { opacity: 0 }], { duration: 900, easing: 'ease-out' }).onfinish = () => dim.remove();
+    if (gl.ready) {
+      gl.emit({ tex: 'rays', tint: color, w: 300, add: true, x: p.x, y: p.y, keys: [{ s: 0.3, r: 0, o: 0 }, { s: 1.15, r: 35, o: 0.95, at: 0.25 }, { s: 1.7, r: 90, o: 0 }], dur: 950, ease: 'linear' });
+      for (let i = 0; i < 2; i++) gl.emit({ tex: 'shock', tint: i ? 0xffffff : color, w: 120, add: true, x: p.x, y: p.y, keys: [{ s: 0.2, o: 1 }, { s: 3.4 - i * 0.8, o: 0 }], dur: 620, delay: 90 + i * 140 });
+      gl.emit({ tex: 'flare', tint: 0xffffff, w: 420, add: true, x: p.x, y: p.y, keys: [{ sx: 0.2, sy: 1.4, o: 1 }, { sx: 1.2, sy: 0.5, o: 0 }], dur: 420, delay: 90 });
+    }
+    setTimeout(() => {
+      pburst(target, 'explode', 46);
+      if (!gl.flash(0xfff4dc, 0.32, 200)) flash('rgba(255,245,220,.7)');
+      shake(2.4);
+      chroma([el], 5, 220);
+    }, 110);
+    hitStop(200);
+    audio.play('explode');
+    void side;
+    return true;
+  }
+
+  /** 特写的速度线：横穿立绘那一条 */
+  function speedLines(side: Side) {
+    if (!gl.ready) return;
+    const { w, h } = gl.size;
+    const dir = side === 0 ? -1 : 1;
+    for (let i = 0; i < 22; i++) {
+      const y = h * (0.37 + Math.random() * 0.26);
+      const len = 140 + Math.random() * 160;
+      const x0 = dir > 0 ? -len : w + len;
+      gl.emit({ tex: 'ray', tint: side === 0 ? 0xffe7a0 : 0xffb8a8, w: len, add: true, x: x0, y, keys: [{ o: 0.9 }, { x: dir * (w + len * 2), o: 0.6 }], dur: 260 + Math.random() * 220, delay: Math.random() * 380, ease: 'linear' });
+    }
   }
 
   /** 高光时刻：伙伴全身像横扫过战场（T3 激活 / 暴击 / 引爆），每 3 秒最多一次 */
@@ -409,6 +469,9 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     d.innerHTML = `<img src="${src}" alt="" draggable="false"><b>${label}</b>`;
     sweepLayer.appendChild(d);
     const dir = side === 0 ? -1 : 1;
+    // 出手特写：速度线 + 立绘推近
+    speedLines(side);
+    d.querySelector('img')?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.18)' }], { duration: speed >= 4 ? 700 : 900, easing: 'ease-out' });
     d.animate(
       [
         { transform: `translateX(${dir * 110}%) skewX(-8deg)`, opacity: 0 },
@@ -527,6 +590,11 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
           part(x, y, 'slash' + (kind === 'crit' ? ' crit' : ''), [{ r: ang, sx: 0, sy: 1 }, { r: ang, sx: 1.1, sy: 1, at: 0.35 }, { r: ang, sx: 1.3, sy: 1, o: 0 }], 360, i * 50);
         }
         spray(kind === 'crit' ? 16 : 8, 'spark' + (kind === 'crit' ? ' gold' : ''), [24, kind === 'crit' ? 70 : 44], [0.6, 1.2], 420);
+        // 命中光斑：横向的镜头光 + 一团柔光
+        if (gl.ready) {
+          gl.emit({ tex: 'flare', tint: kind === 'crit' ? 0xffd060 : 0xfff0c8, w: kind === 'crit' ? 150 : 90, add: true, x, y, keys: [{ sx: 0.3, sy: 1, o: 1 }, { sx: 1.3, sy: 0.6, o: 0 }], dur: 260 });
+          gl.emit({ tex: 'glow', tint: kind === 'crit' ? 0xffb000 : 0xffe0a0, w: kind === 'crit' ? 90 : 60, add: true, x, y, keys: [{ s: 0.4, o: 0.8 }, { s: 1.2, o: 0 }], dur: 280 });
+        }
         if (kind === 'crit') { ring('ring gold', 2.8, 480); flash('rgba(255,236,170,.9)'); shake(); }
         break;
       }
@@ -685,7 +753,9 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
             floatText(target, txt, cls);
             pulse(bars[ev.side] as HTMLElement, 'hit');
             pulse(target as HTMLElement, big || ev.crit ? 'hurt big' : 'hurt');
-            if (big) shake();
+            const huge = ev.amount >= b.heroes[ev.side].maxHp * 0.15;
+            if (huge) ultimate(target, ev.side, ev.crit ? 0xffc040 : 0xffe0b0);
+            if (big) { shake(1.3); chroma([bars[ev.side] as HTMLElement]); }
             if (ev.crit) { pburst(target, 'gold', 22); critFlash((1 - ev.side) as Side); }
             if (ev.crit || ev.amount >= b.heroes[ev.side].maxHp * 0.12) hitStop(ev.amount >= b.heroes[ev.side].maxHp * 0.2 ? 150 : 90);
           });
@@ -693,7 +763,10 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
           floatText(target, txt, cls);
           if (ev.amount > 0) pulse(target as HTMLElement, ev.kind === 'poison' ? 'hurt poison' : ev.kind === 'burn' ? 'hurt burn' : 'hurt');
           if (ev.kind === 'attack') audio.play('hit');
-          if (ev.kind === 'detonate') { impact(target, 'detonate'); audio.play('explode'); pburst(target, 'explode', 40); hitStop(120); }
+          if (ev.kind === 'detonate') {
+            if (!(ev.amount >= b.heroes[ev.side].maxHp * 0.1 && ultimate(target, ev.side, 0xff7a30))) { audio.play('explode'); hitStop(120); }
+            impact(target, 'detonate'); pburst(target, 'explode', 40);
+          }
           else if (big && (ev.kind === 'poison' || ev.kind === 'burn')) { impact(target, ev.kind); pburst(target, ev.kind === 'burn' ? 'fire' : 'poison', 18); }
         }
         break;
@@ -1002,8 +1075,19 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     const ov = document.createElement('div');
     ov.className = 'boss-intro';
     ov.innerHTML = `<div class="bi-band"></div><div class="bi-ava">${avatarHTML(o.enemy.art, o.enemy.icon, '', o.enemy.img)}</div><div class="bi-name"><small>首领登场</small><b>${esc(o.enemy.name)}</b>${(o.enemy.traits ?? []).length ? `<span class="bi-traits">${traitChipsHTML(o.enemy.traits)}</span>` : ''}</div>`;
+    ov.insertAdjacentHTML('afterbegin', '<i class="bi-bar top"></i><i class="bi-bar bot"></i>');
     el.appendChild(ov);
     audio.play('explode');
+    // 镜头：推近首领一侧，我方一侧压暗；余烬从下往上飘
+    const cam: Keyframe[] = [{ transform: 'none', filter: 'none' }, { transform: 'scale(1.07)', filter: 'brightness(1.25) saturate(1.2)', offset: 0.3 }, { transform: 'scale(1.07)', filter: 'brightness(1.15)', offset: 0.8 }, { transform: 'none', filter: 'none' }];
+    for (const x of [bars[1], grids[1]]) x.animate(cam, { duration: 2000, easing: 'ease-in-out' });
+    for (const x of [bars[0], grids[0]]) x.animate([{ opacity: 1 }, { opacity: 0.35, offset: 0.2 }, { opacity: 0.35, offset: 0.8 }, { opacity: 1 }], { duration: 2000 });
+    setTimeout(() => {
+      if (!gl.ready) return;
+      const { w, h } = gl.size;
+      for (let i = 0; i < 46; i++) gl.emit({ tex: 'spark', tint: [0xff9a40, 0xffd27a, 0xff5a2a][i % 3], w: 10 + Math.random() * 10, add: true, x: Math.random() * w, y: h * (0.7 + Math.random() * 0.3), keys: [{ o: 0 }, { y: -h * 0.2, x: rnd(-20, 20), o: 1, at: 0.3 }, { y: -h * (0.45 + Math.random() * 0.3), x: rnd(-40, 40), s: 0.4, o: 0 }], dur: 1500 + Math.random() * 500, delay: Math.random() * 700, ease: 'linear' });
+      gl.emit({ tex: 'flare', tint: 0xffb070, w: w * 1.4, add: true, x: w / 2, y: h * 0.25, keys: [{ sx: 0.2, o: 0 }, { sx: 1, o: 0.9, at: 0.3 }, { sx: 1.2, o: 0 }], dur: 1200 });
+    }, 120);
     setTimeout(() => ov.classList.add('out'), 1700);
     setTimeout(() => ov.remove(), 2100);
   }

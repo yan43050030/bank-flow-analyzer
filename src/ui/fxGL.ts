@@ -8,7 +8,8 @@ export interface FxKey { x?: number; y?: number; s?: number; sx?: number; sy?: n
 
 export type FxTex =
   | 'spark' | 'ring' | 'ringFat' | 'slash' | 'shard' | 'flame' | 'bubble' | 'plus' | 'vortex' | 'streak' | 'dome' | 'glow'
-  | 'bolt' | 'fireball' | 'venom' | 'icebolt' | 'orb' | 'wind' | 'drip' | 'diamond' | 'line';
+  | 'bolt' | 'fireball' | 'venom' | 'icebolt' | 'orb' | 'wind' | 'drip' | 'diamond' | 'line'
+  | 'ray' | 'rays' | 'shock' | 'flare';
 
 export interface FxSpec {
   tex: FxTex;
@@ -25,8 +26,9 @@ export interface FxSpec {
   ease?: 'out' | 'flight' | 'linear';
   /** 贴图基准大小（CSS 像素宽，高按比例） */
   w?: number;
-  /** 拖尾：飞行途中每隔 34ms 在当前位置生成一颗粒子 */
+  /** 拖尾：飞行途中每隔 trailMs（默认 34ms）在当前位置生成一颗粒子 */
   trail?: (x: number, y: number) => void;
+  trailMs?: number;
   done?: () => void;
 }
 
@@ -130,6 +132,22 @@ const TEX: Record<FxTex, [number, number, (c: CanvasRenderingContext2D, w: numbe
     c.strokeStyle = 'rgba(200,160,255,.85)'; c.lineWidth = 2.5; c.setLineDash([2, 4]); c.beginPath(); c.arc(w / 2, w / 2, 14, Math.PI * 1.2, Math.PI * 2.8); c.stroke();
   }],
   wind: [36, 12, (c, w, h) => { const g = c.createLinearGradient(0, 0, w, 0); g.addColorStop(0, 'rgba(255,224,102,0)'); g.addColorStop(0.5, 'rgba(255,224,102,.6)'); g.addColorStop(1, '#fffbe0'); c.fillStyle = g; c.beginPath(); c.ellipse(w / 2, h / 2, w / 2, h / 2 - 1, 0, 0, Math.PI * 2); c.fill(); }],
+  // 速度线：细长、两头透明
+  ray: [160, 4, (c, w, h) => { const g = c.createLinearGradient(0, 0, w, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.7, 'rgba(255,255,255,.9)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, h / 2 - 1, w, 2); }],
+  // 放射光芒：大招时在目标处旋转
+  rays: [160, 160, (c, w) => {
+    const n = 14, r = w / 2;
+    c.translate(r, r);
+    for (let i = 0; i < n; i++) {
+      c.rotate((Math.PI * 2) / n);
+      const g = c.createLinearGradient(0, 0, r, 0); g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = g; c.beginPath(); c.moveTo(0, 0); c.lineTo(r, -r * (i % 2 ? 0.05 : 0.09)); c.lineTo(r, r * (i % 2 ? 0.05 : 0.09)); c.closePath(); c.fill();
+    }
+  }],
+  // 冲击波：内侧透明、外缘亮的粗环
+  shock: [120, 120, (c, w) => { c.fillStyle = radial(c, w / 2, w / 2, w / 2, [[0, 'rgba(255,255,255,0)'], [0.72, 'rgba(255,255,255,.05)'], [0.9, 'rgba(255,255,255,.85)'], [1, 'rgba(255,255,255,0)']]); c.fillRect(0, 0, w, w); }],
+  // 镜头光斑：横向拉长的光
+  flare: [120, 24, (c, w, h) => { c.fillStyle = radial(c, w / 2, h / 2, w / 2, [[0, 'rgba(255,255,255,1)'], [0.15, 'rgba(255,255,255,.55)'], [1, 'rgba(255,255,255,0)']]); c.save(); c.scale(1, h / w); c.fillRect(0, 0, w, w); c.restore(); }],
   line: [14, 3, (c, w, h) => { const g = c.createLinearGradient(0, 0, w, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, '#fff'); c.fillStyle = g; c.fillRect(0, 0, w, h); }],
 };
 
@@ -209,6 +227,9 @@ export class FxGL {
     }
   }
 
+  /** 画布大小（CSS 像素） */
+  get size() { return this.app ? { w: this.app.screen.width, h: this.app.screen.height } : { w: 0, h: 0 }; }
+
   /** 当前在画的特效数量 */
   get count() { return this.live.length; }
 
@@ -272,7 +293,7 @@ export class FxGL {
       sp.scale.set(lerp(a.sx, b.sx), lerp(a.sy, b.sy));
       sp.angle = lerp(a.r, b.r);
       sp.alpha = lerp(a.o, b.o);
-      if (f.spec.trail && now - f.trailAt >= 34) { f.trailAt = now; f.spec.trail(x, y); }
+      if (f.spec.trail && now - f.trailAt >= (f.spec.trailMs ?? 34)) { f.trailAt = now; f.spec.trail(x, y); }
     }
     if (this.flashSp?.visible && this.app) {
       const p = (now - this.flashT0) / this.flashDur;
