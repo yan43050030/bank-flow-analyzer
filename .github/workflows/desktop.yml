@@ -1,0 +1,79 @@
+name: 打包电脑版
+
+# 手动点 Run workflow 打包 Windows / macOS / Linux 电脑版，发布到 Releases（pc-v版本号）
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: 准备电脑版工程
+        shell: bash
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          rm -f dist/ota-manifest.json
+          cp -r dist desktop/game
+          cp resources/icon.png desktop/icon.png
+          cd desktop
+          node -e "const f='package.json',p=require('./'+f);p.version='$VER';require('fs').writeFileSync(f,JSON.stringify(p,null,2))"
+          npm i -D --no-audit --no-fund electron@33.2.1 electron-builder@25.1.8
+      - name: 打包
+        working-directory: desktop
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pc-${{ matrix.os }}
+          path: |
+            desktop/out/*.exe
+            desktop/out/*.zip
+            desktop/out/*.dmg
+            desktop/out/*.AppImage
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: 发布到 Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          TAG="pc-v$VER"
+          ls -la out
+          gh release delete "$TAG" --cleanup-tag -y || true
+          gh release create "$TAG" out/* --target "$GITHUB_SHA" \
+            --title "荒灯棋匣 电脑版 v$VER" \
+            --notes "电脑版（提交 ${GITHUB_SHA::7}）。网页版照常在 web-v 发布里。
+
+          **Windows**：下载 \`hdqx-pc-$VER-win-x64.exe\` 安装（免安装版是同名 .zip，解压后运行 荒灯棋匣.exe）。第一次运行如果出现「Windows 已保护你的电脑」，点「更多信息 → 仍要运行」。
+          **macOS**：下载 .dmg，把荒灯棋匣拖进「应用程序」。第一次打开要在「应用程序」里**右键 → 打开**（没有苹果签名）；如果提示“已损坏”，在终端运行 \`xattr -cr /Applications/荒灯棋匣.app\`。
+          **Linux**：下载 .AppImage，加上可执行权限后运行。
+
+          存档保存在本机，装新版本直接覆盖安装，存档不会丢。启动时会自动检查有没有新版本。按 F11 全屏。"
+          # 只保留最近 2 个电脑版发布
+          gh release list --limit 100 --json tagName --jq '.[].tagName' | grep '^pc-v' | sort -V -r | tail -n +3 | while read t; do
+            gh release delete "$t" --cleanup-tag -y || true
+          done

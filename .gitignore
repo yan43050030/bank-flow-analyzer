@@ -4,3 +4,8 @@ android/
 *.log
 .DS_Store
 __pycache__/
+desktop/game/
+desktop/out/
+desktop/node_modules/
+desktop/package-lock.json
+desktop/icon.png

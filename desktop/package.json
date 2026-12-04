@@ -1,0 +1,19 @@
+{
+  "name": "hdqx-desktop",
+  "productName": "荒灯棋匣",
+  "version": "0.0.0",
+  "description": "荒灯棋匣 电脑版",
+  "author": "荒灯棋匣",
+  "main": "main.cjs",
+  "build": {
+    "appId": "com.hdqx.game",
+    "productName": "荒灯棋匣",
+    "artifactName": "hdqx-pc-${version}-${os}-${arch}.${ext}",
+    "files": ["main.cjs", "icon.png", "game/**/*"],
+    "directories": { "output": "out" },
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "zip", "arch": ["x64"] }], "icon": "icon.png" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "shortcutName": "荒灯棋匣" },
+    "mac": { "target": [{ "target": "dmg", "arch": ["universal"] }], "icon": "icon.png", "category": "public.app-category.games", "identity": null },
+    "linux": { "target": ["AppImage"], "icon": "icon.png", "category": "Game" }
+  }
+}

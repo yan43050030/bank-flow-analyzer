@@ -1,0 +1,78 @@
+name: 打包苹果 IPA（侧载）
+
+# 手动点 Run workflow：在 GitHub 的 Mac 上打一个未签名的 .ipa，用 Sideloadly / AltStore / 爱思助手等用自己的 Apple ID 签名安装
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: 生成 iOS 工程
+        run: |
+          npm i --no-save --no-audit --no-fund @capacitor/ios@7
+          npx cap add ios
+          npx cap sync ios
+      - name: 应用图标
+        continue-on-error: true
+        run: npx --yes @capacitor/assets@3.0.5 generate --ios --assetPath resources --iconBackgroundColor '#16121c' --splashBackgroundColor '#16121c'
+      - name: 竖屏、隐藏状态栏、版本号
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          CODE=$(echo "$VER" | awk -F. '{print $1*10000+$2*100+$3}')
+          echo "VER=$VER" >> $GITHUB_ENV
+          echo "CODE=$CODE" >> $GITHUB_ENV
+          P=ios/App/App/Info.plist
+          B=/usr/libexec/PlistBuddy
+          $B -c "Delete :UISupportedInterfaceOrientations" $P || true
+          $B -c "Add :UISupportedInterfaceOrientations array" $P
+          $B -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationPortrait" $P
+          $B -c "Delete :UISupportedInterfaceOrientations~ipad" $P || true
+          $B -c "Add :UISupportedInterfaceOrientations~ipad array" $P
+          $B -c "Add :UISupportedInterfaceOrientations~ipad:0 string UIInterfaceOrientationPortrait" $P
+          $B -c "Add :UIStatusBarHidden bool true" $P || $B -c "Set :UIStatusBarHidden true" $P
+          $B -c "Add :UIViewControllerBasedStatusBarAppearance bool false" $P || $B -c "Set :UIViewControllerBasedStatusBarAppearance false" $P
+          $B -c "Add :UIRequiresFullScreen bool true" $P || true
+      - name: 编译（不签名）
+        run: |
+          cd ios/App
+          if [ -d App.xcworkspace ]; then SRC="-workspace App.xcworkspace"; else SRC="-project App.xcodeproj"; fi
+          xcodebuild $SRC -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath ../../build MARKETING_VERSION=$VER CURRENT_PROJECT_VERSION=$CODE \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -20
+      - name: 打成 IPA
+        run: |
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          mkdir -p Payload && cp -R "$APP" Payload/
+          zip -qry "hdqx-ios-v$VER.ipa" Payload
+          ls -la *.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hdqx-ios-v${{ env.VER }}
+          path: hdqx-ios-v*.ipa
+      - name: 发布到 Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="ios-v$VER"
+          gh release delete "$TAG" --cleanup-tag -y || true
+          gh release create "$TAG" "hdqx-ios-v$VER.ipa" --target "$GITHUB_SHA" \
+            --title "荒灯棋匣 苹果版 v$VER（侧载）" \
+            --notes "未签名的 IPA（提交 ${GITHUB_SHA::7}），需要用自己的 Apple ID 签名安装：
+
+          1. 电脑上装 **Sideloadly**（Windows / Mac 都有），手机用数据线连电脑并信任。
+          2. 把 hdqx-ios-v$VER.ipa 拖进 Sideloadly，填 Apple ID，点 Start。
+          3. 手机「设置 → 通用 → VPN与设备管理」里信任你的 Apple ID；iOS 16 以上还要在「设置 → 隐私与安全性」打开**开发者模式**。
+
+          免费 Apple ID 签名 7 天有效，到期用 Sideloadly 重新签一次（存档不丢）；付费开发者账号一年有效。
+          游戏内容的更新照常在游戏菜单「检查更新」里联网下载，不用重新安装。"
