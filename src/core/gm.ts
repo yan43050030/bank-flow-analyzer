@@ -1,7 +1,8 @@
 // 灯灵：DeepSeek 在局内能做的事（调难度、定制伙伴、制作道具、提升品质、送伙伴 / 秘宝 / 金币）
 // 大模型只给出 JSON 指令，这里负责检查格式、真正改动存档。灯灵定位是"作弊器"：数值不设平衡上限，只防明显的坏数据。
 import type { Game } from './run';
-import type { PartnerDef, Placed, Star, Stat } from './types';
+import { TRAIT_KEYS, TRAIT_NAME, type PartnerDef, type Placed, type Star, type Stat, type UnitTraits } from './types';
+import { SKILL_MAP } from '../data/skills';
 import { isTimeKind, scaleAction } from './stats';
 import { EXTRA_DEFS, PARTNER_MAP, partnerDef, registerExtraDef } from '../data/partners';
 import { RELIC_MAP } from '../data/relics';
@@ -19,7 +20,9 @@ export type GmOp =
   | { op: 'relic'; id: string }
   | { op: 'gold'; amount: number }
   | { op: 'hero'; maxHp?: number; confidence?: number; exp?: number; cells?: number; stones?: number }
-  | { op: 'boost'; unit: number | 'all'; pct: number };
+  | { op: 'boost'; unit: number | 'all'; pct: number }
+  | ({ op: 'trait'; unit: number | 'all' } & UnitTraits)
+  | { op: 'skill'; id: string };
 
 export interface GmResult { ok: boolean; text: string }
 
@@ -190,6 +193,30 @@ export function applyGmOp(g: Game, op: GmOp): GmResult {
         if (!out.length) return { ok: false, text: '没有要改的主角数值' };
         gift(g, '主角 ' + out.join('、'));
         return { ok: true, text: out.join('；') };
+      }
+      case 'trait': {
+        const units = op.unit === 'all' ? [...s.board, ...s.bench] : [g.findUnit(Number(op.unit))?.unit].filter((u): u is NonNullable<typeof u> => !!u);
+        if (!units.length) return { ok: false, text: `加特性失败：找不到 #${op.unit}` };
+        const add: string[] = [];
+        for (const k of TRAIT_KEYS) {
+          const v = clamp((op as unknown as Record<string, unknown>)[k], 0, k === 'critDmg' ? 500 : 100);
+          if (!v) continue;
+          for (const u of units) { u.tr ??= {}; u.tr[k] = Math.min(k === 'critDmg' ? 500 : 100, (u.tr[k] ?? 0) + v); }
+          add.push(`${TRAIT_NAME[k]} +${v}${k === 'grievous' || k === 'lifesteal' || k.startsWith('res') || k === 'controlResist' || k.startsWith('crit') ? '%' : ''}`);
+        }
+        if (!add.length) return { ok: false, text: '没有要加的特性' };
+        gift(g, `特性 ${add.join('、')}`);
+        return { ok: true, text: `${op.unit === 'all' ? `全部 ${units.length} 个伙伴` : partnerDef(units[0].defId).name}：${add.join('、')}` };
+      }
+      case 'skill': {
+        const d = SKILL_MAP[op.id];
+        if (!d || d.hero) return { ok: false, text: `没有这个技能：${op.id}` };
+        const list = d.kind === 'active' ? (s.learnA ??= []) : (s.learnP ??= []);
+        if (list.includes(d.id)) return { ok: false, text: `已经学会「${d.name}」了` };
+        // 作弊器：栏位满了也直接学会（不挤掉原来的）
+        list.push(d.id);
+        gift(g, '技能 ' + d.name);
+        return { ok: true, text: `学会${d.kind === 'active' ? '主动' : '被动'}技能「${d.name}」` };
       }
       case 'boost': {
         const pct = clamp(op.pct, 1, 10000);

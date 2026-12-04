@@ -161,7 +161,12 @@ export interface Unit {
   xp?: number;
   /** ★3 进化分支（经典 / 故事） */
   evo?: import('./evolve').EvoId;
+  /** 额外特性（灯灵加的）：暴击、暴伤、重伤、吸血、抗毒 / 抗火 / 抗控，叠加在伙伴原有数值上 */
+  tr?: UnitTraits;
 }
+export interface UnitTraits { crit?: number; critDmg?: number; grievous?: number; lifesteal?: number; resPoison?: number; resBurn?: number; controlResist?: number }
+export const TRAIT_KEYS: (keyof UnitTraits)[] = ['crit', 'critDmg', 'grievous', 'lifesteal', 'resPoison', 'resBurn', 'controlResist'];
+export const TRAIT_NAME: Record<keyof UnitTraits, string> = { crit: '暴击率', critDmg: '暴击伤害', grievous: '重伤', lifesteal: '吸血', resPoison: '抗毒', resBurn: '抗火', controlResist: '抗控' };
 
 export interface Placed extends Unit {
   r: number; // 锚点（左上角）行

@@ -726,26 +726,32 @@ export class Game {
 
   // ───────── 技能商店 ─────────
   get hasSkillShop() {
-    return this.newFlow;
+    return this.newFlow || (this.isTower && !this.s.vs);
+  }
+  /** 技能商店换货的批次：经典 / 故事每段一批，高塔每 5 层一批 */
+  private get skillBatch() {
+    return this.isTower ? -1 - Math.floor((this.floor - 1) / 5) : this.s.segment;
   }
 
   skillPrice(id: string) {
     const d = SKILL_MAP[id];
     const base = d.kind === 'active' ? CONFIG.skills.activePrice : CONFIG.skills.passivePrice;
+    // 高塔：价格跟着楼层物价走（和商店一样）
+    if (this.isTower) return Math.round(base * CONFIG.skills.towerMul * this.towerInflation);
     return Math.round(base + CONFIG.skills.perSeg * (this.isStory ? this.s.segment * 0.6 : this.s.segment));
   }
 
   /** 本段技能商店的货：3 个（至少 1 主动、1 被动），已学会的不再出现 */
   skillOffers(): string[] {
     const s = this.s;
-    if (s.skillShop && s.skillShop.seg === s.segment) return s.skillShop.offers;
+    if (s.skillShop && s.skillShop.seg === this.skillBatch) return s.skillShop.offers;
     const known = new Set([...(s.learnA ?? []), ...(s.learnP ?? [])]);
     const pool = SHOP_SKILLS.filter((x) => !known.has(x.id));
     const rng = this.rng;
     const act = rng.shuffle(pool.filter((x) => x.kind === 'active'));
     const pas = rng.shuffle(pool.filter((x) => x.kind === 'passive'));
     const offers = [act[0], pas[0], rng.chance(0.5) ? act[1] : pas[1]].filter(Boolean).map((x) => x!.id);
-    s.skillShop = { seg: s.segment, offers, bought: [] };
+    s.skillShop = { seg: this.skillBatch, offers, bought: [] };
     return offers;
   }
 
@@ -2659,6 +2665,7 @@ export class Game {
 
   /** 合并永久成长：被合成掉的伙伴的成长加到保留者身上 */
   private absorbPerm(keep: Unit, gone: Unit) {
+    if (gone.tr) { keep.tr ??= {}; for (const [k, v] of Object.entries(gone.tr)) (keep.tr as Record<string, number>)[k] = Math.max((keep.tr as Record<string, number>)[k] ?? 0, v as number); }
     if (!gone.perm) return;
     keep.perm ??= {};
     for (const [k, v] of Object.entries(gone.perm)) keep.perm[k as Stat] = (keep.perm[k as Stat] ?? 0) + (v as number);

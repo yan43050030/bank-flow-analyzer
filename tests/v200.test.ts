@@ -64,3 +64,31 @@ describe('v2.0.1 高塔光环类数值随品质成长', () => {
     expect(res({ star: 1, qual: 0 })).toBe(10);
   });
 });
+
+describe('v2.0.2 灯灵特性与高塔技能', () => {
+  it('灯灵 trait：给伙伴加重伤和暴击，战斗里生效；skill：直接学会技能', async () => {
+    const { applyGmOp } = await import('../src/core/gm');
+    const { Battle } = await import('../src/core/battle');
+    const g = Game.newRun('keeper', 5);
+    g.s.board.push({ uid: 901, defId: 'smith_apprentice', star: 1, r: 0, c: 0 } as any);
+    expect(applyGmOp(g, { op: 'trait', unit: 901, grievous: 40, crit: 50 } as any).ok).toBe(true);
+    const u = g.s.board.find((x) => x.uid === 901)!;
+    expect(u.tr).toEqual({ crit: 50, grievous: 40 });
+    const b = new Battle({ name: 't', icon: 'x', maxHp: 2000, board: [u], effects: [], relicIds: [] } as any, { name: 'f', icon: 'x', maxHp: 2000, board: [], effects: [], relicIds: [] } as any, 1);
+    const st = b.units[0][0];
+    expect(st.def.grievous).toBe(40);
+    expect(st.def.crit).toBe(50);
+    expect(applyGmOp(g, { op: 'skill', id: 'nope' } as any).ok).toBe(false);
+  });
+  it('高塔有技能商店，每 5 层换一批，价格随楼层上涨', () => {
+    const g = Game.newRun('keeper', 9, { mode: 'tower', tower: { gear: [], talents: {}, mastery: {}, startFloor: 1, cycle: 0, trial: false } });
+    expect(g.isTower).toBe(true);
+    expect(g.hasSkillShop).toBe(true);
+    const a = g.skillOffers();
+    expect(a.length).toBeGreaterThan(0);
+    const p1 = g.skillPrice(a[0]);
+    g.s.segment = 3; expect(g.skillOffers()).toEqual(a);
+    g.s.segment = 5; expect(g.skillOffers()).not.toBe(a);
+    g.s.segment = 29; expect(g.skillPrice(a[0])).toBeGreaterThan(p1);
+  });
+});

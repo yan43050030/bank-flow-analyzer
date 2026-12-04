@@ -336,7 +336,9 @@ export class Battle {
 
   private makeUnit(p: Placed, side: Side, adj: Record<Dir, number[]>): UnitState {
       const fx = this.heroes[side].fx;
-      const def = partnerDef(p.defId);
+      const def0 = partnerDef(p.defId);
+      // 灯灵加的特性：叠加到伙伴原有的暴击 / 重伤 / 吸血 / 抗性上
+      const def = p.tr ? { ...def0, ...Object.fromEntries(Object.entries(p.tr).map(([k, v]) => [k, ((def0 as unknown as Record<string, number>)[k] ?? 0) + (v as number)])) } : def0;
       const racePct: Partial<Record<Race, number>> = { dragon: fx.dragonPct, plant: fx.plantPct, spirit: fx.spiritPct, mech: fx.mechPct, beast: fx.beastPct };
       const affPower = (p.affixes ?? []).filter((a) => a.k === 'power').reduce((n, a) => n + a.v, 0) + unitLevelPct(p.lv) + QUALITY_POWER[p.qual ?? 0];
       const extra = (def.cd === undefined ? fx.triggerPct ?? 0 : 0) + (def.size === 'l' ? fx.bigValuePct ?? 0 : 0) + (racePct[def.race] ?? 0) + (fx.allPct ?? 0) + affPower;

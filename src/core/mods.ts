@@ -46,6 +46,7 @@ export function sanitizePartner(p: PartnerDef): PartnerDef | null {
   else delete q.cd;
   if (q.price !== undefined) q.price = num(q.price, 1, 30, 5);
   if (q.crit !== undefined) q.crit = num(q.crit, 0, 100, 0);
+  for (const k of ['critDmg', 'grievous', 'lifesteal', 'resPoison', 'resBurn', 'controlResist'] as const) if (q[k] !== undefined) (q as unknown as Record<string, number>)[k] = num(q[k], 0, k === 'critDmg' ? 500 : 100, 0);
   if (q.durability !== undefined) q.durability = num(q.durability, 1, 50, 5);
   if (q.flavor) q.flavor = String(q.flavor).slice(0, 200);
   // 触发效果：只保留认得的字段（AI 设计的伙伴也能安全使用）

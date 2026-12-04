@@ -1,3 +1,4 @@
+import { TRAIT_NAME } from '../core/types';
 import { BOOKS, CHAPTERS, CHAPTERS2, SEGMENTS_PER_CHAPTER, bookOf, bossImg, type StoryLine } from '../data/story';
 import type { AiStory } from '../core/aiStory';
 import { BARKS, speakerOf, voiceKey, type BarkKind } from '../data/barks';
@@ -750,7 +751,7 @@ export class App {
       ${this.towerBossPanel()}
       <p class="th-note">胜利：上楼、三选一秘宝、伙伴经验 +${T.xpBoss + fl * 2}；失败：信心 -1，回到本层继续练</p>
       ${(s.xpPool ?? 0) > 0 ? `<p class="th-note">经验池 <b>${s.xpPool}</b> 点：每场战斗最多 ${T.poolPerFight} 点分给阵上等级最低的伙伴</p>` : ''}
-      <div class="th-grid">${acts.map(card).join('')}</div>
+      <div class="th-grid">${acts.map(card).join('')}${g.hasSkillShop ? `<button class="th-card n-skill" data-act="open-skills"><span class="th-ic">${IMAGES.node_skill ? artOrIcon('node_skill', '', 'node-ic') : '<span class="poi-emoji">📜</span>'}</span><b>技能</b><small>${(s.learnA?.length ?? 0) + (s.learnP?.length ?? 0) ? `已学 ${(s.learnA?.length ?? 0) + (s.learnP?.length ?? 0)} 个 · ` : ''}每 5 层换一批：1 个主动、2 个被动</small></button>` : ''}</div>
     </div>`;
   }
 
@@ -843,7 +844,7 @@ export class App {
         const list = d.kind === 'active' ? s.learnA ?? [] : s.learnP ?? [];
         shop = `<h4>学「${esc(d.name)}」要替换哪一个？（被替换的技能会忘掉）</h4>${list.map((id) => card(id, `<button class="btn sm warn" data-act="buy-skill" data-id="${replaceFor}" data-replace="${id}">替换</button>`)).join('')}<button class="btn wide" data-act="open-skills">算了</button>`;
       } else {
-        shop = `<h4>📜 技能商店 <small class="muted">每段换一批 · 主动最多学 1 个，被动最多 2 个</small></h4>${offers.map((id) => {
+        shop = `<h4>📜 技能商店 <small class="muted">${g.isTower ? "每 5 层换一批" : "每段换一批"} · 主动最多学 1 个，被动最多 2 个</small></h4>${offers.map((id) => {
           const sold = bought.includes(id);
           const price = g.skillPrice(id);
           return card(id, sold ? '<span class="skc-sold">已学</span>' : `<button class="btn sm pri" data-act="buy-skill" data-id="${id}"${s.gold < price ? ' disabled' : ''}>${price} 金</button>`);
@@ -1241,7 +1242,8 @@ export class App {
       ${(g.s.gearBag ?? []).length ? `<button class="btn sm pri" data-act="gear-pick" data-uid="${uid}">从背包装备</button>` : '<small class="muted">背包里没有器物</small>'}
       ${partnerDef(u.defId).cd === undefined ? '<small class="muted">（触发型伙伴：「每次激活」类器物只在被触发时生效）</small>' : ''}</div>` : '';
     const evoLine = u.evo && !g.isTower ? `<div class="evo-line"><span>${EVOS[u.evo].icon}</span><b>进化 · ${EVOS[u.evo].name}</b><small>${EVOS[u.evo].desc}</small></div>` : '';
-    const ench = evoLine + affixLinesHTML(u) + enchantLinesHTML(u, u.star) + gearSec + this.livePreviewHTML(uid, f.where === 'board');
+    const trLine = u.tr ? `<div class="evo-line"><span>🏮</span><b>灯灵特性</b><small>${Object.entries(u.tr).map(([k, v]) => `${TRAIT_NAME[k as keyof typeof TRAIT_NAME]} +${v}${k === 'critDmg' || k === 'crit' || k === 'grievous' || k === 'lifesteal' ? '%' : ''}`).join('、')}</small></div>` : '';
+    const ench = evoLine + trLine + affixLinesHTML(u) + enchantLinesHTML(u, u.star) + gearSec + this.livePreviewHTML(uid, f.where === 'board');
     const actions = `<div class="info-btns">
       ${f.where === 'board' ? `<button class="btn" data-act="to-bench" data-uid="${uid}">放回仓库</button>` : `<button class="btn" data-act="auto-place" data-uid="${uid}">上阵</button>`}
       <button class="btn warn" data-act="sell" data-uid="${uid}">出售 +${sellPrice(u)} 金</button>
