@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Battle } from '../src/core/battle';
+import { Battle, CRIT_CAP_ATTACK, CRIT_CAP_OTHER } from '../src/core/battle';
 import type { Loadout, Placed, RelicEffect } from '../src/core/types';
 import { buildAdjacency, canPlace, cellsAt, unlockedSet } from '../src/core/grid';
 import { partnerDef } from '../src/data/partners';
@@ -177,7 +177,8 @@ describe('战斗规则', () => {
   });
 
   it('暴击让剧毒、护甲等所有数值翻倍', () => {
-    const b = new Battle(lo([{ uid: 1, defId: 't_crit', star: 1, r: 1, c: 1 }]), empty, 1);
+    // 非攻击伙伴暴击率上限 40%，用命运罗盘（每次必暴）来测翻倍
+    const b = new Battle(lo([{ uid: 1, defId: 't_crit', star: 1, r: 1, c: 1 }], [{ critEvery: 1 }]), empty, 1);
     for (let i = 0; i < 100; i++) b.step();
     expect(b.heroes[1].poison).toBe(4);
     expect(b.heroes[0].shield).toBe(10);
@@ -689,9 +690,14 @@ describe('开局祝福', () => {
       const b = new Battle(lo([{ uid: 1, defId: 't_burncrit', star: 1, r: 0, c: 0 }]), empty, 1);
       while (b.t < 5.01) b.step();
       expect((b.events.find((e) => e.type === 'apply' && e.kind === 'burn') as { amount?: number } | undefined)?.amount).toBe(6);
-      const c = new Battle(lo([{ uid: 1, defId: 't_crit', star: 1, r: 0, c: 0 }]), empty, 1);
+      const c = new Battle(lo([{ uid: 1, defId: 't_crit', star: 1, r: 0, c: 0 }], [{ critEvery: 1 }]), empty, 1);
       while (c.t < 5.01) c.step();
       expect((c.events.find((e) => e.type === 'apply' && e.kind === 'poison') as { amount?: number } | undefined)?.amount).toBe(4);
+    });
+    it('暴击率上限：攻击伙伴 75%，其他 40%', () => {
+      const b = new Battle(lo([{ uid: 1, defId: 't_crit', star: 1, r: 0, c: 0 }, { uid: 2, defId: 't_atk', star: 1, r: 0, c: 2 }]), empty, 1);
+      expect(b.critCapOf(b.unitByUid(0, 1)!)).toBe(CRIT_CAP_OTHER);
+      expect(b.critCapOf(b.unitByUid(0, 2)!)).toBe(CRIT_CAP_ATTACK);
     });
     it('恢复每跳减 1 层剧毒', () => {
       const b = new Battle(lo([{ uid: 1, defId: 't_regen', star: 1, r: 0, c: 0 }]), empty, 1);

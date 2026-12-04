@@ -85,6 +85,9 @@ function mergeEffects(list: RelicEffect[]): RelicEffect {
 export const MIN_GAP = 0.8;
 /** 控制递减：同一伙伴第 N 次被冰冻 / 减速的时长倍率 */
 export const CONTROL_DR = [1, 0.75, 0.5, 0.25];
+/** 暴击率上限 %：攻击类 / 其他 */
+export const CRIT_CAP_ATTACK = 75;
+export const CRIT_CAP_OTHER = 40;
 /** 抗性（抗毒 / 抗火 / 抗控）总上限 % */
 export const RES_CAP = 60;
 /** 体型基础抗控 % */
@@ -571,11 +574,16 @@ export class Battle {
     this.checkDurability(u);
   }
 
+  /** 暴击率上限：带直接攻击的伙伴 75%，其他（剧毒、护甲、治疗…）40%。命运刻盘的必暴不受限 */
+  critCapOf(u: UnitState) {
+    return u.actions.some((a) => a.kind === 'attack' || a.kind === 'shieldBash') ? CRIT_CAP_ATTACK : CRIT_CAP_OTHER;
+  }
+
   /** 执行一次激活：先掷暴击，暴击时本次所有数值效果翻倍（攻击按暴击伤害计算） */
   private castActions(u: UnitState, actions: Action[], via?: 'chain' | 'recast') {
     u.activations++;
     this.emit({ t: this.t, type: 'activate', side: u.side, uid: u.uid, ...(via ? { via } : {}), ...(via === 'chain' && this.linkSrc !== undefined && this.linkSrc !== u.uid ? { src: this.linkSrc } : {}) });
-    const critChance = (u.bonus.crit ?? 0) + (this.heroes[u.side].fx.critPlus ?? 0);
+    const critChance = Math.min(this.critCapOf(u), (u.bonus.crit ?? 0) + (this.heroes[u.side].fx.critPlus ?? 0));
     const every = this.heroes[u.side].fx.critEvery;
     const forced = !!every && u.activations % every === 0 && actions.some((a) => !isTimeKind(a.kind));
     const crit = forced || (critChance > 0 && actions.some((a) => !isTimeKind(a.kind)) && this.rng.next() * 100 < critChance);
