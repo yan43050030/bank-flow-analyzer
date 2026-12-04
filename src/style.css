@@ -2734,3 +2734,13 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .stage .shop .mcards.plain .mc-stats .t-stats { flex-wrap: nowrap; align-items: center; height: 15px; overflow: hidden; flex-direction: row !important; }
 .stage .shop .mcards.plain .mc-stats .t-stats > :nth-child(n+2) { display: none; }
 .stage .shop .mcards.plain .mc-stats > .chip-st:nth-of-type(n+2) { display: none; }
+
+/* v1.17：商店 / 特殊商人卡片——4 列竖卡，行高一致；图片上什么都不盖，下面一行只放名字和价格（其他信息点开看） */
+.stage .shop .mcards.plain { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; grid-template-rows: none !important; grid-auto-rows: minmax(0, 1fr) !important; gap: 5px; max-height: none; }
+.stage .shop .mcards.plain .mcard { grid-template-columns: minmax(0, 1fr) auto !important; grid-template-rows: minmax(0, 1fr) 18px !important; padding: 0; overflow: hidden; }
+.stage .shop .mcards.plain .mc-art { grid-column: 1 / -1 !important; grid-row: 1 !important; border-radius: 8px 8px 0 0; }
+.stage .shop .mcards.plain .mc-art .pimg, .stage .shop .mcards.plain .mc-art img { object-fit: cover; object-position: center 20%; }
+.stage .shop .mcards.plain .mc-name { grid-column: 1 !important; grid-row: 2 !important; max-width: none; padding: 0 1px 0 4px; font-size: 10.5px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: rgba(10, 6, 16, .82); }
+.stage .shop .mcards.plain .mc-price { grid-column: 2 !important; grid-row: 2 !important; margin: 0; padding: 0 4px 0 1px; font-size: 10.5px; line-height: 18px; background: rgba(10, 6, 16, .82); }
+.stage .shop .mcards.plain .mc-stats, .stage .shop .mcards.plain .mc-tags, .stage .shop .mcards.plain .mcard:not(:has(.mc-stats)) .mc-tags { display: none !important; }
+.stage .shop .mcards.plain .mc-name .pc-star { font-size: 8px; }

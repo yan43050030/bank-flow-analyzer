@@ -1,5 +1,5 @@
 // 模组：玩家自己新增 / 修改的伙伴和秘宝，保存在本机，启动时套用（数值调整之前）
-import { PARTNERS, PARTNER_MAP, SHOP_PARTNERS } from '../data/partners';
+import { LEGENDS, PARTNERS, PARTNER_MAP, SHOP_PARTNERS } from '../data/partners';
 import { RELICS, RELIC_MAP } from '../data/relics';
 import { IMAGES } from '../data/images';
 import type { PartnerDef, RelicDef } from './types';
@@ -94,7 +94,9 @@ export function applyMods(m: ModPack | null | undefined) {
   for (let i = RELICS.length - 1; i >= 0; i--) if (!ORIG_RELICS.has(RELICS[i].id)) RELICS.splice(i, 1);
   for (const p of PARTNERS) replaceObj(p, clone(ORIG_PARTNERS.get(p.id)!));
   for (const r of RELICS) replaceObj(r, clone(ORIG_RELICS.get(r.id)!));
-  for (const k of Object.keys(PARTNER_MAP)) if (!ORIG_PARTNERS.has(k)) delete PARTNER_MAP[k];
+  // 传说伙伴不在 PARTNERS 里，别当成模组卡删掉（否则神秘商人一出现就报“未知伙伴”，整个界面卡住）
+  const legend = new Set(LEGENDS.map((p) => p.id));
+  for (const k of Object.keys(PARTNER_MAP)) if (!ORIG_PARTNERS.has(k) && !legend.has(k)) delete PARTNER_MAP[k];
   for (const k of Object.keys(RELIC_MAP)) if (!ORIG_RELICS.has(k)) delete RELIC_MAP[k];
   for (const k of Object.keys(modImages)) {
     if (modImages[k] === undefined) delete IMAGES[k];
