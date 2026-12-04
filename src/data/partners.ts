@@ -96,14 +96,14 @@ export const PARTNERS: PartnerDef[] = [
     flavor: '临走前总会把货款和一点好处留给身边的伙伴。',
   },
   {
-    id: 'toad', name: '毒囊蟾蜍', icon: '🐸', art: 'frog', race: 'beast', size: 's', orient: 'h', tier: 1, price: 4, cd: 8, crit: 20, styles: ['poison'],
+    id: 'toad', name: '毒囊蟾蜍', icon: '🐸', art: 'frog', race: 'beast', size: 's', orient: 'h', tier: 1, price: 4, cd: 8, crit: 25, styles: ['poison'],
     actions: [{ kind: 'poison', value: 3 }],
     flavor: '鼓起毒囊，吐出一大口绿色毒液。',
   },
   {
-    id: 'plague_beetle', name: '瘟疫圣甲虫', icon: '🪲', art: 'scarab-beetle', race: 'beast', size: 's', orient: 'h', tier: 3, cd: 4, crit: 20, styles: ['poison'],
+    id: 'plague_beetle', name: '瘟疫圣甲虫', icon: '🪲', art: 'scarab-beetle', race: 'beast', size: 's', orient: 'h', tier: 3, cd: 4, crit: 25, styles: ['poison'],
     actions: [{ kind: 'poison', value: 1 }],
-    triggers: [{ on: 'enemyHealed', actions: [{ kind: 'poison', value: 12 }] }],
+    triggers: [{ on: 'enemyHealed', actions: [{ kind: 'poison', value: 13 }] }],
     flavor: '敌人越想治好伤口，它散播的瘟疫就越凶。',
   },
   {
@@ -163,8 +163,8 @@ export const PARTNERS: PartnerDef[] = [
     flavor: '寒气先冻住目标，龙爪随后就到。',
   },
   {
-    id: 'jade_dragon', name: '翡翠毒龙', icon: '🐉', art: 'sea-dragon', race: 'dragon', size: 'm', orient: 'h', tier: 2, cd: 8, crit: 20, styles: ['poison'],
-    actions: [{ kind: 'poison', value: 5 }],
+    id: 'jade_dragon', name: '翡翠毒龙', icon: '🐉', art: 'sea-dragon', race: 'dragon', size: 'm', orient: 'h', tier: 2, cd: 8, crit: 25, styles: ['poison'],
+    actions: [{ kind: 'poison', value: 6 }],
     triggers: [{ on: 'battleStart', buffs: [{ stat: 'poison', amount: 1, target: 'self', perRace: 'dragon' }] }],
     flavor: '鳞片泛着绿光，龙群聚集时毒雾更浓。',
   },
@@ -257,14 +257,14 @@ export const PARTNERS: PartnerDef[] = [
 
   // ═════════ 植物 ═════════
   {
-    id: 'mushroom', name: '腐叶蘑菇', icon: '🍄', art: 'spotted-mushroom', race: 'plant', size: 'm', orient: 'h', tier: 1, price: 6, cd: 5, crit: 20, styles: ['poison'],
+    id: 'mushroom', name: '腐叶蘑菇', icon: '🍄', art: 'spotted-mushroom', race: 'plant', size: 'm', orient: 'h', tier: 1, price: 6, cd: 5, crit: 25, styles: ['poison'],
     actions: [{ kind: 'poison', value: 2 }],
     triggers: [{ on: 'allyActivate', from: 'adjacent', fromKind: 'poison', actions: [{ kind: 'poison', value: 1 }] }],
     flavor: '邻居一放毒，它也跟着抖落一阵孢子。',
   },
   {
-    id: 'miasma_bog', name: '毒雾沼泽', icon: '🌫️', art: 'swamp', race: 'plant', size: 'l', orient: 'h', tier: 3, cd: 10, crit: 20, styles: ['poison', 'tempo'],
-    actions: [{ kind: 'poison', value: 19 }],
+    id: 'miasma_bog', name: '毒雾沼泽', icon: '🌫️', art: 'swamp', race: 'plant', size: 'l', orient: 'h', tier: 3, cd: 10, crit: 25, styles: ['poison', 'tempo'],
+    actions: [{ kind: 'poison', value: 21 }],
     enemyCdPer10Poison: 5,
     flavor: '毒雾越浓，敌人的动作就越迟缓。',
   },
@@ -362,13 +362,13 @@ export const PARTNERS: PartnerDef[] = [
     flavor: '胸口是一座小熔炉，敞开炉门就是一阵热浪。',
   },
   {
-    id: 'spore_cap', name: '孢子菇', icon: '🍄', art: 'mushroom-gills', race: 'plant', size: 's', orient: 'h', tier: 1, cd: 8, crit: 20, styles: ['poison'],
+    id: 'spore_cap', name: '孢子菇', icon: '🍄', art: 'mushroom-gills', race: 'plant', size: 's', orient: 'h', tier: 1, cd: 8, crit: 25, styles: ['poison'],
     actions: [{ kind: 'poison', value: 3 }],
     flavor: '轻轻一碰就喷出一团绿雾。',
   },
   {
-    id: 'venom_lily', name: '毒百合', icon: '🌺', art: 'rose', race: 'plant', size: 'm', orient: 'v', tier: 2, cd: 7, crit: 20, styles: ['poison', 'regen'],
-    actions: [{ kind: 'poison', value: 6 }, { kind: 'regen', value: 3 }],
+    id: 'venom_lily', name: '毒百合', icon: '🌺', art: 'rose', race: 'plant', size: 'm', orient: 'v', tier: 2, cd: 7, crit: 25, styles: ['poison', 'regen'],
+    actions: [{ kind: 'poison', value: 7 }, { kind: 'regen', value: 3 }],
     flavor: '花香让同伴精神一振，也让敌人头晕目眩。',
   },
   {
@@ -377,7 +377,7 @@ export const PARTNERS: PartnerDef[] = [
     flavor: '咬一口不疼，疼的是之后。',
   },
   {
-    id: 'blight_wisp', name: '瘴灵', icon: '👻', art: 'ghost', race: 'spirit', size: 's', orient: 'h', tier: 2, cd: 6, crit: 20, styles: ['poison', 'tempo'],
+    id: 'blight_wisp', name: '瘴灵', icon: '👻', art: 'ghost', race: 'spirit', size: 's', orient: 'h', tier: 2, cd: 6, crit: 25, styles: ['poison', 'tempo'],
     actions: [{ kind: 'poison', value: 2 }, { kind: 'slow', value: 0.8, sel: 'random' }],
     flavor: '飘过之处空气发绿，连时间都变得黏稠。',
   },
@@ -512,8 +512,8 @@ export const PARTNERS: PartnerDef[] = [
     flavor: '冰与火在它的尾巴上同时燃烧。敌人一被冻住，它就点火。',
   },
   {
-    id: 'medusa', name: '蛇发女巫', icon: '🐍', art: 'medusa-head', race: 'spirit', size: 'm', orient: 'v', tier: 2, cd: 9, crit: 20, styles: ['poison', 'mixed'],
-    actions: [{ kind: 'poison', value: 3 }, { kind: 'attack', value: 26 }],
+    id: 'medusa', name: '蛇发女巫', icon: '🐍', art: 'medusa-head', race: 'spirit', size: 'm', orient: 'v', tier: 2, cd: 9, crit: 25, styles: ['poison', 'mixed'],
+    actions: [{ kind: 'poison', value: 3 }, { kind: 'attack', value: 29 }],
     flavor: '头发是一窝毒蛇，咬人之前先吐毒。',
   },
   {
