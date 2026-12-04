@@ -1733,10 +1733,13 @@ export class Game {
     else if (!this.isTower) power += this.diff.classicHarder ?? 0;
     // 新流程：商店每场换货、阵容更容易成型，敌人相应更强
     // 资源是一点点攒起来的：开头不加，越往后加得越多（经典第 5 段、故事第 8 段起加满）
+    // 工坊 / 碎片让阵容越往后越强，敌人主角血量也随进度加厚（flowHp，开头不加）
+    let flowHp = 1;
     if (this.newFlow) {
       const at = node === 'arena' || node === 'boss' ? 1 : this.s.step / (this.steps + 1); // 关键战按段末算，侦察看到的就是实际对手
       const ramp = Math.min(1, (this.s.segment + at) / (this.isStory ? CONFIG.flow.storyRamp : CONFIG.flow.classicRamp));
       power += ramp * ((this.isStory ? CONFIG.flow.storyPower : CONFIG.flow.classicPower));
+      flowHp = 1 + ramp * (this.diff.flowHp ?? 0) * (this.isStory ? CONFIG.flow.storyHpK : 1);
     }
     const bias = this.isStory ? this.chapter.race : this.isTower ? zoneOf(this.floor).race : undefined;
     if (node === 'boss') {
@@ -1744,7 +1747,7 @@ export class Game {
       power -= this.diff.bossEase ?? 0;
       const b = this.chapter.boss;
       const spec = genEnemy(this.rng, power, 'arena', this.diff, this.pool, {
-        bias, fixed: this.rng.pick([b.fixed, ...(b.alts ?? [])]), hpMul: b.hpMul * (1 - 0.1 * Math.min(3, this.s.bossLosses ?? 0)), relicIds: b.relics, look: { name: b.name, icon: b.icon, art: b.art, img: bossImg(b) },
+        bias, fixed: this.rng.pick([b.fixed, ...(b.alts ?? [])]), hpMul: flowHp * b.hpMul * (1 - 0.1 * Math.min(3, this.s.bossLosses ?? 0)), relicIds: b.relics, look: { name: b.name, icon: b.icon, art: b.art, img: bossImg(b) },
       });
       // 第二形态：噩梦难度每章首领都有，困难难度只有最终首领
       const lastCh = this.chapters.indexOf(this.chapter) === this.chapters.length - 1;
@@ -1837,7 +1840,7 @@ export class Game {
       this.s.phase = { kind: 'battle', node, enemy: JSON.parse(JSON.stringify(spec.loadout)), enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
       return;
     }
-    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias });
+    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias, hpMul: flowHp });
     // 经典模式后期擂台：对手带首领技能（第 5 座起 1 个，最后一座 2 个；困难以上提前一座）
     if (node === 'arena' && !this.isStory) {
       const hard = this.s.difficulty === 'hard' || this.s.difficulty === 'nightmare' || this.s.difficulty === 'hell';

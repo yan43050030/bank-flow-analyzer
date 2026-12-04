@@ -14,6 +14,8 @@ export interface DiffSpec {
   /** 故事首领预算减压（首领品质更高、有辅助控制，人数相应少一点） */
   bossEase?: number;
   hp: number; // 敌人主角血量倍率
+  /** 新流程（故事 / 经典）敌人主角血量随进度额外加厚，满进度时 ×(1+flowHp) */
+  flowHp?: number;
   extraUnits: number; // 敌人额外格子
   star: number; // 敌人升星概率加成
   relics: number; // 敌人额外秘宝
@@ -147,7 +149,7 @@ export const DEFAULT_CONFIG = {
   /** 金币消耗：商店常驻的修行（主角经验）和秘宝精炼，伙伴随旅程涨价，故事模式金币收入 */
   economy: { trainBase: 6, trainPerLevel: 1, trainStep: 3, refinePrice: 16, refineStep: 8, priceGrowth: 0.015, priceGrowthMax: 0.25, storyGoldMul: 0.9 },
   /** v1.16 新流程：每段能去几次非战斗地点；经典模式从第几段起偶数段也有精英 */
-  flow: { classicExtras: 2, storyExtras: 1, eliteEveryFrom: 99, classicPower: 2.6, storyPower: 2.5, classicRamp: 5, storyRamp: 8 },
+  flow: { classicExtras: 2, storyExtras: 1, eliteEveryFrom: 99, classicPower: 2.6, storyPower: 2.5, classicRamp: 5, storyRamp: 8, storyHpK: 1 },
   /** 特殊商人：传说伙伴 / 史诗伙伴 / 秘宝的价格倍率 */
   skills: { activePrice: 9, passivePrice: 7, perSeg: 0.6, towerMul: 1.4 },
   /** 灯火工坊（故事 / 经典常驻）：付费升星 = 买价 × upMul；引魂灯召唤 = 1 盏灯 + 买价 */
@@ -160,9 +162,9 @@ export const DEFAULT_CONFIG = {
   difficulty: {
     easy: { merchant: 0.1, name: '简单', desc: '敌人较弱，适合熟悉玩法', power: 0.9, hp: 0.9, extraUnits: -1, star: -0.1, relics: -1, gold: 1.3, enchantBuys: 4, potions: 12, lives: 5, relicChoices: 3, nodes: { wild: 0.9, elite: 0.7, shop: 1.2, enchanter: 1.1, event: 1, training: 1.1, treasure: 1.2 } },
     normal: { merchant: 0.14, name: '普通', desc: '标准体验', power: 1, hp: 1, extraUnits: 0, star: 0, relics: 0, gold: 1.15, enchantBuys: 3, potions: 8, lives: 5, relicChoices: 3, nodes: { wild: 1, elite: 1, shop: 1, enchanter: 1, event: 1, training: 1, treasure: 1 } },
-    hard: { merchant: 0.18, name: '困难', desc: '敌人更多、血更厚', storyEase: -0.95, bossEase: 0, classicHarder: 0.02, power: 1, hp: 1.15, extraUnits: 0, star: 0, relics: 1, gold: 1, enchantBuys: 2, potions: 6, lives: 5, relicChoices: 2, nodes: { wild: 1.1, elite: 1.3, shop: 0.85, enchanter: 0.8, event: 0.9, training: 0.9, treasure: 0.7 } },
-    nightmare: { merchant: 0.22, name: '噩梦', desc: '敌人更强更多、首领有第二形态和辅助控制、只有 3 点信心', storyEase: -0.85, bossEase: 0.2, classicHarder: -0.15, power: 1, hp: 1.18, extraUnits: 1, star: 0.03, relics: 1, gold: 1, enchantBuys: 2, potions: 5, lives: 3, relicChoices: 2, nodes: { wild: 1.2, elite: 1.4, shop: 0.8, enchanter: 0.7, event: 0.9, training: 0.8, treasure: 0.6 } },
-    hell: { merchant: 0.26, name: '地狱', desc: '满编高品质的敌人、首领带史诗伙伴和克制技能、第 3 章起有第二形态、只有 3 点信心', storyEase: -0.6, bossEase: 0.75, classicHarder: 0.6, power: 1, hp: 1.17, extraUnits: 1, star: 0.04, relics: 2, gold: 0.9, enchantBuys: 1, potions: 4, lives: 3, relicChoices: 2, nodes: { wild: 1.3, elite: 1.6, shop: 0.7, enchanter: 0.5, event: 0.8, training: 0.6, treasure: 0.5 } },
+    hard: { flowHp: 0.65, merchant: 0.18, name: '困难', desc: '敌人更多、血更厚', storyEase: -0.95, bossEase: 0, classicHarder: 0.02, power: 1, hp: 1.15, extraUnits: 0, star: 0, relics: 1, gold: 1, enchantBuys: 2, potions: 6, lives: 5, relicChoices: 2, nodes: { wild: 1.1, elite: 1.3, shop: 0.85, enchanter: 0.8, event: 0.9, training: 0.9, treasure: 0.7 } },
+    nightmare: { flowHp: 0.6, merchant: 0.22, name: '噩梦', desc: '敌人更强更多、首领有第二形态和辅助控制、只有 3 点信心', storyEase: -0.85, bossEase: 0.2, classicHarder: -0.15, power: 1, hp: 1.18, extraUnits: 1, star: 0.03, relics: 1, gold: 1, enchantBuys: 2, potions: 5, lives: 3, relicChoices: 2, nodes: { wild: 1.2, elite: 1.4, shop: 0.8, enchanter: 0.7, event: 0.9, training: 0.8, treasure: 0.6 } },
+    hell: { flowHp: 0.8, merchant: 0.26, name: '地狱', desc: '满编高品质的敌人、首领带史诗伙伴和克制技能、第 3 章起有第二形态、只有 3 点信心', storyEase: -0.6, bossEase: 0.75, classicHarder: 0.6, power: 1, hp: 1.17, extraUnits: 1, star: 0.04, relics: 2, gold: 0.9, enchantBuys: 1, potions: 4, lives: 3, relicChoices: 2, nodes: { wild: 1.3, elite: 1.6, shop: 0.7, enchanter: 0.5, event: 0.8, training: 0.6, treasure: 0.5 } },
   } as Record<Difficulty, DiffSpec>,
 };
 
