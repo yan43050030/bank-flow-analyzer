@@ -886,9 +886,11 @@ export class Game {
     this.s.roster = nodes.map((node) => ({ node }));
     // 原来路线上的训练场：每段送 1 次免费升级（在灯火工坊用）
     this.s.freeUps = (this.s.freeUps ?? 0) + 1;
-    // 工坊附魔台：每段旅程恢复一次附魔次数（相当于原来路上的附魔工坊）
-    this.s.wsEnch = 0;
-    this.s.wsItems = undefined;
+    // 工坊附魔台：每 enchEvery 段旅程恢复一次附魔次数（相当于原来路上的附魔工坊）
+    if (seg % CONFIG.workshop.enchEvery === 0) {
+      this.s.wsEnch = 0;
+      this.s.wsItems = undefined;
+    }
     this.s.extras = this.isStory ? F.storyExtras : F.classicExtras;
     this.s.rosterIdx = undefined;
     this.s.store = undefined;

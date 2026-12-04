@@ -964,7 +964,7 @@ export class App {
         const plainShop = !g.isTower && !s.vs;
         return `<div class="shop${g.isTower ? " tower-shop" : ""}">
           <div class="st-head"><b>${s.vs?.kind === 'arena' ? `${svgIcon(UI_ICON.duel, 'ui-ic gold')} 第 ${s.vs.round} 回合 · 备战 <span class="vs-timer">${VS_PREP_SECONDS}s</span>` : ph.variant === 'enchanter' ? `${svgIcon(UI_ICON.enchanter, 'ui-ic gold')} 附魔工坊` : ph.variant === 'workshop' ? `${svgIcon(UI_ICON.enchanter, 'ui-ic gold')} 工坊 · 附魔台` : ph.variant === 'merchant' ? '✨ 特殊商人' : `${svgIcon(UI_ICON.shop, 'ui-ic gold')} ${ph.variant === 'store' ? '商店' : '旅行商人'}`}</b><span>${ph.variant === 'merchant' || ph.variant === 'workshop' ? '' : `<button class="btn sm" data-act="refresh">刷新 ${(s.freeRefresh ?? 0) > 0 ? `（免费 ×${s.freeRefresh}）` : g.refreshCost() ? g.refreshCost() + '金' : '（免费）'}</button> `}<button class="btn sm pri" data-act="leave">${s.vs?.kind === 'arena' ? '开战 ▶' : ph.variant === 'store' || ph.variant === 'merchant' ? '回地图' : ph.variant === 'workshop' ? '回工坊' : '离开'}</button></span></div>
-          <div class="shop-limits">${ph.variant === 'store' ? '随时可来 · 每场换货 · ' : ph.variant === 'workshop' ? '每段旅程恢复附魔次数 · ' : ph.variant === 'merchant' ? `<b class="merchant-note">传说伙伴只在这里卖 · 还停留 ${s.merchant?.left ?? 1} 场</b> · ` : ''}附魔还能 <b>${g.enchantBuysLeft()}</b> 次 · 药剂还能 <b>${g.potionsLeft()}</b> 瓶${plainShop ? ' · <span class="drag-hint">拖到下方购买</span>' : ''}</div>
+          <div class="shop-limits">${ph.variant === 'store' ? '随时可来 · 每场换货 · ' : ph.variant === 'workshop' ? '每 2 段旅程恢复附魔次数 · ' : ph.variant === 'merchant' ? `<b class="merchant-note">传说碎片只在这里卖 · 还停留 ${s.merchant?.left ?? 1} 场</b> · ` : ''}附魔还能 <b>${g.enchantBuysLeft()}</b> 次 · 药剂还能 <b>${g.potionsLeft()}</b> 瓶${plainShop ? ' · <span class="drag-hint">拖到下方购买</span>' : ''}</div>
           <div class="mcards${plainShop ? ' plain' : ''}">${ph.items.map((it, i) => {
             const p = g.priceOf(it);
             const capped = ((it.type === 'enchant' || it.type === 'mystery') && g.enchantBuysLeft() <= 0) || (it.type === 'potion' && g.potionsLeft() <= 0);
@@ -1565,7 +1565,7 @@ export class App {
         ${g.needStone ? `<p class="small">${svgIcon(UI_ICON.stone, 'ui-ic')} 升华石 ×${stones}：两个同名精良 + 1 块 → 史诗。</p>${asc.length ? `<div class="mcards">${asc.map((id) => miniCardHTML(id, 3, `<button class="btn sm pri" data-act="ascend" data-id="${id}"${stones > 0 ? '' : ' disabled'}>${stones > 0 ? '升华成史诗' : '缺升华石'}</button>`)).join('')}</div>` : '<p class="muted small">凑齐两个同名精良后，这里可以升华。</p>'}` : ''}
       </section>
       <section class="ws-sec"><h3>✨ 附魔 · 生命药剂 <small>附魔还能 ${Math.max(0, g.diff.enchantBuys + (s.bonusEnchantBuys ?? 0) - (s.wsEnch ?? 0))} 次 · 药剂还能 ${g.potionsLeft()} 瓶</small></h3>
-        <p class="muted small">随机附魔、生命药剂都在这里买（商店不再卖）。每段旅程恢复一次附魔次数。</p>
+        <p class="muted small">随机附魔、生命药剂都在这里买（商店不再卖）。每 2 段旅程恢复一次附魔次数。</p>
         <button class="btn wide" data-act="ws-ench">去附魔台</button>
       </section>
       <section class="ws-sec"><h3>🪔 召唤 <small>引魂灯 ×${lan} / ${W.lanternMax}</small></h3>
