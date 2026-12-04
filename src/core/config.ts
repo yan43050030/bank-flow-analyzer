@@ -58,8 +58,8 @@ export const DEFAULT_CONFIG = {
   sellRate: 0.6,
   reward: {
     wildGold: 9,
-    eliteGold: 13,
-    arenaWinGold: 13,
+    eliteGold: 15,
+    arenaWinGold: 16,
     arenaLoseGold: 9,
     /** 每段旅程额外金币（取整） */
     goldPerSegment: 1,
@@ -147,7 +147,7 @@ export const DEFAULT_CONFIG = {
   flow: { classicExtras: 2, storyExtras: 1, eliteEveryFrom: 99, classicPower: 2.1, storyPower: 1.9, classicRamp: 5, storyRamp: 8 },
   /** 特殊商人：传说伙伴 / 史诗伙伴 / 秘宝的价格倍率 */
   skills: { activePrice: 9, passivePrice: 7, perSeg: 0.6 },
-  merchant: { legendPrice: 26, legendPerSeg: 1.5, epicMul: 0.95, relicMul: 1.25, stay: 2 },
+  merchant: { legendPrice: 26, legendPerSeg: 1.5, epicMul: 0.95, relicMul: 1.25, stay: 3, fromSegment: 1, eliteMul: 2, bossMul: 3 },
   /** 敌人强度曲线：基础 + 斜率 × 段数 − 弯曲 × 段数²（弯曲让后期涨得慢一点） */
   curve: { classicBase: 1.2, classicSlope: 1.3, classicBend: 0.03, storyBase: 1.3, storySlope: 1.0, storyBend: 0.008 },
   difficulty: {

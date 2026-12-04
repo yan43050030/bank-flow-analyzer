@@ -14,6 +14,11 @@ CAST = {
     'governor':          (R + 'ko-KR-HyunsuMultilingualNeural.wav', '用傲慢、冷漠、像机器一样一字一顿地说'),
     'rot_queen':         (R + 'fr-FR-VivienneMultilingualNeural.wav', '用阴森、诡异、轻声细语的语气慢慢说'),
     'extinguisher':      (R + 'zh-CN-YunjianNeural.wav', '用冰冷、低沉、充满压迫感的语气缓慢地说'),
+    'sun_bear':          (R + 'fr-FR-RemyMultilingualNeural.wav', '用疲惫、暴躁、低沉沙哑、像困极了的巨熊一样的语气说'),
+    'tide_singer':       (R + 'fr-FR-VivienneMultilingualNeural.wav', '用空灵、温柔、像在海上唱歌一样的语气轻轻说'),
+    'corona_dragon':     (R + 'en-US-AndrewMultilingualNeural.wav', '用古老、威严、缓慢而骄傲的语气说'),
+    'mirror_smith':      (R + 'ko-KR-HyunsuMultilingualNeural.wav', '用平板、精确、像机器播报一样一字一顿地说'),
+    'lamp_elder':        (R + 'zh-CN-YunyangNeural.wav', '用苍老、慈祥又带着恐惧和执念的老人语气慢慢说'),
     'npc_old':           (R + 'zh-CN-YunyangNeural.wav', '用苍老、慈祥、有点疲惫的老人语气慢慢说'),
     'npc_young':         (R + 'zh-CN-XiaoyiNeural.wav', '用天真、活泼、好奇的语气说'),
 }

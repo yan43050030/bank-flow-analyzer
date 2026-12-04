@@ -1,4 +1,4 @@
-import { BOOKS, CHAPTERS, SEGMENTS_PER_CHAPTER, bookOf, bossImg, type StoryLine } from '../data/story';
+import { BOOKS, CHAPTERS, CHAPTERS2, SEGMENTS_PER_CHAPTER, bookOf, bossImg, type StoryLine } from '../data/story';
 import type { AiStory } from '../core/aiStory';
 import { BARKS, speakerOf, voiceKey, type BarkKind } from '../data/barks';
 import { CONFIG, type Difficulty } from '../core/config';
@@ -884,12 +884,14 @@ export class App {
         // 坐标（百分比）：足迹在底部，从左往右；选项在中间；终点在顶部
         const opts = flow ? s.options.filter((t) => t !== g.goal) : atGoal ? [] : s.options;
         // 4 个以上选项：分两排（上排战斗，下排其他地点）
-        const two = opts.length > 3;
+        // 4 个：一排 4 个小徽章；5 个以上：两排错开（上排 3 个、下排夹在中间），避免上下叠在一起
+        const two = opts.length > 4;
         const row1 = two ? Math.ceil(opts.length / 2) : opts.length;
-        const spread = (n: number, i: number) => (n === 1 ? 50 : n === 2 ? [28, 72][i] : [16, 50, 84][i] ?? 50);
-        const xs = opts.map((_, i) => (i < row1 ? spread(row1, i) : spread(opts.length - row1, i - row1)));
+        const spread = (n: number, i: number) => (n === 1 ? 50 : n === 2 ? [28, 72][i] : n === 3 ? [16, 50, 84][i] : [13, 37.7, 62.3, 87][i] ?? 50);
+        const xs = opts.map((_, i) => (i < row1 ? spread(row1, i) : row1 === 3 && opts.length - row1 === 2 ? [33, 67][i - row1] : spread(opts.length - row1, i - row1)));
         const OY = flow ? 70 : 58;
-        const ys = opts.map((_, i) => (two ? (i < row1 ? OY - 8 : OY + 12) : OY));
+        const ys = opts.map((_, i) => (two ? (i < row1 ? OY - 11 : OY + 13) : OY));
+        const packed = opts.length >= 4 ? ' packed' : '';
         const tx = (i: number) => (trail.length <= 1 ? 50 : 18 + (64 * i) / (trail.length - 1));
         const ty = (i: number) => 90 - Math.sin((i / Math.max(1, trail.length - 1)) * Math.PI) * 3;
         const ox = trail.length ? tx(trail.length - 1) : 50, oy = trail.length ? ty(trail.length - 1) : 92;
@@ -918,7 +920,7 @@ export class App {
           return undefined;
         };
         const node = (t: NodeType, x: number, y: number, cls = '') =>
-          `<button class="map-node n-${t}${cls}${flow && (t === 'wild' || t === 'elite') && roster.find((f) => f.node === t)?.lost ? ' rematch' : ''}" data-act="node" data-node="${t}" style="left:${x}%;top:${y}%"><span class="mn-ic">${artOrIcon('node_' + t, UI_ICON[t], 'node-ic')}</span><b>${t === 'arena' && g.championSlot ? (g.championSlot === 'gauntlet' ? '冠军车轮战' : '冠军擂台') : NODE_INFO[t].name}</b><small>${t === 'arena' && g.championSlot ? (g.championSlot === 'gauntlet' ? '连打两支冠军阵容' : g.championSlot === 'weak' ? '一支冠军阵容拦路' : '最终的冠军阵容') : flowDesc(t) ?? NODE_INFO[t].desc}</small></button>`;
+          `<button class="map-node n-${t}${cls}${cls.includes('goal') ? '' : packed}${flow && (t === 'wild' || t === 'elite') && roster.find((f) => f.node === t)?.lost ? ' rematch' : ''}" data-act="node" data-node="${t}" style="left:${x}%;top:${y}%"><span class="mn-ic">${artOrIcon('node_' + t, UI_ICON[t], 'node-ic')}</span><b>${t === 'arena' && g.championSlot ? (g.championSlot === 'gauntlet' ? '冠军车轮战' : '冠军擂台') : NODE_INFO[t].name}</b><small>${t === 'arena' && g.championSlot ? (g.championSlot === 'gauntlet' ? '连打两支冠军阵容' : g.championSlot === 'weak' ? '一支冠军阵容拦路' : '最终的冠军阵容') : flowDesc(t) ?? NODE_INFO[t].desc}</small></button>`;
         const goalHtml = atGoal
           ? node(g.goal, 50, goalY, ' goal big')
           : `<div class="map-node goal n-${g.goal}" style="left:${goalX}%;top:${goalY}%"><span class="mn-ic">${artOrIcon('node_' + g.goal, UI_ICON[g.goal], 'node-ic')}</span><b>${isBoss ? g.chapter.boss.name : g.isTower ? '守层者' : '奖杯擂台'}</b></div>`;
@@ -1016,7 +1018,7 @@ export class App {
             <button class="btn ghost wide" data-act="event" data-id="leave">都不要，离开</button></div>`;
         }
         return `<div class="event">${IMAGES['event_' + ev.id] ? `<img class="ev-pic" src="${IMAGES['event_' + ev.id]}" alt="" draggable="false">` : ''}<h2>${ev.icon} ${ev.title}</h2><p>${esc(ev.text)}</p>
-          ${ph.result ? `<p class="ev-result">${esc(ph.result)}</p><button class="btn pri wide" data-act="leave">继续</button>` : `<div class="ev-opts">${ev.options.map((o) => `<button class="btn ev-opt" data-act="event" data-id="${o.id}"><b>${o.label}</b><small>${o.hint}</small></button>`).join('')}</div>`}
+          ${ph.result ? `<p class="ev-result">${esc(ph.result)}</p><button class="btn pri wide" data-act="leave">继续</button>` : `<div class="ev-opts">${ev.options.map((o) => `<button class="btn ev-opt" data-act="event" data-id="${o.id}"><b>${esc(g.eventHint(o.label))}</b><small>${esc(g.eventHint(o.hint))}</small></button>`).join('')}</div>`}
         </div>`;
       }
       case 'training':
@@ -1679,7 +1681,7 @@ export class App {
     const sceneKey = ph.scenes[ph.idx] + ph.idx;
     if (this.ui.voiceScene !== sceneKey) {
       this.ui.voiceScene = sceneKey;
-      const bossNames = Object.fromEntries(CHAPTERS.map((c) => [c.boss.name, c.boss.id]));
+      const bossNames = Object.fromEntries([...CHAPTERS, ...CHAPTERS2].map((c) => [c.boss.name, c.boss.id]));
       const keys = lines.map((l) => voiceKey(speakerOf(l.who, g.hero.id, ch.boss.id, bossNames), l.text));
       setTimeout(() => audio.say(keys, (i) => {
         this.root.querySelectorAll('.st-line').forEach((x, j) => x.classList.toggle('speaking', j === i));

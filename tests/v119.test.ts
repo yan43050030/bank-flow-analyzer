@@ -20,13 +20,13 @@ const firstHit = (fx: RelicEffect[]) => {
 
 describe('v1.18 新秘宝', () => {
   it('砺石 +2、战旗 +5：每下直接伤害固定加', () => {
-    const g = Game.newRun('knight', 1);
+    const g = Game.newRun('keeper', 1);
     expect(firstHit([])).toBe(5);
     expect(firstHit([g.relicEffect('grit_stone')])).toBe(7);
     expect(firstHit([g.relicEffect('war_banner')])).toBe(10);
   });
   it('穿甲箭头：每下 4 点穿过护甲', () => {
-    const g = Game.newRun('knight', 1);
+    const g = Game.newRun('keeper', 1);
     expect(g.relicEffect('ap_arrow').pierce).toBe(4);
     const b = new Battle(lo([at(1, 'smith_apprentice', 0, 0)], [g.relicEffect('ap_arrow')]), lo([], [], 2000), 1);
     b.heroes[1].shield = 9999;
@@ -62,10 +62,10 @@ describe('v1.18 新伙伴', () => {
 
 describe('故事第二部', () => {
   it('选第二部开局走第二部的章节', () => {
-    const g = Game.newRun('knight', 7, { mode: 'story', book: 2 });
+    const g = Game.newRun('keeper', 7, { mode: 'story', book: 2 });
     expect(g.chapters).toBe(CHAPTERS2);
     expect(g.chapter.id).toBe('p2c1');
-    expect(Game.newRun('knight', 7, { mode: 'story' }).chapter.id).toBe('ch1');
+    expect(Game.newRun('keeper', 7, { mode: 'story' }).chapter.id).toBe('ch1');
     expect(new Game(JSON.parse(JSON.stringify(g.toJSON()))).chapter.id).toBe('p2c1');
   });
   it('首领阵容、秘宝、技能都存在；五章五个种族', () => {
@@ -85,5 +85,52 @@ describe('故事第二部', () => {
       expect(IMAGES[bossImg(c.boss)], c.boss.id).toBeTruthy();
       expect(IMAGES[bossImg(c.boss) + '_full'], c.boss.id).toBeTruthy();
     }
+  });
+});
+
+describe('v1.20 奇遇与特殊商人', () => {
+  const ev = (g: Game, id: string, opt: string) => { g.s.phase = { kind: 'event', eventId: id }; return g.resolveEvent(opt); };
+  it('奇遇金币随旅程变大，提示里写的是实际数字', () => {
+    const g = Game.newRun('keeper', 3, { mode: 'story' });
+    g.s.segment = 0;
+    expect(g.eventHint('获得 {g6} 金')).toBe('获得 6 金');
+    g.s.segment = 14;
+    expect(g.eventHint('获得 {g6} 金')).toBe('获得 15 金');
+    const before = g.s.gold;
+    ev(g, 'camp', 'loot');
+    expect(g.s.gold - before).toBe(15);
+  });
+  it('不利奇遇不会再让你失去伙伴', () => {
+    const g = Game.newRun('keeper', 3, { mode: 'story' });
+    const n = g.allUnits().length;
+    ev(g, 'storm', 'push');
+    expect(g.allUnits().length).toBe(n);
+    expect(g.s.nextFx?.cdPct).toBe(-10);
+    ev(g, 'cursed', 'refuse');
+    expect(g.allUnits().length).toBe(n);
+    expect(g.s.evNext?.foeHpPct).toBe(20);
+  });
+  it('流浪老兵：阵上最强的未满星伙伴品质 +1', () => {
+    const g = Game.newRun('keeper', 3, { mode: 'story' });
+    const stars = g.s.board.map((u) => u.star).reduce((a, b) => a + b, 0);
+    ev(g, 'mentor', 'drill');
+    expect(g.s.board.map((u) => u.star).reduce((a, b) => a + b, 0)).toBe(stars + 1);
+  });
+  it('特殊商人只在打赢精英 / 擂台 / 首领后出现，第 1 段旅程不来', () => {
+    const src = Game.prototype as unknown as Record<string, unknown>;
+    expect(typeof src.genMerchant).toBe('function');
+    const g = Game.newRun('keeper', 3, { mode: 'story' });
+    const after = (node: 'wild' | 'elite', seg: number) => {
+      let hits = 0;
+      for (let i = 0; i < 200; i++) {
+        g.s.merchant = undefined; g.s.segment = seg; g.s.roster = [];
+        (g as unknown as { flowAfterBattle(n: string, w: boolean, e: unknown, l: number): void }).flowAfterBattle(node, true, { name: '', icon: '', maxHp: 1, board: [], effects: [], relicIds: [] }, 1);
+        if (g.s.merchant) hits++;
+      }
+      return hits;
+    };
+    expect(after('wild', 3)).toBe(0);
+    expect(after('elite', 0)).toBe(0);
+    expect(after('elite', 3)).toBeGreaterThan(0);
   });
 });

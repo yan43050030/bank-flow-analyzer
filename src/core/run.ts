@@ -325,6 +325,8 @@ export interface RunState {
   pendingUnlocks: number; // 升级后待玩家选择解锁的格子数
   skillCd: number; // 主角技能剩余冷却（步）
   nextFx?: RelicEffect; // 主角技能：下一场战斗生效的加成
+  /** 奇遇的下一场战斗代价：主角生命 -N%、敌人生命 +N% */
+  evNext?: { hpPct?: number; foeHpPct?: number };
   shopDiscount?: number; // 主角技能：本次商店折扣 %
   sellFull?: boolean; // 主角技能：本次商店出售全额返还
   freeRefresh?: number; // 主角技能：免费刷新次数
@@ -687,7 +689,7 @@ export class Game {
       icon: h.icon,
       art: h.art,
       img: 'hero_' + h.id,
-      maxHp: this.maxHp,
+      maxHp: this.s.evNext?.hpPct ? Math.round(this.maxHp * (1 - this.s.evNext.hpPct / 100)) : this.maxHp,
       board: this.s.board.map((p) => this.battleUnit(p)),
       effects: [h.effect, ...(this.s.level >= 5 ? [h.lv5Effect] : []), ...this.s.relics.map((id) => this.relicEffect(id)), ...(this.s.nextFx ? [this.s.nextFx] : []), ...(this.s.blessFx ? [this.s.blessFx] : []), ...(this.chapterRule?.meFx ? [this.chapterRule.meFx] : []), ...this.passiveSkillFx],
       relicIds: [...this.s.relics],
@@ -1542,6 +1544,11 @@ export class Game {
         ph.enemy.maxHp = Math.round(ph.enemy.maxHp * 1.25);
         if (ph.enemy.phase2) ph.enemy.phase2.maxHp = Math.round(ph.enemy.phase2.maxHp * 1.25);
       }
+      const foe = this.s.evNext?.foeHpPct;
+      if (foe) {
+        ph.enemy.maxHp = Math.round(ph.enemy.maxHp * (1 + foe / 100));
+        if (ph.enemy.phase2) ph.enemy.phase2.maxHp = Math.round(ph.enemy.phase2.maxHp * (1 + foe / 100));
+      }
     }
   }
 
@@ -1942,6 +1949,7 @@ export class Game {
       this.s.pact--;
     }
     this.s.nextFx = undefined; // 技能加成只对这一场有效
+    this.s.evNext = undefined;
     this.s.gold += gold;
     const levelUps = this.gainExp(exp);
     // 爬塔：阵上伙伴获得经验（赢：野怪 1、精英 2、守层者 3；输也有 1 点）
@@ -1999,12 +2007,16 @@ export class Game {
     }
     this.s.rosterIdx = undefined;
     this.s.store = undefined;
-    // 特殊商人：停留两场战斗（够你攒钱）；不在的时候，每赢一场有几率来一个（难度越高越常来）
+    // 特殊商人：只在打赢精英 / 擂台 / 首领之后才有机会来（第 1 段旅程不来，那时还买不起）；
+    // 停留几场战斗，够你攒钱；难度越高越常来
     const m = this.s.merchant;
     if (m) {
       m.left = (m.left ?? 1) - 1;
       if (m.left <= 0) this.s.merchant = undefined;
-    } else if (won && this.rng.chance(this.diff.merchant ?? 0.15)) this.s.merchant = { items: this.genMerchant(), left: CONFIG.merchant.stay };
+    } else if (won && this.s.segment >= CONFIG.merchant.fromSegment && node !== 'wild') {
+      const p = (this.diff.merchant ?? 0.15) * (node === 'elite' ? CONFIG.merchant.eliteMul : CONFIG.merchant.bossMul);
+      if (this.rng.chance(p)) this.s.merchant = { items: this.genMerchant(), left: CONFIG.merchant.stay };
+    }
   }
 
   gainExp(n: number): number {
@@ -2962,6 +2974,24 @@ export class Game {
     return deals;
   }
 
+  /** 奇遇奖励 / 损失随旅程推进变大：开头 ×1，终点 ×2.5（高塔按层数） */
+  get evScale(): number {
+    if (this.isTower) return 1 + Math.min(2, this.s.segment / 20);
+    const total = this.isStory ? this.chapters.length * SEGMENTS_PER_CHAPTER : TROPHIES_TO_WIN;
+    return 1 + 1.5 * Math.min(1, this.s.segment / Math.max(1, total - 1));
+  }
+  /** 奇遇数值：{g5} 金币、{x4} 经验、{h15} 生命 都按进度放大 */
+  ev(n: number): number {
+    return Math.round(n * this.evScale);
+  }
+  eventHint(text: string): string {
+    return text.replace(/\{[gxh](\d+)\}/g, (_, n) => String(this.ev(Number(n))));
+  }
+  /** 旅程进度 0~1（奇遇收留的伙伴随它变强） */
+  private get evProgress(): number {
+    return (this.evScale - 1) / 1.5;
+  }
+
   resolveEvent(optionId: string): string {
     const ph = this.s.phase;
     if (ph.kind !== 'event' || ph.result) return '';
@@ -2987,10 +3017,10 @@ export class Game {
         case 'lamp_1:help':
           if (this.s.gold < 4) { msg = '你没有足够的金币，只能帮他把灯捂在怀里挡挡风。他还是谢了你。'; next(); break; }
           this.s.gold -= 4; next(); msg = '灯补好了，火苗稳了下来。老灯匠记下了你的样子。'; break;
-        case 'lamp_2:oil': this.gainExp(6); next(); msg = '获得 6 经验。灯匠说他的作坊就在前面。'; break;
+        case 'lamp_2:oil': { const n = this.ev(6); this.gainExp(n); next(); msg = `获得 ${n} 经验。灯匠说他的作坊就在前面。`; break; }
         case 'lamp_2:join': next('join'); msg = '灯匠提着灯跟在后面，一路给你讲荒原的故事。'; break;
         case 'lamp_3:relic': msg = relic(flag === 'join' ? 2 : 3, flag === 'join' ? 2 : 1); end(); break;
-        case 'lamp_3:leave': { const n = flag === 'join' ? 16 : 10; this.s.gold += n; msg = `获得 ${n} 金。`; end(); break; }
+        case 'lamp_3:leave': { const n = this.ev(flag === 'join' ? 16 : 10); this.s.gold += n; msg = `获得 ${n} 金。`; end(); break; }
         case 'egg_1:take': next(); msg = '你把蛋裹进披风，塞进了背包。'; break;
         case 'egg_2:warm':
           if (this.s.gold < 5) { msg = '金币不够，只能抱着它睡了一夜。'; next('cold'); break; }
@@ -2999,21 +3029,21 @@ export class Game {
         case 'egg_3:leave': {
           const dragons = this.pool.filter((p) => p.race === 'dragon' && p.tier <= 2);
           const id = dragons.length ? this.rng.pick(dragons).id : common();
-          const star = flag === 'warm' ? 2 : 1;
-          msg = this.acquire(id, star as Star) ? `${partnerDef(id).name}${star > 1 ? '（精良）' : ''}加入了队伍！` : '仓库满了，小龙恋恋不舍地飞走了，留下 6 金的鳞片。';
+          const star = Math.min(3, (flag === 'warm' ? 2 : 1) + (this.evProgress >= 0.5 ? 1 : 0));
+          msg = this.acquire(id, star as Star) ? `${partnerDef(id).name}${star > 1 ? `（${['', '普通', '精良', '史诗'][star]}）` : ''}加入了队伍！` : '仓库满了，小龙恋恋不舍地飞走了，留下 6 金的鳞片。';
           if (msg.includes('飞走')) this.s.gold += 6;
           end();
           break;
         }
         case 'cart_1:help': next(); msg = '你们一起把车推了上来，野兽的叫声也远了。'; break;
         case 'cart_2:token': next(); msg = '你收下了一枚刻着商队徽记的铜牌。'; break;
-        case 'cart_2:leave': this.s.gold += 8; msg = '获得 8 金。'; end(); break;
+        case 'cart_2:leave': { const n = this.ev(8); this.s.gold += n; msg = `获得 ${n} 金。`; end(); break; }
         case 'cart_3:partner': { const id = rare(); msg = this.acquire(id, 2) ? `${partnerDef(id).name}（精良）加入了队伍！` : '仓库满了，掌柜给了你 10 金。'; if (msg.includes('掌柜')) this.s.gold += 10; end(); break; }
         case 'cart_3:leave': msg = relic(2); end(); break;
         default:
           // 第一段选了「离开」等结束选项
-          if (optionId === 'leave' && ph.eventId === 'egg_1') { this.s.gold += 3; msg = '获得 3 金。'; }
-          else if (optionId === 'leave' && ph.eventId === 'cart_1') { this.s.gold += 6; msg = '获得 6 金。'; }
+          if (optionId === 'leave' && ph.eventId === 'egg_1') { const n = this.ev(3); this.s.gold += n; msg = `获得 ${n} 金。`; }
+          else if (optionId === 'leave' && ph.eventId === 'cart_1') { const n = this.ev(6); this.s.gold += n; msg = `获得 ${n} 金。`; }
           else msg = '你继续赶路。';
           end();
       }
@@ -3046,44 +3076,89 @@ export class Game {
         this.grantEnchant(this.rng.pick(ENCHANT_KINDS), this.rollEnchantLv({ 1: 60, 2: 40, 3: 0 }));
         msg = `泉水赐予你 ${enchantName(this.s.pendingEnchant!, this.s.pendingEnchantLv)}，点选一个伙伴附魔。`;
         break;
-      case 'fountain:fish': this.s.gold += 3; msg = '获得 3 金。'; break;
-      case 'camp:notes': this.gainExp(4); msg = '获得 4 经验。'; break;
-      case 'camp:loot': this.s.gold += 5; msg = '获得 5 金。'; break;
+      case 'fountain:fish': { const n = this.ev(4); this.s.gold += n; msg = `获得 ${n} 金。`; break; }
+      case 'camp:notes': { const n = this.ev(5); this.gainExp(n); msg = `获得 ${n} 经验。`; break; }
+      case 'camp:loot': { const n = this.ev(6); this.s.gold += n; msg = `获得 ${n} 金。`; break; }
       case 'altar:enchant':
         this.grantEnchant(this.rng.pick(ENCHANT_KINDS), 2);
         msg = `符文化作 ${enchantName(this.s.pendingEnchant!, 2)}，点选一个伙伴附魔。`;
         break;
-      case 'gambler:bet':
-        if (this.s.gold < 4) { msg = '“没钱就别来凑热闹。”'; break; }
-        this.s.gold -= 4;
-        if (this.rng.chance(0.5)) { this.s.gold += 12; msg = '赢了！获得 12 金。'; } else msg = '输了，4 金打了水漂。';
-        break;
-      case 'cub:adopt': { const id = common(); msg = this.acquire(id) ? `${partnerDef(id).name} 加入了队伍！` : '仓库满了，只好放它走。'; break; }
-      case 'cub:feed': this.gainExp(2); msg = '获得 2 经验。'; break;
-      case 'spring:drink': this.s.confidence = Math.min(this.maxConf, this.s.confidence + 1); msg = '信心 +1。'; break;
-      case 'spring:coins': this.s.gold += 4; msg = '获得 4 金。'; break;
-      // ── 不利事件 ──
-      case 'bandits:pay': { const n = Math.min(5, this.s.gold); this.s.gold -= n; msg = `交出 ${n} 金，山贼扬长而去。`; break; }
-      case 'bandits:fight':
-        if (this.rng.chance(0.5)) { this.s.gold += 6; msg = '你冲了过去，还顺手抢到 6 金！'; }
-        else { this.s.confidence--; msg = '寡不敌众，被打得狼狈逃走。信心 -1。'; }
-        break;
-      case 'storm:shelter': { const n = Math.min(3, this.s.gold); this.s.gold -= n; msg = `躲了一夜，失去 ${n} 金。`; break; }
-      case 'storm:push': { const lost = this.loseWeakest(); this.gainExp(3); msg = lost ? `${lost} 在风雨中走散了……获得 3 经验。` : '队伍勉强挺了过来，获得 3 经验。'; break; }
-      case 'thief:chase':
-        if (this.rng.chance(0.5)) { this.s.gold += 3; msg = '追回了钱袋，还在树洞里多捡到 3 金。'; }
-        else { const n = Math.min(5, this.s.gold); this.s.gold -= n; msg = `追丢了，失去 ${n} 金。`; }
-        break;
-      case 'thief:let': { const n = Math.min(3, this.s.gold); this.s.gold -= n; msg = `失去 ${n} 金。`; break; }
-      case 'miasma:cross': this.s.bonusHp = (this.s.bonusHp ?? 0) - 20; msg = '瘴气侵入肺腑，最大生命永久 -20。'; break;
-      case 'miasma:detour': { const n = Math.min(4, this.s.gold); this.s.gold -= n; msg = `绕了一大圈，失去 ${n} 金。`; break; }
-      case 'cursed:offer': {
-        const lost = this.loseWeakest();
-        const r = this.relicChoices(1)[0];
-        if (r) { const res = this.addRelic(r); msg = `${lost ?? '没有伙伴可献'}化作了石头……获得秘宝「${RELIC_MAP[r].name}」${res === 'full' ? '（秘宝栏满了，没拿到）' : ''}。`; }
-        else msg = `${lost ?? '没有伙伴'}化作了石头……`;
+      case 'altar:pry': case 'altar:leave': { const n = this.ev(7); this.s.gold += n; msg = `符文石卖了 ${n} 金。`; break; }
+      case 'gambler:bet': {
+        const stake = this.ev(4), win = this.ev(12);
+        if (this.s.gold < stake) { msg = '“没钱就别来凑热闹。”'; break; }
+        this.s.gold -= stake;
+        if (this.rng.chance(0.5)) { this.s.gold += win; msg = `赢了！拿回 ${win} 金。`; } else msg = `输了，${stake} 金打了水漂。`;
         break;
       }
+      case 'cub:adopt': {
+        // 前期普通伙伴，中期稀有，后期稀有精良
+        const pr = this.evProgress;
+        const id = pr >= 0.35 ? rare() : common();
+        const star = (pr >= 0.7 ? 2 : 1) as Star;
+        msg = this.acquire(id, star) ? `${partnerDef(id).name}${star > 1 ? '（精良）' : ''}加入了队伍！` : '仓库满了，只好放它走。';
+        break;
+      }
+      case 'cub:feed': { const n = this.ev(4); this.gainExp(n); msg = `获得 ${n} 经验。`; break; }
+      case 'spring:drink':
+        if (this.s.confidence < this.maxConf) { this.s.confidence++; msg = '信心 +1。'; }
+        else { const n = this.ev(15); this.s.bonusHp = (this.s.bonusHp ?? 0) + n; msg = `信心已经满了，泉水化作力量：最大生命永久 +${n}。`; }
+        break;
+      case 'spring:coins': { const n = this.ev(5); this.s.gold += n; msg = `获得 ${n} 金。`; break; }
+      case 'shrine:bless': {
+        const up = this.s.relics.filter((id) => this.relicLevel(id) < 3);
+        if (up.length) { const id = this.rng.pick(up); this.addRelic(id); msg = `${RELIC_MAP[id].name} 在供台上发出光芒，升到了 Lv${this.relicLevel(id)}！`; break; }
+        const r = this.relicChoices(1, 1, 1)[0];
+        const res = r ? this.addRelic(r) : 'full';
+        if (r && res !== 'full' && res !== 'max') msg = `供台上多了一件秘宝：${RELIC_MAP[r].name}。`;
+        else { const n = this.ev(8); this.s.gold += n; msg = `秘宝都满级了，你拿走了 ${n} 金供奉。`; }
+        break;
+      }
+      case 'shrine:coins': { const n = this.ev(8); this.s.gold += n; msg = `获得 ${n} 金。`; break; }
+      case 'mentor:drill': {
+        const max = this.isTower ? 3 : 3;
+        const q = (u: Placed) => (this.isTower ? (u.qual ?? 0) : u.star);
+        const cands = this.s.board.filter((u) => q(u) < max && !partnerDef(u.defId).legend);
+        if (!cands.length) { const n = this.ev(8); this.gainExp(n); msg = `阵上的伙伴都已经练到顶了。老兵改讲故事：获得 ${n} 经验。`; break; }
+        const w = (u: Placed) => partnerDef(u.defId).tier * 2 + q(u) * 3;
+        const up = [...cands].sort((a, b) => w(b) - w(a))[0];
+        if (this.isTower) { up.qual = Math.min(3, (up.qual ?? 0) + 1) as Quality; up.affixes = rollAffixes(this.rng, up.qual as Quality); msg = `${partnerDef(up.defId).name}练成了${['普通', '精良', '史诗', '传说'][up.qual ?? 0]}品质！`; }
+        else { up.star = (up.star + 1) as Star; msg = `${partnerDef(up.defId).name}练成了${['', '普通', '精良', '史诗'][up.star]}品质！`; }
+        break;
+      }
+      case 'mentor:talk': { const n = this.ev(8); this.gainExp(n); msg = `获得 ${n} 经验。`; break; }
+      // ── 不利事件（不会失去伙伴，损失随旅程变大）──
+      case 'bandits:pay': { const n = Math.min(this.ev(5), this.s.gold); this.s.gold -= n; msg = `交出 ${n} 金，山贼扬长而去。`; break; }
+      case 'bandits:fight':
+        if (this.rng.chance(0.6)) { const n = this.ev(8); this.s.gold += n; msg = `你冲了过去，还顺手抢到 ${n} 金！`; }
+        else { this.s.evNext = { ...this.s.evNext, hpPct: 15 }; msg = '寡不敌众，被打伤了：下一场战斗主角生命 -15%。'; }
+        break;
+      case 'storm:shelter': { const n = Math.min(this.ev(3), this.s.gold); this.s.gold -= n; msg = `躲了一夜，失去 ${n} 金。`; break; }
+      case 'storm:push': {
+        const n = this.ev(4);
+        this.gainExp(n);
+        this.s.nextFx = { ...(this.s.nextFx ?? {}), cdPct: (this.s.nextFx?.cdPct ?? 0) - 10 };
+        msg = `获得 ${n} 经验。队伍淋透了，下一场战斗所有伙伴冷却慢 10%。`;
+        break;
+      }
+      case 'thief:chase':
+        if (this.rng.chance(0.5)) { const n = this.ev(4); this.s.gold += n; msg = `追回了钱袋，还在树洞里多捡到 ${n} 金。`; }
+        else { const n = Math.min(this.ev(5), this.s.gold); this.s.gold -= n; msg = `追丢了，失去 ${n} 金。`; }
+        break;
+      case 'thief:let': { const n = Math.min(this.ev(3), this.s.gold); this.s.gold -= n; msg = `失去 ${n} 金。`; break; }
+      case 'miasma:cross': { const h = this.ev(15), n = this.ev(6); this.s.bonusHp = (this.s.bonusHp ?? 0) - h; this.s.gold += n; msg = `瘴气侵入肺腑，最大生命永久 -${h}。在沼泽里捡到 ${n} 金。`; break; }
+      case 'miasma:detour': { const n = Math.min(this.ev(4), this.s.gold); this.s.gold -= n; msg = `绕了一大圈，失去 ${n} 金。`; break; }
+      case 'cursed:offer': {
+        const cost = this.ev(9);
+        if (this.s.gold < cost) { this.s.evNext = { ...this.s.evNext, foeHpPct: 20 }; msg = '金币不够，石像发怒了：下一场战斗敌人生命 +20%。'; break; }
+        const r = this.relicChoices(1, 1, 2)[0];
+        const res = r ? this.addRelic(r) : 'full';
+        if (!r || res === 'full' || res === 'max') { msg = '秘宝栏满了，石像收下了你的心意，没要钱。'; break; }
+        this.s.gold -= cost;
+        msg = res === 'up' ? `献上 ${cost} 金。${RELIC_MAP[r].name} 升到了 Lv${this.relicLevel(r)}！` : `献上 ${cost} 金，石像吐出了秘宝「${RELIC_MAP[r].name}」。`;
+        break;
+      }
+      case 'cursed:refuse': this.s.evNext = { ...this.s.evNext, foeHpPct: 20 }; msg = '石像的眼睛暗了下去。诅咒：下一场战斗敌人生命 +20%。'; break;
       // ── 抉择 ──
       case 'blackmarket:trade': {
         const all = this.allUnits();
@@ -3094,8 +3169,10 @@ export class Game {
         const pool = RELICS.filter((r) => r.tier === tier && (!this.s.relics.includes(r.id) || this.relicLevel(r.id) < 3));
         const r = pool.length ? this.rng.pick(pool).id : this.relicChoices(1)[0];
         const name = partnerDef(best.defId).name;
+        const pay = sellPrice(best);
+        this.s.gold += pay;
         this.removeUnit(best.uid);
-        if (r) { const res = this.addRelic(r); msg = `${name}被带走了。你得到了${['', '普通', '稀有', '传说'][RELIC_MAP[r].tier]}秘宝「${RELIC_MAP[r].name}」${res === 'full' ? '（秘宝栏满了，没拿到）' : ''}。`; }
+        if (r) { const res = this.addRelic(r); msg = `${name}被带走了，收到 ${pay} 金。你还得到了${['', '普通', '稀有', '传说'][RELIC_MAP[r].tier]}秘宝「${RELIC_MAP[r].name}」${res === 'full' ? '（秘宝栏满了，没拿到）' : ''}。`; }
         else msg = `${name}被带走了，商人却两手空空地溜了……`;
         break;
       }
@@ -3107,7 +3184,7 @@ export class Game {
         const weak = [...all].sort((a, b) => w(a) - w(b))[0];
         const cands = all.filter((u) => u.uid !== weak.uid && (this.isTower ? (u.qual ?? 0) < 2 : u.star < 3));
         if (!cands.length) { msg = '其他伙伴都已经是最高品质了，祭坛没有反应。'; break; }
-        const up = this.rng.pick(cands);
+        const up = [...cands].sort((a, b) => w(b) - w(a))[0];
         if (this.isTower) {
           // 爬塔：品质 +1，重新随机词条
           up.qual = Math.min(3, (up.qual ?? 0) + 1) as Quality;
@@ -3141,7 +3218,6 @@ export class Game {
         msg = `你在休整层歇了口气：信心 +1${bag.length < BAG_SIZE ? '，还捡到一块洗练石' : ''}。`;
         break;
       }
-      case 'cursed:refuse': this.s.confidence--; msg = '石像的目光让你心底发寒。信心 -1。'; break;
       default: msg = '你离开了。';
     }
     if (this.s.confidence <= 0) this.s.confidence = 1; // 奇遇不会直接结束冒险
@@ -3274,17 +3350,6 @@ export class Game {
     const h = b.heroes[1];
     const pct = Math.max(0, Math.min(1, 1 - Math.max(0, h.hp) / h.maxHp));
     return { gold: Math.round((full * Math.floor(pct * 5)) / 5), pct: Math.round(pct * 100) };
-  }
-
-  /** 失去最弱的一个伙伴（至少留一个在阵上），返回名字 */
-  private loseWeakest(): string | null {
-    const all = this.allUnits();
-    if (all.length <= 1) return null;
-    const w = (u: Placed) => partnerDef(u.defId).tier * 2 + u.star * 3;
-    const u = [...all].sort((a, b) => w(a) - w(b))[0];
-    const name = partnerDef(u.defId).name;
-    this.removeUnit(u.uid);
-    return name;
   }
 
   /** 通关阵容快照 */

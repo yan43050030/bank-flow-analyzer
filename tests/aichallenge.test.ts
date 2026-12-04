@@ -52,7 +52,7 @@ describe('AI challenge', () => {
   it('workshop tune proposals only accept known numeric paths, clamped', () => {
     const msg = parseWorkshopReply(JSON.stringify({ reply: '金币多一点', tune: { 'config.reward.wildGold': 12, 'config.reward.eliteGold': 99999, 'config.nope': 3, 'window.x': 1 } }));
     expect(msg.tune!['config.reward.wildGold']).toBe(12);
-    expect(msg.tune!['config.reward.eliteGold']).toBeLessThanOrEqual(13 * 5);
+    expect(msg.tune!['config.reward.eliteGold']).toBeLessThanOrEqual(15 * 5);
     expect(msg.tune!['config.nope']).toBeUndefined();
     expect(msg.tune!['window.x']).toBeUndefined();
   });

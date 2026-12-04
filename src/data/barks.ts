@@ -58,12 +58,17 @@ export const OTHER_VOICE: Record<string, { voice: string; rate?: string; pitch?:
   governor: { voice: 'zh-CN-YunyangNeural', pitch: '-6Hz', rate: '+5%' },
   rot_queen: { voice: 'zh-CN-XiaoyiNeural', pitch: '-6Hz', rate: '-12%' },
   extinguisher: { voice: 'zh-CN-YunjianNeural', pitch: '-8Hz', rate: '-15%' },
+  sun_bear: { voice: 'zh-CN-YunjianNeural', pitch: '-16Hz', rate: '-12%' },
+  tide_singer: { voice: 'zh-CN-XiaoxiaoNeural', rate: '-10%' },
+  corona_dragon: { voice: 'zh-CN-YunyangNeural', pitch: '-12Hz', rate: '-10%' },
+  mirror_smith: { voice: 'zh-CN-YunxiNeural', pitch: '-4Hz', rate: '+5%' },
+  lamp_elder: { voice: 'zh-CN-YunjianNeural', rate: '-12%' },
   npc_old: { voice: 'zh-CN-YunjianNeural', rate: '-10%' },
   npc_young: { voice: 'zh-CN-XiaoyiNeural' },
 };
 
 /** 剧情里的 NPC 名字 → 用哪种声音 */
-export const NPC_VOICE: Record<string, string> = { 老村长: 'npc_old', 流浪铁匠: 'npc_old', 修表匠: 'npc_old', 园丁小妖: 'npc_young' };
+export const NPC_VOICE: Record<string, string> = { 老村长: 'npc_old', 流浪铁匠: 'npc_old', 修表匠: 'npc_old', 园丁小妖: 'npc_young', 老点灯人: 'extinguisher', 渔家女孩: 'npc_young', 骆驼商人: 'npc_old' };
 
 /** 语音文件名：同一句话同一个声音只生成一次 */
 export function voiceKey(speaker: string, text: string): string {
