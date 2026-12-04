@@ -92,3 +92,14 @@ describe('v2.0.2 灯灵特性与高塔技能', () => {
     g.s.segment = 29; expect(g.skillPrice(a[0])).toBeGreaterThan(p1);
   });
 });
+
+describe('v2.0.3 详情页预览', () => {
+  it('戴燃火护符（多出额外行动）的伙伴也能算出实际数值', async () => {
+    const { previewUnit } = await import('../src/core/preview');
+    const g = Game.newRun('dragonborn', 3, { mode: 'tower', tower: { gear: [], talents: {}, mastery: {}, startFloor: 1, cycle: 0, trial: false } });
+    g.s.board = [{ uid: 777, defId: 'elder_dragon', star: 1, r: 0, c: 0, qual: 3, lv: 15, gear: [{ id: 'x', base: 'ember', q: 3, lv: 2, affixes: [] }] } as any];
+    const pv = previewUnit(g.playerLoadout(), 777, [{ name: 'h', fx: g.hero.effect }]);
+    expect(pv).toBeTruthy();
+    expect(pv!.lines.some((l) => l.label.includes('燃烧'))).toBe(true);
+  });
+});

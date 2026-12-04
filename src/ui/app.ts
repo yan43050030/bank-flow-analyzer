@@ -1409,7 +1409,9 @@ export class App {
       ...g.s.relics.map((id) => ({ name: `秘宝「${RELIC_MAP[id].name}」${g.relicLevel(id) > 1 ? ' Lv' + g.relicLevel(id) : ''}`, fx: g.relicEffect(id) })),
       ...(g.s.nextFx ? [{ name: `技能「${g.skill.name}」`, fx: g.s.nextFx }] : []),
     ];
-    const pv = previewUnit(g.playerLoadout(), uid, sources);
+    // 预览算错也不能挡住详情页
+    let pv: ReturnType<typeof previewUnit> = null;
+    try { pv = previewUnit(g.playerLoadout(), uid, sources); } catch (e) { console.warn('preview', e); }
     if (!pv) return '';
     const fmt = (n: number) => (n > 0 ? '+' : '') + n;
     const src = (l: { from: string; delta: number }[]) => (l.length ? `<small>${l.map((x) => `${esc(x.from)} ${fmt(x.delta)}`).join('，')}</small>` : '<small class="muted">无加成</small>');

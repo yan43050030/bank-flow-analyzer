@@ -68,8 +68,9 @@ export function previewUnit(lo: Loadout, uid: number, sources: { name: string; f
     const cur = snap(st.lo, uid);
     if (!cur) continue;
     cur.vals.forEach((v, i) => {
-      const d = Math.round((v - prev!.vals[i]) * 10) / 10;
-      if (d) lineSrc[i].push({ from: st.name, delta: d });
+      // 器物会在后面的步骤多出额外行动（例如燃火护符的燃烧），基准里没有就从 0 算
+      const d = Math.round((v - (prev!.vals[i] ?? 0)) * 10) / 10;
+      if (d) (lineSrc[i] ??= []).push({ from: st.name, delta: d });
     });
     if (cur.cd !== undefined && prev.cd !== undefined) {
       const d = Math.round((cur.cd - prev.cd) * 10) / 10;
@@ -82,7 +83,7 @@ export function previewUnit(lo: Loadout, uid: number, sources: { name: string; f
   const fin = prev;
   return {
     cd: base.cd === undefined ? undefined : { base: base.cd, now: fin.cd ?? base.cd, sources: cdSrc },
-    lines: base.vals.map((v, i) => ({ label: KIND_NAME_ZH[base.kinds[i]] ?? base.kinds[i], base: v, now: fin.vals[i], hits: base.hits[i], sources: lineSrc[i] })),
+    lines: fin.vals.map((v, i) => ({ label: KIND_NAME_ZH[fin.kinds[i] ?? base.kinds[i]] ?? fin.kinds[i], base: base.vals[i] ?? 0, now: v, hits: fin.hits[i] ?? base.hits[i] ?? 1, sources: lineSrc[i] ?? [] })),
     crit: { now: fin.crit, sources: critSrc },
   };
 }
