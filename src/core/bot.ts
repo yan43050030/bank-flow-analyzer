@@ -192,9 +192,17 @@ export function botStep(g: Game, skill: BotSkill, prefer?: BotPrefer) {
     g.chooseNode(pick, [], BUILTIN_CHAMPIONS);
   } else if (ph.kind === 'map' && g.newFlow) {
     // 新流程：每次换货都逛一下商店；特殊商人来了就看看；先用掉去别处的次数，再打清单，最后挑战擂台 / 首领
-    if (!g.s.store) { g.openStore(); return botShopAndLeave(g, skill, prefer); }
-    if (g.s.merchant && skill >= 1 && !g.s.merchant.seen) {
+    // 特殊商人有传说伙伴：钱够就买，不够先攒着（这一轮不逛商店）
+    const m = g.s.merchant;
+    const legend = skill >= 1 ? m?.items.find((it) => it.rare && it.type === 'partner' && !it.sold) : undefined;
+    if (m && skill >= 1 && (legend ? g.s.gold >= legend.price : !m.seen)) {
       g.openMerchant();
+      return botShopAndLeave(g, skill, prefer);
+    }
+    if (!g.s.store) {
+      g.openStore();
+      // 差一场战斗的钱就能买：这次先不逛
+      if (legend && skill >= 2 && legend.price - g.s.gold <= 14) { g.leaveShop(); return; }
       return botShopAndLeave(g, skill, prefer);
     }
     const opts = g.s.options;

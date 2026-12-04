@@ -195,7 +195,14 @@ export const PARTNERS: PartnerDef[] = [
   {
     id: 'gear_bug', name: '齿轮虫', icon: '⚙️', art: 'cog', race: 'mech', size: 's', orient: 'h', tier: 1, cd: 4, token: true, styles: ['attack'],
     actions: [{ kind: 'attack', value: 6 }],
-    flavor: '从残骸里爬出来的小机械，还能再咬几口。',
+    durability: 3, deathActions: [{ kind: 'attack', value: 10 }], deathSpawn: 'scrap_golem',
+    flavor: '从残骸里爬出来的小机械，咬三口就会把零件拼成一台废铁傀儡。',
+  },
+  {
+    id: 'scrap_golem', name: '废铁傀儡', icon: '🦿', art: 'robot-leg', race: 'mech', size: 's', orient: 'h', tier: 1, cd: 5, token: true, styles: ['attack'],
+    actions: [{ kind: 'attack', value: 18 }, { kind: 'shield', value: 6 }],
+    durability: 3, deathActions: [{ kind: 'attack', value: 30 }], deathSpawn: 'gear_bug',
+    flavor: '齿轮虫拼出来的傀儡，打完三拳就散架，又变回一只齿轮虫。',
   },
   {
     id: 'bomb_spider', name: '自爆蜘蛛', icon: '🕷️', art: 'spider-bot', race: 'mech', size: 's', orient: 'h', tier: 1, cd: 4, crit: 10, styles: ['attack'],
@@ -245,8 +252,8 @@ export const PARTNERS: PartnerDef[] = [
   {
     id: 'guard_mech', name: '护卫机甲', icon: '🛡️', art: 'robot-golem', race: 'mech', size: 'm', orient: 'v', tier: 2, cd: 7, styles: ['regen', 'mixed'],
     actions: [{ kind: 'attack', value: 24 }, { kind: 'shield', value: 33 }],
-    durability: 4, deathActions: [{ kind: 'shield', value: 111 }],
-    flavor: '用完最后一点能量，把整副装甲留给主人。',
+    durability: 4, deathActions: [{ kind: 'shield', value: 111 }], deathSpawn: 'gear_bug',
+    flavor: '用完最后一点能量，把整副装甲留给主人，还剩一只齿轮虫爬出来。',
   },
   {
     id: 'steam_tank', name: '蒸汽坦克', icon: '🚂', art: 'battle-tank', race: 'mech', size: 'l', orient: 'h', tier: 3, cd: 10, styles: ['attack', 'regen'],

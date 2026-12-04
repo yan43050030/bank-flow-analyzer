@@ -369,7 +369,7 @@ export interface RunState {
   /** 常驻商店的货架（每打完一场战斗换一批） */
   store?: { items: ShopItem[]; refreshes: number };
   /** 特殊商人（打完一场后有几率出现，下一场战斗结束后离开） */
-  merchant?: { items: ShopItem[]; seen?: boolean };
+  merchant?: { items: ShopItem[]; seen?: boolean; /** 还停留几场战斗 */ left?: number };
   /** 训练场选了「稍后再来」：之后的地图上会一直留着 */
   trainHeld?: boolean;
 }
@@ -789,7 +789,7 @@ export class Game {
     if (this.s.trainHeld) opts.push('training');
     const left = this.s.extras ?? 0;
     if (left > 0) {
-      const base: Partial<Record<NodeType, number>> = { event: 2, treasure: 1, enchanter: this.s.segment === 0 ? 0 : 0.6, training: this.s.trainHeld ? 0 : 1 };
+      const base: Partial<Record<NodeType, number>> = { event: 2, treasure: 0.5, enchanter: this.s.segment === 0 ? 0 : 0.6, training: this.s.trainHeld ? 0 : 1 };
       const pool = (Object.keys(base) as NodeType[]).filter((t) => (base[t] ?? 0) > 0);
       const weight = (t: NodeType) => (base[t] ?? 0) * (this.diff.nodes?.[t as keyof typeof this.diff.nodes] ?? 1);
       const want = Math.min(2, left);
@@ -822,7 +822,7 @@ export class Game {
     const ph = this.s.phase;
     if (ph.kind !== 'shop') return;
     if (ph.variant === 'store') this.s.store = { items: ph.items, refreshes: ph.refreshes };
-    else if (ph.variant === 'merchant') this.s.merchant = ph.items.some((it) => !it.sold) ? { items: ph.items, seen: true } : undefined;
+    else if (ph.variant === 'merchant' && this.s.merchant) this.s.merchant = ph.items.some((it) => !it.sold) ? { ...this.s.merchant, items: ph.items, seen: true } : undefined;
     this.s.shopDiscount = undefined;
     this.s.sellFull = undefined;
     this.s.phase = { kind: 'map' };
@@ -1515,6 +1515,13 @@ export class Game {
     power -= 0.35 * Math.min(2, this.s.loseStreak ?? 0);
     if (this.isStory) power -= this.diff.storyEase ?? 0;
     else if (!this.isTower) power += this.diff.classicHarder ?? 0;
+    // 新流程：商店每场换货、阵容更容易成型，敌人相应更强
+    // 资源是一点点攒起来的：开头不加，越往后加得越多（经典第 5 段、故事第 8 段起加满）
+    if (this.newFlow) {
+      const at = node === 'arena' || node === 'boss' ? 1 : this.s.step / (this.steps + 1); // 关键战按段末算，侦察看到的就是实际对手
+      const ramp = Math.min(1, (this.s.segment + at) / (this.isStory ? CONFIG.flow.storyRamp : CONFIG.flow.classicRamp));
+      power += ramp * ((this.isStory ? CONFIG.flow.storyPower : CONFIG.flow.classicPower));
+    }
     const bias = this.isStory ? this.chapter.race : this.isTower ? zoneOf(this.floor).race : undefined;
     if (node === 'boss') {
       // 首领品质高、带辅助和控制（strengthenBoss），所以人数 / 预算相应少一点：更精、不是更多
@@ -1916,9 +1923,12 @@ export class Game {
     }
     this.s.rosterIdx = undefined;
     this.s.store = undefined;
-    // 特殊商人：下一场战斗打完就走；赢了有几率来一个新的（难度越高越常来）
-    this.s.merchant = undefined;
-    if (won && this.rng.chance(this.diff.merchant ?? 0.15)) this.s.merchant = { items: this.genMerchant() };
+    // 特殊商人：停留两场战斗（够你攒钱）；不在的时候，每赢一场有几率来一个（难度越高越常来）
+    const m = this.s.merchant;
+    if (m) {
+      m.left = (m.left ?? 1) - 1;
+      if (m.left <= 0) this.s.merchant = undefined;
+    } else if (won && this.rng.chance(this.diff.merchant ?? 0.15)) this.s.merchant = { items: this.genMerchant(), left: CONFIG.merchant.stay };
   }
 
   gainExp(n: number): number {
@@ -2098,7 +2108,7 @@ export class Game {
       // 主角绑定种族的传说更常见
       const hr = this.hero.race;
       const d = this.rng.weighted(legends, (x) => (hr && x.race === hr ? 2 : 1));
-      items.push({ type: 'partner', id: d.id, star: 3, price: M.legendPrice + 2 * this.s.segment, rare: true });
+      items.push({ type: 'partner', id: d.id, star: 3, price: Math.round(M.legendPrice + M.legendPerSeg * (this.isStory ? this.s.segment * 0.6 : this.s.segment)), rare: true });
     }
     const epicPool = this.pool.filter((p) => p.tier >= 2);
     if (epicPool.length) {
@@ -2298,7 +2308,8 @@ export class Game {
   refreshCost(): number {
     const ph = this.s.phase;
     if (ph.kind !== 'shop' || (this.s.freeRefresh ?? 0) > 0) return 0;
-    return ph.refreshes * CONFIG.refreshStep;
+    // 常驻商店每场战斗都换货，所以刷新没有免费的第一次
+    return (ph.refreshes + (ph.variant === 'store' ? 1 : 0)) * CONFIG.refreshStep;
   }
 
   /** 商品实际价格（含主角技能折扣） */

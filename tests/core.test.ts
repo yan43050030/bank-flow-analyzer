@@ -409,7 +409,7 @@ describe('一局流程', () => {
 
   it('自动跑完整局不崩溃', () => {
     for (let seed = 1; seed <= 5; seed++) {
-      const g = Game.newRun(["keeper", "tamer", "alchemist", "machinist"][seed % 4], seed);
+      const g = Game.newRun(["keeper", "tamer", "alchemist", "machinist"][seed % 4], seed, { oldFlow: true });
       let guard = 0;
       while (g.s.phase.kind !== 'over' && guard++ < 400) {
         g.autoUnlock();

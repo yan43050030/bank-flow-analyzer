@@ -887,7 +887,7 @@ export class App {
           <div class="sm-roll top"></div>
           ${this.scoutStripHTML()}
           <div class="sm-head"><span>${head}</span><small>${flow ? this.flowHeadHTML(goalName) : s.detour ? `整顿发育：还有 ${s.detour} 步回到${goalName}面前（首领已被削弱 ${(s.bossLosses ?? 0) * 10}%）` : atGoal ? `前方就是${goalName}，赢下它！` : `还有 ${N - s.step} 步到达${goalName}`}</small></div>
-          ${flow ? `<div class="sm-shops"><button class="btn sm pri" data-act="open-store">${svgIcon(UI_ICON.shop, 'ui-ic')} 商店</button>${s.merchant ? `<button class="btn sm merchant-btn" data-act="open-merchant">✨ 特殊商人来了！</button>` : ''}</div>` : ''}
+          ${flow ? `<div class="sm-shops"><button class="btn sm pri" data-act="open-store">${svgIcon(UI_ICON.shop, 'ui-ic')} 商店</button>${s.merchant ? `<button class="btn sm merchant-btn" data-act="open-merchant">✨ 特殊商人（还停留 ${s.merchant.left ?? 1} 场）</button>` : ''}</div>` : ''}
           <div class="sm-field">
             <div class="sm-scene"${bgStyle(this.mapBg())}></div>
             <svg class="sm-deco" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -912,7 +912,7 @@ export class App {
       case 'shop':
         return `<div class="shop${g.isTower ? " tower-shop" : ""}">
           <div class="st-head"><b>${s.vs?.kind === 'arena' ? `${svgIcon(UI_ICON.duel, 'ui-ic gold')} 第 ${s.vs.round} 回合 · 备战 <span class="vs-timer">${VS_PREP_SECONDS}s</span>` : ph.variant === 'enchanter' ? `${svgIcon(UI_ICON.enchanter, 'ui-ic gold')} 附魔工坊` : ph.variant === 'merchant' ? '✨ 特殊商人' : `${svgIcon(UI_ICON.shop, 'ui-ic gold')} ${ph.variant === 'store' ? '商店' : '旅行商人'}`}</b><span>${ph.variant === 'merchant' ? '' : `<button class="btn sm" data-act="refresh">刷新 ${(s.freeRefresh ?? 0) > 0 ? `（免费 ×${s.freeRefresh}）` : g.refreshCost() ? g.refreshCost() + '金' : '（免费）'}</button> `}<button class="btn sm pri" data-act="leave">${s.vs?.kind === 'arena' ? '开战 ▶' : ph.variant === 'store' || ph.variant === 'merchant' ? '回地图' : '离开'}</button></span></div>
-          ${ph.variant === 'store' ? '<p class="muted small shop-note">商店随时可以来，每打完一场战斗换一批新货。</p>' : ph.variant === 'merchant' ? '<p class="small shop-note merchant-note">偶尔才出现的商人：卖<b>传说伙伴</b>（只有这里能买，不能合成）、史诗伙伴、稀有和传说秘宝。下一场战斗结束后他就走了。</p>' : ''}
+          ${ph.variant === 'store' ? '<p class="muted small shop-note">商店随时可以来，每打完一场战斗换一批新货。</p>' : ph.variant === 'merchant' ? '<p class="small shop-note merchant-note">偶尔才出现的商人：卖<b>传说伙伴</b>（只有这里能买，不能合成）、史诗伙伴、稀有和传说秘宝。他只停留 ${s.merchant?.left ?? 1} 场战斗，想要的话先攒钱。</p>' : ''}
           <div class="shop-limits">附魔本次还能 <b>${g.enchantBuysLeft()}</b> 次 · 药剂本局还能买 <b>${g.potionsLeft()}</b> 瓶 <small>（${CONFIG.difficulty[s.difficulty].name}难度）</small></div>
           <div class="mcards">${ph.items.map((it, i) => {
             const p = g.priceOf(it);
