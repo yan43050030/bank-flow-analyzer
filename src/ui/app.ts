@@ -894,13 +894,15 @@ export class App {
         const ox = trail.length ? tx(trail.length - 1) : 50, oy = trail.length ? ty(trail.length - 1) : 92;
         const futureN = flow ? 0 : s.detour ? s.detour - 1 : Math.max(0, N - s.step - 1);
         const goalY = atGoal ? 40 : 15;
+        // 新流程：特殊商人来了，顶上一排变成 商店 · 商人 · 擂台 · 技能，擂台往右挪一点
+        const goalX = flow && s.merchant && !atGoal ? 61 : 50;
         const paths = [
           // 走过的足迹
           trail.length > 1 ? `<path class="p-done" d="M ${trail.map((_, i) => `${tx(i)} ${ty(i)}`).join(' L ')}"/>` : '',
           // 从脚下分岔到各个选项
           ...opts.map((_, i) => `<path class="p-next" d="M ${ox} ${oy} C ${ox} ${oy - 14}, ${xs[i]} ${ys[i] + 16}, ${xs[i]} ${ys[i] + 7}"/>`),
           // 选项之后通往终点
-          atGoal ? `<path class="p-next" d="M ${ox} ${oy} C ${ox} ${oy - 20}, 50 ${goalY + 24}, 50 ${goalY + 10}"/>` : `<path class="p-far" d="M 50 ${OY - 9} L 50 ${goalY + 8}"/>`,
+          atGoal ? `<path class="p-next" d="M ${ox} ${oy} C ${ox} ${oy - 20}, ${goalX} ${goalY + 24}, ${goalX} ${goalY + 10}"/>` : `<path class="p-far" d="M 50 ${OY - 9} C 50 ${goalY + 30}, ${goalX} ${goalY + 24}, ${goalX} ${goalY + 8}"/>`,
         ].join('');
         const future = Array.from({ length: futureN }, (_, i) => `<i class="sm-dot" style="top:${OY - 12 - ((OY - 12 - goalY - 8) * (i + 1)) / (futureN + 1)}%"></i>`).join('');
         // 新流程：清单里的怪（输过的显示「再战」）
@@ -918,7 +920,7 @@ export class App {
           `<button class="map-node n-${t}${cls}${flow && (t === 'wild' || t === 'elite') && roster.find((f) => f.node === t)?.lost ? ' rematch' : ''}" data-act="node" data-node="${t}" style="left:${x}%;top:${y}%"><span class="mn-ic">${artOrIcon('node_' + t, UI_ICON[t], 'node-ic')}</span><b>${t === 'arena' && g.championSlot ? (g.championSlot === 'gauntlet' ? '冠军车轮战' : '冠军擂台') : NODE_INFO[t].name}</b><small>${t === 'arena' && g.championSlot ? (g.championSlot === 'gauntlet' ? '连打两支冠军阵容' : g.championSlot === 'weak' ? '一支冠军阵容拦路' : '最终的冠军阵容') : flowDesc(t) ?? NODE_INFO[t].desc}</small></button>`;
         const goalHtml = atGoal
           ? node(g.goal, 50, goalY, ' goal big')
-          : `<div class="map-node goal n-${g.goal}" style="left:50%;top:${goalY}%"><span class="mn-ic">${artOrIcon('node_' + g.goal, UI_ICON[g.goal], 'node-ic')}</span><b>${isBoss ? g.chapter.boss.name : g.isTower ? '守层者' : '奖杯擂台'}</b></div>`;
+          : `<div class="map-node goal n-${g.goal}" style="left:${goalX}%;top:${goalY}%"><span class="mn-ic">${artOrIcon('node_' + g.goal, UI_ICON[g.goal], 'node-ic')}</span><b>${isBoss ? g.chapter.boss.name : g.isTower ? '守层者' : '奖杯擂台'}</b></div>`;
         return `<div class="map scroll-map${flow ? ' flow' : ''}${IMAGES.map_scroll ? ' has-art' : ''}"${IMAGES.map_scroll ? ` style="--scroll:url('${new URL(IMAGES.map_scroll, location.href).href}')"` : ''}>
           <div class="sm-roll top"></div>
           ${this.scoutStripHTML()}
@@ -936,7 +938,7 @@ export class App {
             ${goalHtml}${future}
             ${flow ? `<button class="map-poi poi-store" data-act="open-store"><span class="poi-ic">${artOrIcon('node_shop', UI_ICON.shop, 'node-ic')}</span><b>商店</b><small>随时可逛</small></button>
             <button class="map-poi poi-skill" data-act="open-skills"><span class="poi-ic"><span class="poi-emoji">📜</span></span><b>技能</b><small>${(s.learnA?.length ?? 0) + (s.learnP?.length ?? 0) ? `已学 ${(s.learnA?.length ?? 0) + (s.learnP?.length ?? 0)}` : '学技能'}</small></button>
-            ${s.merchant ? `<button class="map-poi poi-merchant" data-act="open-merchant"><span class="poi-ic"><span class="poi-emoji">✨</span></span><b>特殊商人</b><small>还停留 ${s.merchant.left ?? 1} 场</small></button>` : ''}` : ''}
+            ${s.merchant ? `<button class="map-poi poi-merchant${atGoal ? ' at-goal' : ''}" data-act="open-merchant"><span class="poi-ic"><span class="poi-emoji">🧙</span></span><b>特殊商人</b><small>还停留 ${s.merchant.left ?? 1} 场</small></button>` : ''}` : ''}
             ${opts.map((t, i) => node(t, xs[i], ys[i], two ? ' compact' : '')).join('')}
             ${trail.map((t, i) => `<span class="sm-step" style="left:${tx(i)}%;top:${ty(i)}%" title="${NODE_INFO[t].name}">${artOrIcon('node_' + t, UI_ICON[t], 'node-ic')}</span>`).join('')}
             ${trail.length || flow ? '' : `<span class="sm-start" style="left:50%;top:92%">出发</span>`}

@@ -2744,3 +2744,29 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .stage .shop .mcards.plain .mc-price { grid-column: 2 !important; grid-row: 2 !important; margin: 0; padding: 0 4px 0 1px; font-size: 10.5px; line-height: 18px; background: rgba(10, 6, 16, .82); }
 .stage .shop .mcards.plain .mc-stats, .stage .shop .mcards.plain .mc-tags, .stage .shop .mcards.plain .mcard:not(:has(.mc-stats)) .mc-tags { display: none !important; }
 .stage .shop .mcards.plain .mc-name .pc-star { font-size: 8px; }
+/* 攻击 / 冷却放在图片上方一条，名字和价格在下方一条，图片本身完全露出来 */
+.stage .shop .mcards.plain .mcard { grid-template-rows: 17px minmax(0, 1fr) 18px !important; background: linear-gradient(#1c1226, #120b18); }
+.stage .shop .mcards.plain .mc-art { grid-row: 2 !important; border-radius: 0; }
+.stage .shop .mcards.plain .mc-name, .stage .shop .mcards.plain .mc-price { grid-row: 3 !important; }
+.stage .shop .mcards.plain .mc-stats { display: flex !important; grid-column: 1 / -1 !important; grid-row: 1 !important; align-items: center; justify-content: center; gap: 3px; padding: 0 3px; height: 17px; overflow: hidden; background: rgba(10, 6, 16, .82); }
+.stage .shop .mcards.plain .mc-stats .mc-mtxt { display: none !important; }
+.stage .shop .mcards.plain .mcard:not(:has(.mc-stats)) .mc-tags { display: block !important; grid-column: 1 / -1 !important; grid-row: 1 !important; text-align: center; font-size: 9.5px; line-height: 17px; padding: 0 4px; color: #c8b890; background: rgba(10, 6, 16, .82); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* v1.17 地图顶排：商店 · 擂台 · 技能 三个一样风格的金边圆章（擂台最大、发光），和下面野怪一排大小接近；
+   特殊商人来了就排进顶排（商店 · 商人 · 擂台 · 技能） */
+.scroll-map.flow .map-poi { top: 0 !important; bottom: auto !important; width: 24%; transform: translateX(-50%); right: auto !important; }
+.scroll-map.flow .poi-store { left: 14% !important; }
+.scroll-map.flow .poi-skill { left: 86% !important; }
+.scroll-map.flow .poi-merchant { left: 36% !important; }
+.scroll-map.flow .poi-merchant.at-goal { left: 14% !important; top: 40% !important; }
+.scroll-map.flow .map-poi .poi-ic { width: 58px !important; height: 58px !important; border: 3px solid #c98a2e; box-shadow: 0 0 0 2px #e8cf98, 0 6px 12px rgba(60, 30, 5, .5); }
+.scroll-map.flow .map-poi .poi-emoji { font-size: 32px; }
+.scroll-map.flow .map-poi b { margin-top: -6px; position: relative; font-size: 13px !important; padding: 0 9px; box-shadow: 0 1px 3px rgba(60, 30, 5, .35); }
+.scroll-map.flow .poi-merchant .poi-ic { border-color: #e08a1e; box-shadow: 0 0 0 2px #fff0c8, 0 0 18px rgba(255, 190, 60, .9); }
+.scroll-map.flow .poi-merchant b { background: linear-gradient(#ffe8a0, #f0c060); color: #5a2a00; }
+.scroll-map.flow .map-node.goal:not(.big) { flex-direction: column !important; gap: 0 !important; padding: 0 !important; background: none !important; box-shadow: none !important; top: 0 !important; }
+.scroll-map.flow .map-node.goal:not(.big) .mn-ic { width: 68px !important; height: 68px !important; }
+.scroll-map.flow .map-node.goal:not(.big) b { margin-top: -6px; position: relative; background: linear-gradient(#fff0c0, #f0cc70) !important; padding: 0 10px !important; border-radius: 10px; font-size: 14px !important; box-shadow: 0 1px 4px rgba(60, 30, 5, .4); }
+.scroll-map.flow:has(.poi-merchant:not(.at-goal)) .map-poi .poi-ic { width: 52px !important; height: 52px !important; }
+.scroll-map.flow:has(.poi-merchant:not(.at-goal)) .map-node.goal:not(.big) .mn-ic { width: 60px !important; height: 60px !important; }
+.scroll-map.flow:has(.poi-merchant:not(.at-goal)) .map-poi b { font-size: 12px !important; padding: 0 6px; }
