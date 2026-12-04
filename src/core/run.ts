@@ -2338,7 +2338,9 @@ export class Game {
       // 主角绑定种族的传说更常见
       const hr = this.hero.race;
       const d = this.rng.weighted(legends, (x) => (hr && x.race === hr ? 2 : 1));
-      items.push({ type: 'partner', id: d.id, star: 3, price: Math.round(M.legendPrice + M.legendPerSeg * (this.isStory ? this.s.segment * 0.6 : this.s.segment)), rare: true });
+      // 传说价格 = 同体型顶级（史诗）伙伴价 × 1.35 + 每段旅程涨一点：永远比特殊商人卖的史诗贵
+      const epicTop = Math.round((CONFIG.partnerPrice[3] + CONFIG.sizePrice[d.size]) * STAR_COPIES[3] * CONFIG.shop.star3Discount);
+      items.push({ type: 'partner', id: d.id, star: 3, price: Math.round(epicTop * M.legendMul + M.legendPerSeg * (this.isStory ? this.s.segment * 0.6 : this.s.segment)), rare: true });
     }
     const epicPool = this.pool.filter((p) => p.tier >= 2);
     if (epicPool.length) {
@@ -2348,7 +2350,7 @@ export class Game {
     const r2 = this.relicChoices(1, 2, 2)[0];
     if (r2) items.push({ type: 'relic', id: r2, price: Math.round(CONFIG.relicPrice[RELIC_MAP[r2].tier] * M.relicMul) });
     const r3 = RELICS.filter((r) => r.tier === 3 && r.id !== r2 && (!this.s.relics.includes(r.id) || this.relicLevel(r.id) < 3));
-    if (r3.length) { const r = this.rng.pick(r3); items.push({ type: 'relic', id: r.id, price: Math.round(CONFIG.relicPrice[3] * M.relicMul), rare: true }); }
+    if (r3.length) { const r = this.rng.pick(r3); items.push({ type: 'relic', id: r.id, price: Math.round(CONFIG.relicPrice[3] * M.relic3Mul), rare: true }); }
     const E = CONFIG.economy;
     if (this.refinable.length) items.push({ type: 'item', id: 'refine', price: E.refinePrice + E.refineStep * (this.s.refineBought ?? 0) });
     if (this.needStone) items.push({ type: 'stone', id: 'stone', price: STONE.price });
