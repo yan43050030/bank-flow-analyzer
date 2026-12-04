@@ -211,16 +211,10 @@ describe('战斗规则', () => {
 });
 
 describe('一局流程', () => {
-  it('主角技能：下一场战斗加成、冷却、商店折扣、重随路线', () => {
+  it('主角技能：招牌技能搬进战斗、商店折扣、重随路线', () => {
     const g = Game.newRun('keeper', 11);
-    expect(g.useSkill()).toContain('灯火庇护');
-    expect(g.playerLoadout().effects.some((e) => e.startShield === 60)).toBe(true);
-    expect(g.skillBlock()).toContain('冷却');
-    g.chooseNode(g.s.options[0]);
-    if (g.s.phase.kind === 'battle') g.finishBattle(true);
-    expect(g.s.nextFx).toBeUndefined(); // 只对一场有效
-    for (let i = 0; i < 4; i++) g.advance();
-    expect(g.skillBlock()).toBeNull();
+    expect(g.useSkill()).toContain('战斗技能');
+    expect(g.playerLoadout().skills).toEqual([{ id: 'sig_keeper', lv: g.s.level }]);
 
     const m = Game.newRun('machinist', 12);
     expect(m.useSkill()).toContain('只能在商店');

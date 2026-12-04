@@ -2610,3 +2610,45 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .shop-note { margin: 2px 0 6px; text-align: center; }
 .merchant-note { color: #ffd38a; }
 @media (prefers-reduced-motion: reduce) { .merchant-btn { animation: none; } }
+
+/* ───────── v1.17 战斗技能 ───────── */
+.sk-bar { display: flex; align-items: center; gap: 6px; padding: 3px 8px; z-index: 5; position: relative; justify-content: center; flex-wrap: wrap; }
+.sk-pts { display: inline-flex; gap: 3px; margin-right: 2px; }
+.sk-pts i { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid #ffd36a; background: rgba(0,0,0,.35); box-shadow: inset 0 0 3px #000; }
+.sk-pts i.on { background: radial-gradient(circle at 40% 35%, #fff6c8, #ffb83a 60%, #c06a10); box-shadow: 0 0 8px #ffc04a; }
+.sk-pts.gain { animation: sk-gain .7s ease-out; }
+@keyframes sk-gain { 0% { transform: scale(1); } 40% { transform: scale(1.5); filter: brightness(1.8); } 100% { transform: scale(1); } }
+.sk-btn { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px 4px 6px; border-radius: 16px; border: 1.5px solid color-mix(in srgb, var(--skc) 70%, #000); background: linear-gradient(180deg, rgba(40,30,20,.9), rgba(20,14,10,.92)); color: #eee2c8; font-size: 12px; opacity: .55; filter: grayscale(.6); transition: opacity .2s, filter .2s; }
+.sk-btn span { font-size: 16px; line-height: 1; }
+.sk-btn b { font-weight: 600; }
+.sk-btn.ready { opacity: 1; filter: none; box-shadow: 0 0 10px color-mix(in srgb, var(--skc) 60%, transparent); animation: sk-ready 1.6s ease-in-out infinite; }
+@keyframes sk-ready { 50% { box-shadow: 0 0 18px var(--skc); } }
+.sk-btn.cast { animation: sk-cast .6s ease-out; }
+@keyframes sk-cast { 0% { transform: scale(1); } 30% { transform: scale(1.25); background: var(--skc); color: #201408; } 100% { transform: scale(1); } }
+.sk-btn.nope { animation: sk-nope .35s; }
+@keyframes sk-nope { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+.sk-bar.replay .sk-btn { pointer-events: none; }
+.sk-auto { font-size: 10px; color: #c8b890; border: 1px solid #806a40; border-radius: 8px; padding: 0 5px; }
+.sk-cast { position: absolute; inset: 0; z-index: 40; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--skc) 35%, transparent), rgba(0,0,0,.55) 70%); animation: skx-in .25s ease-out both; }
+.sk-cast.out { animation: skx-out .4s ease-in forwards; }
+.sk-cast .skx-ring { position: absolute; left: 50%; top: 50%; width: 160px; height: 160px; margin: -80px 0 0 -80px; border-radius: 50%; border: 3px solid var(--skc); box-shadow: 0 0 30px var(--skc), inset 0 0 30px var(--skc); animation: skx-ring .9s ease-out both; }
+.sk-cast .skx-ring.r2 { animation-delay: .15s; border-width: 2px; }
+.sk-cast .skx-ic { font-size: 64px; filter: drop-shadow(0 0 16px var(--skc)); animation: skx-ic .7s cubic-bezier(.2,1.6,.4,1) both; }
+.sk-cast .skx-name { text-align: center; margin-top: 6px; color: #fff; text-shadow: 0 0 10px var(--skc), 0 2px 4px #000; }
+.sk-cast .skx-name small { display: block; font-size: 12px; opacity: .85; }
+.sk-cast .skx-name b { font-family: var(--title-font); font-size: 34px; letter-spacing: 4px; }
+.sk-cast.side1 .skx-name b { color: #ffd0c8; }
+@keyframes skx-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes skx-out { to { opacity: 0; transform: scale(1.08); } }
+@keyframes skx-ring { from { transform: scale(.2); opacity: 1; } to { transform: scale(2.6); opacity: 0; } }
+@keyframes skx-ic { from { transform: scale(.2) rotate(-30deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
+.skillshop-btn { background: linear-gradient(180deg, #4a3a6a, #2a2040); color: #f0e6ff; border-color: #8a70c0; }
+.skill-shop h4 { margin: 12px 0 6px; }
+.skc { display: flex; align-items: center; gap: 8px; padding: 8px; margin: 6px 0; border-radius: 10px; border: 1.5px solid color-mix(in srgb, var(--skc) 60%, #3a2a18); background: linear-gradient(90deg, color-mix(in srgb, var(--skc) 18%, rgba(30,22,14,.9)), rgba(30,22,14,.9)); }
+.skc.passive { border-style: dashed; }
+.skc-ic { font-size: 26px; width: 36px; text-align: center; filter: drop-shadow(0 0 6px var(--skc)); }
+.skc-main { flex: 1; min-width: 0; }
+.skc-main b { color: #ffe6b0; }
+.skc-main small { margin-left: 6px; color: #b8a888; font-size: 11px; }
+.skc-main p { margin: 2px 0 0; font-size: 12px; color: #e8dcc4; }
+.skc-sold { font-size: 12px; color: #9ad89a; }

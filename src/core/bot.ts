@@ -3,6 +3,7 @@ import { Rng } from './rng';
 import { evoChoices } from './evolve';
 // 电脑玩家：对战模式里的本地对手。skill 0 = 新手（随手买）、1 = 老手、2 = 大师（凑合成、凑种族、换掉弱卡）
 import { Battle } from './battle';
+import { SKILL_MAP } from '../data/skills';
 import type { Game, ShopItem } from './run';
 import { partnerDef } from '../data/partners';
 import { BUILTIN_CHAMPIONS } from '../data/champions';
@@ -171,6 +172,34 @@ export function botGear(g: Game) {
   }
 }
 
+/** 技能商店：按队伍打法挑一个，钱有富余就学（栏位满了不换） */
+function botBuySkill(g: Game) {
+  const s = g.s;
+  const kinds = new Map<string, number>();
+  for (const u of s.board) for (const a of partnerDef(u.defId).actions) kinds.set(a.kind, (kinds.get(a.kind) ?? 0) + 1);
+  const poison = kinds.get('poison') ?? 0, burn = kinds.get('burn') ?? 0, atk = kinds.get('attack') ?? 0;
+  const score = (id: string) => {
+    switch (id) {
+      case 'corrode': case 'swift': case 'plague': return poison >= 3 ? 10 + poison : 0;
+      case 'scorch': return burn >= 3 ? 10 + burn : 0;
+      case 'keen': return atk >= 3 ? 6 + atk / 2 : 1;
+      case 'war': return 7;
+      case 'guard': case 'mend': return 5;
+      case 'frost': return 6;
+      case 'focus': return 4;
+      default: return 2;
+    }
+  };
+  const bought = s.skillShop?.bought ?? [];
+  const offers = g.skillOffers().filter((id) => !bought.includes(id)).sort((a, b) => score(b) - score(a));
+  for (const id of offers) {
+    const d = SKILL_MAP[id];
+    const full = d.kind === 'active' ? (s.learnA?.length ?? 0) >= 1 : (s.learnP?.length ?? 0) >= 2;
+    if (full || score(id) < 3 || s.gold < g.skillPrice(id) + 4) continue;
+    if (!g.buySkill(id)) return;
+  }
+}
+
 export function botStep(g: Game, skill: BotSkill, prefer?: BotPrefer) {
   botAscend(g);
   // ★3 进化：电脑总选第一条（破军）
@@ -199,6 +228,7 @@ export function botStep(g: Game, skill: BotSkill, prefer?: BotPrefer) {
       g.openMerchant();
       return botShopAndLeave(g, skill, prefer);
     }
+    if (skill >= 1 && g.hasSkillShop && g.s.segment >= 1) botBuySkill(g);
     if (!g.s.store) {
       g.openStore();
       // 差一场战斗的钱就能买：这次先不逛

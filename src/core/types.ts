@@ -225,13 +225,20 @@ export interface RelicEffect {
   critEvery?: number; // 每个伙伴每第 N 次激活必定暴击
   startProg?: number; // 开战时所有伙伴的冷却进度 +N%
   allPct?: number; // 所有伙伴数值 +N%
+  // ── 战斗技能（v1.17） ──
+  skillPts?: number; // 战斗技能点上限 +N
+  skillCharge?: number; // 第二个技能点提前 N 秒攒满
+  penPoison?: number; // 降低敌方抗毒 N 点（可降到 -15：敌方受到的剧毒伤害更高）
+  penBurn?: number; // 降低敌方抗火 N 点
+  poisonHaste?: number; // 极速：剧毒发作间隔缩短（1 秒 ÷ (1 + N%)，最快 0.5 秒）
+  startShieldPct?: number; // 开战获得最大生命 N% 的护甲
 }
 
 /** 主角主动技能：在地图 / 商店使用，冷却按"步"计算 */
 export interface HeroSkill {
   name: string;
   cd: number; // 冷却步数
-  where: 'map' | 'shop' | 'any'; // 可以在哪里使用
+  where: 'map' | 'shop' | 'any' | 'battle'; // 可以在哪里使用
   desc: string;
   lv5: string;
   nextBattle?: RelicEffect; // 下一场战斗生效
@@ -288,6 +295,12 @@ export interface Loadout {
   phase2?: Loadout;
   /** 首领技能（见 data/bossTraits） */
   traits?: string[];
+  /** 战斗技能：主动技能（主角招牌 + 学会的），lv = 主角等级 */
+  skills?: { id: string; lv: number }[];
+  /** 手动施放记录（秒），重算 / 回放时按原时间施放 */
+  casts?: { t: number; id: string }[];
+  /** 从第几秒起自动施放（undefined = 只按 casts 手动施放） */
+  skillAuto?: number;
   /** 治疗按这个生命值计算倍率（强度评估用超大血量测伤害时，避免治疗被放大） */
   healHp?: number;
 }
@@ -308,4 +321,7 @@ export type BattleEvent =
   | { t: number; type: 'phase'; side: Side; name: string }
   /** 首领技能发动（界面飘字） */
   | { t: number; type: 'trait'; side: Side; id: string }
+  /** 战斗技能施放 / 获得技能点 */
+  | { t: number; type: 'skill'; side: Side; id: string }
+  | { t: number; type: 'skillPt'; side: Side; pts: number }
   | { t: number; type: 'end'; winner: Side; draw?: boolean };

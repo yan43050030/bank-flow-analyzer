@@ -3,6 +3,7 @@ import type { EnchantKind, Loadout, PartnerDef, Placed, Race, RelicEffect, Star,
 import { SHOP_PARTNERS as PARTNERS, PARTNER_MAP, EXTRA_DEFS, registerExtraDef, partnerDef, LEGENDS } from '../data/partners';
 import { COMMUNITY_GHOSTS } from '../data/lineupsCommunity';
 import { HERO_MAP, RELICS, RELIC_MAP } from '../data/relics';
+import { SKILL_MAP, SHOP_SKILLS, heroSignature, LEARN_ACTIVE_MAX, LEARN_PASSIVE_MAX } from '../data/skills';
 import { CHAINS, EVENTS, EVENT_MAP } from '../data/events';
 import { canPlace, cellsAt, findSpot, occupancy, unlockedSet, cellKey, UNLOCK_ORDER, buildAdjacency } from './grid';
 import { scaleAction, scaleTrigger } from './stats';
@@ -208,7 +209,7 @@ export interface ShopItem {
 
 export type Phase =
   | { kind: 'map' }
-  | { kind: 'battle'; node: NodeType; enemy: Loadout; enemyLevel: number; seed: number; ghost?: boolean; champion?: boolean }
+  | { kind: 'battle'; node: NodeType; enemy: Loadout; enemyLevel: number; seed: number; ghost?: boolean; champion?: boolean; /** 战斗技能：手动施放记录 / 从第几秒起自动施放 */ casts?: { t: number; id: string }[]; skillAuto?: number }
   | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number; skipped?: boolean; unitUps?: string[]; unitXp?: number; partialPct?: number; stones?: number; gear?: Gear; sand?: number }
   | { kind: 'shop'; items: ShopItem[]; refreshes: number; variant?: 'enchanter' | 'store' | 'merchant'; enchBought?: number }
   | { kind: 'event'; eventId: string; result?: string; offer?: string[]; deals?: TravelerDeal[] }
@@ -370,6 +371,13 @@ export interface RunState {
   store?: { items: ShopItem[]; refreshes: number };
   /** 特殊商人（打完一场后有几率出现，下一场战斗结束后离开） */
   merchant?: { items: ShopItem[]; seen?: boolean; /** 还停留几场战斗 */ left?: number };
+  /** 战斗技能：在技能商店学会的主动 / 被动 */
+  learnA?: string[];
+  learnP?: string[];
+  /** 技能商店本段的货（每段换一批） */
+  skillShop?: { seg: number; offers: string[]; bought: string[] };
+  /** 界面设置：战斗技能手动施放（机器人 / 模拟不设，自动施放） */
+  manualSkill?: boolean;
   /** 训练场选了「稍后再来」：之后的地图上会一直留着 */
   trainHeld?: boolean;
 }
@@ -676,11 +684,74 @@ export class Game {
       img: 'hero_' + h.id,
       maxHp: this.maxHp,
       board: this.s.board.map((p) => this.battleUnit(p)),
-      effects: [h.effect, ...(this.s.level >= 5 ? [h.lv5Effect] : []), ...this.s.relics.map((id) => this.relicEffect(id)), ...(this.s.nextFx ? [this.s.nextFx] : []), ...(this.s.blessFx ? [this.s.blessFx] : []), ...(this.chapterRule?.meFx ? [this.chapterRule.meFx] : [])],
+      effects: [h.effect, ...(this.s.level >= 5 ? [h.lv5Effect] : []), ...this.s.relics.map((id) => this.relicEffect(id)), ...(this.s.nextFx ? [this.s.nextFx] : []), ...(this.s.blessFx ? [this.s.blessFx] : []), ...(this.chapterRule?.meFx ? [this.chapterRule.meFx] : []), ...this.passiveSkillFx],
       relicIds: [...this.s.relics],
       relicLv: { ...(this.s.relicLv ?? {}) },
       cells: [...this.s.cells],
+      ...this.skillLoadout(),
     };
+  }
+
+  /** 战斗技能：主动技能列表 + 施放方式（正在打的这场带上手动施放记录，重算结果时一致） */
+  private skillLoadout(): Pick<Loadout, 'skills' | 'casts' | 'skillAuto'> {
+    const lv = this.s.level;
+    const ids = [heroSignature(this.hero.id)?.id, ...(this.s.learnA ?? [])].filter((x): x is string => !!x && !!SKILL_MAP[x]);
+    if (!ids.length) return {};
+    const ph = this.s.phase;
+    const casts = ph.kind === 'battle' ? ph.casts : undefined;
+    const auto = ph.kind === 'battle' && ph.skillAuto !== undefined ? ph.skillAuto : this.s.manualSkill ? undefined : 0;
+    return { skills: ids.map((id) => ({ id, lv })), ...(casts?.length ? { casts: casts.map((c) => ({ ...c })) } : {}), ...(auto !== undefined ? { skillAuto: auto } : {}) };
+  }
+
+  /** 被动技能的效果 */
+  get passiveSkillFx(): RelicEffect[] {
+    return (this.s.learnP ?? []).map((id) => SKILL_MAP[id]?.passive?.(this.s.level)).filter((x): x is RelicEffect => !!x);
+  }
+
+  // ───────── 技能商店 ─────────
+  get hasSkillShop() {
+    return this.newFlow;
+  }
+
+  skillPrice(id: string) {
+    const d = SKILL_MAP[id];
+    const base = d.kind === 'active' ? CONFIG.skills.activePrice : CONFIG.skills.passivePrice;
+    return Math.round(base + CONFIG.skills.perSeg * (this.isStory ? this.s.segment * 0.6 : this.s.segment));
+  }
+
+  /** 本段技能商店的货：3 个（至少 1 主动、1 被动），已学会的不再出现 */
+  skillOffers(): string[] {
+    const s = this.s;
+    if (s.skillShop && s.skillShop.seg === s.segment) return s.skillShop.offers;
+    const known = new Set([...(s.learnA ?? []), ...(s.learnP ?? [])]);
+    const pool = SHOP_SKILLS.filter((x) => !known.has(x.id));
+    const rng = this.rng;
+    const act = rng.shuffle(pool.filter((x) => x.kind === 'active'));
+    const pas = rng.shuffle(pool.filter((x) => x.kind === 'passive'));
+    const offers = [act[0], pas[0], rng.chance(0.5) ? act[1] : pas[1]].filter(Boolean).map((x) => x!.id);
+    s.skillShop = { seg: s.segment, offers, bought: [] };
+    return offers;
+  }
+
+  /** 学技能；栏位满了要指定替换哪个（replace） */
+  buySkill(id: string, replace?: string): string | null {
+    const s = this.s;
+    const d = SKILL_MAP[id];
+    if (!d || d.hero || !this.hasSkillShop) return '买不了';
+    if (!this.skillOffers().includes(id) || s.skillShop!.bought.includes(id)) return '已经卖完了';
+    const price = this.skillPrice(id);
+    if (s.gold < price) return '金币不够';
+    const list = d.kind === 'active' ? (s.learnA ??= []) : (s.learnP ??= []);
+    const max = d.kind === 'active' ? LEARN_ACTIVE_MAX : LEARN_PASSIVE_MAX;
+    if (list.includes(id)) return '已经学会了';
+    if (list.length >= max) {
+      if (!replace || !list.includes(replace)) return d.kind === 'active' ? '主动技能栏已满（最多学 1 个），选一个替换' : '被动技能栏已满（最多 2 个），选一个替换';
+      list.splice(list.indexOf(replace), 1);
+    }
+    list.push(id);
+    s.gold -= price;
+    s.skillShop!.bought.push(id);
+    return null;
   }
 
   /** 高塔远征：把跨局成长带进这一局（fresh = 新开一局；否则是从营地存档继续） */
@@ -2327,6 +2398,7 @@ export class Game {
   skillBlock(): string | null {
     const sk = this.skill;
     const ph = this.s.phase.kind;
+    if (sk.where === 'battle') return '这是战斗技能：战斗中点主角旁边的技能按钮施放';
     if (this.s.skillCd > 0) return `冷却中，还要 ${this.s.skillCd} 步`;
     if (sk.where === 'shop' && ph !== 'shop') return '只能在商店里使用';
     if (ph !== 'map' && ph !== 'shop' && ph !== 'event' && ph !== 'training' && ph !== 'treasure' && ph !== 'reward') return '现在不能使用';

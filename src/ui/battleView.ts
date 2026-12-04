@@ -11,6 +11,7 @@ import { uiK } from './scale';
 import { audio } from './audio';
 import { IMAGES } from '../data/images';
 import { artOrIcon } from './icons';
+import { SKILL_MAP } from '../data/skills';
 import { TRAITS, isTrait } from '../data/bossTraits';
 import { ParticleLayer } from './particles';
 import { FxGL, preloadFxGL, type FxKey, type FxTex } from './fxGL';
@@ -100,6 +101,14 @@ export function traitChipsHTML(ids?: string[]) {
   return (ids ?? []).filter(isTrait).map((id) => `<span class="h-trait" title="${esc(TRAITS[id].name + '：' + TRAITS[id].desc)}">${TRAITS[id].icon}${esc(TRAITS[id].name)}</span>`).join('');
 }
 
+/** 战斗技能按钮（我方主角下方）：技能点 + 每个主动技能一个按钮 */
+function skillBarHTML(l: Loadout, replay: boolean) {
+  if (!l.skills?.length) return '';
+  return `<div class="sk-bar${replay ? ' replay' : ''}"><span class="sk-pts" title="技能点：开场 1 个，第 12 秒再攒 1 个"><i></i><i></i><i></i></span>${l.skills
+    .map(({ id, lv }) => { const d = SKILL_MAP[id]; return d ? `<button class="sk-btn" data-sk="${id}" style="--skc:${d.color}" title="${esc(d.name + '：' + d.desc(lv))}"><span>${d.icon}</span><b>${esc(d.name)}</b></button>` : ''; })
+    .join('')}${l.skillAuto !== undefined && !replay ? '<small class="sk-auto">自动</small>' : ''}</div>`;
+}
+
 function heroBarHTML(l: Loadout, side: Side, level: number) {
   return `<div class="hbar side${side}" data-side="${side}">
     <span class="h-ava">${avatarHTML(l.art, l.icon, '', l.img)}</span>
@@ -144,6 +153,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       <span class="b-ctrl">${SPEEDS.map((s) => `<button class="spd${s === o.speed ? ' on' : ''}" data-spd="${s}">×${SPD_LABEL[s] ?? s}</button>`).join('')}<button class="skip">跳过</button></span>
     </div>
     ${gridHTML(o.player.board, o.playerUnlocked, { battle: true, side: 0, id: 'g0', live: liveOf(0) })}
+    ${skillBarHTML(o.player, !!o.replay)}
     ${heroBarHTML(o.player, 0, o.playerLevel)}
     <div class="fx-layer"></div>
     <div class="sweep-layer"></div>
@@ -276,8 +286,23 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     }
   });
 
+  // 战斗技能：手动施放
+  el.querySelector('.sk-bar')?.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest('.sk-btn') as HTMLElement | null;
+    if (!btn || o.replay || done || b.over) return;
+    if (!started) { started = true; }
+    if (!b.cast(btn.dataset.sk!)) {
+      btn.classList.remove('nope'); void btn.offsetWidth; btn.classList.add('nope');
+      return;
+    }
+    flush();
+    update();
+  });
+
   el.querySelector('.skip')!.addEventListener('click', () => {
     if (done) return;
+    // 手动模式跳过：剩下的技能点自动施放（记下从哪一秒开始自动，结算重算一致）
+    if (!o.replay && o.player.skills?.length && o.player.skillAuto === undefined) o.player.skillAuto = b.t;
     started = true;
     b.runToEnd();
     evIdx = b.events.length;
@@ -552,6 +577,32 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
    * 史诗登场：每场最多一次。开战前先在后台把这场打完，找出我方 MVP；
    * MVP 是史诗（★3 / 高塔史诗以上）才在它第一次出手时全屏切入。首领战改成首领阵里贡献最高的史诗。
    */
+  /** 技能施放演出：全屏光环 + 技能名，短暂停顿（快进 / 跳过时只飘字） */
+  function skillShow(side: Side, id: string) {
+    const d = SKILL_MAP[id];
+    if (!d) return;
+    const ava = heroAva(side);
+    floatText(ava, `${d.icon}${d.name}！`, 'f-trait');
+    if (side === 0) { const bt = el.querySelector(`.sk-btn[data-sk="${id}"]`); bt?.classList.remove('cast'); void (bt as HTMLElement | null)?.offsetWidth; bt?.classList.add('cast'); }
+    if (reduced || speed >= 4 || !started || done) return;
+    const ov = document.createElement('div');
+    ov.className = 'sk-cast side' + side;
+    ov.style.setProperty('--skc', d.color);
+    ov.innerHTML = `<i class="skx-ring"></i><i class="skx-ring r2"></i><div class="skx-ic">${d.icon}</div><div class="skx-name"><small>${side === 0 ? '我方' : '敌方'} · ${d.kind === 'active' ? '主动技能' : '技能'}</small><b>${esc(d.name)}</b></div>`;
+    el.appendChild(ov);
+    stopUntil = Math.max(stopUntil, performance.now() + 650);
+    audio.play('levelup');
+    if (gl.ready) {
+      const p = rel(ava);
+      const c = parseInt(d.color.slice(1), 16);
+      gl.flash(c, 0.35, 280);
+      gl.emit({ tex: 'rays', tint: c, w: 300, add: true, x: p.x, y: p.y, keys: [{ s: 0.2, o: 0 }, { s: 1.3, r: 50, o: 0.9, at: 0.35 }, { s: 1.8, r: 110, o: 0 }], dur: 1000, ease: 'linear' });
+      gl.emit({ tex: 'shock', tint: c, w: 140, add: true, x: p.x, y: p.y, delay: 200, keys: [{ s: 0.2, o: 1 }, { s: 3.4, o: 0 }], dur: 600 });
+    }
+    setTimeout(() => ov.classList.add('out'), 700);
+    setTimeout(() => ov.remove(), 1100);
+  }
+
   let epicCount = 0;
   const cutTarget = (() => {
     if (o.cutIn === false || reduced) return '';
@@ -863,6 +914,14 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
 
   function handle(ev: BattleEvent) {
     switch (ev.type) {
+      case 'skill': {
+        skillShow(ev.side, ev.id);
+        break;
+      }
+      case 'skillPt': {
+        if (ev.side === 0) { const pts = el.querySelector('.sk-pts'); pts?.classList.remove('gain'); void (pts as HTMLElement | null)?.offsetWidth; pts?.classList.add('gain'); floatText(heroAva(0), '技能点 +1', 'f-trait'); }
+        break;
+      }
       case 'trait': {
         if (!isTrait(ev.id)) break;
         const T = TRAITS[ev.id];
@@ -1035,7 +1094,19 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
 
   const lastStatus = ['', ''];
   const tileParts = new WeakMap<Element, { bar: HTMLElement | null; gem: HTMLElement | null; chips: { i: number; b: HTMLElement | null }[] }>();
+  const skBar = el.querySelector('.sk-bar') as HTMLElement | null;
+  let skShown = '';
+  function updateSkills() {
+    if (!skBar) return;
+    const k = b.sk[0];
+    const key = k.pts + '|' + (b.over ? 1 : 0);
+    if (key === skShown) return;
+    skShown = key;
+    skBar.querySelectorAll('.sk-pts i').forEach((p, i) => { (p as HTMLElement).className = i < k.pts ? 'on' : ''; (p as HTMLElement).hidden = i >= Math.max(2, k.pts + k.gainsLeft + k.used) ; });
+    skBar.querySelectorAll('.sk-btn').forEach((bt) => bt.classList.toggle('ready', k.pts >= 1 && !b.over && !o.replay));
+  }
   function update() {
+    updateSkills();
     timeEl.textContent = b.t.toFixed(1) + 's' + (b.t >= FATIGUE_START ? ' · 疲劳' : '');
     timeEl.classList.toggle('warn', b.t >= FATIGUE_START);
     for (const side of [0, 1] as Side[]) {

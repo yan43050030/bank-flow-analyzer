@@ -6,6 +6,21 @@ import { buildAdjacency, emptyAdj, cellsOf, cellKey, unlockedSet, ROWS, COLS } f
 import { Rng } from './rng';
 import { isDamageDef, isTimeKind, round1, scaleAction, scaledCd, scaleTrigger } from './stats';
 import { QUALITY_CD, QUALITY_POWER, unitLevelPct } from './affix';
+import { SK, SK_SECS, SKILL_CHARGE_T } from '../data/skills';
+
+/** 战斗技能状态（每方一份） */
+export interface SkillState {
+  ids: { id: string; lv: number }[];
+  /** 当前技能点 */
+  pts: number;
+  /** 还能攒几次、下一次攒满的时间 */
+  gainsLeft: number;
+  nextAt: number;
+  used: number;
+  warUntil: number; warPct: number;
+  rushUntil: number; rushPct: number;
+  burnImmUntil: number; poisonImmUntil: number; plagueUntil: number;
+}
 
 export const TICK = 0.05;
 export const FATIGUE_START = 40;
@@ -124,6 +139,9 @@ export class Battle {
     { poison: 0, burn: 0, regen: 0 },
     { poison: 0, burn: 0, regen: 0 },
   ];
+  /** 战斗技能 */
+  sk: [SkillState, SkillState];
+  private planIdx = [0, 0];
   private fatigueN = 0;
   private fatigueTimer = 0;
   private nextUid = 90000;
@@ -148,7 +166,153 @@ export class Battle {
     this.heroes = [this.makeHero(a), this.makeHero(b)];
     this.units = [this.makeUnits(a, 0), this.makeUnits(b, 1)];
     this.roster = [[...this.units[0]], [...this.units[1]]];
+    this.sk = [this.makeSkills(a, 0), this.makeSkills(b, 1)];
     this.start();
+  }
+
+  private makeSkills(l: Loadout, side: Side): SkillState {
+    const ids = l.skills ?? [];
+    const fx = this.heroes[side].fx;
+    return {
+      ids, pts: ids.length ? 1 : 0, gainsLeft: ids.length ? 1 + Math.floor(fx.skillPts ?? 0) : 0, nextAt: Math.max(3, SKILL_CHARGE_T - (fx.skillCharge ?? 0)), used: 0,
+      warUntil: 0, warPct: 0, rushUntil: 0, rushPct: 0, burnImmUntil: 0, poisonImmUntil: 0, plagueUntil: 0,
+    };
+  }
+
+  /** 界面手动施放：记进施放记录（重算 / 回放时在同一时刻施放） */
+  cast(id: string, side: Side = 0): boolean {
+    if (this.over || !this.canCast(side, id)) return false;
+    const lo = this.lo[side];
+    (lo.casts ??= []).push({ t: this.t, id });
+    this.planIdx[side] = lo.casts.length;
+    return this.castSkill(side, id);
+  }
+
+  canCast(side: Side, id: string) {
+    const k = this.sk[side];
+    return k.pts >= 1 && k.ids.some((x) => x.id === id);
+  }
+
+  /** 每步开始：攒技能点、按记录施放、自动施放 */
+  private tickSkills() {
+    for (const side of [0, 1] as Side[]) {
+      const k = this.sk[side];
+      if (!k.ids.length) continue;
+      if (k.gainsLeft > 0 && this.t + 1e-9 >= k.nextAt) {
+        k.gainsLeft--;
+        k.pts++;
+        k.nextAt += SKILL_CHARGE_T;
+        this.emit({ t: this.t, type: 'skillPt', side, pts: k.pts });
+      }
+      const h = this.heroes[side];
+      if (k.poisonImmUntil > this.t && h.poison > 0) { h.poison = 0; this.dotSrc[side].poison.clear(); }
+      if (k.burnImmUntil > this.t && h.burn > 0) { h.burn = 0; this.dotSrc[side].burn.clear(); }
+      const lo = this.lo[side];
+      const plan = lo.casts ?? [];
+      while (this.planIdx[side] < plan.length && plan[this.planIdx[side]].t <= this.t + 1e-9) {
+        this.castSkill(side, plan[this.planIdx[side]].id);
+        this.planIdx[side]++;
+      }
+      if (lo.skillAuto !== undefined && this.t + 1e-9 >= lo.skillAuto && k.pts >= 1) {
+        const id = this.autoPick(side);
+        if (id) this.castSkill(side, id);
+      }
+    }
+  }
+
+  /** 自动施放：什么时候放哪个技能（确定性规则） */
+  private autoPick(side: Side): string | null {
+    const h = this.heroes[side];
+    const foeH = this.heroes[(1 - side) as Side];
+    const k = this.sk[side];
+    const t = this.t;
+    const hpPct = h.hp / h.maxHp;
+    const late = t >= 30;
+    for (const { id } of k.ids) {
+      let ok = false;
+      switch (id) {
+        case 'sig_keeper': ok = hpPct <= 0.75 || (k.pts >= 2 && hpPct < 0.95); break;
+        case 'sig_alch': case 'sig_dragon': ok = t >= 0.5; break;
+        case 'sig_tamer': case 'war': case 'sig_mach': ok = t >= 1; break;
+        case 'sig_chrono': case 'frost': ok = t >= 1.5; break;
+        case 'douse': ok = h.burn >= 15; break;
+        case 'antidote': ok = h.poison >= 12; break;
+        case 'mend': ok = hpPct <= 0.55; break;
+        case 'plague': ok = foeH.poison >= 15; break;
+      }
+      if (ok || late) return id;
+    }
+    return null;
+  }
+
+  private castSkill(side: Side, id: string): boolean {
+    const k = this.sk[side];
+    const ent = k.ids.find((x) => x.id === id);
+    if (!ent || k.pts < 1 || this.over) return false;
+    k.pts--;
+    k.used++;
+    const lv = ent.lv;
+    const h = this.heroes[side];
+    const foe = (1 - side) as Side;
+    this.emit({ t: this.t, type: 'skill', side, id });
+    switch (id) {
+      case 'sig_keeper': this.addShield(side, Math.round((h.maxHp * SK.keeperShieldPct(lv)) / 100), -1); break;
+      case 'sig_tamer': k.rushUntil = this.t + SK_SECS.tamer; k.rushPct = SK.tamerSpeed(lv); break;
+      case 'sig_alch': {
+        const v = SK.alchPoison(lv) + (h.fx.poisonPlus ?? 0);
+        this.syncDot(foe, 'poison');
+        this.heroes[foe].poison += v;
+        this.emit({ t: this.t, type: 'apply', side: foe, from: -1, kind: 'poison', amount: v });
+        this.cleanse(foe, 'poison');
+        break;
+      }
+      case 'sig_dragon': {
+        const v = SK.dragonBurn(lv) + (h.fx.burnPlus ?? 0);
+        this.syncDot(foe, 'burn');
+        this.heroes[foe].burn += v;
+        this.emit({ t: this.t, type: 'apply', side: foe, from: -1, kind: 'burn', amount: v });
+        this.cleanse(foe, 'burn');
+        break;
+      }
+      case 'sig_chrono': case 'frost': {
+        const pool = this.units[foe].filter((x) => x.baseCd !== undefined && !x.dead);
+        const targets = id === 'frost' ? [...pool].sort((x, y) => y.dmg + y.sup - (x.dmg + x.sup) || (y.baseCd ?? 0) - (x.baseCd ?? 0)).slice(0, 2) : pool;
+        const secs = id === 'frost' ? SK.frostSecs(lv) : SK.chronoFreeze(lv);
+        for (const tu of targets) {
+          const d = round1(secs * this.controlScale(tu));
+          tu.frozen = Math.max(tu.frozen, d);
+          this.emit({ t: this.t, type: 'unitFx', side: foe, from: -1, target: tu.uid, kind: 'freeze', secs: d });
+        }
+        break;
+      }
+      case 'sig_mach': {
+        const pct = SK.machProg(lv);
+        for (const u of this.units[side]) if (!u.dead && u.baseCd !== undefined) { const cd = this.cdOf(u); u.prog = Math.min(cd - 0.05, u.prog + (cd * pct) / 100); }
+        break;
+      }
+      case 'war': k.warUntil = this.t + SK_SECS.war; k.warPct = SK.warPct(lv); break;
+      case 'douse': this.stat(side, 'douse', h.burn); h.burn = 0; this.dotSrc[side].burn.clear(); k.burnImmUntil = this.t + SK_SECS.douse; break;
+      case 'antidote': this.stat(side, 'antidote', h.poison); h.poison = 0; this.dotSrc[side].poison.clear(); k.poisonImmUntil = this.t + SK_SECS.antidote; break;
+      case 'mend': {
+        const amt = Math.round(((h.maxHp * SK.mendPct(lv)) / 100) * this.healMul(side));
+        const missing = h.maxHp - h.hp;
+        h.hp = Math.min(h.maxHp, h.hp + amt);
+        this.overheal(side, amt - Math.max(0, missing));
+        if (h.poison > 0) h.poison = Math.floor(h.poison / 2);
+        this.emit({ t: this.t, type: 'heal', side, amount: amt });
+        break;
+      }
+      case 'plague': k.plagueUntil = this.t + SK_SECS.plague; break;
+    }
+    this.checkEnd();
+    return true;
+  }
+
+  /** 行动速度倍率（猎手号令） */
+  private speedOf(u: UnitState) {
+    const k = this.sk[u.side];
+    if (k.rushUntil <= this.t) return 1;
+    return 1 + (k.rushPct * (u.def.race === 'beast' ? 2 : 1)) / 100;
   }
 
   private makeHero(l: Loadout): HeroState {
@@ -226,7 +390,12 @@ export class Battle {
     const field = kind === 'poison' ? 'resPoison' : kind === 'burn' ? 'resBurn' : 'controlResist';
     const fxKey = kind === 'poison' ? 'resPoison' : kind === 'burn' ? 'resBurn' : 'resCtrl';
     const fromUnits = this.units[side].reduce((n, x) => n + (x.dead ? 0 : (x.def[field] ?? 0) * auraStar(x.star)), 0);
-    return Math.min(RES_CAP, Math.round(fromUnits + (this.heroes[side].fx[fxKey] ?? 0)));
+    const res = Math.min(RES_CAP, Math.round(fromUnits + (this.heroes[side].fx[fxKey] ?? 0)));
+    if (kind === 'ctrl') return res;
+    // 破抗：对方的蚀毒 / 焚抗，最多降到 -15
+    const foeFx = this.heroes[(1 - side) as Side].fx;
+    const pen = kind === 'poison' ? foeFx.penPoison ?? 0 : foeFx.penBurn ?? 0;
+    return pen ? Math.max(Math.min(res, -15), res - pen) : res;
   }
 
   /**
@@ -320,6 +489,7 @@ export class Battle {
     for (const side of [0, 1] as Side[]) {
       const h = this.heroes[side];
       if (h.fx.startShield) this.addShield(side, Math.round(h.fx.startShield * (1 + (h.fx.shieldPct ?? 0) / 100)), -1);
+      if (h.fx.startShieldPct) this.addShield(side, Math.round((h.maxHp * h.fx.startShieldPct) / 100), -1);
       if (h.fx.startRegen) this.heroes[side].regen += h.fx.startRegen;
       if (h.fx.startEnemyPoison) this.heroes[(1 - side) as Side].poison += h.fx.startEnemyPoison;
       if (h.fx.startEnemyBurn) this.heroes[(1 - side) as Side].burn += h.fx.startEnemyBurn;
@@ -385,6 +555,8 @@ export class Battle {
   // ───────── 主循环 ─────────
   step(dt = TICK) {
     if (this.over) return;
+    this.tickSkills();
+    if (this.over) return;
     this.t = Math.round((this.t + dt) * 1000) / 1000;
     const ready: UnitState[] = [];
     const expiring: UnitState[] = [];
@@ -405,7 +577,7 @@ export class Battle {
           u.frozen = Math.max(0, u.frozen - dt);
           continue;
         }
-        u.prog += dt;
+        u.prog += dt * this.speedOf(u);
         if (u.prog + 1e-6 >= this.cdOf(u)) ready.push(u);
       }
     }
@@ -444,8 +616,11 @@ export class Battle {
       tm.burn += dt;
       tm.regen += dt;
       const foeFx = this.heroes[(1 - side) as Side].fx;
-      if (tm.poison >= 1 - 1e-9) {
-        tm.poison -= 1;
+      // 极速：剧毒发作间隔缩短；毒发：再快一倍
+      const foeK = this.sk[(1 - side) as Side];
+      const pIv = Math.max(0.5, 1 / (1 + (foeFx.poisonHaste ?? 0) / 100)) * (foeK.plagueUntil > this.t ? 0.5 : 1);
+      if (tm.poison >= pIv - 1e-9) {
+        tm.poison -= pIv;
         if (h.poison > 0) {
           let dmg = h.poison;
           // 炼毒师 Lv5：毒层 ≥20 时额外按最大生命比例伤害
@@ -711,7 +886,8 @@ export class Battle {
       case 'slow': v += fx.slowPlus ?? 0; break;
       case 'freeze': v += fx.freezePlus ?? 0; break;
     }
-    const boost = this.heroes[u.side].boost;
+    const k = this.sk?.[u.side];
+    const boost = this.heroes[u.side].boost + (k && k.warUntil > this.t ? k.warPct : 0);
     if (boost && !isTimeKind(a.kind)) v *= 1 + boost / 100;
     return isTimeKind(a.kind) ? round1(v) : Math.max(0, Math.round(v));
   }
@@ -1032,7 +1208,7 @@ export class Battle {
     // 抗毒 / 抗火：按百分比减少持续伤害
     if ((kind === 'poison' || kind === 'burn') && amount > 0) {
       const res = this.resistOf(side, kind);
-      if (res > 0) { const before = amount; amount = Math.round(amount * (1 - res / 100)); this.stat(side, kind === 'poison' ? 'resPoison' : 'resBurn', before - amount); }
+      if (res !== 0) { const before = amount; amount = Math.round(amount * (1 - res / 100)); this.stat(side, kind === 'poison' ? 'resPoison' : 'resBurn', before - amount); }
     }
     // 石肤光环：每次直接攻击减伤（最少剩 1 点）
     if (kind === 'attack' && amount > 0) {

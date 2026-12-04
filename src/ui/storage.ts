@@ -66,6 +66,8 @@ export interface Meta {
   voice?: boolean;
   /** 史诗伙伴首次出手的大立绘演出（默认开） */
   cutIn?: boolean;
+  /** 战斗技能自动施放（默认手动） */
+  autoSkill?: boolean;
   /** 收集阵容（默认开） */
   uploadLineups?: boolean;
   /** 屏幕常亮（默认开） */

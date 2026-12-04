@@ -12,6 +12,7 @@ import { describe } from './describe';
 import { canPlace, cellsAt, ROWS, COLS, cellKey, defSpan, unlockedSet } from '../core/grid';
 import { partnerDef } from '../data/partners';
 import { HEROES, HERO_MAP, RELIC_MAP, relicDescAt } from '../data/relics';
+import { SKILL_MAP, heroSignature } from '../data/skills';
 import { EVENT_MAP } from '../data/events';
 import { clearData, DATA_KINDS, deleteReplay, exportSave, importSave, type DataKind, addGhost, deleteChampion, loadChampions, loadGhosts, loadMeta, loadReplays, loadRun, saveChampion, saveMeta, saveReplay, saveRun, slotOf, RUN_SLOT_NAME, type RunSlot, type ReplayRecord } from './storage';
 import { liveStatsOf, previewUnit } from '../core/preview';
@@ -429,11 +430,11 @@ export class App {
         <div class="hud hud2">
           <div class="hud-left">
             <button class="hud-hero" data-act="hero-info" aria-label="主角信息">${avatarHTML(g.hero.art, g.hero.icon, 'hud-ava', 'hero_' + g.hero.id)}<span class="hud-lv">${s.level}</span></button>
-            <button class="skill-orb${g.s.skillCd > 0 ? ' cd' : g.skillBlock() ? ' off' : ' ready'}${s.nextFx ? ' armed' : ''}" data-act="skill-info" aria-label="主角技能：${esc(g.skill.name)}" style="--p:${g.s.skillCd > 0 ? Math.round((1 - g.s.skillCd / g.skill.cd) * 100) : 100}">
+            <button class="skill-orb${g.skill.where === 'battle' ? ' ready' : g.s.skillCd > 0 ? ' cd' : g.skillBlock() ? ' off' : ' ready'}${s.nextFx ? ' armed' : ''}" data-act="skill-info" aria-label="主角技能：${esc(g.skill.name)}" style="--p:${g.s.skillCd > 0 ? Math.round((1 - g.s.skillCd / g.skill.cd) * 100) : 100}">
               ${svgIcon(UI_ICON.enchant, 'orb-ic')}<b>${s.nextFx ? '✓' : g.s.skillCd > 0 ? g.s.skillCd : ''}</b></button>
           </div>
           <div class="hud-mid">
-            <div class="hud-name"><b>${esc(g.hero.name)}</b><span class="hs-hp" title="主角生命">❤ ${hp}</span><span class="hud-skillname">技能·${esc(g.skill.name)}${s.nextFx ? '（下场生效）' : g.s.skillCd > 0 ? `（冷却 ${g.s.skillCd}）` : '（可用）'}</span>${s.pact ? `<span class="hud-pact" title="血之契约：敌人生命 +25%，金币翻倍">🩸×${s.pact}</span>` : ''}</div>
+            <div class="hud-name"><b>${esc(g.hero.name)}</b><span class="hs-hp" title="主角生命">❤ ${hp}</span><span class="hud-skillname">技能·${esc(g.skill.name)}${g.skill.where === 'battle' ? '（战斗中施放）' : s.nextFx ? '（下场生效）' : g.s.skillCd > 0 ? `（冷却 ${g.s.skillCd}）` : '（可用）'}</span>${s.pact ? `<span class="hud-pact" title="血之契约：敌人生命 +25%，金币翻倍">🩸×${s.pact}</span>` : ''}</div>
             <div class="hud-stats">
               <span class="hs-gold" title="金币">${svgIcon(UI_ICON.coin, 'ui-ic gold')}${s.gold}</span>
               ${g.needStone ? `<button class="hs-stone${(s.stones ?? 0) > 0 && g.ascendable().length ? ' ready' : ''}" data-act="stones" title="升华石：两个同名精良 + 1 块 → 史诗">${svgIcon(UI_ICON.stone, 'ui-ic')}${s.stones ?? 0}</button>` : ''}
@@ -482,7 +483,7 @@ export class App {
       ['relic', '拿到<b>秘宝</b>了：它整局一直生效。点下方秘宝栏可以看效果，栏位满了要替换。', s.relics.length > 0],
       ['event', '奇遇：每个选项都写清了得失，<b>红字</b>是代价，量力而行。', ph.kind === 'event'],
       ['stone', '你有<b>升华石</b>：两个同名精良伙伴 + 1 块升华石 → 史诗。点金币旁边的石头图标使用。', !!g.needStone && (s.stones ?? 0) > 0],
-      ['skill', '左下角的圆球是<b>主角技能</b>：亮起时点一下，下一场战斗生效，用完要冷却几场。', s.segment >= 1 && s.skillCd === 0 && ph.kind === 'map'],
+      ['skill', g.skill.where === 'battle' ? '左下角的圆球是<b>主角技能</b>：它是战斗技能，战斗中点主角旁的技能按钮施放；地图上的「📜 技能」可以学更多技能。' : '左下角的圆球是<b>主角技能</b>：亮起时点一下，下一场战斗生效，用完要冷却几场。', s.segment >= 1 && s.skillCd === 0 && ph.kind === 'map'],
     ];
     const hit = list.find(([id, , on]) => on && !seen.has(id));
     return hit ? [hit[0], hit[1]] : undefined;
@@ -506,7 +507,7 @@ export class App {
       const have = t.counters.filter((id) => owned.has(id)).map((id) => partnerDef(id).name);
       lines.push(`${t.icon}<b>${esc(t.name)}</b>：${esc(t.tip)}${have.length ? `（你已有 ${esc(have.slice(0, 2).join('、'))}）` : t.counters.length ? `（可以留意 ${esc(partnerDef(t.counters[0]).name)}）` : ''}`);
     }
-    if (g.s.skillCd === 0) lines.push('主角技能<b>已就绪</b>，这一场记得用。');
+    if (g.s.skillCd === 0 && g.skill.where !== 'battle') lines.push('主角技能<b>已就绪</b>，这一场记得用。');
     if (g.s.items?.length) lines.push(`背包里还有 <b>${g.s.items.length}</b> 个道具。`);
     if (!lines.length) return undefined;
     return ['nudge', `下一场是<b>${g.goal === 'boss' ? '首领' : '擂台'}</b>：${esc(sc.foe.name)}。<br>${lines.join('<br>')}`];
@@ -820,6 +821,41 @@ export class App {
     return `本段要打：${w ? `野怪 ×${w}` : ''}${w && e ? '、' : ''}${e ? `精英 ×${e}` : ''}<br>打完才能挑战${goalName}${s.extras ? ` · 还能去别处 ${s.extras} 次` : ''}`;
   }
 
+  /** 技能页：我的战斗技能 + 技能商店（新流程的地图上） */
+  private showSkills(replaceFor?: string) {
+    const g = this.game!;
+    const s = g.s;
+    const lv = s.level;
+    const sig = heroSignature(g.hero.id);
+    const card = (id: string, extra = '') => {
+      const d = SKILL_MAP[id];
+      return `<div class="skc ${d.kind}" style="--skc:${d.color}"><span class="skc-ic">${d.icon}</span><div class="skc-main"><b>${esc(d.name)}</b><small>${d.kind === 'active' ? '主动' : '被动'}${d.hero ? ' · 招牌' : ''}</small><p>${esc(d.desc(lv))}</p></div>${extra}</div>`;
+    };
+    const mine = [sig?.id, ...(s.learnA ?? []), ...(s.learnP ?? [])].filter((x): x is string => !!x);
+    let shop = '';
+    if (g.hasSkillShop && s.phase.kind === 'map') {
+      const offers = g.skillOffers();
+      const bought = s.skillShop?.bought ?? [];
+      if (replaceFor) {
+        const d = SKILL_MAP[replaceFor];
+        const list = d.kind === 'active' ? s.learnA ?? [] : s.learnP ?? [];
+        shop = `<h4>学「${esc(d.name)}」要替换哪一个？（被替换的技能会忘掉）</h4>${list.map((id) => card(id, `<button class="btn sm warn" data-act="buy-skill" data-id="${replaceFor}" data-replace="${id}">替换</button>`)).join('')}<button class="btn wide" data-act="open-skills">算了</button>`;
+      } else {
+        shop = `<h4>📜 技能商店 <small class="muted">每段换一批 · 主动最多学 1 个，被动最多 2 个</small></h4>${offers.map((id) => {
+          const sold = bought.includes(id);
+          const price = g.skillPrice(id);
+          return card(id, sold ? '<span class="skc-sold">已学</span>' : `<button class="btn sm pri" data-act="buy-skill" data-id="${id}"${s.gold < price ? ' disabled' : ''}>${price} 金</button>`);
+        }).join('')}`;
+      }
+    }
+    this.modal(`<div class="skill-shop">
+      <h3>战斗技能</h3>
+      <p class="muted small">主动技能在战斗中点主角旁的按钮施放：开场 1 个技能点，第 12 秒再攒 1 个（只攒一次）。数值随主角等级（现在 Lv${lv}）提高。设置里可以改成自动施放。</p>
+      ${mine.map((id) => card(id)).join('')}
+      ${shop}
+    </div>`);
+  }
+
   private benchHTML(): string {
     const g = this.game!;
     return `<div class="bench-view">
@@ -887,7 +923,7 @@ export class App {
           <div class="sm-roll top"></div>
           ${this.scoutStripHTML()}
           <div class="sm-head"><span>${head}</span><small>${flow ? this.flowHeadHTML(goalName) : s.detour ? `整顿发育：还有 ${s.detour} 步回到${goalName}面前（首领已被削弱 ${(s.bossLosses ?? 0) * 10}%）` : atGoal ? `前方就是${goalName}，赢下它！` : `还有 ${N - s.step} 步到达${goalName}`}</small></div>
-          ${flow ? `<div class="sm-shops"><button class="btn sm pri" data-act="open-store">${svgIcon(UI_ICON.shop, 'ui-ic')} 商店</button>${s.merchant ? `<button class="btn sm merchant-btn" data-act="open-merchant">✨ 特殊商人（还停留 ${s.merchant.left ?? 1} 场）</button>` : ''}</div>` : ''}
+          ${flow ? `<div class="sm-shops"><button class="btn sm pri" data-act="open-store">${svgIcon(UI_ICON.shop, 'ui-ic')} 商店</button><button class="btn sm skillshop-btn" data-act="open-skills">📜 技能</button>${s.merchant ? `<button class="btn sm merchant-btn" data-act="open-merchant">✨ 特殊商人（还停留 ${s.merchant.left ?? 1} 场）</button>` : ''}</div>` : ''}
           <div class="sm-field">
             <div class="sm-scene"${bgStyle(this.mapBg())}></div>
             <svg class="sm-deco" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -1212,6 +1248,10 @@ export class App {
     const g = this.game!;
     const ph = g.s.phase;
     if (ph.kind !== 'battle') return;
+    // 战斗技能：默认手动施放；施放记录写回存档后再结算（重算结果一致）
+    g.s.manualSkill = !this.meta.autoSkill;
+    ph.casts = undefined;
+    ph.skillAuto = undefined;
     if (ph.node === 'arena') addGhost(g.ghostSnapshot());
     const rec: ReplayRecord = {
       id: ph.seed,
@@ -1228,6 +1268,10 @@ export class App {
     const snap = (ph.node === 'arena' || ph.node === 'boss') && !g.isTower && !g.isVersus && ['hard', 'nightmare', 'hell'].includes(g.s.difficulty) && !g.s.custom && !g.s.gm && !g.s.story?.length
       ? { ...g.ghostSnapshot(), cells: [...g.s.cells], bonusHp: g.s.bonusHp } : undefined;
     this.playBattle(rec, false, (won) => {
+      if (g.s.phase.kind === 'battle') {
+        g.s.phase.casts = rec.player.casts?.map((c) => ({ ...c }));
+        g.s.phase.skillAuto = rec.player.skillAuto;
+      }
       saveReplay({ ...rec, won });
       if (won && snap) queueLineup({ kind: 'stage', ghost: snap, difficulty: g.s.difficulty, mode: g.isStory ? 'story' : 'classic', segment: g.s.segment, arena: snap.arena, node: ph.node }, this.meta.uploadLineups !== false);
       this.track(() => g.finishBattle(won));
@@ -2378,6 +2422,7 @@ export class App {
               ${row('toggle-tips', UI_ICON.book, '新手提示', '第一次遇到商店、合成、秘宝等系统时，小灯会讲一句怎么用（重新打开会从头再讲）', sw(!this.meta.tipsOff))}
               ${row('toggle-upload', UI_ICON.duel, '收集我的阵容', '把通关 / 高难度擂台的阵容（匿名）收集起来，做成更强的真实对手', sw(this.meta.uploadLineups !== false))}
               ${row('toggle-glfx', UI_ICON.flame, 'GPU 战斗特效', '用显卡（WebGL）画弹道和粒子；手机上反而卡时可以关掉', sw(fxGLOn()))}
+              ${row('toggle-autoskill', UI_ICON.enchant, '战斗技能自动施放', '关闭时（默认）在战斗中点主角旁的技能按钮手动施放；打开后按情况自动施放。跳过战斗时剩下的技能点会自动施放', sw(!!this.meta.autoSkill))}
               ${row('toggle-cutin', UI_ICON.flame, '史诗登场演出', '史诗 / 塔内高品质伙伴第一次出手时，放大立绘亮相（每场最多 3 次，不是暴击）', sw(this.meta.cutIn !== false))}
               ${row('toggle-voice', this.meta.voice !== false ? UI_ICON.speaker : UI_ICON.speakerOff, '语音', '剧情对白、主角战斗台词', sw(this.meta.voice !== false))}
             </div>
@@ -2527,6 +2572,10 @@ export class App {
         return this.toast('已清除 API Key');
       case 'toggle-glfx':
         try { localStorage.setItem('hdqx-fx', fxGLOn() ? 'dom' : 'gl'); } catch { /* 无存储 */ }
+        return this.act(g && this.root.querySelector('.game') ? 'menu' : 'settings', el);
+      case 'toggle-autoskill':
+        this.meta.autoSkill = !this.meta.autoSkill;
+        saveMeta(this.meta);
         return this.act(g && this.root.querySelector('.game') ? 'menu' : 'settings', el);
       case 'toggle-cutin':
         this.meta.cutIn = this.meta.cutIn === false;
@@ -2957,6 +3006,17 @@ export class App {
         this.ui.benchOpen = false;
         g.openStore();
         break;
+      case 'open-skills':
+        return this.showSkills();
+      case 'buy-skill': {
+        const err = g.buySkill(el.dataset.id!, el.dataset.replace);
+        if (err && /已满/.test(err)) return this.showSkills(el.dataset.id);
+        if (err) { this.toast(err, true); return this.showSkills(); }
+        this.sfx('buy');
+        this.toast(`学会了「${SKILL_MAP[el.dataset.id!].name}」`);
+        this.render();
+        return this.showSkills();
+      }
       case 'open-merchant':
         this.ui.benchOpen = false;
         g.openMerchant();
@@ -2976,6 +3036,7 @@ export class App {
         else this.sfx('place');
         break;
       case 'skill-info': {
+        if (g.skill.where === 'battle') return this.showSkills();
         const sk = g.skill;
         const block = g.skillBlock();
         const h = g.hero;
