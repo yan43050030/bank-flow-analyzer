@@ -817,7 +817,7 @@ export class App {
     const r = s.roster ?? [];
     if (!r.length) return `清单打完了！前方就是${goalName}${(s.bossLosses ?? 0) ? `（已被削弱 ${(s.bossLosses ?? 0) * 10}%）` : ''}${s.extras ? ` · 还能先去别处 ${s.extras} 次` : ''}`;
     const w = r.filter((f) => f.node === 'wild').length, e = r.filter((f) => f.node === 'elite').length;
-    return `本段要打：${w ? `野怪 ×${w}` : ''}${w && e ? '、' : ''}${e ? `精英 ×${e}` : ''}，打完才能挑战${goalName}${s.extras ? ` · 还能去别处 ${s.extras} 次` : ''}`;
+    return `本段要打：${w ? `野怪 ×${w}` : ''}${w && e ? '、' : ''}${e ? `精英 ×${e}` : ''}<br>打完才能挑战${goalName}${s.extras ? ` · 还能去别处 ${s.extras} 次` : ''}`;
   }
 
   private benchHTML(): string {
