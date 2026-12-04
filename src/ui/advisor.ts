@@ -31,7 +31,7 @@ export function buildAdvisorState(g: Game): string {
   L.push(`${mode}，难度 ${CONFIG.difficulty[s.difficulty].name}，信心 ${s.confidence}/${g.maxConf}。`);
   L.push(`主角 ${g.hero.name} Lv${s.level}（生命 ${g.maxHp}）：${g.hero.desc}；${g.hero.lv5}。技能「${g.skill.name}」：${g.skill.desc}${s.skillCd > 0 ? `（冷却中 ${s.skillCd}）` : '（可用）'}。`);
   if (s.learnA?.length || s.learnP?.length) L.push('已学技能：' + [...(s.learnA ?? []), ...(s.learnP ?? [])].map((id) => SKILL_MAP[id]?.name ?? id).join('、') + '。');
-  L.push(`金币 ${s.gold}，格子 ${g.cellCount}/15${g.needStone ? `，升华石 ${s.stones ?? 0} 块` : ''}，本局种族：${s.races.map((r) => RACE_INFO[r].name).join('、')}。`);
+  L.push(`金币 ${s.gold}，格子 ${g.cellCount}/15${g.needStone ? `，升华石 ${s.stones ?? 0} 块` : ''}${g.newFlow ? `，引魂灯 ${s.lanterns ?? 0} 盏，工坊免费升级 ${s.freeUps ?? 0} 次` : ''}，本局种族：${s.races.map((r) => RACE_INFO[r].name).join('、')}。`);
   const occ = new Map<string, number>();
   for (const u of s.board) for (const [r, c] of cellsAt(partnerDef(u.defId), u.r, u.c)) occ.set(`${r},${c}`, u.uid);
   L.push('格子图（. 空，x 未解锁，数字是伙伴编号）：');
@@ -41,8 +41,8 @@ export function buildAdvisorState(g: Game): string {
     if (g.isTower) {
       extra.push(`${QUALITY_NAME[u.qual ?? 0]}品质 Lv${u.lv ?? 1}`);
       if (u.affixes?.length) extra.push('词条：' + u.affixes.map((a) => AFFIX_CFG[a.k].fmt(a.v)).join('、'));
-      if (u.gear?.length) extra.push('器物：' + u.gear.map((x) => `${gearName(x)}（${gearLines(x).join('，')}）`).join('；'));
     }
+    if (u.gear?.length) extra.push('器物：' + u.gear.map((x) => `${gearName(x)}（${gearLines(x).join('，')}）`).join('；'));
     if (u.tr) extra.push('灯灵特性：' + Object.entries(u.tr).map(([k, v]) => `${TRAIT_NAME[k as keyof typeof TRAIT_NAME]} +${v}`).join('、'));
     if (enchantsOf(u).length) extra.push('附魔：' + enchantsOf(u).map((e) => enchantName(e.k, e.lv)).join('、'));
     return `  #${u.uid}（${u.r} 行 ${u.c} 列）${partnerLine(u.defId, u.star)}${extra.length ? ' | ' + extra.join(' | ') : ''}`;

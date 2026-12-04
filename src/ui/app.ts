@@ -77,6 +77,8 @@ interface UiState {
   itemIdx?: number;
   toast: string;
   benchOpen: boolean;
+  /** 灯火工坊：正在看哪种能力的召唤候选 */
+  wsTag?: string;
   newHero?: string;
   heroDir?: number;
   chestFor?: string;
@@ -448,7 +450,7 @@ export class App {
             <div class="hud-exp" title="经验"><i style="width:${expPct}%"></i><span>Lv${s.level} · ${s.level >= MAX_LEVEL ? '满级' : `${s.exp}/${expToNext(s.level)}`}</span></div>
             <div class="hud-bottom">
               <div class="hud-relics">${relicSlotsHTML(s.relics, g.relicSlots, '', s.relicLv ?? {})}</div>
-              ${g.s.tower ? `<button class="bench-btn icon gear-btn" data-act="gear-bag" aria-label="器物">${svgIcon('gem-pendant', 'ui-ic gold')}${(s.gearBag ?? []).length ? `<i>${(s.gearBag ?? []).length}</i>` : ''}</button>` : ''}
+              ${g.s.tower || (s.gearBag ?? []).length || g.allUnits().some((x) => x.gear?.length) ? `<button class="bench-btn icon gear-btn" data-act="gear-bag" aria-label="器物">${svgIcon('gem-pendant', 'ui-ic gold')}${(s.gearBag ?? []).length ? `<i>${(s.gearBag ?? []).length}</i>` : ''}</button>` : ''}
               ${s.vs ? '' : `<button class="bench-btn icon lamp-btn" data-act="advisor" aria-label="灯灵" title="灯灵（DeepSeek）">🏮</button>`}
               <button class="bench-btn icon bag-btn" data-act="bag" aria-label="背包">${svgIcon(UI_ICON.bag, 'ui-ic gold')}${(s.items ?? []).length ? `<i>${(s.items ?? []).length}</i>` : ''}</button>
               <button class="bench-btn icon${this.ui.benchOpen ? ' on' : ''}" data-act="toggle-bench" aria-label="仓库">${svgIcon(UI_ICON.treasure, 'ui-ic gold')}<i>${g.benchUsed()}</i></button>
@@ -943,6 +945,7 @@ export class App {
             <svg class="sm-paths" viewBox="0 0 100 100" preserveAspectRatio="none">${paths}</svg>
             ${goalHtml}${future}
             ${flow ? `<button class="map-poi poi-store" data-act="open-store"><span class="poi-ic">${artOrIcon('node_shop', UI_ICON.shop, 'node-ic')}</span><b>商店</b><small>随时可逛</small></button>
+            <button class="map-poi poi-workshop" data-act="open-workshop"><span class="poi-ic">${IMAGES.node_workshop ? artOrIcon('node_workshop', '', 'node-ic') : '<span class="poi-emoji">🏮</span>'}</span><b>工坊</b><small>${(s.freeUps ?? 0) > 0 ? `免费升级 ×${s.freeUps}` : '升级·附魔·召唤'}</small></button>
             <button class="map-poi poi-skill" data-act="open-skills"><span class="poi-ic">${IMAGES.node_skill ? artOrIcon('node_skill', '', 'node-ic') : '<span class="poi-emoji">📜</span>'}</span><b>技能</b><small>${(s.learnA?.length ?? 0) + (s.learnP?.length ?? 0) ? `已学 ${(s.learnA?.length ?? 0) + (s.learnP?.length ?? 0)}` : '学技能'}</small></button>
             ${s.merchant ? `<button class="map-poi poi-merchant${atGoal ? ' at-goal' : ''}" data-act="open-merchant"><span class="poi-ic">${IMAGES.node_merchant ? artOrIcon('node_merchant', '', 'node-ic') : '<span class="poi-emoji">🧙</span>'}</span><b>特殊商人</b><small>还停留 ${s.merchant.left ?? 1} 场</small></button>` : ''}` : ''}
             ${opts.map((t, i) => node(t, xs[i], ys[i], two ? ' compact' : '')).join('')}
@@ -960,8 +963,8 @@ export class App {
         // 商店卡片：图片不盖按钮，价格写成小字；拖到下方（阵上 / 主角区）购买，点开详情也能买
         const plainShop = !g.isTower && !s.vs;
         return `<div class="shop${g.isTower ? " tower-shop" : ""}">
-          <div class="st-head"><b>${s.vs?.kind === 'arena' ? `${svgIcon(UI_ICON.duel, 'ui-ic gold')} 第 ${s.vs.round} 回合 · 备战 <span class="vs-timer">${VS_PREP_SECONDS}s</span>` : ph.variant === 'enchanter' ? `${svgIcon(UI_ICON.enchanter, 'ui-ic gold')} 附魔工坊` : ph.variant === 'merchant' ? '✨ 特殊商人' : `${svgIcon(UI_ICON.shop, 'ui-ic gold')} ${ph.variant === 'store' ? '商店' : '旅行商人'}`}</b><span>${ph.variant === 'merchant' ? '' : `<button class="btn sm" data-act="refresh">刷新 ${(s.freeRefresh ?? 0) > 0 ? `（免费 ×${s.freeRefresh}）` : g.refreshCost() ? g.refreshCost() + '金' : '（免费）'}</button> `}<button class="btn sm pri" data-act="leave">${s.vs?.kind === 'arena' ? '开战 ▶' : ph.variant === 'store' || ph.variant === 'merchant' ? '回地图' : '离开'}</button></span></div>
-          <div class="shop-limits">${ph.variant === 'store' ? '随时可来 · 每场换货 · ' : ph.variant === 'merchant' ? `<b class="merchant-note">传说伙伴只在这里卖 · 还停留 ${s.merchant?.left ?? 1} 场</b> · ` : ''}附魔还能 <b>${g.enchantBuysLeft()}</b> 次 · 药剂还能 <b>${g.potionsLeft()}</b> 瓶${plainShop ? ' · <span class="drag-hint">拖到下方购买</span>' : ''}</div>
+          <div class="st-head"><b>${s.vs?.kind === 'arena' ? `${svgIcon(UI_ICON.duel, 'ui-ic gold')} 第 ${s.vs.round} 回合 · 备战 <span class="vs-timer">${VS_PREP_SECONDS}s</span>` : ph.variant === 'enchanter' ? `${svgIcon(UI_ICON.enchanter, 'ui-ic gold')} 附魔工坊` : ph.variant === 'workshop' ? `${svgIcon(UI_ICON.enchanter, 'ui-ic gold')} 工坊 · 附魔台` : ph.variant === 'merchant' ? '✨ 特殊商人' : `${svgIcon(UI_ICON.shop, 'ui-ic gold')} ${ph.variant === 'store' ? '商店' : '旅行商人'}`}</b><span>${ph.variant === 'merchant' || ph.variant === 'workshop' ? '' : `<button class="btn sm" data-act="refresh">刷新 ${(s.freeRefresh ?? 0) > 0 ? `（免费 ×${s.freeRefresh}）` : g.refreshCost() ? g.refreshCost() + '金' : '（免费）'}</button> `}<button class="btn sm pri" data-act="leave">${s.vs?.kind === 'arena' ? '开战 ▶' : ph.variant === 'store' || ph.variant === 'merchant' ? '回地图' : ph.variant === 'workshop' ? '回工坊' : '离开'}</button></span></div>
+          <div class="shop-limits">${ph.variant === 'store' ? '随时可来 · 每场换货 · ' : ph.variant === 'workshop' ? '每段旅程恢复附魔次数 · ' : ph.variant === 'merchant' ? `<b class="merchant-note">传说伙伴只在这里卖 · 还停留 ${s.merchant?.left ?? 1} 场</b> · ` : ''}附魔还能 <b>${g.enchantBuysLeft()}</b> 次 · 药剂还能 <b>${g.potionsLeft()}</b> 瓶${plainShop ? ' · <span class="drag-hint">拖到下方购买</span>' : ''}</div>
           <div class="mcards${plainShop ? ' plain' : ''}">${ph.items.map((it, i) => {
             const p = g.priceOf(it);
             const capped = ((it.type === 'enchant' || it.type === 'mystery') && g.enchantBuysLeft() <= 0) || (it.type === 'potion' && g.potionsLeft() <= 0);
@@ -975,6 +978,7 @@ export class App {
             if (it.type === 'item') { const d = ITEM_MAP[it.id as ItemId]; return tag(miniItemHTML(UI_ICON[('item_' + d.id) as keyof typeof UI_ICON], d.name, `${d.desc}。买下后放进背包，需要时使用（背包最多 ${BAG_SIZE} 个）。`, buy, 'item_' + d.id, 'bag-card')); }
             if (it.type === 'mystery') return tag(miniItemHTML(UI_ICON.mystery, '附魔', `随机效果（剧毒 / 烈焰 / 生命 / 坚盾 / 疾风 / 迟缓 / 寒霜）、随机品质。买下后揭晓，点一个伙伴施加，覆盖它原来的附魔。${it.repeat ? `不满意可以再买一次重新随机（每次 +2 金，本次还能 ${g.enchantBuysLeft()} 次，次数按难度：简单 4 / 普通 3 / 困难 2 / 噩梦 1）。` : ''}`, buy, 'item_mystery', 'ench-card mystery', '#d6a6ff'));
             if (it.type === 'stone') return tag(miniItemHTML(UI_ICON.stone, '升华石', `两个同名精良伙伴 + 1 块升华石 = 史诗。你有 ${s.stones ?? 0} 块。`, buy, '', 'stone-card'));
+            if (it.type === 'lantern') return tag(miniItemHTML(UI_ICON.lantern, '引魂灯', `在灯火工坊召唤一个商店刷不出来的伙伴（再付这张卡的买价）。最多存 ${CONFIG.workshop.lanternMax} 盏，你有 ${s.lanterns ?? 0} 盏。`, buy, 'item_lantern'));
             if (it.type === 'potion') return tag(miniItemHTML(UI_ICON.potion, '生命药剂', `最大生命永久 +${CONFIG.potionHp}（已喝 ${s.potions ?? 0} 瓶，每瓶涨价 ${CONFIG.potionStep} 金）`, buy, 'item_potion'));
             if (it.id === 'exp_service') return tag(miniItemHTML(UI_ICON.book, '修行', `主角获得 ${CONFIG.expItemAmount} 点经验（升级解锁格子、加生命）。可以反复买，每次 +${CONFIG.economy.trainStep} 金。`, buy, 'item_exp'));
             return tag(miniItemHTML(UI_ICON.book, '修行手册', `获得 ${CONFIG.expItemAmount} 点经验`, buy, 'item_exp'));
@@ -1024,6 +1028,8 @@ export class App {
           ${ph.result ? `<p class="ev-result">${esc(ph.result)}</p><button class="btn pri wide" data-act="leave">继续</button>` : `<div class="ev-opts">${ev.options.map((o) => `<button class="btn ev-opt" data-act="event" data-id="${o.id}"><b>${esc(g.eventHint(o.label))}</b><small>${esc(g.eventHint(o.hint))}</small></button>`).join('')}</div>`}
         </div>`;
       }
+      case 'workshop':
+        return this.workshopHTML();
       case 'training':
         return `<div class="event"><h2>${svgIcon(UI_ICON.training, 'ui-ic gold')} 训练场</h2><p>教官愿意帮你训练一次。</p>
           ${ph.done ? '<p class="ev-result">训练完成。</p><button class="btn pri wide" data-act="leave">继续</button>' : `<div class="ev-opts">
@@ -1238,7 +1244,7 @@ export class App {
     const f = g.findUnit(uid);
     if (!f) return;
     const u = f.unit;
-    const gearSec = g.s.tower ? `<div class="unit-gear"><b>器物</b> <small class="muted">${(u.gear ?? []).length}/${g.gearSlots(u)} 槽${g.gearSlots(u) < 2 ? '（史诗及以上 2 槽）' : ''}</small>
+    const gearSec = g.s.tower || u.gear?.length || (g.s.gearBag ?? []).length ? `<div class="unit-gear"><b>器物</b> <small class="muted">${(u.gear ?? []).length}/${g.gearSlots(u)} 槽${g.gearSlots(u) < 2 ? '（史诗及以上 2 槽）' : ''}</small>
       ${(u.gear ?? []).map((x) => gearCardHTML(x, `<button class="btn sm" data-act="gear-off" data-uid="${uid}" data-id="${x.id}">卸下</button>`)).join('')}
       ${(g.s.gearBag ?? []).length ? `<button class="btn sm pri" data-act="gear-pick" data-uid="${uid}">从背包装备</button>` : '<small class="muted">背包里没有器物</small>'}
       ${partnerDef(u.defId).cd === undefined ? '<small class="muted">（触发型伙伴：「每次激活」类器物只在被触发时生效）</small>' : ''}</div>` : '';
@@ -1525,9 +1531,46 @@ export class App {
     const bag = g.s.gearBag ?? [];
     const worn = g.s.board.filter((u) => u.gear?.length);
     this.modal(`<h3>器物背包 ${bag.length}</h3>
-      <p class="small">点「装备」选一个阵上伙伴。每个伙伴 1 个器物槽，史诗及以上 2 个；伙伴被卖掉或合成时，器物自动回到背包。这一局结束后所有器物都会回到塔中仓库。</p>
-      ${bag.length ? `<div class="gear-list">${bag.map((x) => gearCardHTML(x, `<button class="btn sm pri" data-act="gear-equip-to" data-id="${x.id}"${g.s.board.length ? '' : ' disabled'}>装备</button><button class="btn sm warn" data-act="gear-salvage" data-id="${x.id}">拆解 +${gearSalvage(x)} 星砂</button>`)).join('')}</div>` : '<p class="muted">背包里没有器物。</p>'}
+      <p class="small">${g.s.tower ? '' : '灯灵做的器物（只在这一局有效）。'}点「装备」选一个阵上伙伴。每个伙伴 1 个器物槽，史诗及以上 2 个；伙伴被卖掉或合成时，器物自动回到背包。这一局结束后所有器物都会回到塔中仓库。</p>
+      ${bag.length ? `<div class="gear-list">${bag.map((x) => gearCardHTML(x, `<button class="btn sm pri" data-act="gear-equip-to" data-id="${x.id}"${g.s.board.length ? '' : ' disabled'}>装备</button>${g.s.tower ? `<button class="btn sm warn" data-act="gear-salvage" data-id="${x.id}">拆解 +${gearSalvage(x)} 星砂</button>` : ''}`)).join('')}</div>` : '<p class="muted">背包里没有器物。</p>'}
       ${worn.length ? `<h4>已装备</h4><ul class="bag-list">${worn.map((u) => `<li><span><b>${esc(partnerDef(u.defId).name)}</b><small>${(u.gear ?? []).map((x) => esc(gearName(x))).join('、')}</small></span></li>`).join('')}</ul>` : ''}`);
+  }
+
+  /** 灯火工坊：升级 / 附魔 / 召唤 */
+  private workshopHTML(): string {
+    const g = this.game!;
+    const s = g.s;
+    const W = CONFIG.workshop;
+    const ups = g.upgradable();
+    const free = s.freeUps ?? 0;
+    const upCards = ups.map((u) => {
+      const p = g.upgradePrice(u.defId);
+      return miniCardHTML(u.defId, 2, `${free > 0 ? `<button class="btn sm pri" data-act="ws-up" data-uid="${u.uid}" data-free="1">免费升级</button>` : ''}<button class="btn sm" data-act="ws-up" data-uid="${u.uid}"${s.gold < p ? ' disabled' : ''}>${p} 金</button>`);
+    }).join('');
+    const asc = g.needStone ? g.ascendable() : [];
+    const stones = s.stones ?? 0;
+    const tags = g.summonTags();
+    const tag = this.ui.wsTag && tags.some((t) => t.id === this.ui.wsTag) ? this.ui.wsTag : undefined;
+    const lan = s.lanterns ?? 0;
+    const offers = tag ? g.summonOffers(tag) : [];
+    return `<div class="workshop">
+      <div class="st-head"><b>🏮 灯火工坊</b><span><button class="btn sm pri" data-act="leave">回地图</button></span></div>
+      <p class="muted small">随时可来，不占步数。卡关时在这里补强：升级伙伴、附魔、召唤商店刷不出来的伙伴。</p>
+      <section class="ws-sec"><h3>⬆️ 升级伙伴 <small>免费次数 ×${free}${g.needStone ? ` · 升华石 ×${stones}` : ''}</small></h3>
+        <p class="muted small">普通 → 精良。每段旅程送 1 次免费升级（原来的训练场），也可以花「买价 × ${W.upMul}」直接升。${free > 0 ? '<button class="btn sm ghost" data-act="ws-exp">用 1 次免费升级换 5 点经验</button>' : ''}</p>
+        ${ups.length ? `<div class="mcards">${upCards}</div><p class="muted small">卡上显示的是升级后的精良数值。</p>` : '<p class="muted small">没有普通品质的伙伴可以升级。</p>'}
+        ${g.needStone ? `<p class="small">${svgIcon(UI_ICON.stone, 'ui-ic')} 升华石 ×${stones}：两个同名精良 + 1 块 → 史诗。</p>${asc.length ? `<div class="mcards">${asc.map((id) => miniCardHTML(id, 3, `<button class="btn sm pri" data-act="ascend" data-id="${id}"${stones > 0 ? '' : ' disabled'}>${stones > 0 ? '升华成史诗' : '缺升华石'}</button>`)).join('')}</div>` : '<p class="muted small">凑齐两个同名精良后，这里可以升华。</p>'}` : ''}
+      </section>
+      <section class="ws-sec"><h3>✨ 附魔 · 生命药剂 <small>附魔还能 ${Math.max(0, g.diff.enchantBuys + (s.bonusEnchantBuys ?? 0) - (s.wsEnch ?? 0))} 次 · 药剂还能 ${g.potionsLeft()} 瓶</small></h3>
+        <p class="muted small">随机附魔、生命药剂都在这里买（商店不再卖）。每段旅程恢复一次附魔次数。</p>
+        <button class="btn wide" data-act="ws-ench">去附魔台</button>
+      </section>
+      <section class="ws-sec"><h3>🪔 召唤 <small>引魂灯 ×${lan} / ${W.lanternMax}</small></h3>
+        <p class="muted small">选你缺的能力，从这局能出现的伙伴（你的种族 + 中立 + 自制卡）里挑一个。花 1 盏引魂灯 + 这张卡的买价，得到普通品质。顶级伙伴要等级 ${W.summonT3Level} 起；传说只在特殊商人那里。<br>引魂灯来源：精英 / 擂台 / 首领输了给 1 盏，打赢精英有几率给，特殊商人偶尔卖${s.difficulty === 'easy' || s.difficulty === 'normal' ? '，简单 / 普通开局送 1 盏' : ''}。</p>
+        <div class="hs-row ws-tags">${tags.map((t) => `<button class="chip${t.id === tag ? ' on' : ''}" data-act="ws-tag" data-id="${t.id}">${t.icon} ${esc(t.name)} <small>${t.n}</small></button>`).join('')}</div>
+        ${tag ? `<div class="mcards">${offers.map((id) => { const p = g.summonPrice(id); return miniCardHTML(id, 1, `<button class="btn sm pri" data-act="ws-summon" data-tag="${tag}" data-id="${id}"${lan > 0 && s.gold >= p ? '' : ' disabled'}>🪔 + ${p} 金</button>`); }).join('')}</div>${lan > 0 ? '' : '<p class="muted small">没有引魂灯，暂时不能召唤。</p>'}` : '<p class="muted small">先点上面一种能力看看候选（打完一场才会换一批）。</p>'}
+      </section>
+    </div>`;
   }
 
   /** 升华石：选一对精良升成史诗 */
@@ -1544,7 +1587,11 @@ export class App {
   private showBag() {
     const g = this.game!;
     const items = g.s.items ?? [];
-    this.modal(`<h3>背包 ${items.length} / ${BAG_SIZE}</h3>
+    const res = [
+      g.needStone ? `<button class="chip" data-act="stones">${svgIcon(UI_ICON.stone, 'ui-ic')} 升华石 ×${g.s.stones ?? 0}</button>` : '',
+      g.newFlow ? `<button class="chip" data-act="open-workshop-bag">🪔 引魂灯 ×${g.s.lanterns ?? 0}</button><button class="chip" data-act="open-workshop-bag">⬆️ 免费升级 ×${g.s.freeUps ?? 0}</button>` : '',
+    ].join('');
+    this.modal(`<h3>背包 ${items.length} / ${BAG_SIZE}</h3>${res ? `<div class="hs-row bag-res">${res}</div><p class="muted small">升华石：两个同名精良 + 1 块 → 史诗。引魂灯 / 免费升级在地图上的「工坊」里用。</p>` : ''}
       ${items.length ? `<ul class="bag-list">${items.map((id, i) => { const d = itemDef(id); const block = g.itemBlock(id); return `<li>${isGmItem(id) ? `<span class="bag-ic gm-ic">${esc(GM_ITEMS[id]?.emoji ?? '🏮')}</span>` : svgIcon(UI_ICON[('item_' + id) as keyof typeof UI_ICON], 'bag-ic')}<span><b>${esc(d.name)}</b><small>${esc(d.desc)}</small>${block ? `<small class="bad">${esc(block)}</small>` : ''}</span><span class="bag-btns"><button class="btn sm ${block ? '' : 'pri'}" data-act="use-item" data-i="${i}"${block ? ' disabled' : ''}>使用</button><button class="btn sm warn" data-act="sell-item" data-i="${i}">出售 +${g.itemSellPrice(id)}</button></span></li>`; }).join('')}</ul>` : '<p class="muted">背包是空的。商店里有时会卖道具（强化石、护盾卷轴、烟雾弹、招募令、秘宝精炼石、探路罗盘）。</p>'}
       ${g.s.skipNext ? '<p class="good small">烟雾弹已准备：下一场野怪 / 精英会被跳过。</p>' : ''}`);
   }
@@ -3080,6 +3127,39 @@ export class App {
         this.ui.benchOpen = false;
         g.openStore();
         break;
+      case 'open-workshop-bag':
+        this.closeModal();
+        if (g.s.phase.kind !== 'map') return this.toast('回到地图后点「工坊」使用', true);
+        g.openWorkshop();
+        break;
+      case 'open-workshop':
+        this.ui.benchOpen = false;
+        g.openWorkshop();
+        break;
+      case 'ws-up': {
+        const err = g.wsUpgrade(Number(el.dataset.uid), el.dataset.free === '1');
+        if (err) return this.toast(err, true);
+        this.sfx('levelup');
+        this.toast('升到精良了！');
+        break;
+      }
+      case 'ws-exp':
+        if (g.wsFreeToExp()) this.toast('获得 5 点经验');
+        break;
+      case 'ws-ench':
+        g.openWsEnchant();
+        break;
+      case 'ws-tag':
+        this.ui.wsTag = this.ui.wsTag === el.dataset.id ? undefined : el.dataset.id;
+        break;
+      case 'ws-summon': {
+        const err = g.summon(el.dataset.tag!, el.dataset.id!);
+        if (err) return this.toast(err, true);
+        this.sfx('trophy');
+        this.toast(`召唤出了「${partnerDef(el.dataset.id!).name}」，放在仓库里`);
+        this.ui.wsTag = undefined;
+        break;
+      }
       case 'open-skills':
         return this.showSkills();
       case 'buy-skill': {

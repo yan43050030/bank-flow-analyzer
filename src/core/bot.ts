@@ -148,6 +148,31 @@ function botShopAndLeave(g: Game, skill: BotSkill, prefer?: BotPrefer) {
   botArrange(g, skill);
 }
 
+/** 灯火工坊：每打完一场进来一次——免费升级、钱多再付费升级、有引魂灯就召唤、附魔台买附魔和药剂 */
+function botWorkshop(g: Game, skill: BotSkill, prefer?: BotPrefer) {
+  if (!g.openWorkshop()) return;
+  const best1 = () => g.upgradable().sort((a, b) => unitPower(b) - unitPower(a))[0];
+  while ((g.s.freeUps ?? 0) > 0) {
+    const u = best1();
+    if (!u || g.wsUpgrade(u.uid, true)) break;
+  }
+  if (skill >= 2) {
+    const u = g.upgradable().filter((x) => g.s.board.includes(x)).sort((a, b) => unitPower(b) - unitPower(a))[0];
+    if (u && g.s.gold >= g.upgradePrice(u.defId) + 10) g.wsUpgrade(u.uid, false);
+  }
+  if (skill >= 1 && (g.s.lanterns ?? 0) > 0) {
+    const cands = g.summonTags().flatMap((t) => g.summonOffers(t.id).map((id) => ({ tag: t.id, id })));
+    const pick = cands.filter((c) => g.summonPrice(c.id) <= g.s.gold - 2).sort((a, b) => partnerDef(b.id).tier - partnerDef(a.id).tier || (prefer?.races?.includes(partnerDef(b.id).race) ? 1 : 0) - (prefer?.races?.includes(partnerDef(a.id).race) ? 1 : 0))[0];
+    if (pick) g.summon(pick.tag, pick.id);
+  }
+  if (g.openWsEnchant()) {
+    botShop(g, skill, prefer);
+    if (g.s.phase.kind === 'shop') g.leaveShop();
+  }
+  g.leaveWorkshop();
+  botArrange(g, skill);
+}
+
 /** 经典模式里走一步（选路线、打架、拿奖励、逛商店） */
 /** 电脑用升华石：给最强的一对精良 */
 export function botAscend(g: Game) {
@@ -229,6 +254,7 @@ export function botStep(g: Game, skill: BotSkill, prefer?: BotPrefer) {
       return botShopAndLeave(g, skill, prefer);
     }
     if (skill >= 1 && g.hasSkillShop && g.s.segment >= 1) botBuySkill(g);
+    if (g.s.wsVisit !== g.s.stats.battles) { g.s.wsVisit = g.s.stats.battles; botWorkshop(g, skill, prefer); }
     if (!g.s.store) {
       g.openStore();
       // 差一场战斗的钱就能买：这次先不逛

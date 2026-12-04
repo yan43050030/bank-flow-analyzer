@@ -2809,3 +2809,19 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .card-maker .chip[disabled] { opacity: .35; }
 .card-maker .cm-preview { margin: 10px 0; padding: 8px; border-radius: 12px; background: rgba(0,0,0,.22); }
 .card-maker .me-ava { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; display: grid; place-items: center; font-size: 22px; }
+
+/* v2.1 灯火工坊（常驻：升级 / 附魔 / 召唤） */
+.workshop { display: flex; flex-direction: column; gap: 8px; padding: 6px 6px 12px; overflow-y: auto; max-height: 100%; }
+.workshop .ws-sec { background: rgba(20, 12, 28, .72); border: 1px solid rgba(255, 210, 120, .25); border-radius: 12px; padding: 8px 10px; }
+.workshop .ws-sec h3 { margin: 0 0 4px; font-family: var(--title-font); font-size: 15px; color: #ffe2a0; display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.workshop .ws-sec h3 small { font-family: inherit; font-size: 12px; color: #c8b890; font-weight: 400; }
+.workshop .ws-sec p { margin: 2px 0 6px; }
+.workshop .mcards { margin: 4px 0; }
+.workshop .ws-tags { flex-wrap: wrap; gap: 4px; }
+.workshop .ws-tags .chip small { opacity: .7; margin-left: 2px; }
+.poi-workshop .poi-ic { border-color: #c0502a !important; background: radial-gradient(circle at 40% 35%, #fff0d8, #f0a060 65%, #a04020) !important; }
+.scroll-map.flow .map-poi { width: 19%; }
+.scroll-map.flow .poi-store { left: 10% !important; }
+.scroll-map.flow .poi-workshop { left: 29% !important; }
+.scroll-map.flow .poi-merchant { left: 71% !important; }
+.scroll-map.flow .poi-skill { left: 90% !important; }

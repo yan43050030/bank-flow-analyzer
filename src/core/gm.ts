@@ -9,7 +9,10 @@ import { RELIC_MAP } from '../data/relics';
 import { GM_ITEMS, BAG_SIZE, type GmItemDef, type GmItemFx, type ItemId } from '../data/items';
 import { sanitizePartner } from './mods';
 import { rate } from './rating';
-import { rollAffixes, QUALITY_NAME, type Quality } from './affix';
+import { rollAffixes, QUALITY_NAME, AFFIX_CFG, type AffixKind, type Quality } from './affix';
+import { GEAR_BASES, gearName, type Gear, type GearBaseId } from './gear';
+import { ENCHANT_BASE } from './enchant';
+import type { EnchantKind } from './types';
 
 export type GmOp =
   | { op: 'difficulty'; hp?: number; atk?: number }
@@ -19,10 +22,13 @@ export type GmOp =
   | { op: 'give'; partner: string; star?: number }
   | { op: 'relic'; id: string }
   | { op: 'gold'; amount: number }
-  | { op: 'hero'; maxHp?: number; confidence?: number; exp?: number; cells?: number; stones?: number }
+  | { op: 'hero'; maxHp?: number; confidence?: number; exp?: number; cells?: number; stones?: number; lanterns?: number; freeUps?: number }
   | { op: 'boost'; unit: number | 'all'; pct: number }
   | ({ op: 'trait'; unit: number | 'all' } & UnitTraits)
-  | { op: 'skill'; id: string };
+  | { op: 'skill'; id: string }
+  | { op: 'gear'; unit?: number; name?: string; base?: string; q?: number; lv?: number; affixes?: { k?: string; v?: number }[] }
+  | { op: 'enchant'; kind?: string; lv?: number }
+  | { op: 'star'; unit: number; star: number };
 
 export interface GmResult { ok: boolean; text: string }
 
@@ -190,9 +196,40 @@ export function applyGmOp(g: Game, op: GmOp): GmResult {
         if (op.exp) { const n = clamp(op.exp, 0, 9999); const up = g.gainExp(n); out.push(`经验 +${n}${up ? `（升了 ${up} 级）` : ''}`); }
         if (op.cells) { const n = clamp(op.cells, 0, 15); s.pendingUnlocks += n; out.push(`可以再解锁 ${n} 个格子`); }
         if (op.stones) { const n = clamp(op.stones, 0, 99); s.stones = (s.stones ?? 0) + n; out.push(`升华石 +${n}`); }
+        if (op.lanterns) { const n = clamp(op.lanterns, 0, 99); s.lanterns = (s.lanterns ?? 0) + n; out.push(`引魂灯 +${n}`); }
+        if (op.freeUps) { const n = clamp(op.freeUps, 0, 99); s.freeUps = (s.freeUps ?? 0) + n; out.push(`免费升级 +${n} 次`); }
         if (!out.length) return { ok: false, text: '没有要改的主角数值' };
         gift(g, '主角 ' + out.join('、'));
         return { ok: true, text: out.join('；') };
+      }
+      case 'gear': {
+        // 灯灵定制器物：任何模式都能用（故事 / 经典也行），可以直接装到伙伴身上，不受器物槽限制
+        const base = (typeof op.base === 'string' && op.base in GEAR_BASES ? op.base : 'might') as GearBaseId;
+        const affixes = (Array.isArray(op.affixes) ? op.affixes : []).filter((a) => a && typeof a.k === 'string' && a.k in AFFIX_CFG).slice(0, 4)
+          .map((a) => ({ k: a.k as AffixKind, v: clamp(a.v, 1, a.k === 'vigor' || a.k === 'guard' || a.k === 'critDmg' ? 999 : 200) }));
+        const n = (s.gm?.gifts ?? 0) + 1;
+        const gear: Gear = { id: `gmg_${Date.now().toString(36)}_${n}`, base, q: clamp(op.q ?? 2, 0, 3) as Quality, lv: clamp(op.lv ?? 0, 0, 5), affixes, ...(op.name ? { name: String(op.name).slice(0, 10) } : {}) };
+        const u = op.unit !== undefined ? g.findUnit(Number(op.unit))?.unit : undefined;
+        if (op.unit !== undefined && !u) return { ok: false, text: `做器物失败：找不到 #${op.unit}` };
+        if (u) (u.gear ??= []).push(gear);
+        else (s.gearBag ??= []).push(gear);
+        gift(g, '器物 ' + gearName(gear));
+        return { ok: true, text: `做好器物「${gearName(gear)}」${u ? `，装在了 ${partnerDef(u.defId).name} 身上` : '，放进了器物背包'}` };
+      }
+      case 'enchant': {
+        const kind = (typeof op.kind === 'string' && op.kind in ENCHANT_BASE ? op.kind : Object.keys(ENCHANT_BASE)[0]) as EnchantKind;
+        g.s.pendingEnchant = kind;
+        g.s.pendingEnchantLv = clamp(op.lv ?? 3, 1, 3) as 1 | 2 | 3;
+        gift(g, '附魔 ' + ENCHANT_BASE[kind].name);
+        return { ok: true, text: `准备好附魔「${ENCHANT_BASE[kind].name}」，点一个伙伴施加` };
+      }
+      case 'star': {
+        const u = g.findUnit(Number(op.unit))?.unit;
+        if (!u) return { ok: false, text: `改品质失败：找不到 #${op.unit}` };
+        if (g.isTower) return { ok: false, text: '高塔里用 upgrade 提升品质' };
+        u.star = clamp(op.star, 1, 3) as Star;
+        gift(g, `${partnerDef(u.defId).name} 改为 ${['', '普通', '精良', '史诗'][u.star]}`);
+        return { ok: true, text: `${partnerDef(u.defId).name} 现在是${['', '普通', '精良', '史诗'][u.star]}` };
       }
       case 'trait': {
         const units = op.unit === 'all' ? [...s.board, ...s.bench] : [g.findUnit(Number(op.unit))?.unit].filter((u): u is NonNullable<typeof u> => !!u);

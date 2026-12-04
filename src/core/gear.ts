@@ -12,6 +12,8 @@ export interface Gear {
   /** 强化等级 0~5：基础效果每级 +15% */
   lv: number;
   affixes: Affix[];
+  /** 灯灵定制的器物：自定义名字 */
+  name?: string;
 }
 
 interface GearBaseDef {
@@ -51,7 +53,7 @@ export function gearValue(g: Gear): number {
 }
 
 export function gearName(g: Gear): string {
-  return GEAR_BASES[g.base].name + (g.lv ? ` +${g.lv}` : '');
+  return (g.name || GEAR_BASES[g.base].name) + (g.lv ? ` +${g.lv}` : '');
 }
 
 export function gearLines(g: Gear): string[] {

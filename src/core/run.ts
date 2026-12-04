@@ -21,6 +21,7 @@ import { botArrange, botShop, botStep, type BotSkill } from './bot';
 import { RANDOM_TRAITS, type TraitId } from '../data/bossTraits';
 import { arenaLoadout, type AiChallenge } from './aiChallenge';
 import { gearEffects, gearName as GEAR_NAME, gearSlotsFor, rollGear, type Gear } from './gear';
+import { SUMMON_TAGS, SUMMON_TAG_MAP } from './workshop';
 import { TOWER_FLOORS, isZoneBoss, zoneOf, zoneIndex as zoneIdxOf } from '../data/towerZones';
 import { MASTERY_PCT, masteryLevel } from '../data/towerTalents';
 import { CHAPTER_RULES, CHAPTER_RULE_MAP, type ChapterRule } from '../data/chapterRules';
@@ -195,7 +196,7 @@ export interface TowerRun {
 }
 
 export interface ShopItem {
-  type: 'partner' | 'relic' | 'enchant' | 'mystery' | 'potion' | 'exp' | 'item' | 'stone';
+  type: 'partner' | 'relic' | 'enchant' | 'mystery' | 'potion' | 'exp' | 'item' | 'stone' | 'lantern';
   /** 特殊商人的稀有货（传说伙伴等） */
   rare?: boolean;
   /** 可以反复购买（工坊的随机附魔） */
@@ -215,8 +216,9 @@ export type Phase =
   | { kind: 'map' }
   | { kind: 'battle'; node: NodeType; enemy: Loadout; enemyLevel: number; seed: number; ghost?: boolean; champion?: boolean; /** 战斗技能：手动施放记录 / 从第几秒起自动施放 */ casts?: { t: number; id: string }[]; skillAuto?: number }
   | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number; skipped?: boolean; unitUps?: string[]; unitXp?: number; partialPct?: number; stones?: number; gear?: Gear; sand?: number }
-  | { kind: 'shop'; items: ShopItem[]; refreshes: number; variant?: 'enchanter' | 'store' | 'merchant'; enchBought?: number }
+  | { kind: 'shop'; items: ShopItem[]; refreshes: number; variant?: 'enchanter' | 'store' | 'merchant' | 'workshop'; enchBought?: number }
   | { kind: 'event'; eventId: string; result?: string; offer?: string[]; deals?: TravelerDeal[] }
+  | { kind: 'workshop' }
   | { kind: 'training'; done?: boolean; /** 新流程：之前选过「稍后再来」 */ held?: boolean }
   | { kind: 'forge'; uses: number; upgraded?: boolean }
   | { kind: 'treasure'; relics: string[]; stone?: boolean }
@@ -393,6 +395,14 @@ export interface RunState {
   manualSkill?: boolean;
   /** 训练场选了「稍后再来」：之后的地图上会一直留着 */
   trainHeld?: boolean;
+  /** 灯火工坊：免费升星次数、引魂灯、这场战斗前已附魔几次、工坊货架、每种能力的召唤候选 */
+  freeUps?: number;
+  lanterns?: number;
+  wsEnch?: number;
+  wsItems?: ShopItem[];
+  summonOffers?: Record<string, string[]>;
+  /** 电脑：上次逛工坊时打过几场 */
+  wsVisit?: number;
 }
 
 /** 怪物清单里的一场：输过的话记住敌人，下次还是它 */
@@ -484,6 +494,8 @@ export class Game {
     };
     const g = new Game(s);
     if (s.flow) g.startSegment();
+    // 简单 / 普通开局送 1 盏引魂灯
+    if (s.flow && (s.difficulty === 'easy' || s.difficulty === 'normal')) s.lanterns = CONFIG.workshop.lanternStartEasy;
     // 初始伙伴：3 个能打伤害的 ★1 小型伙伴（优先普通品质）
     const dmg = (p: PartnerDef) => p.cd !== undefined && p.actions.some((a) => a.kind === 'attack' || a.kind === 'poison' || a.kind === 'burn');
     const pool = g.pool;
@@ -812,9 +824,9 @@ export class Game {
   /** 战斗快照里的伙伴：高塔器物变成词条和额外行动，熟练度变成效果加成 */
   private battleUnit(p: Placed): Placed {
     const out: Placed = { ...p };
-    if (!this.s.tower) return out;
+    if (!this.s.tower && !p.gear?.length) return out;
     const ge = gearEffects(p.gear);
-    const ml = masteryLevel(this.s.tower.mastery[p.defId] ?? 0);
+    const ml = this.s.tower ? masteryLevel(this.s.tower.mastery[p.defId] ?? 0) : 0;
     out.affixes = [...(p.affixes ?? []), ...ge.affixes, ...(ml ? [{ k: 'power' as const, v: ml * MASTERY_PCT }] : [])];
     if (ge.actions.length) out.extraActions = ge.actions;
     delete out.gear;
@@ -823,7 +835,7 @@ export class Game {
 
   // ───────── 高塔器物 ─────────
   gearSlots(u: Unit) {
-    return gearSlotsFor(u.qual);
+    return this.isTower ? gearSlotsFor(u.qual) : u.star >= 3 ? 2 : 1;
   }
 
   /** 把背包里的器物装到伙伴身上（槽满了就换下最早的那件） */
@@ -868,6 +880,11 @@ export class Game {
     else nodes = seg === 0 ? ['wild', 'wild'] : seg % 2 === 1 ? ['wild', 'wild', 'elite'] : ['wild', 'wild'];
     if (!this.isStory && seg >= F.eliteEveryFrom && seg % 2 === 0) nodes.push('elite');
     this.s.roster = nodes.map((node) => ({ node }));
+    // 原来路线上的训练场：每段送 1 次免费升级（在灯火工坊用）
+    this.s.freeUps = (this.s.freeUps ?? 0) + 1;
+    // 工坊附魔台：每段旅程恢复一次附魔次数（相当于原来路上的附魔工坊）
+    this.s.wsEnch = 0;
+    this.s.wsItems = undefined;
     this.s.extras = this.isStory ? F.storyExtras : F.classicExtras;
     this.s.rosterIdx = undefined;
     this.s.store = undefined;
@@ -879,10 +896,9 @@ export class Game {
     const opts: NodeType[] = [];
     for (const f of r) if (!opts.includes(f.node)) opts.push(f.node);
     if (!r.length) opts.push(this.goal);
-    if (this.s.trainHeld) opts.push('training');
     const left = this.s.extras ?? 0;
     if (left > 0) {
-      const base: Partial<Record<NodeType, number>> = { event: 2, treasure: 0.5, enchanter: this.s.segment === 0 ? 0 : 0.6, training: this.s.trainHeld ? 0 : 1 };
+      const base: Partial<Record<NodeType, number>> = { event: 2, treasure: 0.8 };
       const pool = (Object.keys(base) as NodeType[]).filter((t) => (base[t] ?? 0) > 0);
       const weight = (t: NodeType) => (base[t] ?? 0) * (this.diff.nodes?.[t as keyof typeof this.diff.nodes] ?? 1);
       const want = Math.min(2, left);
@@ -915,10 +931,11 @@ export class Game {
     const ph = this.s.phase;
     if (ph.kind !== 'shop') return;
     if (ph.variant === 'store') this.s.store = { items: ph.items, refreshes: ph.refreshes };
+    else if (ph.variant === 'workshop') { this.s.wsItems = ph.items; this.s.wsEnch = ph.enchBought ?? 0; }
     else if (ph.variant === 'merchant' && this.s.merchant) this.s.merchant = ph.items.some((it) => !it.sold) ? { ...this.s.merchant, items: ph.items, seen: true } : undefined;
     this.s.shopDiscount = undefined;
     this.s.sellFull = undefined;
-    this.s.phase = { kind: 'map' };
+    this.s.phase = ph.variant === 'workshop' ? { kind: 'workshop' } : { kind: 'map' };
   }
 
   /** 训练场：这次不训练（训练场消失），或者稍后再来（留在地图上，不占步数） */
@@ -935,6 +952,97 @@ export class Game {
     }
     ph.done = true;
     this.advance();
+  }
+
+  // ───────── 灯火工坊（v2.1，故事 / 经典常驻）─────────
+  /** 常驻工坊：升级伙伴、附魔、召唤，随时进，不占步数 */
+  openWorkshop() {
+    if (!this.newFlow || this.s.phase.kind !== 'map') return false;
+    this.s.phase = { kind: 'workshop' };
+    return true;
+  }
+  leaveWorkshop() {
+    if (this.s.phase.kind === 'workshop') this.s.phase = { kind: 'map' };
+  }
+  /** 付费升星的价格：这张卡买价 × 1.5 */
+  upgradePrice(defId: string) {
+    return Math.ceil(starPrice(partnerDef(defId), 1) * CONFIG.workshop.upMul);
+  }
+  /** 工坊里能升星的伙伴：普通品质（★1），传说 / 召唤物除外 */
+  upgradable(): Placed[] {
+    return this.allUnits().filter((u) => u.star === 1 && !partnerDef(u.defId).legend && !partnerDef(u.defId).token);
+  }
+  /** 普通 → 精良：用免费次数，或者付钱 */
+  wsUpgrade(uid: number, free: boolean): string | null {
+    if (this.s.phase.kind !== 'workshop') return '现在不能升级';
+    const f = this.findUnit(uid);
+    if (!f || f.unit.star !== 1) return '只有普通品质的伙伴能在这里升级';
+    if (free) {
+      if ((this.s.freeUps ?? 0) <= 0) return '没有免费升级次数了';
+      this.s.freeUps = (this.s.freeUps ?? 0) - 1;
+    } else {
+      const price = this.upgradePrice(f.unit.defId);
+      if (this.s.gold < price) return '金币不够';
+      this.s.gold -= price;
+    }
+    f.unit.star = 2;
+    this.runTriggers(f.unit, 'starUp');
+    const same = this.needStone ? [] : this.allUnits().filter((x) => x.defId === f.unit.defId && x.star === 2 && x.uid !== uid);
+    if (same.length >= MERGE_NEED[2] - 1) {
+      this.removeUnit(uid);
+      this.mergeInto(f.unit, same);
+    }
+    return null;
+  }
+  /** 免费升级次数换 5 点经验 */
+  wsFreeToExp() {
+    if (this.s.phase.kind !== 'workshop' || (this.s.freeUps ?? 0) <= 0) return false;
+    this.s.freeUps = (this.s.freeUps ?? 0) - 1;
+    this.gainExp(5);
+    return true;
+  }
+  /** 工坊的附魔台：随机附魔 + 生命药剂（每段旅程恢复可附魔次数） */
+  openWsEnchant() {
+    if (this.s.phase.kind !== 'workshop') return false;
+    this.s.wsItems ??= this.genEnchanter();
+    this.s.phase = { kind: 'shop', items: this.s.wsItems, refreshes: 0, variant: 'workshop', enchBought: this.s.wsEnch ?? 0 };
+    return true;
+  }
+  gainLanterns(n: number) {
+    this.s.lanterns = Math.max(0, Math.min(CONFIG.workshop.lanternMax, (this.s.lanterns ?? 0) + n));
+  }
+  /** 能召唤的伙伴：本局种族 + 中立 + 自制卡；不含传说 / 召唤物，顶级要到等级 4 */
+  private summonPool(): PartnerDef[] {
+    return this.pool.filter((d) => !d.legend && !d.token && (d.tier < 3 || this.s.level >= CONFIG.workshop.summonT3Level));
+  }
+  /** 每种能力有几个可召唤的伙伴（0 个的不显示） */
+  summonTags(): { id: string; name: string; icon: string; n: number }[] {
+    const pool = this.summonPool();
+    return SUMMON_TAGS.map(([id, name, icon, f]) => ({ id, name, icon, n: pool.filter(f).length })).filter((t) => t.n > 0);
+  }
+  /** 某种能力的候选（每场战斗之间固定，避免来回切换刷候选） */
+  summonOffers(tag: string): string[] {
+    const t = SUMMON_TAG_MAP[tag];
+    if (!t) return [];
+    const cache = (this.s.summonOffers ??= {});
+    if (!cache[tag]) cache[tag] = this.rng.sample(this.summonPool().filter(t[3]), CONFIG.workshop.summonOffers).map((d) => d.id);
+    return cache[tag];
+  }
+  summonPrice(defId: string) {
+    return starPrice(partnerDef(defId), 1);
+  }
+  /** 召唤：1 盏引魂灯 + 这张卡的正常买价，得到一个普通品质的伙伴 */
+  summon(tag: string, defId: string): string | null {
+    if (this.s.phase.kind !== 'workshop') return '现在不能召唤';
+    if (!this.summonOffers(tag).includes(defId)) return '召唤不到这个伙伴';
+    if ((this.s.lanterns ?? 0) <= 0) return '没有引魂灯';
+    const price = this.summonPrice(defId);
+    if (this.s.gold < price) return '金币不够';
+    if (!this.acquire(defId, 1)) return '阵上和仓库都满了';
+    this.s.gold -= price;
+    this.s.lanterns = (this.s.lanterns ?? 0) - 1;
+    this.s.summonOffers = undefined;
+    return null;
   }
 
   genOptions() {
@@ -1083,6 +1191,10 @@ export class Game {
 
   /** 新流程：做完一件事回到地图；清单打完、赢了擂台 / 首领才进下一段 */
   private flowAdvance() {
+    const ph0 = this.s.phase;
+    // 灯火工坊：离开不算走了一步
+    if (ph0.kind === 'shop' && ph0.variant === 'workshop') return this.leaveShop();
+    if (ph0.kind === 'workshop') return this.leaveWorkshop();
     if (this.s.skillCd > 0) this.s.skillCd--;
     this.s.shopDiscount = undefined;
     this.s.sellFull = undefined;
@@ -2022,6 +2134,10 @@ export class Game {
     }
     this.s.rosterIdx = undefined;
     this.s.store = undefined;
+    this.s.summonOffers = undefined;
+    // 引魂灯：关键战输了给 1 盏（卡关时召唤缺的伙伴），打赢精英有几率给
+    if (this.newFlow && !won && node !== 'wild') this.gainLanterns(1);
+    else if (this.newFlow && won && node === 'elite' && this.rng.chance(CONFIG.workshop.eliteLantern)) this.gainLanterns(1);
     // 特殊商人：只在打赢精英 / 擂台 / 首领之后才有机会来（第 1 段旅程不来，那时还买不起）；
     // 停留几场战斗，够你攒钱；难度越高越常来
     const m = this.s.merchant;
@@ -2183,8 +2299,9 @@ export class Game {
     // 商店只卖普通秘宝，中后期才有稀有；传说秘宝只能从宝箱、精英、首领拿
     const relic = this.relicChoices(1, 0, this.shopRelicTier)[0];
     if (roll < 0.3 && relic) items.push({ type: 'relic', id: relic, price: CONFIG.relicPrice[RELIC_MAP[relic].tier] });
-    else if (roll < 0.44) items.push({ type: 'mystery', id: 'mystery', price: ENCHANT_CFG.mysteryPrice });
-    else if (roll < 0.8) items.push(this.itemItem());
+    // 故事 / 经典：附魔和生命药剂搬到了常驻的灯火工坊，商店不再卖
+    else if (roll < 0.44 && !this.newFlow) items.push({ type: 'mystery', id: 'mystery', price: ENCHANT_CFG.mysteryPrice });
+    else if (roll < 0.8 || this.newFlow) items.push(this.itemItem());
     else items.push(this.potionItem());
     // 升华石：每章第一家商店必有一块，之后 25% 几率
     if (this.needStone) {
@@ -2233,6 +2350,7 @@ export class Game {
     const E = CONFIG.economy;
     if (this.refinable.length) items.push({ type: 'item', id: 'refine', price: E.refinePrice + E.refineStep * (this.s.refineBought ?? 0) });
     if (this.needStone) items.push({ type: 'stone', id: 'stone', price: STONE.price });
+    if (this.newFlow && (this.s.lanterns ?? 0) < CONFIG.workshop.lanternMax) items.push({ type: 'lantern', id: 'lantern', price: CONFIG.workshop.lanternPrice });
     return items;
   }
 
@@ -2544,6 +2662,10 @@ export class Game {
         break;
       case 'stone':
         this.gainStones(1);
+        break;
+      case 'lantern':
+        if ((this.s.lanterns ?? 0) >= CONFIG.workshop.lanternMax) return 'full';
+        this.gainLanterns(1);
         break;
     }
     this.s.gold -= price;
