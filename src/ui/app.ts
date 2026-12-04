@@ -978,6 +978,7 @@ export class App {
             if (it.type === 'item') { const d = ITEM_MAP[it.id as ItemId]; return tag(miniItemHTML(UI_ICON[('item_' + d.id) as keyof typeof UI_ICON], d.name, `${d.desc}。买下后放进背包，需要时使用（背包最多 ${BAG_SIZE} 个）。`, buy, 'item_' + d.id, 'bag-card')); }
             if (it.type === 'mystery') return tag(miniItemHTML(UI_ICON.mystery, '附魔', `随机效果（剧毒 / 烈焰 / 生命 / 坚盾 / 疾风 / 迟缓 / 寒霜）、随机品质。买下后揭晓，点一个伙伴施加，覆盖它原来的附魔。${it.repeat ? `不满意可以再买一次重新随机（每次 +2 金，本次还能 ${g.enchantBuysLeft()} 次，次数按难度：简单 4 / 普通 3 / 困难 2 / 噩梦 1）。` : ''}`, buy, 'item_mystery', 'ench-card mystery', '#d6a6ff'));
             if (it.type === 'stone') return tag(miniItemHTML(UI_ICON.stone, '升华石', `两个同名精良伙伴 + 1 块升华石 = 史诗。你有 ${s.stones ?? 0} 块。`, buy, '', 'stone-card'));
+            if (it.type === 'shard') { const have = s.shards?.[it.id] ?? 0; return tag(miniCardHTML(it.id, 3, `<small class="shard-n">💠 传说碎片 · 已有 ${have} / ${CONFIG.shard.need}</small>${buy}`)); }
             if (it.type === 'lantern') return tag(miniItemHTML(UI_ICON.lantern, '引魂灯', `在灯火工坊召唤一个商店刷不出来的伙伴（再付这张卡的买价）。最多存 ${CONFIG.workshop.lanternMax} 盏，你有 ${s.lanterns ?? 0} 盏。`, buy, 'item_lantern'));
             if (it.type === 'potion') return tag(miniItemHTML(UI_ICON.potion, '生命药剂', `最大生命永久 +${CONFIG.potionHp}（已喝 ${s.potions ?? 0} 瓶，每瓶涨价 ${CONFIG.potionStep} 金）`, buy, 'item_potion'));
             if (it.id === 'exp_service') return tag(miniItemHTML(UI_ICON.book, '修行', `主角获得 ${CONFIG.expItemAmount} 点经验（升级解锁格子、加生命）。可以反复买，每次 +${CONFIG.economy.trainStep} 金。`, buy, 'item_exp'));
@@ -1002,6 +1003,7 @@ export class App {
           ${ph.skipped ? '<p class="muted small">烟雾弹：跳过了这场战斗，金币减半。</p>' : ''}
           ${ph.sand ? `<p class="good">星砂 +${ph.sand}（本局共 ${s.tower?.sand ?? 0}）</p>` : ''}
           ${ph.gear ? `<p class="good">获得器物：</p>${(s.gearBag ?? []).some((x) => x.id === ph.gear!.id) ? gearCardHTML(ph.gear, `<button class="btn sm pri" data-act="gear-bag">去装备</button><button class="btn sm warn" data-act="gear-salvage" data-id="${ph.gear.id}">不要，拆解 +${gearSalvage(ph.gear)} 星砂</button>`) : '<p class="muted small">（已拆解）</p>'}` : ''}
+          ${ph.shard ? `<p class="good">💠 获得「${esc(partnerDef(ph.shard).name)}」传说碎片（${s.shards?.[ph.shard] ?? 0} / ${CONFIG.shard.need}）${(s.shards?.[ph.shard] ?? 0) >= CONFIG.shard.need ? ' · 可以去工坊合成了！' : ''}</p>` : ''}
           ${ph.stones ? `<p class="good">${svgIcon(UI_ICON.stone, 'ui-ic')} 获得升华石 ×${ph.stones}（现有 ${s.stones ?? 0} 块）</p>` : ''}
           ${ph.relics.length ? `<h3>选择一个秘宝</h3><div class="mcards">${ph.relics.map((id) => miniRelicHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">${g.s.relics.includes(id) ? `升到 Lv${g.relicLevel(id) + 1}` : '拿取'}</button>`)).join('')}</div>` : ''}
           <button class="btn pri wide" data-act="leave">${ph.capture.length || ph.relics.length ? '放弃剩余奖励，继续' : '继续'}</button>
@@ -1046,6 +1048,7 @@ export class App {
           ${fresh ? `<div class="chest-show"><div class="chest-beam"></div>${artOrIcon('node_treasure', UI_ICON.treasure, 'chest-img')}</div>` : ''}
           <h2>${svgIcon(UI_ICON.treasure, 'ui-ic gold')} 宝箱</h2>
           ${ph.relics.length ? `<div class="mcards chest-cards">${ph.relics.map((id) => miniRelicHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">${g.s.relics.includes(id) ? `升到 Lv${g.relicLevel(id) + 1}` : '拿取'}</button>`)).join('')}</div>` : '<p>已拿取。</p>'}
+          ${ph.shard && ph.relics.length ? `<button class="btn wide stone-take" data-act="treasure-shard">💠 不要秘宝，拿 1 片「${esc(partnerDef(ph.shard).name)}」传说碎片（现有 ${s.shards?.[ph.shard] ?? 0} / ${CONFIG.shard.need}）</button>` : ''}
           ${ph.stone && ph.relics.length ? `<button class="btn wide stone-take" data-act="treasure-stone">${svgIcon(UI_ICON.stone, 'ui-ic')} 不要秘宝，拿 1 块升华石（现有 ${s.stones ?? 0} 块）</button>` : ''}
           <button class="btn ${ph.relics.length ? 'ghost' : 'pri'} wide" data-act="leave">${ph.relics.length ? '都不要，跳过' : '继续'}</button></div>`;
       }
@@ -1566,11 +1569,34 @@ export class App {
         <button class="btn wide" data-act="ws-ench">去附魔台</button>
       </section>
       <section class="ws-sec"><h3>🪔 召唤 <small>引魂灯 ×${lan} / ${W.lanternMax}</small></h3>
-        <p class="muted small">选你缺的能力，从这局能出现的伙伴（你的种族 + 中立 + 自制卡）里挑一个。花 1 盏引魂灯 + 这张卡的买价，得到普通品质。顶级伙伴要等级 ${W.summonT3Level} 起；传说只在特殊商人那里。<br>引魂灯来源：精英 / 擂台 / 首领输了给 1 盏，打赢精英有几率给，特殊商人偶尔卖${s.difficulty === 'easy' || s.difficulty === 'normal' ? '，简单 / 普通开局送 1 盏' : ''}。</p>
+        <p class="muted small">选你缺的能力，从这局能出现的伙伴（你的种族 + 中立 + 自制卡）里挑一个。花 1 盏引魂灯 + 这张卡的买价，得到普通品质。顶级伙伴要等级 ${W.summonT3Level} 起；传说要用碎片合成（见下）。<br>引魂灯来源：精英 / 擂台 / 首领输了给 1 盏，打赢精英有几率给，特殊商人偶尔卖${s.difficulty === 'easy' || s.difficulty === 'normal' ? '，简单 / 普通开局送 1 盏' : ''}。</p>
         <div class="hs-row ws-tags">${tags.map((t) => `<button class="chip${t.id === tag ? ' on' : ''}" data-act="ws-tag" data-id="${t.id}">${t.icon} ${esc(t.name)} <small>${t.n}</small></button>`).join('')}</div>
         ${tag ? `<div class="mcards">${offers.map((id) => { const p = g.summonPrice(id); return miniCardHTML(id, 1, `<button class="btn sm pri" data-act="ws-summon" data-tag="${tag}" data-id="${id}"${lan > 0 && s.gold >= p ? '' : ' disabled'}>🪔 + ${p} 金</button>`); }).join('')}</div>${lan > 0 ? '' : '<p class="muted small">没有引魂灯，暂时不能召唤。</p>'}` : '<p class="muted small">先点上面一种能力看看候选（打完一场才会换一批）。</p>'}
       </section>
+      ${this.shardSectionHTML()}
     </div>`;
+  }
+
+  /** 工坊 · 传说碎片：3 片同名合成，2 片别的换 1 片指定的 */
+  shardSectionHTML(): string {
+    const g = this.game!;
+    const S = CONFIG.shard;
+    const m = g.s.shards ?? {};
+    const pool = g.legendPool();
+    const total = Object.values(m).reduce((a, b) => a + b, 0);
+    const ids = [...new Set([...Object.keys(m).filter((k) => m[k] > 0), ...pool.map((d) => d.id)])];
+    const row = (id: string) => {
+      const n = m[id] ?? 0;
+      const owned = !pool.some((d) => d.id === id);
+      const btns = n >= S.need && !owned
+        ? `<button class="btn sm pri" data-act="ws-craft" data-id="${id}">💠 合成传说</button>`
+        : !owned && total - n >= S.trade ? `<button class="btn sm" data-act="ws-trade" data-id="${id}">用 ${S.trade} 片别的换 1 片</button>` : '';
+      return miniCardHTML(id, 3, `<small>碎片 <b>${n}</b> / ${S.need}${owned ? ' · 已拥有' : ''}</small>${btns}`);
+    };
+    return `<section class="ws-sec"><h3>💠 传说碎片 <small>共 ${total} 片</small></h3>
+      <p class="muted small">同名碎片凑齐 ${S.need} 片合成这个传说。碎片来源：首领 / 擂台胜利必得 1 片，打赢精英有几率，宝箱可以不要秘宝换 1 片，特殊商人出售。不想要的碎片：${S.trade} 片任意别的碎片换 1 片指定的（从最多的那种扣）。</p>
+      ${ids.length ? `<div class="mcards">${ids.sort((a, b) => (m[b] ?? 0) - (m[a] ?? 0)).map(row).join('')}</div>` : '<p class="muted small">这局能拿到的传说你都有了。</p>'}
+    </section>`;
   }
 
   /** 升华石：选一对精良升成史诗 */
@@ -1589,9 +1615,9 @@ export class App {
     const items = g.s.items ?? [];
     const res = [
       g.needStone ? `<button class="chip" data-act="stones">${svgIcon(UI_ICON.stone, 'ui-ic')} 升华石 ×${g.s.stones ?? 0}</button>` : '',
-      g.newFlow ? `<button class="chip" data-act="open-workshop-bag">🪔 引魂灯 ×${g.s.lanterns ?? 0}</button><button class="chip" data-act="open-workshop-bag">⬆️ 免费升级 ×${g.s.freeUps ?? 0}</button>` : '',
+      g.newFlow ? `<button class="chip" data-act="open-workshop-bag">🪔 引魂灯 ×${g.s.lanterns ?? 0}</button><button class="chip" data-act="open-workshop-bag">⬆️ 免费升级 ×${g.s.freeUps ?? 0}</button><button class="chip" data-act="open-workshop-bag">💠 传说碎片 ×${Object.values(g.s.shards ?? {}).reduce((a, b) => a + b, 0)}</button>` : '',
     ].join('');
-    this.modal(`<h3>背包 ${items.length} / ${BAG_SIZE}</h3>${res ? `<div class="hs-row bag-res">${res}</div><p class="muted small">升华石：两个同名精良 + 1 块 → 史诗。引魂灯 / 免费升级在地图上的「工坊」里用。</p>` : ''}
+    this.modal(`<h3>背包 ${items.length} / ${BAG_SIZE}</h3>${res ? `<div class="hs-row bag-res">${res}</div><p class="muted small">升华石：两个同名精良 + 1 块 → 史诗。引魂灯 / 免费升级 / 传说碎片在地图上的「工坊」里用。</p>` : ''}
       ${items.length ? `<ul class="bag-list">${items.map((id, i) => { const d = itemDef(id); const block = g.itemBlock(id); return `<li>${isGmItem(id) ? `<span class="bag-ic gm-ic">${esc(GM_ITEMS[id]?.emoji ?? '🏮')}</span>` : svgIcon(UI_ICON[('item_' + id) as keyof typeof UI_ICON], 'bag-ic')}<span><b>${esc(d.name)}</b><small>${esc(d.desc)}</small>${block ? `<small class="bad">${esc(block)}</small>` : ''}</span><span class="bag-btns"><button class="btn sm ${block ? '' : 'pri'}" data-act="use-item" data-i="${i}"${block ? ' disabled' : ''}>使用</button><button class="btn sm warn" data-act="sell-item" data-i="${i}">出售 +${g.itemSellPrice(id)}</button></span></li>`; }).join('')}</ul>` : '<p class="muted">背包是空的。商店里有时会卖道具（强化石、护盾卷轴、烟雾弹、招募令、秘宝精炼石、探路罗盘）。</p>'}
       ${g.s.skipNext ? '<p class="good small">烟雾弹已准备：下一场野怪 / 精英会被跳过。</p>' : ''}`);
   }
@@ -2980,6 +3006,9 @@ export class App {
         }
         return;
       }
+      case 'treasure-shard':
+        if (g!.takeTreasureShard()) { this.save(); this.render(); }
+        return;
       case 'treasure-stone':
         if (g!.takeTreasureStone()) { this.save(); this.render(); }
         return;
@@ -3149,6 +3178,19 @@ export class App {
       case 'ws-ench':
         g.openWsEnchant();
         break;
+      case 'ws-craft': {
+        const err = g.craftLegend(el.dataset.id!);
+        if (err) return this.toast(err, true);
+        this.sfx('trophy');
+        this.toast(`合成了传说「${partnerDef(el.dataset.id!).name}」！`);
+        break;
+      }
+      case 'ws-trade': {
+        const err = g.tradeShard(el.dataset.id!);
+        if (err) return this.toast(err, true);
+        this.toast(`换到 1 片「${partnerDef(el.dataset.id!).name}」碎片`);
+        break;
+      }
       case 'ws-tag':
         this.ui.wsTag = this.ui.wsTag === el.dataset.id ? undefined : el.dataset.id;
         break;

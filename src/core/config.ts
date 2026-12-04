@@ -152,7 +152,9 @@ export const DEFAULT_CONFIG = {
   skills: { activePrice: 9, passivePrice: 7, perSeg: 0.6, towerMul: 1.4 },
   /** 灯火工坊（故事 / 经典常驻）：付费升星 = 买价 × upMul；引魂灯召唤 = 1 盏灯 + 买价 */
   workshop: { upMul: 1.5, lanternMax: 3, lanternStartEasy: 1, eliteLantern: 0.25, lanternPrice: 9, summonT3Level: 4, summonOffers: 3 },
-  merchant: { legendMul: 1.35, legendPerSeg: 1.2, epicMul: 0.95, relicMul: 1.25, relic3Mul: 1.5, stay: 3, fromSegment: 1, eliteMul: 2, bossMul: 3 },
+  /** 传说碎片（故事 / 经典）：3 片同名合成传说；首领 / 擂台必得 1 片，精英有几率（困难起减半）；特殊商人卖碎片；2 片换 1 片指定的 */
+  shard: { need: 3, eliteChance: 0.2, hardEliteMul: 0.5, price: 15, perSeg: 0.6, merchantMax: 2, trade: 2 },
+  merchant: { epicMul: 0.95, relicMul: 1.25, relic3Mul: 1.5, stay: 3, fromSegment: 1, eliteMul: 2, bossMul: 3 },
   /** 敌人强度曲线：基础 + 斜率 × 段数 − 弯曲 × 段数²（弯曲让后期涨得慢一点） */
   curve: { classicBase: 1.2, classicSlope: 1.3, classicBend: 0.03, storyBase: 1.3, storySlope: 1.0, storyBend: 0.008 },
   difficulty: {

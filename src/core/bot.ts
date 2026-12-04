@@ -8,6 +8,7 @@ import type { Game, ShopItem } from './run';
 import { partnerDef } from '../data/partners';
 import { BUILTIN_CHAMPIONS } from '../data/champions';
 import { RELIC_MAP } from '../data/relics';
+import { CONFIG } from './config';
 import type { Placed } from './types';
 
 export type BotSkill = 0 | 1 | 2;
@@ -61,6 +62,9 @@ function itemScore(g: Game, it: ShopItem, skill: BotSkill, prefer?: BotPrefer): 
     case 'potion': return g.s.gold >= g.priceOf(it) + 6 ? 3 : -1;
     case 'item': return skill === 2 && it.id === 'whet' ? 6 : -1;
     case 'stone': return g.ascendable().length > (g.s.stones ?? 0) ? 10 : skill >= 1 ? 4 : -1;
+    // 传说碎片：已经攒了的优先（越接近合成越值），否则有余钱才买
+    case 'shard': { const n = g.s.shards?.[it.id] ?? 0; return skill < 1 ? -1 : n > 0 ? 9 + n * 3 : g.s.gold >= g.priceOf(it) + 8 ? 6 : 2; }
+    case 'lantern': return skill >= 1 && g.s.gold >= g.priceOf(it) + 10 ? 2 : -1;
   }
   return -1;
 }
@@ -165,6 +169,15 @@ function botWorkshop(g: Game, skill: BotSkill, prefer?: BotPrefer) {
     const pick = cands.filter((c) => g.summonPrice(c.id) <= g.s.gold - 2).sort((a, b) => partnerDef(b.id).tier - partnerDef(a.id).tier || (prefer?.races?.includes(partnerDef(b.id).race) ? 1 : 0) - (prefer?.races?.includes(partnerDef(a.id).race) ? 1 : 0))[0];
     if (pick) g.summon(pick.tag, pick.id);
   }
+  // 传说碎片：能合成就合成；差 1 片且有 2 片别的就换
+  if (skill >= 1) {
+    const S = CONFIG.shard;
+    for (const [id, n] of Object.entries(g.s.shards ?? {})) if (n >= S.need) g.craftLegend(id);
+    const m = g.s.shards ?? {};
+    const tot = Object.values(m).reduce((a, b) => a + b, 0);
+    const near = Object.entries(m).filter(([id, n]) => n === S.need - 1 && g.legendPool().some((d) => d.id === id))[0];
+    if (near && tot - near[1] >= S.trade) { g.tradeShard(near[0]); g.craftLegend(near[0]); }
+  }
   if (g.openWsEnchant()) {
     botShop(g, skill, prefer);
     if (g.s.phase.kind === 'shop') g.leaveShop();
@@ -248,7 +261,7 @@ export function botStep(g: Game, skill: BotSkill, prefer?: BotPrefer) {
     // 新流程：每次换货都逛一下商店；特殊商人来了就看看；先用掉去别处的次数，再打清单，最后挑战擂台 / 首领
     // 特殊商人有传说伙伴：钱够就买，不够先攒着（这一轮不逛商店）
     const m = g.s.merchant;
-    const legend = skill >= 1 ? m?.items.find((it) => it.rare && it.type === 'partner' && !it.sold) : undefined;
+    const legend = skill >= 1 ? m?.items.find((it) => it.type === 'shard' && !it.sold) : undefined;
     if (m && skill >= 1 && (legend ? g.s.gold >= legend.price : !m.seen)) {
       g.openMerchant();
       return botShopAndLeave(g, skill, prefer);

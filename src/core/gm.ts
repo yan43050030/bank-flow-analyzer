@@ -4,7 +4,8 @@ import type { Game } from './run';
 import { TRAIT_KEYS, TRAIT_NAME, type PartnerDef, type Placed, type Star, type Stat, type UnitTraits } from './types';
 import { SKILL_MAP } from '../data/skills';
 import { isTimeKind, scaleAction } from './stats';
-import { EXTRA_DEFS, PARTNER_MAP, partnerDef, registerExtraDef } from '../data/partners';
+import { EXTRA_DEFS, LEGENDS, PARTNER_MAP, partnerDef, registerExtraDef } from '../data/partners';
+import { CONFIG } from './config';
 import { RELIC_MAP } from '../data/relics';
 import { GM_ITEMS, BAG_SIZE, type GmItemDef, type GmItemFx, type ItemId } from '../data/items';
 import { sanitizePartner } from './mods';
@@ -28,7 +29,8 @@ export type GmOp =
   | { op: 'skill'; id: string }
   | { op: 'gear'; unit?: number; name?: string; base?: string; q?: number; lv?: number; affixes?: { k?: string; v?: number }[] }
   | { op: 'enchant'; kind?: string; lv?: number }
-  | { op: 'star'; unit: number; star: number };
+  | { op: 'star'; unit: number; star: number }
+  | { op: 'shard'; id: string; n?: number };
 
 export interface GmResult { ok: boolean; text: string }
 
@@ -201,6 +203,14 @@ export function applyGmOp(g: Game, op: GmOp): GmResult {
         if (!out.length) return { ok: false, text: '没有要改的主角数值' };
         gift(g, '主角 ' + out.join('、'));
         return { ok: true, text: out.join('；') };
+      }
+      case 'shard': {
+        const d = LEGENDS.find((x) => x.id === op.id || x.name === op.id);
+        if (!d) return { ok: false, text: `没有叫「${op.id}」的传说` };
+        const n = clamp(op.n ?? 1, -99, 99) || 1;
+        g.gainShard(d.id, n);
+        gift(g, `「${d.name}」碎片 ${n > 0 ? '+' : ''}${n}`);
+        return { ok: true, text: `「${d.name}」传说碎片 ${n > 0 ? '+' : ''}${n}（现有 ${s.shards?.[d.id] ?? 0} / ${CONFIG.shard.need}，去工坊合成）` };
       }
       case 'gear': {
         // 灯灵定制器物：任何模式都能用（故事 / 经典也行），可以直接装到伙伴身上，不受器物槽限制

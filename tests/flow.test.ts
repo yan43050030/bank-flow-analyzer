@@ -83,15 +83,18 @@ describe('v1.16 新流程：怪物清单 + 常驻商店 + 特殊商人', () => {
     expect(g.trainUpgrade(u.uid)).toBe(true);
   });
 
-  it('特殊商人卖传说伙伴：买来就是最高品质，不会出现在商店和敌人池', () => {
+  it('特殊商人卖传说碎片：凑齐 3 片合成最高品质的传说，传说不会出现在商店和敌人池', () => {
     const g = Game.newRun('keeper', 16, { difficulty: 'hell' });
     g.s.gold = 500;
     g.s.merchant = { items: g.genMerchant() };
     expect(g.openMerchant()).toBe(true);
     const ph = g.s.phase as { items: { type: string; id: string; star?: number }[] };
-    const li = ph.items.findIndex((it) => it.type === 'partner' && partnerDef(it.id).legend);
+    const li = ph.items.findIndex((it) => it.type === 'shard');
     expect(li).toBeGreaterThanOrEqual(0);
+    const id = ph.items[li].id;
     expect(g.buy(li)).toBe('ok');
+    g.gainShard(id, 2);
+    expect(g.craftLegend(id)).toBeNull();
     const got = g.allUnits().find((u) => partnerDef(u.defId).legend)!;
     expect(got.star).toBe(3);
     const pool = g.pool.map((p) => p.id);

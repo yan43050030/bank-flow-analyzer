@@ -17,5 +17,5 @@ for (const d of SHOP_PARTNERS) {
 const avg = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
 for (const [k, v] of Object.entries(rows).sort()) console.log(k.padEnd(10), '价', Math.min(...v.p), '-', Math.max(...v.p), ' 平均价', avg(v.p).toFixed(1), ' 强度', avg(v.r).toFixed(0), ' 强度/金', (avg(v.r) / avg(v.p)).toFixed(1));
 const M = CONFIG.merchant;
-for (const d of LEGENDS) console.log('传说', d.name, d.size, '强度', rate(d.id, 3).score.toFixed(0), '价(段0/4/8)', [0, 4, 8].map((s) => Math.round(M.legendPrice + M.legendPerSeg * s)).join('/'));
+for (const d of LEGENDS) console.log('传说', d.name, d.size, '强度', rate(d.id, 3).score.toFixed(0), '碎片价(段0/4/8)', [0, 4, 8].map((s) => Math.round(CONFIG.shard.price + CONFIG.shard.perSeg * s)).join('/'));
 console.log('秘宝', CONFIG.relicPrice, '药剂', CONFIG.potionPrice, '开局金', CONFIG.startGold, '收入', JSON.stringify((CONFIG as any).reward ?? {}));

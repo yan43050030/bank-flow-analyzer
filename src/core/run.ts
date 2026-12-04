@@ -196,7 +196,7 @@ export interface TowerRun {
 }
 
 export interface ShopItem {
-  type: 'partner' | 'relic' | 'enchant' | 'mystery' | 'potion' | 'exp' | 'item' | 'stone' | 'lantern';
+  type: 'partner' | 'relic' | 'enchant' | 'mystery' | 'potion' | 'exp' | 'item' | 'stone' | 'lantern' | 'shard';
   /** 特殊商人的稀有货（传说伙伴等） */
   rare?: boolean;
   /** 可以反复购买（工坊的随机附魔） */
@@ -215,13 +215,13 @@ export interface ShopItem {
 export type Phase =
   | { kind: 'map' }
   | { kind: 'battle'; node: NodeType; enemy: Loadout; enemyLevel: number; seed: number; ghost?: boolean; champion?: boolean; /** 战斗技能：手动施放记录 / 从第几秒起自动施放 */ casts?: { t: number; id: string }[]; skillAuto?: number }
-  | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number; skipped?: boolean; unitUps?: string[]; unitXp?: number; partialPct?: number; stones?: number; gear?: Gear; sand?: number }
+  | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number; skipped?: boolean; unitUps?: string[]; unitXp?: number; partialPct?: number; stones?: number; gear?: Gear; sand?: number; shard?: string }
   | { kind: 'shop'; items: ShopItem[]; refreshes: number; variant?: 'enchanter' | 'store' | 'merchant' | 'workshop'; enchBought?: number }
   | { kind: 'event'; eventId: string; result?: string; offer?: string[]; deals?: TravelerDeal[] }
   | { kind: 'workshop' }
   | { kind: 'training'; done?: boolean; /** 新流程：之前选过「稍后再来」 */ held?: boolean }
   | { kind: 'forge'; uses: number; upgraded?: boolean }
-  | { kind: 'treasure'; relics: string[]; stone?: boolean }
+  | { kind: 'treasure'; relics: string[]; stone?: boolean; shard?: string }
   | { kind: 'story'; scenes: string[]; idx: number; next: 'map' | 'boss' | 'win' }
   | { kind: 'vsResult'; won: boolean; dmg: number; round: number; gold?: number; note?: string }
   | { kind: 'over'; won: boolean; note?: string };
@@ -403,6 +403,8 @@ export interface RunState {
   summonOffers?: Record<string, string[]>;
   /** 电脑：上次逛工坊时打过几场 */
   wsVisit?: number;
+  /** 传说碎片：传说 id → 片数 */
+  shards?: Record<string, number>;
 }
 
 /** 怪物清单里的一场：输过的话记住敌人，下次还是它 */
@@ -1186,7 +1188,7 @@ export class Game {
         this.s.phase = { kind: 'forge', uses: 0 };
         break;
       case 'treasure':
-        this.s.phase = { kind: 'treasure', relics: this.relicChoices(this.diff.relicChoices ?? 3, 1), stone: this.needStone || undefined };
+        this.s.phase = { kind: 'treasure', relics: this.relicChoices(this.diff.relicChoices ?? 3, 1), stone: this.needStone || undefined, shard: this.newFlow ? this.rollShard() : undefined };
         break;
     }
   }
@@ -2119,7 +2121,17 @@ export class Game {
       else if (node === 'elite' && this.rng.chance(STONE.eliteChance)) stones = 1;
       if (stones) this.gainStones(stones);
     }
-    this.s.phase = { kind: 'reward', node, won, gold, exp, capture, relics, trophy, confLost, levelUps, unitUps, unitXp, partialPct: partial?.pct, stones: stones || undefined, gear: gearFound, sand: sand || undefined };
+    // 传说碎片：首领 / 擂台必得 1 片，精英有几率（困难起减半）
+    let shard: string | undefined;
+    if (won && this.newFlow) {
+      const S = CONFIG.shard;
+      const hard = ['hard', 'nightmare', 'hell'].includes(this.s.difficulty);
+      if (node === 'boss' || node === 'arena' || (node === 'elite' && this.rng.chance(S.eliteChance * (hard ? S.hardEliteMul : 1)))) {
+        shard = this.rollShard();
+        if (shard) this.gainShard(shard);
+      }
+    }
+    this.s.phase = { kind: 'reward', node, won, gold, exp, capture, relics, trophy, confLost, levelUps, unitUps, unitXp, partialPct: partial?.pct, stones: stones || undefined, gear: gearFound, sand: sand || undefined, shard };
   }
 
   /** 新流程：清单记账、商店换货、特殊商人来去 */
@@ -2333,15 +2345,12 @@ export class Game {
     const items: ShopItem[] = [];
     const races = new Set(this.s.races);
     const owned = new Set(this.allUnits().map((u) => u.defId));
-    const legends = LEGENDS.filter((d) => (races.has(d.race) || d.race === 'neutral') && !owned.has(d.id));
-    if (legends.length) {
-      // 主角绑定种族的传说更常见
-      const hr = this.hero.race;
-      const d = this.rng.weighted(legends, (x) => (hr && x.race === hr ? 2 : 1));
-      // 传说价格 = 同体型顶级（史诗）伙伴价 × 1.35 + 每段旅程涨一点：永远比特殊商人卖的史诗贵
-      const epicTop = Math.round((CONFIG.partnerPrice[3] + CONFIG.sizePrice[d.size]) * STAR_COPIES[3] * CONFIG.shop.star3Discount);
-      items.push({ type: 'partner', id: d.id, star: 3, price: Math.round(epicTop * M.legendMul + M.legendPerSeg * (this.isStory ? this.s.segment * 0.6 : this.s.segment)), rare: true });
-    }
+    // 传说只卖碎片（3 片同名在灯火工坊合成）：1~2 片，偏向主角绑定种族
+    const S = CONFIG.shard;
+    const price = Math.round(S.price + S.perSeg * (this.isStory ? this.s.segment * 0.6 : this.s.segment));
+    const picks = new Set<string>();
+    for (let i = 0; i < S.merchantMax; i++) { const id = this.rollShard(); if (id) picks.add(id); }
+    for (const id of picks) items.push({ type: 'shard', id, price, rare: true });
     const epicPool = this.pool.filter((p) => p.tier >= 2);
     if (epicPool.length) {
       const d = this.rng.pick(epicPool);
@@ -2667,6 +2676,9 @@ export class Game {
       case 'stone':
         this.gainStones(1);
         break;
+      case 'shard':
+        this.gainShard(it.id);
+        break;
       case 'lantern':
         if ((this.s.lanterns ?? 0) >= CONFIG.workshop.lanternMax) return 'full';
         this.gainLanterns(1);
@@ -2898,6 +2910,60 @@ export class Game {
     ph.relics.length = 0;
     ph.stone = false;
     return true;
+  }
+
+  takeTreasureShard(): boolean {
+    const ph = this.s.phase;
+    if (ph.kind !== 'treasure' || !ph.shard || !ph.relics.length) return false;
+    this.gainShard(ph.shard);
+    ph.relics.length = 0;
+    ph.shard = undefined;
+    ph.stone = false;
+    return true;
+  }
+
+  // ───────── 传说碎片 ─────────
+  /** 这局能拿到碎片的传说：本局种族 + 中立（自己已经有的不再掉） */
+  legendPool(): PartnerDef[] {
+    const races = new Set(this.s.races);
+    const owned = new Set(this.allUnits().map((u) => u.defId));
+    return LEGENDS.filter((d) => (races.has(d.race) || d.race === 'neutral') && !owned.has(d.id));
+  }
+  /** 随机一片碎片：主角绑定种族 ×2，已经攒了的 ×1.5（更容易凑齐） */
+  rollShard(): string | undefined {
+    const pool = this.legendPool();
+    if (!pool.length) return undefined;
+    const hr = this.hero.race;
+    return this.rng.weighted(pool, (d) => (hr && d.race === hr ? 2 : 1) * ((this.s.shards?.[d.id] ?? 0) > 0 ? 1.5 : 1)).id;
+  }
+  gainShard(id: string, n = 1) {
+    const m = (this.s.shards ??= {});
+    m[id] = Math.max(0, (m[id] ?? 0) + n);
+    if (!m[id]) delete m[id];
+  }
+  /** 3 片同名合成传说（在灯火工坊） */
+  craftLegend(id: string): string | null {
+    const need = CONFIG.shard.need;
+    if ((this.s.shards?.[id] ?? 0) < need) return `要 ${need} 片才能合成`;
+    if (!LEGENDS.some((d) => d.id === id)) return '没有这个传说';
+    if (this.allUnits().some((u) => u.defId === id)) return '已经有这个传说了';
+    if (!this.acquire(id, 3)) return '阵上和仓库都满了';
+    this.gainShard(id, -need);
+    return null;
+  }
+  /** 2 片别的碎片换 1 片指定的：从最多的那种开始扣 */
+  tradeShard(target: string): string | null {
+    const S = CONFIG.shard;
+    if (!this.legendPool().some((d) => d.id === target)) return '这个传说现在换不了';
+    const m = this.s.shards ?? {};
+    const others = Object.entries(m).filter(([k, v]) => k !== target && v > 0);
+    if (others.reduce((n, [, v]) => n + v, 0) < S.trade) return `要有 ${S.trade} 片别的碎片才能换`;
+    let left = S.trade;
+    for (const [k] of others.sort((a, b) => b[1] - a[1])) {
+      while (left > 0 && (m[k] ?? 0) > 0) { this.gainShard(k, -1); left--; }
+    }
+    this.gainShard(target);
+    return null;
   }
 
   gainStones(n = 1) {

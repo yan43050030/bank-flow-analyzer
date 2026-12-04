@@ -131,3 +131,49 @@ describe('v2.1 灯灵新权限', () => {
     expect(g.s.pendingEnchant).toBeTruthy();
   });
 });
+
+describe('v2.1 传说碎片', () => {
+  it('3 片同名合成传说（直接三星），已有的传说不再掉碎片', () => {
+    const g = fresh();
+    const id = g.legendPool()[0].id;
+    g.gainShard(id, 2);
+    expect(g.craftLegend(id)).toBeTruthy();
+    g.gainShard(id);
+    expect(g.craftLegend(id)).toBeNull();
+    const u = g.allUnits().find((x) => x.defId === id)!;
+    expect(u.star).toBe(3);
+    expect(g.s.shards?.[id]).toBeUndefined();
+    expect(g.legendPool().some((d) => d.id === id)).toBe(false);
+    for (let i = 0; i < 30; i++) expect(g.rollShard()).not.toBe(id);
+  });
+
+  it('2 片别的碎片换 1 片指定的', () => {
+    const g = fresh();
+    const [a, b, c] = g.legendPool().map((d) => d.id);
+    g.gainShard(a);
+    expect(g.tradeShard(c)).toBeTruthy();
+    g.gainShard(b);
+    expect(g.tradeShard(c)).toBeNull();
+    expect(g.s.shards).toEqual({ [c]: 1 });
+  });
+
+  it('特殊商人只卖碎片，不卖整张传说', () => {
+    const g = fresh();
+    g.s.segment = 3;
+    for (let i = 0; i < 20; i++) {
+      const items = (g as unknown as { genMerchant(): { type: string; id: string; star?: number }[] }).genMerchant();
+      expect(items.some((x) => x.type === 'partner' && partnerDef(x.id).legend)).toBe(false);
+      expect(items.filter((x) => x.type === 'shard').length).toBeGreaterThan(0);
+    }
+  });
+
+  it('宝箱可以不要秘宝换碎片；小灯能送碎片', () => {
+    const g = fresh();
+    g.s.phase = { kind: 'treasure', relics: ['x'], shard: g.legendPool()[0].id };
+    const id = g.legendPool()[0].id;
+    expect(g.takeTreasureShard()).toBe(true);
+    expect(g.s.shards?.[id]).toBe(1);
+    expect(applyGmOp(g, { op: 'shard', id, n: 2 }).ok).toBe(true);
+    expect(g.s.shards?.[id]).toBe(3);
+  });
+});
