@@ -81,15 +81,15 @@ describe('战斗规则', () => {
     expect(b2.heroes[1].hp).toBe(200 - 8);
   });
 
-  it('冰冻会暂停冷却；大型伙伴冰冻时间减半、中型 -25%', () => {
+  it('冰冻会暂停冷却；大型伙伴自带抗控 40、中型 20', () => {
     const mk = (id: string) => {
       const b = new Battle(lo([{ uid: 1, defId: 't_freeze', star: 1, r: 0, c: 1 }]), lo([{ uid: 9, defId: id, star: 1, r: 1, c: 0 }]), 1);
       for (let i = 0; i < 120; i++) b.step(); // 6 秒：冻结 2 秒
       return b.unitByUid(1, 9)!.frozen;
     };
     expect(mk('t_atk')).toBeCloseTo(2, 1);
-    expect(mk('t_mid')).toBeCloseTo(1.5, 1);
-    expect(mk('t_big')).toBeCloseTo(1, 1);
+    expect(mk('t_mid')).toBeCloseTo(1.6, 1);
+    expect(mk('t_big')).toBeCloseTo(1.2, 1);
   });
 
   it('机械：耐久耗尽自毁，造成伤害并在原位生成召唤物', () => {
@@ -637,13 +637,13 @@ describe('秘宝升级 / 背包道具', () => {
   it('再次获得同一秘宝升级，效果按等级放大；精炼石升级', () => {
     const g = Game.newRun('keeper', 31);
     expect(g.addRelic('whetstone')).toBe('ok');
-    expect(g.relicEffect('whetstone').attackPlus).toBe(3);
+    expect(g.relicEffect('whetstone').attackPct).toBe(15);
     expect(g.addRelic('whetstone')).toBe('up');
-    expect(g.relicEffect('whetstone').attackPlus).toBe(4.5);
+    expect(g.relicEffect('whetstone').attackPct).toBe(22.5);
     g.s.items = ['refine'];
     g.s.phase = { kind: 'map' };
     expect(g.useItem(0, 'whetstone')).toContain('Lv3');
-    expect(g.relicEffect('whetstone').attackPlus).toBe(6);
+    expect(g.relicEffect('whetstone').attackPct).toBe(30);
     expect(g.addRelic('whetstone')).toBe('max');
   });
 
@@ -682,5 +682,49 @@ describe('开局祝福', () => {
     expect(f.relicSlots).toBe(a.relicSlots + 1);
     const h = Game.newRun('keeper', 41, { blessing: 'star' });
     expect(h.allUnits().some((u) => u.defId && h.allUnits().length > a.allUnits().length)).toBe(true);
+  });
+
+  describe('v1.15 抗性 / 重伤 / 韧性', () => {
+    it('燃烧不能暴击，剧毒暴击层数翻倍', () => {
+      const b = new Battle(lo([{ uid: 1, defId: 't_burncrit', star: 1, r: 0, c: 0 }]), empty, 1);
+      while (b.t < 5.01) b.step();
+      expect((b.events.find((e) => e.type === 'apply' && e.kind === 'burn') as { amount?: number } | undefined)?.amount).toBe(6);
+      const c = new Battle(lo([{ uid: 1, defId: 't_crit', star: 1, r: 0, c: 0 }]), empty, 1);
+      while (c.t < 5.01) c.step();
+      expect((c.events.find((e) => e.type === 'apply' && e.kind === 'poison') as { amount?: number } | undefined)?.amount).toBe(4);
+    });
+    it('恢复每跳减 1 层剧毒', () => {
+      const b = new Battle(lo([{ uid: 1, defId: 't_regen', star: 1, r: 0, c: 0 }]), empty, 1);
+      b.heroes[0].poison = 10;
+      while (b.t < 2.01) b.step();
+      expect(b.heroes[0].poison).toBeLessThan(10);
+    });
+    it('抗毒累加到主角，按百分比减剧毒伤害，上限 60%', () => {
+      const one = new Battle(lo([{ uid: 1, defId: 't_respoison', star: 1, r: 0, c: 0 }]), empty, 1);
+      expect(one.resistOf(0, 'poison')).toBe(30);
+      const three = new Battle(lo([0, 1, 2].map((c) => ({ uid: 1 + c, defId: 't_respoison', star: 1 as const, r: 0, c }))), empty, 1);
+      expect(three.resistOf(0, 'poison')).toBe(60);
+      const hp0 = one.heroes[0].hp;
+      one.heroes[0].poison = 10;
+      while (one.t < 1.01) one.step();
+      expect(hp0 - one.heroes[0].hp).toBe(7);
+    });
+    it('暴击附带重伤，减少对方治疗', () => {
+      const b = new Battle(lo([{ uid: 1, defId: 't_grievous', star: 1, r: 0, c: 0 }]), lo([{ uid: 9, defId: 't_heal', star: 1, r: 0, c: 0 }], [], 500), 1);
+      b.heroes[1].hp = 100;
+      while (b.t < 5.01) b.step();
+      expect(b.heroes[1].grievous).toBe(40);
+      const heal = b.events.filter((e) => e.type === 'heal' && e.side === 1).pop() as { amount?: number } | undefined;
+      expect(heal?.amount).toBeLessThan(10);
+    });
+    it('韧性：同一个伙伴连续被控，时间变短', () => {
+      const b = new Battle(lo([{ uid: 1, defId: 't_freeze', star: 1, r: 0, c: 0 }]), lo([{ uid: 9, defId: 't_atk', star: 1, r: 0, c: 0 }]), 1);
+      while (b.t < 5.9) b.step();
+      b.units[1][0].tenacity = 41; // 刚被控过：韧性约 40 → 控制时间 -40%
+      while (b.t < 6.01) b.step();
+      const e = b.events.find((x) => x.type === 'unitFx' && x.kind === 'freeze');
+      expect(e && e.type === 'unitFx' ? e.secs : 0).toBeCloseTo(1.2, 1);
+      expect(b.units[1][0].tenacity).toBeGreaterThan(40);
+    });
   });
 });

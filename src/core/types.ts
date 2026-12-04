@@ -122,7 +122,10 @@ export interface PartnerDef {
   hitReduce?: number; // 光环：我方主角每次受到直接攻击伤害 -N（×星级，最少剩 1 点；克制高频小伤害）
   shieldBreak?: boolean; // 此伙伴的直接攻击打在护甲上翻倍（克制叠护甲）
   cureBurn?: number; // 治疗时顺便扑灭我方 N 层燃烧（×星级）
-  controlResist?: number; // 光环：我方全体受到的冰冻 / 减速时间 -N%（不叠加，取最高）
+  controlResist?: number; // 抗控：加到我方主角上，我方全体伙伴受到的冰冻 / 减速时间 -N%（可叠加，×星级系数，总上限 60%）
+  resPoison?: number; // 抗毒：加到我方主角，受到的剧毒伤害 -N%（可叠加，×星级系数，总上限 60%）
+  resBurn?: number; // 抗火：加到我方主角，受到的燃烧伤害 -N%（可叠加，×星级系数，总上限 60%）
+  grievous?: number; // 重伤：暴击时让敌方主角受到的治疗 / 恢复 -N%（4 秒，取最高，上限 50%）
   overhealMax?: number; // 我方溢出治疗的 N% 变成最大生命上限
   enemyCdPer10Poison?: number; // 敌方每有 10 层剧毒，敌方伙伴冷却 +N%
   flavor?: string; // 背景介绍
@@ -178,6 +181,13 @@ export interface RelicEffect {
   slowPlus?: number;
   hpPlus?: number;
   critPlus?: number;
+  resPoison?: number; // 抗毒 +N
+  attackPct?: number; // 直接伤害 +N%
+  ctrlDamage?: number; // 每冰冻 / 减速一个敌方伙伴，对敌方主角造成 N 点伤害
+  poisonCap?: number; // 剧毒开始衰减的层数 +N（默认 30）
+  resBurn?: number; // 抗火 +N
+  resCtrl?: number; // 抗控 +N
+  grievous?: number; // 所有暴击附带 N% 重伤
   startEnemyPoison?: number;
   smallCdPct?: number;
   bigValuePct?: number;

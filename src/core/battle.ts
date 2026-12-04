@@ -40,8 +40,10 @@ export interface UnitState {
   sup: number;
   /** 上次激活的时间（加速连锁的最短间隔用） */
   lastAct: number;
-  /** 已被冰冻 / 减速的次数（控制递减用） */
+  /** 已被冰冻 / 减速的次数（统计用） */
   ctrlHits: number;
+  /** 韧性：每被控一次 +25，每秒消退 8；越高受到的控制越短 */
+  tenacity: number;
   adj: Record<Dir, number[]>;
   r: number;
   c: number;
@@ -68,6 +70,9 @@ export interface HeroState {
   trUsed: Set<string>;
   /** 狂怒等带来的全体效果加成（%） */
   boost: number;
+  /** 重伤：受到的治疗 / 恢复 -N%，到 grievousUntil 为止 */
+  grievous: number;
+  grievousUntil: number;
 }
 
 function mergeEffects(list: RelicEffect[]): RelicEffect {
@@ -80,6 +85,19 @@ function mergeEffects(list: RelicEffect[]): RelicEffect {
 export const MIN_GAP = 0.8;
 /** 控制递减：同一伙伴第 N 次被冰冻 / 减速的时长倍率 */
 export const CONTROL_DR = [1, 0.75, 0.5, 0.25];
+/** 抗性（抗毒 / 抗火 / 抗控）总上限 % */
+export const RES_CAP = 60;
+/** 体型基础抗控 % */
+export const SIZE_CTRL_RES = { s: 0, m: 20, l: 40 } as const;
+/** 韧性：每次被控 +N，每秒消退 N，最多减少控制时间 N% */
+export const TENACITY_GAIN = 20;
+export const TENACITY_DECAY = 8;
+export const TENACITY_MAX = 75;
+/** 重伤持续秒数 / 上限 % */
+export const GRIEVOUS_SECS = 4;
+export const GRIEVOUS_CAP = 50;
+/** 抗性 / 重伤等光环的星级系数 */
+export const auraStar = (star: number) => 1 + 0.5 * (star - 1);
 export const GAP_PCT = 0.4;
 /** 治疗随最大生命变强：每 HEAL_HP_REF 点最大生命 ×1，最多 ×HEAL_SCALE_MAX */
 export const HEAL_HP_REF = 600;
@@ -136,7 +154,7 @@ export class Battle {
     const aff = (k: string) => l.board.reduce((n, p) => n + (p.affixes ?? []).filter((a) => a.k === k).reduce((m, a) => m + a.v, 0), 0);
     fx.startShield = (fx.startShield ?? 0) + aff('guard');
     const maxHp = Math.round((l.maxHp + (fx.hpPlus ?? 0) + aff('vigor')) * (1 + (fx.hpPct ?? 0) / 100));
-    return { name: l.name, icon: l.icon, maxHp, hp: maxHp, shield: 0, poison: 0, burn: 0, regen: 0, fx, traits: new Set(l.traits ?? []), trUsed: new Set(), boost: 0 };
+    return { name: l.name, icon: l.icon, maxHp, hp: maxHp, shield: 0, poison: 0, burn: 0, regen: 0, fx, traits: new Set(l.traits ?? []), trUsed: new Set(), boost: 0, grievous: 0, grievousUntil: 0 };
   }
 
   private makeUnits(l: Loadout, side: Side): UnitState[] {
@@ -172,6 +190,7 @@ export class Battle {
         sup: 0,
         lastAct: -99,
         ctrlHits: 0,
+        tenacity: 0,
         adj,
         r: p.r,
         c: p.c,
@@ -199,18 +218,25 @@ export class Battle {
     return b;
   }
 
-  /** 体型抗控：大型受到的冰冻 / 减速时间减半，中型 -25% */
+  /** 某一方的抗性（%）：伙伴光环 × 星级系数 + 秘宝，总上限 60% */
+  resistOf(side: Side, kind: 'poison' | 'burn' | 'ctrl') {
+    const field = kind === 'poison' ? 'resPoison' : kind === 'burn' ? 'resBurn' : 'controlResist';
+    const fxKey = kind === 'poison' ? 'resPoison' : kind === 'burn' ? 'resBurn' : 'resCtrl';
+    const fromUnits = this.units[side].reduce((n, x) => n + (x.dead ? 0 : (x.def[field] ?? 0) * auraStar(x.star)), 0);
+    return Math.min(RES_CAP, Math.round(fromUnits + (this.heroes[side].fx[fxKey] ?? 0)));
+  }
+
   /**
-   * 控制时长倍率：体型抗控 × 控制递减（同一伙伴第 1/2/3/4+ 次被控：100% / 75% / 50% / 25%）× 我方抗控光环。
-   * 调用一次算一次"被控"。
+   * 控制时长倍率：(1 - 抗控%) × (1 - 韧性%) × 首领"坚定"。
+   * 抗控 = 体型基础（中 20 / 大 40）+ 我方主角抗控，总上限 60%；韧性每次被控 +25、每秒消退 8，最多 75%。
    */
   private controlScale(u: UnitState) {
-    const size = u.def.size === 'l' ? 0.5 : u.def.size === 'm' ? 0.75 : 1;
-    const dr = CONTROL_DR[Math.min(u.ctrlHits, CONTROL_DR.length - 1)];
+    const res = Math.min(RES_CAP, SIZE_CTRL_RES[u.def.size] + this.resistOf(u.side, 'ctrl'));
+    const ten = Math.min(TENACITY_MAX, u.tenacity);
     u.ctrlHits++;
-    const resist = Math.max(0, ...this.units[u.side].filter((x) => !x.dead).map((x) => x.def.controlResist ?? 0));
+    u.tenacity += TENACITY_GAIN;
     const steady = this.heroes[u.side].traits.has('steadfast') ? 0.5 : 1;
-    return size * dr * (1 - resist / 100) * steady;
+    return (1 - res / 100) * (1 - ten / 100) * steady;
   }
 
   /** 在一侧找最近的空格（召唤物用） */
@@ -365,6 +391,7 @@ export class Battle {
         u.slowedFx = Math.max(0, u.slowedFx - dt);
         u.hastedFx = Math.max(0, u.hastedFx - dt);
         if (u.hasteHeat) u.hasteHeat = Math.max(0, u.hasteHeat - dt / 3);
+        if (u.tenacity) u.tenacity = Math.max(0, u.tenacity - dt * TENACITY_DECAY);
         u.age += dt;
         if (u.def.expire !== undefined && u.age + 1e-6 >= u.def.expire) {
           expiring.push(u);
@@ -424,7 +451,7 @@ export class Battle {
           const real = this.damageHero(side, dmg, 'poison', undefined, true);
           this.creditDot(side, 'poison', real);
           // 剧毒超过 30 层时每秒衰减 4%（避免无限叠层）
-          if (h.poison > 30) h.poison -= Math.max(1, Math.floor(h.poison * 0.04));
+          if (h.poison > 30 + (foeFx.poisonCap ?? 0)) h.poison -= Math.max(1, Math.floor(h.poison * 0.04));
         }
       }
       if (tm.burn >= 0.5 - 1e-9) {
@@ -442,10 +469,13 @@ export class Battle {
         if (h.regen > 0) {
           const missing = h.maxHp - h.hp;
           const heal = Math.round(h.regen * this.hpScaleOf(side) * this.healMul(side));
+          if (this.healMul(side) < 1) this.stat((1 - side) as Side, 'grievous', Math.round(h.regen * this.hpScaleOf(side)) - heal);
           const amt = Math.min(heal, missing);
           h.hp += amt;
           this.overheal(side, heal - amt);
           this.emit({ t: this.t, type: 'heal', side, amount: heal, regen: true });
+          // 恢复每跳减 1 层剧毒（恢复克制剧毒）
+          if (h.poison > 0) { this.syncDot(side, 'poison'); h.poison -= 1; }
           // 每跳掉 1 层；层数多时掉 15%（避免堆满后无限滚雪球）
           h.regen -= Math.max(1, Math.floor(h.regen * REGEN_DECAY));
         }
@@ -664,7 +694,7 @@ export class Battle {
     const fx = this.heroes[u.side].fx;
     let v = a.value + (u.bonus[a.kind] ?? 0);
     switch (a.kind) {
-      case 'attack': v += fx.attackPlus ?? 0; break;
+      case 'attack': v = (v + (fx.attackPlus ?? 0)) * (1 + (fx.attackPct ?? 0) / 100); break;
       case 'poison': v += fx.poisonPlus ?? 0; break;
       case 'burn': v += fx.burnPlus ?? 0; break;
       case 'heal': case 'regen': v *= 1 + (fx.healPct ?? 0) / 100; break;
@@ -683,7 +713,7 @@ export class Battle {
     for (let i = 0; i < hits; i++) {
       if (this.over) return;
       let v = this.valueOf(u, a);
-      if (crit && !isTimeKind(a.kind) && a.kind !== 'detonate') v = Math.round(v * (a.kind === 'attack' ? 2 + (u.bonus.critDmg ?? 0) / 100 : 2));
+      if (crit && !isTimeKind(a.kind) && a.kind !== 'detonate' && a.kind !== 'burn') v = Math.round(v * (a.kind === 'attack' ? 2 + (u.bonus.critDmg ?? 0) / 100 : 2));
       this.applyKind(u, a.kind, v, a, crit);
       this.checkEnd();
     }
@@ -698,6 +728,7 @@ export class Battle {
         break;
       case 'attack': {
         const dealt = this.damageHero(foe, v, 'attack', u, false, crit);
+        if (crit) this.applyGrievous(u);
         // 毒牙：直接攻击有 N% 几率附带 1 层剧毒
         const ap = this.heroes[me].fx.attackPoison;
         if (ap && !this.over && this.rng.next() * 100 < ap) {
@@ -808,6 +839,9 @@ export class Battle {
           const notFrozen = pool.filter((x) => x.frozen <= 0);
           if (notFrozen.length >= count) candidates = notFrozen;
         }
+        // 优先控制韧性低的目标（刚被控过的敌人会"适应"）
+        const fresh = candidates.filter((x) => x.tenacity < TENACITY_GAIN);
+        if (fresh.length >= count) candidates = fresh;
         // slowest：专挑冷却最长的敌方伙伴（克制出手慢、单次伤害高的大型伙伴）
         const targets = a?.sel === 'all' ? pool : a?.sel === 'slowest' ? [...candidates].sort((x, y) => (y.baseCd ?? 0) - (x.baseCd ?? 0)).slice(0, count) : this.rng.sample(candidates, count);
         for (const t of targets) {
@@ -819,6 +853,9 @@ export class Battle {
             t.frozen = Math.max(t.frozen, secs);
           }
           this.emit({ t: this.t, type: 'unitFx', side: foe, from: u.uid, target: t.uid, kind, secs });
+          // 秘宝「霜噬」：每控制一个敌方伙伴，打敌方主角一下
+          const cd = this.heroes[me].fx.ctrlDamage;
+          if (cd) { const d = this.damageHero(foe, Math.round(cd * (1 + this.heroes[me].boost / 100)), 'attack', u); u.dmg += d; u.dealt += d; }
           if (kind === 'freeze') {
             for (const ally of this.units[me]) if (!ally.dead) for (const tr of ally.triggers) if (tr.on === 'enemyFrozen') this.fireTrigger(ally, tr, MAX_CHAIN, new Set());
           }
@@ -984,6 +1021,11 @@ export class Battle {
       if (kind === 'reflect' && tr.has('mirror')) { amount = Math.round(amount * 0.4); id = 'mirror'; }
       if (id) this.stat(side, id, raw - amount);
     }
+    // 抗毒 / 抗火：按百分比减少持续伤害
+    if ((kind === 'poison' || kind === 'burn') && amount > 0) {
+      const res = this.resistOf(side, kind);
+      if (res > 0) { const before = amount; amount = Math.round(amount * (1 - res / 100)); this.stat(side, kind === 'poison' ? 'resPoison' : 'resBurn', before - amount); }
+    }
     // 石肤光环：每次直接攻击减伤（最少剩 1 点）
     if (kind === 'attack' && amount > 0) {
       const red = this.units[side].reduce((n, x) => n + (x.dead ? 0 : (x.def.hitReduce ?? 0) * x.star), 0);
@@ -1029,14 +1071,27 @@ export class Battle {
     return Math.max(1, Math.min(HEAL_SCALE_MAX, (this.healHp[side] ?? this.heroes[side].maxHp) / HEAL_HP_REF));
   }
 
+  /** 治疗 / 恢复倍率：对方"枯萎"-40%，自己身上的重伤 -N%（乘算） */
   private healMul(side: Side) {
-    return this.heroes[(1 - side) as Side].traits.has('wither') ? 0.6 : 1;
+    const h = this.heroes[side];
+    const g = h.grievousUntil > this.t ? h.grievous : 0;
+    return (this.heroes[(1 - side) as Side].traits.has('wither') ? 0.6 : 1) * (1 - g / 100);
+  }
+
+  /** 暴击时附带重伤（攻击伙伴自带 + 秘宝） */
+  private applyGrievous(u: UnitState) {
+    const v = (u.def.grievous ?? 0) * auraStar(u.star) + (this.heroes[u.side].fx.grievous ?? 0);
+    if (v <= 0) return;
+    const foe = this.heroes[(1 - u.side) as Side];
+    const cur = foe.grievousUntil > this.t ? foe.grievous : 0;
+    foe.grievous = Math.min(GRIEVOUS_CAP, Math.max(cur, Math.round(v)));
+    foe.grievousUntil = this.t + GRIEVOUS_SECS;
   }
 
   private healHero(side: Side, amount: number, from: UnitState) {
     const raw = amount;
     amount = Math.round(amount * this.healMul(side));
-    this.stat((1 - side) as Side, 'wither', raw - amount);
+    this.stat((1 - side) as Side, this.heroes[(1 - side) as Side].traits.has('wither') ? 'wither' : 'grievous', raw - amount);
     const h = this.heroes[side];
     const missing = h.maxHp - h.hp;
     h.hp = Math.min(h.maxHp, h.hp + amount);

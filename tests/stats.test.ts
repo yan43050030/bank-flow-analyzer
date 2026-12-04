@@ -67,6 +67,6 @@ describe('in-run difficulty adjust', () => {
     expect(lo.maxHp).toBe(1500);
     expect(lo.board[0].affixes).toEqual([{ k: 'power', v: 20 }]);
     g.setAdjust(999, -99);
-    expect(g.s.adjust).toMatchObject({ hp: 200, atk: -30 });
+    expect(g.s.adjust).toMatchObject({ hp: 999, atk: -90 });
   });
 });

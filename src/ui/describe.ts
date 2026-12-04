@@ -126,7 +126,11 @@ export function describe(def: PartnerDef, star: Star): UnitDesc {
   if (def.shieldBreak) lines.push('破甲：此伙伴的攻击打在护甲上翻倍（克制叠护甲）');
   if (def.actions.some((a) => a.sel === 'slowest')) lines.push('专挑冷却最长的敌人（克制出手慢、伤害高的大型伙伴）');
   if (def.actions.some((a) => a.kind === 'heal' || a.kind === 'regen')) lines.push('治疗 / 恢复随主角最大生命变强（每 600 点 ×1，最多 ×2.5）');
-  if (def.controlResist) lines.push(`光环：我方所有伙伴受到的冰冻 / 减速时间 -${def.controlResist}%`);
+  const aura = (v: number) => Math.round(v * (1 + 0.5 * (star - 1)));
+  if (def.controlResist) lines.push(`抗控 +${aura(def.controlResist)}：我方所有伙伴受到的冰冻 / 减速时间 -${aura(def.controlResist)}%（可叠加，上限 60%）`);
+  if (def.resPoison) lines.push(`抗毒 +${aura(def.resPoison)}：我方主角受到的剧毒伤害 -${aura(def.resPoison)}%（可叠加，上限 60%）`);
+  if (def.resBurn) lines.push(`抗火 +${aura(def.resBurn)}：我方主角受到的燃烧伤害 -${aura(def.resBurn)}%（可叠加，上限 60%）`);
+  if (def.grievous) lines.push(`重伤：暴击时让敌方主角受到的治疗 / 恢复 -${aura(def.grievous)}%，持续 4 秒`);
   if (def.overhealMax) lines.push(`我方溢出的治疗 / 恢复，${def.overhealMax}% 变成最大生命上限`);
   if (def.reflectPer10Shield) lines.push(`我方每获得 10 点护甲，对敌方造成 ${def.reflectPer10Shield} 点伤害`);
   if (def.enemyCdPer10Poison) lines.push(`敌方每有 10 层剧毒，敌方伙伴冷却 +${def.enemyCdPer10Poison}%`);

@@ -1322,9 +1322,9 @@ export class Game {
     }
   }
 
-  /** 设置局内难度微调（百分比，限制在 -30% ~ +200%） */
+  /** 设置局内难度微调（百分比，-90% ~ +1000%） */
   setAdjust(hp: number, atk: number, note?: string) {
-    const c = (v: number) => Math.max(-30, Math.min(200, Math.round(v)));
+    const c = (v: number) => Math.max(-90, Math.min(1000, Math.round(v)));
     this.s.adjust = { hp: c(hp), atk: c(atk), note: note?.slice(0, 80) };
   }
 

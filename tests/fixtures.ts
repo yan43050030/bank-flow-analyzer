@@ -27,5 +27,9 @@ export const FIX: PartnerDef[] = [
   { ...base, id: 't_reflect', name: '测试反伤', race: 'plant', cd: 5, actions: [{ kind: 'shield', value: 10 }], reflectPer10Shield: 4 },
   { ...base, id: 't_seller', name: '测试出售', cd: 5, actions: [{ kind: 'attack', value: 5 }], triggers: [{ on: 'sell', gold: 2, buffs: [{ stat: 'attack', amount: 2, target: 'adjacent', permanent: true }] }] },
   { ...base, id: 't_hound', name: '测试猎犬', cd: 7, actions: [{ kind: 'attack', value: 20 }], triggers: [{ on: 'arenaWin', buffs: [{ stat: 'attack', amount: 5, target: 'self', permanent: true }] }] },
+  { ...base, id: 't_burncrit', name: '测试必暴燃烧', cd: 5, crit: 100, actions: [{ kind: 'burn', value: 6 }] },
+  { ...base, id: 't_regen', name: '测试恢复', cd: 1, actions: [{ kind: 'regen', value: 3 }] },
+  { ...base, id: 't_respoison', name: '测试抗毒', actions: [], resPoison: 30 },
+  { ...base, id: 't_grievous', name: '测试重伤', cd: 5, crit: 100, grievous: 40, actions: [{ kind: 'attack', value: 1 }] },
 ];
 for (const d of FIX) PARTNER_MAP[d.id] = d;

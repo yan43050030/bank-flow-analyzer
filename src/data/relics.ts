@@ -1,7 +1,9 @@
 import type { HeroDef, RelicDef } from '../core/types';
 
 export const RELICS: RelicDef[] = [
-  { id: 'whetstone', name: '磨刀石', icon: '🪨', art: 'stone-sphere', tier: 1, desc: '所有直接伤害 +3', effect: { attackPlus: 3 } },
+  { id: 'whetstone', name: '磨刀石', icon: '🪨', art: 'stone-sphere', tier: 1, desc: '所有直接伤害 +15%', effect: { attackPct: 15 } },
+  { id: 'rend_blade', name: '裂伤刃', icon: '🗡️', art: 'broken-heart', tier: 2, desc: '所有伙伴暴击率 +10%；暴击时附带 20% 重伤（敌方 4 秒内受到的治疗 / 恢复 -20%）', effect: { critPlus: 10, grievous: 20 } },
+  { id: 'frost_bite', name: '霜噬', icon: '🧊', art: 'ice-bolt', tier: 2, desc: '每冰冻 / 减速一个敌方伙伴，对敌方主角造成 8 点伤害', effect: { ctrlDamage: 8 } },
   { id: 'hourglass', name: '沙漏', icon: '⏳', art: 'hourglass', tier: 2, desc: '所有伙伴冷却 -10%', effect: { cdPct: 10 } },
   { id: 'fang', name: '吸血牙', icon: '🦷', art: 'fangs', tier: 2, desc: '直接伤害的 10% 转为生命', effect: { lifesteal: 10 } },
   { id: 'emblem', name: '守灯徽记', icon: '🛡️', art: 'shield-echoes', tier: 1, desc: '开战获得 60 护甲', effect: { startShield: 60 } },
@@ -26,9 +28,10 @@ export const RELICS: RelicDef[] = [
   // ── 传说秘宝：每件都能撑起一种打法（最多带 2 件） ──
   { id: 'undying_wick', name: '不灭灯芯', icon: '🕯️', art: 'candle-flame', tier: 3, desc: '每场战斗第一次生命归零时，以 40% 最大生命复活，并清除身上的燃烧和剧毒', effect: { revive: 40 } },
   { id: 'twin_venom', name: '双生毒焰', icon: '🧪', art: 'fire-ring', tier: 3, desc: '每次施加燃烧，同时施加 30% 层数的剧毒', effect: { burnToPoison: 30 } },
-  { id: 'fate_dial', name: '命运刻盘', icon: '⏱️', art: 'stopwatch', tier: 3, desc: '每个伙伴每第 4 次激活必定暴击', effect: { critEvery: 4 } },
-  { id: 'first_light', name: '黎明号角', icon: '🌅', art: 'lantern-flame', tier: 3, desc: '开战时所有伙伴的冷却进度提前 50%', effect: { startProg: 50 } },
+  { id: 'fate_dial', name: '命运刻盘', icon: '⏱️', art: 'stopwatch', tier: 3, desc: '每个伙伴每第 3 次激活必定暴击', effect: { critEvery: 3 } },
+  { id: 'first_light', name: '黎明号角', icon: '🌅', art: 'lantern-flame', tier: 3, desc: '开战时所有伙伴的冷却进度提前 30%', effect: { startProg: 30 } },
   { id: 'kings_board', name: '万象棋盘', icon: '♟️', art: 'crown', tier: 3, desc: '所有伙伴数值 +15%', effect: { allPct: 15 } },
+  { id: 'plague_heart', name: '瘟疫之心', icon: '☣️', art: 'skull-crossed-bones', tier: 3, desc: '剧毒伤害 +15%；剧毒 60 层才开始衰减（原 30 层）；开战给敌方 5 层剧毒', effect: { poisonPct: 15, poisonCap: 30, startEnemyPoison: 5 } },
   { id: 'world_tree', name: '世界树之种', icon: '🌳', art: 'oak', tier: 3, desc: '最大生命 +25%，开战获得 12 层恢复', effect: { hpPct: 25, startRegen: 12 } },
   { id: 'mud_bell', name: '泥铃', icon: '🔔', art: 'ringing-bell', tier: 1, desc: '减速效果 +0.5 秒', effect: { slowPlus: 0.5 } },
   // 种族秘宝

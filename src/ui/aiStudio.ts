@@ -78,7 +78,7 @@ export function compareArena(spec: AiChallenge, k: number): number {
   return wins / 4;
 }
 
-const GAME_BRIEF = `《荒灯棋匣》是自动战斗卡牌游戏：伙伴放在 3 行 × 5 列格子里（小型 1 格、中型 2 格、大型 3 格），按冷却秒数自动激活，效果有伤害、剧毒（叠层每秒掉血、无视护甲）、燃烧（叠层、护甲挡一半）、护甲、治疗、恢复、加速 / 减速 / 冰冻、引爆。伙伴品质普通 / 精良 / 史诗（JSON 里 star 写 1 / 2 / 3），2 个同名同品质合成高一档（精良约 1.7 倍，史诗约 3.2 倍且冷却 -20%）。经典模式：玩家沿路线打野怪、逛商店养阵容，每 4 步一座"奖杯擂台"，共 7 座，赢满 7 座通关；输了扣信心（默认 5 点），扣完失败。玩家主角生命约 390 起，随等级上涨。`;
+const GAME_BRIEF = `《荒灯棋匣》是自动战斗卡牌游戏：伙伴放在 3 行 × 5 列格子里（小型 1 格、中型 2 格、大型 3 格），按冷却秒数自动激活，效果有伤害、剧毒（叠层每秒掉血、无视护甲）、燃烧（叠层、护甲挡一半、不暴击）、护甲、治疗、恢复、加速 / 减速 / 冰冻、引爆。伙伴品质普通 / 精良 / 史诗（JSON 里 star 写 1 / 2 / 3），2 个同名同品质合成高一档（精良约 1.7 倍，史诗约 3.2 倍且冷却 -20%）。经典模式：玩家沿路线打野怪、逛商店养阵容，每 4 步一座"奖杯擂台"，共 7 座，赢满 7 座通关；输了扣信心（默认 5 点），扣完失败。玩家主角生命约 390 起，随等级上涨。`;
 
 export function challengePrompt(): string {
   return `${GAME_BRIEF}
@@ -111,7 +111,7 @@ export function workshopPrompt(): string {
 
 伙伴格式（PartnerDef）：
 {"id":"ai_xxx（新伙伴用 ai_ 开头；修改已有伙伴就用原 id）","name":"名字（12 字内）","icon":"一个 emoji","art":"图标名","img":"可选：复用已有图片 id","race":"beast|dragon|mech|plant|spirit|neutral","size":"s|m|l","orient":"h|v","tier":1|2|3,"price":可选,"cd":冷却秒数（没有就是触发型）,"crit":可选暴击率,"actions":[{"kind":"attack|poison|burn|heal|shield|regen|haste|slow|freeze|detonate","value":数值,"hits":可选连击,"sel":"加速/减速/冰冻的目标 adjacent|random|all|row|col","count":可选}],"triggers":[{"on":"battleStart|allyActivate|selfActivate|allyHasted|enemyFrozen|enemyHealed|allyDestroyed|buy|sell|starUp|arenaWin","from":"allyActivate 来源方位 adjacent|left|right|up|down|row|col|other","actions":[...],"buffs":[{"stat":"attack 等效果种类或 crit|critDmg|cdPct","amount":数值,"target":"self|adjacent|row|col|allAllies"}],"nth":可选每第 N 次}],"flavor":"一句背景"}
-秘宝格式：{"id":"ai_xxx 或已有 id","name":"名字","icon":"emoji","art":"图标名","tier":1|2|3,"desc":"说明","effect":{"attackPlus":数值,...}}，effect 可用的键：attackPlus cdPct startShield lifesteal triggerPct poisonPlus burnPlus healPct shieldPct startRegen hpPlus hpPct critPlus startEnemyPoison startEnemyBurn bigValuePct beastPct dragonPct mechPct plantPct spiritPct；传说（tier 3）专用：revive（复活时的最大生命 %） burnToPoison（燃烧转剧毒 %） critEvery（每第 N 次激活必暴击） startProg（开战冷却进度 %） allPct（所有伙伴数值 %）。最多带 2 件传说、4 件稀有。
+秘宝格式：{"id":"ai_xxx 或已有 id","name":"名字","icon":"emoji","art":"图标名","tier":1|2|3,"desc":"说明","effect":{"attackPlus":数值,...}}，effect 可用的键：attackPlus attackPct grievous ctrlDamage resPoison resBurn resCtrl cdPct startShield lifesteal triggerPct poisonPlus burnPlus healPct shieldPct startRegen hpPlus hpPct critPlus startEnemyPoison startEnemyBurn bigValuePct beastPct dragonPct mechPct plantPct spiritPct；传说（tier 3）专用：revive（复活时的最大生命 %） burnToPoison（燃烧转剧毒 %） critEvery（每第 N 次激活必暴击） startProg（开战冷却进度 %） allPct（所有伙伴数值 %）。最多带 2 件传说、4 件稀有。
 数值平衡标准（每秒伤害当量 1 = 每秒 1 点伤害，按 20 秒战斗换算：剧毒 1 层 ≈ 10 伤害，燃烧 1 层 ≈ 2.5，护甲 1 ≈ 0.7，治疗 1 ≈ 0.8，加速 / 冰冻 / 减速 1 秒 ≈ 2）。不同流派抱团时价值不同，所以按流派给预算（★1 每 1 金的每秒伤害当量）：攻击 ≈ 0.9、燃烧 ≈ 0.33、剧毒 ≈ 0.57、护甲恢复 ≈ 0.6、节奏 ≈ 0.43。例：普通小型攻击伙伴 3 金 ≈ 每秒 2.7 点伤害；普通小型燃烧伙伴 3 金 ≈ 每 5 秒施加 4 层燃烧。战斗内成长型按约 85%、跨战斗成长型约 70%、要搭配的联动型约 80% 设计。燃烧超过 8 层后每跳掉 12%。
 可用的图标名（art）：${SPARE_ART.join('、')}，也可以用已有伙伴的图标。可复用的图片（img）：已有伙伴 id，或 ${SPARE_PORTRAITS.join('、')}。
 

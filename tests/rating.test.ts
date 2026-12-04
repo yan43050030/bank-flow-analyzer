@@ -6,7 +6,7 @@ describe('strength rating (1 = 1 damage per second)', () => {
   it('a plain attacker scores about its damage per second', () => {
     // 双刃螳螂：每 cd 秒 value×hits 伤害
     const d = partnerDef('mantis');
-    const dps = (d.actions[0].value * (d.actions[0].hits ?? 1)) / d.cd!;
+    const dps = ((d.actions[0].value * (d.actions[0].hits ?? 1)) / d.cd!) * (1 + (d.crit ?? 0) / 100);
     expect(formulaScore(d, 1)).toBeCloseTo(dps, 1);
     const r = rate('mantis', 1);
     // 强度分 = 每秒伤害当量 × 流派协同系数（攻击 0.5）

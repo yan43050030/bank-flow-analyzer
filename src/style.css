@@ -207,6 +207,7 @@ h1, h2, h3 { margin: 0; font-weight: 700; }
 .h-status { display: flex; gap: 4px; min-height: 16px; }
 .chip { font-size: 11px; padding: 0 5px; border-radius: 8px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .c-shield { background: var(--c-shield); } .c-poison { background: var(--c-poison); } .c-burn { background: var(--c-burn); } .c-heal { background: var(--c-heal); }
+.c-grievous { background: #8a2b3a; } .c-res { background: #4a5a78; }
 .h-relics { display: flex; gap: 2px; flex-wrap: wrap; max-width: 70px; justify-content: flex-end; }
 .hbar.hit { animation: shake .25s; }
 @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }

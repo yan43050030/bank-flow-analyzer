@@ -21,7 +21,7 @@ const UNIT_KINDS = new Set(['haste', 'slow', 'freeze']);
 const FX: [string, string][] = [
   ['attackPlus', '所有直接伤害 +N'], ['cdPct', '所有伙伴冷却 -N%'], ['startShield', '开战护甲 +N'], ['lifesteal', '直接伤害 N% 吸血'], ['triggerPct', '触发型伙伴数值 +N%'],
   ['vertCd', '竖排伙伴冷却 -N 秒'], ['poisonPlus', '每次剧毒额外 +N 层'], ['burnPlus', '每次燃烧额外 +N 层'], ['healPct', '治疗恢复 +N%'], ['shieldPct', '护甲效果 +N%'],
-  ['startRegen', '开战恢复 N 层'], ['freezePlus', '冰冻 +N 秒'], ['hastePlus', '加速 +N 秒'], ['slowPlus', '减速 +N 秒'], ['hpPlus', '主角生命 +N'], ['hpPct', '主角最大生命 +N%'], ['revive', '首次倒下以 N% 生命复活'], ['burnToPoison', '燃烧同时施加 N% 层剧毒'], ['critEvery', '每第 N 次激活必暴击'], ['startProg', '开战冷却进度 +N%'], ['allPct', '所有伙伴数值 +N%'], ['critPlus', '暴击率 +N%'],
+  ['startRegen', '开战恢复 N 层'], ['freezePlus', '冰冻 +N 秒'], ['hastePlus', '加速 +N 秒'], ['slowPlus', '减速 +N 秒'], ['hpPlus', '主角生命 +N'], ['hpPct', '主角最大生命 +N%'], ['revive', '首次倒下以 N% 生命复活'], ['burnToPoison', '燃烧同时施加 N% 层剧毒'], ['critEvery', '每第 N 次激活必暴击'], ['startProg', '开战冷却进度 +N%'], ['allPct', '所有伙伴数值 +N%'], ['critPlus', '暴击率 +N%'], ['attackPct', '直接伤害 +N%'], ['grievous', '暴击附带 N% 重伤'], ['ctrlDamage', '每控制一个敌方伙伴造成 N 伤害'], ['poisonCap', '剧毒衰减起点 +N 层'], ['resPoison', '抗毒 +N'], ['resBurn', '抗火 +N'], ['resCtrl', '抗控 +N'],
   ['startEnemyPoison', '开战敌方剧毒 N 层'], ['startEnemyBurn', '开战敌方燃烧 N 层'], ['smallCdPct', '小型伙伴冷却 -N%'], ['bigValuePct', '大型伙伴数值 +N%'],
   ['beastPct', '野兽数值 +N%'], ['dragonPct', '龙族数值 +N%'], ['mechPct', '机械数值 +N%'], ['plantPct', '植物数值 +N%'], ['spiritPct', '灵族数值 +N%'],
   ['beastCdPct', '野兽冷却 -N%'], ['mechDurability', '机械耐久 +N'], ['deathPct', '自毁效果 +N%'], ['tokenStar', '亡语生成星级 +N'], ['burnPct', '燃烧伤害 +N%'],

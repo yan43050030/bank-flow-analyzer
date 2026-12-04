@@ -9,12 +9,19 @@ const STYLES: Record<string, { hero: string; styles: string[] }> = {
   剧毒: { hero: 'alchemist', styles: ['poison'] },
   护甲恢复: { hero: 'keeper', styles: ['regen'] },
   节奏: { hero: 'chronomancer', styles: ['tempo'] },
+  控制: { hero: 'chronomancer', styles: ['__ctrl'] },
+  护甲攻击: { hero: 'keeper', styles: ['__shieldAtk'] },
 };
+const inStyle = (p: (typeof PARTNERS)[number], styles: string[]) =>
+  styles[0] === '__ctrl' ? p.actions.some((a) => a.kind === 'freeze' || a.kind === 'slow')
+  : styles[0] === '__shieldAtk' ? !!p.reflectPer10Shield || p.actions.some((a) => a.kind === 'shield' || a.kind === 'shieldBash')
+  : (p.styles ?? []).some((s) => styles.includes(s));
+const diff = (process.argv[3] ?? 'normal') as 'normal';
 for (const [name, cfg] of Object.entries(STYLES)) {
-  const ids = PARTNERS.filter((p) => !p.token && !p.retired && (p.styles ?? []).some((s) => cfg.styles.includes(s))).map((p) => p.id);
+  const ids = PARTNERS.filter((p) => !p.token && !p.retired && inStyle(p, cfg.styles)).map((p) => p.id);
   let wins = 0, prog = 0;
   for (let i = 0; i < runs; i++) {
-    const g = Game.newRun(cfg.hero, 9000 + i * 77, { mode: 'classic', difficulty: 'normal', championFight: false });
+    const g = Game.newRun(cfg.hero, 9000 + i * 77, { mode: 'classic', difficulty: diff, championFight: false });
     for (let k = 0; k < 2500 && g.s.phase.kind !== 'over'; k++) botStep(g, 2, { ids });
     if (g.s.phase.kind === 'over' && g.s.phase.won) wins++;
     prog += g.s.trophies;

@@ -1,5 +1,5 @@
 import { bindSwipe } from './swipe';
-import { Battle, CONTROL_DR, FATIGUE_START, TICK, type UnitState } from '../core/battle';
+import { Battle, TENACITY_GAIN, TENACITY_MAX, FATIGUE_START, TICK, type UnitState } from '../core/battle';
 import type { BattleEvent, Loadout, Side } from '../core/types';
 import { unlockedSet } from '../core/grid';
 import { partnerDef } from '../data/partners';
@@ -548,12 +548,33 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     }
   }
 
-  /** 史诗大招：史诗（★3 / 高塔史诗以上）伙伴第一次出手，全屏切入立绘 + 名字，战斗停一下（每场最多 3 次） */
+  /**
+   * 史诗登场：每场最多一次。开战前先在后台把这场打完，找出我方 MVP；
+   * MVP 是史诗（★3 / 高塔史诗以上）才在它第一次出手时全屏切入。首领战改成首领阵里贡献最高的史诗。
+   */
   let epicCount = 0;
+  const cutTarget = (() => {
+    if (o.cutIn === false || reduced) return '';
+    try {
+      const pre = new Battle(o.player, o.enemy, o.seed);
+      pre.runToEnd();
+      const isEpic = (side: Side, uid: number) => {
+        const pl = side === 0 ? o.player.board.find((x) => x.uid === uid) : o.enemy.board.find((x) => x.uid === uid) ?? o.enemy.phase2?.board.find((x) => x.uid === uid);
+        return !!pl && (pl.qual !== undefined ? pl.qual >= 2 : pl.star >= 3);
+      };
+      const top = (side: Side) => [...pre.roster[side]].sort((x, y) => y.dmg + y.sup * 0.7 - (x.dmg + x.sup * 0.7))[0];
+      const order: Side[] = o.boss ? [1, 0] : [0];
+      for (const side of order) {
+        const m = top(side);
+        if (m && m.dmg + m.sup > 0 && isEpic(side, m.uid)) return 'e' + side + ':' + m.uid;
+      }
+    } catch { /* 预跑失败就不放 */ }
+    return '';
+  })();
   function epicCutIn(side: Side, uid: number): boolean {
     const u = b.unitByUid(side, uid);
     const t = tiles[side].get(uid);
-    if (!u || !t || reduced || o.cutIn === false || speed >= 4 || epicCount >= 3) return false;
+    if (!u || !t || reduced || o.cutIn === false || speed >= 4 || epicCount >= 1 || 'e' + side + ':' + uid !== cutTarget) return false;
     const pl = (side === 0 ? o.player : b.phase2Used && side === 1 && o.enemy.phase2 ? o.enemy.phase2 : o.enemy).board.find((x) => x.uid === uid);
     const epic = pl ? (pl.qual !== undefined ? pl.qual >= 2 : pl.star >= 3) : false;
     const key = 'e' + side + ':' + uid;
@@ -981,10 +1002,10 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         const src = tiles[srcSide].get(ev.from);
         const tgt = tiles[ev.side].get(ev.target);
         if (!tgt) break;
-        // 控制递减：同一个伙伴被控越多次越短（100% → 75% → 50% → 25%），飘字里标出来
+        // 韧性：刚被控过的伙伴受控时间更短，飘字里标出来
         const tu = ev.kind === 'haste' ? undefined : b.roster[ev.side].find((x) => x.uid === ev.target);
-        const dr = tu ? CONTROL_DR[Math.min(Math.max(0, tu.ctrlHits - 1), CONTROL_DR.length - 1)] : 1;
-        const label = { haste: `加速 ${ev.secs}s`, slow: `减速 ${ev.secs}s`, freeze: `冰冻 ${ev.secs}s` }[ev.kind] + (dr < 1 ? ` (递减${Math.round(dr * 100)}%)` : '');
+        const tenBefore = tu ? Math.max(0, tu.tenacity - TENACITY_GAIN) : 0;
+        const label = { haste: `加速 ${ev.secs}s`, slow: `减速 ${ev.secs}s`, freeze: `冰冻 ${ev.secs}s` }[ev.kind] + (tenBefore >= 5 ? ` (韧性-${Math.round(Math.min(TENACITY_MAX, tenBefore))}%)` : '');
         const kind = ev.kind;
         const go = () => {
           audio.play(kind);
@@ -1004,6 +1025,9 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     if (h.poison > 0) chips.push(`<span class="chip c-poison">☠${h.poison}</span>`);
     if (h.burn > 0) chips.push(`<span class="chip c-burn">🔥${h.burn}</span>`);
     if (h.regen > 0) chips.push(`<span class="chip c-heal">✚${h.regen}</span>`);
+    if (h.grievousUntil > b.t && h.grievous > 0) chips.push(`<span class="chip c-grievous" title="重伤：受到的治疗 / 恢复 -${h.grievous}%">💔${h.grievous}%</span>`);
+    const rs = ([['poison', '抗毒', '🧪'], ['burn', '抗火', '🧯'], ['ctrl', '抗控', '🧊']] as const).map(([k, n, ic]) => [b.resistOf(side, k), n, ic] as const).filter(([v]) => v > 0);
+    for (const [v, n, ic] of rs) chips.push(`<span class="chip c-res" title="${n} ${v}%：受到的${n === '抗控' ? '冰冻 / 减速时间' : n === '抗毒' ? '剧毒伤害' : '燃烧伤害'} -${v}%">${ic}${v}</span>`);
     // 首领技能（已发动的一次性技能变暗）
     const lo = side === 0 ? o.player : b.phase2Used ? o.enemy.phase2 ?? o.enemy : o.enemy;
     return chips.join('') + traitChipsHTML(lo.traits).replace(/class="h-trait" title="([^"]*)">([^<]*)/g, (m, t, txt) => (Object.values(TRAITS).some((T) => txt.includes(T.name) && h.trUsed.has(T.id)) ? `class="h-trait used" title="${t}">${txt}` : m));
@@ -1141,6 +1165,11 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       };
       const ts = Object.entries(b.traitStats[1]).filter(([id]) => TP[id] && isTrait(id)).sort((x, y) => y[1] - x[1]);
       if (ts.length && ts[0][1] >= Math.max(20, o.enemy.maxHp * 0.04)) out.push(`首领技能 ${TRAITS[ts[0][0] as keyof typeof TRAITS].icon}「${TRAITS[ts[0][0] as keyof typeof TRAITS].name}」${TP[ts[0][0]](Math.round(ts[0][1]))}`);
+      // 抗性 / 重伤：数额明显时说一句
+      const foeRes = (b.traitStats[1].resPoison ?? 0) + (b.traitStats[1].resBurn ?? 0);
+      if (foeRes >= Math.max(30, o.enemy.maxHp * 0.06)) out.push(`对方的抗性挡掉了你 ${Math.round(foeRes)} 点${(b.traitStats[1].resPoison ?? 0) >= (b.traitStats[1].resBurn ?? 0) ? '剧毒' : '燃烧'}伤害`);
+      const gr = b.traitStats[0].grievous ?? 0;
+      if (gr >= 30) out.push(`你的重伤削减了对方 ${Math.round(gr)} 点治疗`);
       const mine = b.roster[0].filter((u) => u.dmg > 0).sort((x, y) => y.dmg - x.dmg);
       const tot = mine.reduce((n, u) => n + u.dmg, 0) + b.heroDmg[0];
       if (mine.length && tot > 0) {

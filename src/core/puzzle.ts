@@ -104,10 +104,11 @@ export function makePuzzle(date: string, tries = 70): Puzzle {
         if (puzzleFight(p, b)) { wins++; sol ??= b; }
       }
       p.winRate = wins / tries;
-      if (sol) p.solution = sol;
+      p.solution = sol ?? [];
+      if (sol && p.winRate >= 0.1 && p.winRate <= 0.45) return p;
+      if (step === 9) break; // 保持解和血量一致：最后一轮不再改血量
       if (p.winRate > 0.45) p.enemy.maxHp = Math.round(p.enemy.maxHp * 1.18);
-      else if (p.winRate < 0.1) p.enemy.maxHp = Math.round(p.enemy.maxHp * 0.86);
-      else if (sol) return p;
+      else p.enemy.maxHp = Math.round(p.enemy.maxHp * 0.86);
     }
     if (p.solution.length && p.winRate > 0) return p;
   }

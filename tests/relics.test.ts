@@ -34,7 +34,7 @@ describe('传说秘宝', () => {
     const g = Game.newRun('keeper', 11);
     g.s.relics.push('fate_dial'); (g.s.relicLv ??= {}).fate_dial = 3;
     expect(g.relicEffect('fate_dial').critEvery).toBe(2);
-    expect(relicDescAt(RELIC_MAP.fate_dial, 2)).toContain('第 3 次');
+    expect(relicDescAt(RELIC_MAP.fate_dial, 2)).toContain('第 2 次');
   });
   it('万象棋盘：所有伙伴数值提高', () => {
     const dmg = (fx: RelicEffect[]) => { const b = new Battle(lo([at('iron_wolf')], fx), lo([], [], 9999), 9); b.runToEnd(); const e = b.events.find((x) => x.type === 'damage' && x.side === 1 && !(x as { crit?: boolean }).crit) as { amount: number } | undefined; return e?.amount ?? 0; };

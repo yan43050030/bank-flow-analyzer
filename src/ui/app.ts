@@ -63,7 +63,7 @@ import { artOrIcon, svgIcon, UI_ICON } from './icons';
 import { audio, TRACKS, type Sfx } from './audio';
 import { setKeepAwake, watchAppState } from './lifecycle';
 import { askLamp, loadGmDefs, saveGmDefs, type LampTurn } from './lampSpirit';
-import { applyGmOp } from '../core/gm';
+import { applyGmOp, cheatHope } from '../core/gm';
 import { askDeepseek, askDeepseekChat, askDeepseekWith, buildRaceState, buildState, parsePlan, parseRacePlan, RACE_PROMPT, testKey } from './deepseek';
 import { IMAGES } from '../data/images';
 import { APP_VERSION, applyUpdate, checkUpdate, isNewer, latestVersion, RELEASES_URL, fmtBytes, isNative, markAppReady, rankMirrors, type UpdateInfo } from './updater';
@@ -1345,7 +1345,7 @@ export class App {
       ['🎁 做个道具', '给我做一个适合现在用的道具'],
       ['✨ 提升品质', '把我阵上最核心的那张伙伴提升一档品质'],
     ];
-    this.modal(`<div class="lamp-head"><span class="lamp-ava">${artOrIcon('guide_lamp', 'lantern-flame', '', '🏮')}</span><div><h3>灯灵</h3><p class="muted small">这一局有什么事都可以找我：出主意、调难度、定制卡牌、做道具、提升品质……（每次消耗一点 DeepSeek 额度）</p></div></div>
+    this.modal(`<div class="lamp-head"><span class="lamp-ava">${artOrIcon('guide_lamp', 'lantern-flame', '', '🏮')}</span><div><h3>灯灵</h3><p class="muted small">这一局有什么事都可以找我：出主意、调难度、定制卡牌、做道具、改金币和生命……想怎么改都行（每次消耗一点 DeepSeek 额度${this.meta.deepseekKey ? '' : '，<b>还没填 API Key</b>，只能用秘籍'}）。</p></div></div>
       ${g.s.gm?.gifts ? `<p class="lamp-note small">🏮 灯灵已帮忙 ${g.s.gm.gifts} 次：这一局的阵容不会上传、不进排行。</p>` : ''}
       <div class="adv-log">${log.items.map((x) => `<div class="adv-q">${esc(x.q)}</div><div class="adv-a">${fmt(x.a)}${(x.results ?? []).map((r) => `<div class="lamp-res ${r.ok ? 'ok' : 'bad'}">${r.ok ? '✅' : '⚠️'} ${esc(r.text)}</div>`).join('')}</div>`).join('') || '<p class="muted small">还没有说过话。点下面的快捷按钮，或者直接打字。</p>'}${log.busy ? '<div class="adv-a busy">灯灵正在想……</div>' : ''}</div>
       <div class="lamp-quick">${quick.map(([l, q]) => `<button class="chip-opt" data-act="advisor-ask" data-q="${esc(q)}"${log.busy ? ' disabled' : ''}>${l}</button>`).join('')}</div>
@@ -1359,7 +1359,17 @@ export class App {
     const g = this.game!;
     const log = this.advisorLog;
     const q = question.trim();
-    if (log.busy || !this.meta.deepseekKey || !q) return;
+    if (log.busy || !q) return;
+    // 秘籍：不需要 DeepSeek
+    if (/^hope$/i.test(q)) {
+      const results = cheatHope(g);
+      this.sfx('levelup');
+      this.save();
+      log.items.push({ q, a: '✨ 希望之光！你的伙伴们都变强了，加油通关吧！', results });
+      if (g.s.phase.kind !== 'battle') this.render();
+      return this.showAdvisor();
+    }
+    if (!this.meta.deepseekKey) { this.toast('和灯灵聊天需要先填写 DeepSeek API Key（秘籍不需要）', true); return this.act('deepseek', document.body); }
     log.busy = true;
     this.showAdvisor();
     let turn: LampTurn;
@@ -2309,7 +2319,7 @@ export class App {
               ${row('toggle-voice', this.meta.voice !== false ? UI_ICON.speaker : UI_ICON.speakerOff, '语音', '剧情对白、主角战斗台词', sw(this.meta.voice !== false))}
             </div>
             <div class="set-group"><div class="set-title">游戏</div>
-              ${inRun && !g!.s.vs ? row('advisor', UI_ICON.duel, '灯灵（DeepSeek）', this.meta.deepseekKey ? '有事找灯灵：出主意、调这一局难度、定制卡牌、做道具、提升品质' : '需要先填写 DeepSeek API Key') : ''}
+              ${inRun && !g!.s.vs ? row('advisor', UI_ICON.duel, '灯灵（DeepSeek）', this.meta.deepseekKey ? '有事找灯灵：出主意、调难度、定制卡牌、做道具、改金币生命，想怎么改都行' : '聊天需要 DeepSeek API Key；秘籍不需要') : ''}
               ${inRun && !g!.s.vs ? row('adjust', UI_ICON.boss, '难度微调', g!.s.adjust && (g!.s.adjust.hp || g!.s.adjust.atk) ? `之后的敌人：生命 ${g!.s.adjust.hp >= 0 ? '+' : ''}${g!.s.adjust.hp}%、效果 ${g!.s.adjust.atk >= 0 ? '+' : ''}${g!.s.adjust.atk}%` : '觉得太简单 / 太难？直接调整剩下关卡的敌人，或问 DeepSeek') : ''}
               ${row('rules', UI_ICON.rules, '玩法说明', '规则、种族、附魔、模式')}
               ${row('replays', UI_ICON.replay, '战斗回放', '重看最近 10 场战斗')}
@@ -2612,7 +2622,6 @@ export class App {
       case 'stones':
         return this.showStones();
       case 'advisor':
-        if (!this.meta.deepseekKey) return this.act('deepseek', el);
         return this.showAdvisor();
       case 'advisor-ask': {
         const q = el.dataset.q ?? ((this.root.querySelector('#adv-q') as HTMLTextAreaElement | null)?.value ?? '').trim();

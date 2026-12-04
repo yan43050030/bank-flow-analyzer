@@ -34,7 +34,7 @@ export function ratingType(def: PartnerDef): RatingType {
   if (tr.some((t) => (t.on === 'battleWin' || t.on === 'sell') && t.gold)) return 'econ';
   if (def.expire !== undefined || tr.some((t) => (t.on === 'battleWin' || t.on === 'arenaWin' || t.on === 'starUp') && t.buffs?.some((b) => b.permanent))) return 'cross';
   if (tr.some((t) => t.on === 'selfActivate' && t.buffs?.some((b) => b.target === 'self'))) return 'growth';
-  if (def.lifesteal || def.overhealMax || def.controlResist || def.actions.some((a) => a.kind === 'maxhp' || a.kind === 'shieldBash')) return 'sustain';
+  if ((def.lifesteal && !(def.styles ?? []).includes('attack')) || def.overhealMax || def.controlResist || def.actions.some((a) => a.kind === 'maxhp' || a.kind === 'shieldBash')) return 'sustain';
   if (def.cd === undefined) return 'trigger';
   if (tr.some((t) => t.on === 'battleStart' && t.buffs?.some((b) => b.target !== 'self'))) return 'support';
   const combo = def.starMult || def.actions.some((a) => a.kind === 'detonate') || tr.some((t) => t.fromRace || t.buffs?.some((b) => b.perRace || b.perLine || b.raceFilter) || t.on === 'allyActivate' || t.on === 'enemyFrozen' || t.on === 'allyHasted' || t.on === 'allyDestroyed');
