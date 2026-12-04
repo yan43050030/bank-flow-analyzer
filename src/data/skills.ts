@@ -29,15 +29,15 @@ const r1 = (x: number) => Math.round(x * 10) / 10;
 
 /** 数值公式（battle.ts 和说明文字共用） */
 export const SK = {
-  keeperShieldPct: (lv: number) => r1(10 + 0.6 * lv),
-  tamerSpeed: (lv: number) => r(30 + 3 * lv),
-  alchPoison: (lv: number) => r(6 + 1.5 * lv),
-  dragonBurn: (lv: number) => r(10 + 2.5 * lv),
-  chronoFreeze: (lv: number) => r1(1.2 + 0.08 * lv),
-  machProg: (lv: number) => r(30 + 2 * lv),
-  warPct: (lv: number) => r(20 + lv),
-  frostSecs: (lv: number) => r1(2 + 0.1 * lv),
-  mendPct: (lv: number) => r1(8 + 0.5 * lv),
+  keeperShieldPct: (lv: number) => r1(6 + 0.4 * lv),
+  tamerSpeed: (lv: number) => r(20 + 2 * lv),
+  alchPoison: (lv: number) => r(4 + 0.8 * lv),
+  dragonBurn: (lv: number) => r(6 + 1.5 * lv),
+  chronoFreeze: (lv: number) => r1(0.8 + 0.05 * lv),
+  machProg: (lv: number) => r(20 + 1.5 * lv),
+  warPct: (lv: number) => r(12 + 0.6 * lv),
+  frostSecs: (lv: number) => r1(1.5 + 0.05 * lv),
+  mendPct: (lv: number) => r1(5 + 0.3 * lv),
 };
 /** 技能持续时间（秒） */
 export const SK_SECS = { tamer: 6, war: 5, douse: 4, antidote: 5, plague: 6 };
