@@ -1,20 +1,42 @@
 // 荒灯棋匣 电脑版（Electron）：把打包好的网页版装进一个窗口，存档保存在本机用户目录
-const { app, BrowserWindow, protocol, net, shell, dialog, Menu } = require('electron');
+// 联网增量升级：和安卓版共用 ota 分支的 latest.json，按 SHA-256 只下载变化的文件，存到用户目录，下次直接用新版本
+const { app, BrowserWindow, protocol, net, shell, dialog, Menu, ipcMain } = require('electron');
 const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
 const { pathToFileURL } = require('url');
 
-const GAME = path.join(__dirname, 'game');
+const BUILTIN = path.join(__dirname, 'game');
 const REPO = 'yan43050030/bank-flow-analyzer';
+/** 电脑版外壳版本：只有 main.cjs / preload 需要大改时才加 1，latest.json 里 minDesktop 高于它才提示重装 */
+const SHELL_VERSION = 2;
+const MIRRORS = ['gcore.jsdelivr.net', 'testingcf.jsdelivr.net', 'quantil.jsdelivr.net', 'fastly.jsdelivr.net', 'cdn.jsdelivr.net'];
+
+const cmp = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
+const OTA = () => path.join(app.getPath('userData'), 'ota');
+const CUR = () => path.join(OTA(), 'current.json');
+
+/** 现在用哪一份游戏文件：用户目录里更新过的（版本不低于安装包自带的）优先 */
+let root = BUILTIN, rootVersion = '0.0.0';
+function pickRoot() {
+  root = BUILTIN; rootVersion = app.getVersion();
+  try {
+    const c = JSON.parse(fs.readFileSync(CUR(), 'utf8'));
+    const dir = path.join(OTA(), c.dir);
+    if (cmp(c.version, rootVersion) > 0 && fs.existsSync(path.join(dir, 'index.html'))) { root = dir; rootVersion = c.version; }
+  } catch { /* 没有更新过 */ }
+}
 
 // app:// 协议当成正规网站，localStorage / fetch / 音频都能正常用
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
 
+let mainWin = null;
 function createWindow() {
   const win = new BrowserWindow({
     width: 560, height: 980, minWidth: 380, minHeight: 640,
     backgroundColor: '#16121c', title: '荒灯棋匣', autoHideMenuBar: true,
     icon: path.join(__dirname, 'icon.png'),
-    webPreferences: { contextIsolation: true, sandbox: true },
+    webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.cjs') },
   });
   win.loadURL('app://game/index.html');
   // 外部链接用系统浏览器打开
@@ -22,35 +44,114 @@ function createWindow() {
   win.webContents.on('before-input-event', (_e, input) => {
     if (input.type === 'keyDown' && input.key === 'F11') win.setFullScreen(!win.isFullScreen());
   });
+  mainWin = win;
   return win;
 }
 
-/** 启动时看看有没有新的电脑版 */
-async function checkUpdate(win) {
+async function fetchT(url, ms = 15000, opts = {}) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try { return await net.fetch(url, { ...opts, signal: ctl.signal, cache: 'no-store' }); } finally { clearTimeout(t); }
+}
+/** 取最新的 latest.json：先问 GitHub 拿 ota 分支最新提交（绕开 CDN 缓存），再从各镜像读 */
+async function fetchLatest() {
+  const urls = [];
   try {
-    const res = await net.fetch(`https://api.github.com/repos/${REPO}/releases?per_page=30`, { headers: { 'User-Agent': 'hdqx-desktop' } });
-    if (!res.ok) return;
-    const list = await res.json();
-    const rel = list.find((r) => typeof r.tag_name === 'string' && r.tag_name.startsWith('pc-v'));
-    if (!rel) return;
-    const latest = rel.tag_name.slice(4);
-    const cmp = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
-    if (cmp(latest, app.getVersion()) <= 0) return;
-    const r = await dialog.showMessageBox(win, { type: 'info', buttons: ['去下载', '以后再说'], defaultId: 0, title: '有新版本', message: `荒灯棋匣 v${latest} 已发布（当前 v${app.getVersion()}）`, detail: '下载新安装包直接覆盖安装，存档不会丢。' });
-    if (r.response === 0) shell.openExternal(rel.html_url);
-  } catch { /* 没网就算了 */ }
+    const r = await fetchT(`https://api.github.com/repos/${REPO}/commits/ota`, 8000, { headers: { 'User-Agent': 'hdqx-desktop', Accept: 'application/vnd.github+json' } });
+    if (r.ok) { const sha = (await r.json()).sha; if (sha) urls.push(...MIRRORS.slice(0, 3).map((h) => `https://${h}/gh/${REPO}@${sha}/latest.json`), `https://raw.githubusercontent.com/${REPO}/${sha}/latest.json`); }
+  } catch { /* 用下面的 */ }
+  urls.push(...MIRRORS.map((h) => `https://${h}/gh/${REPO}@ota/latest.json`), `https://raw.githubusercontent.com/${REPO}/ota/latest.json`);
+  for (const u of urls) {
+    try { const r = await fetchT(u + '?t=' + Date.now(), 8000); if (r.ok) { const j = await r.json(); if (j && j.version && Array.isArray(j.manifest)) return j; } } catch { /* 下一个 */ }
+  }
+  return null;
+}
+const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+/** 一个文件的几个下载地址：清单里的 + 其他镜像 + GitHub 原始地址 */
+function altUrls(u) {
+  const m = /^https:\/\/[^/]+\/gh\/([^@]+)@([^/]+)\/(.+)$/.exec(u);
+  if (!m) return [u];
+  return [u, ...MIRRORS.map((h) => `https://${h}/gh/${m[1]}@${m[2]}/${m[3]}`).filter((x) => x !== u), `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}`];
+}
+async function download(f) {
+  for (const u of altUrls(f.download_url)) {
+    try { const r = await fetchT(u, 60000); if (!r.ok) continue; const b = Buffer.from(await r.arrayBuffer()); if (sha256(b) === f.file_hash) return b; } catch { /* 换一个 */ }
+  }
+  throw new Error('下载失败：' + f.file_name);
+}
+const safeJoin = (base, rel) => { const p = path.normalize(path.join(base, rel)); if (!p.startsWith(base + path.sep)) throw new Error('bad path'); return p; };
+
+let busy = false;
+let staged = null; // 已下载好、等重启生效的版本
+const restart = (win) => { pickRoot(); staged = null; if (win && !win.isDestroyed()) win.reload(); };
+/** 检查并升级；manual=true 时连"已是最新""没网"也弹窗告诉玩家 */
+async function checkUpdate(manual) {
+  if (busy) return { status: 'busy' };
+  busy = true;
+  const win = mainWin;
+  try {
+    const l = await fetchLatest();
+    if (!l) { if (manual) await dialog.showMessageBox(win, { type: 'warning', title: '检查更新', message: '连接不上更新服务器，请检查网络后再试。', detail: `当前版本 v${rootVersion}` }); return { status: 'offline' }; }
+    if (staged && cmp(l.version, staged) <= 0) {
+      const r = await dialog.showMessageBox(win, { type: 'info', buttons: ['立即重启游戏', '稍后'], defaultId: 0, title: '检查更新', message: `v${staged} 已下载好，重新载入后生效` });
+      if (r.response === 0) restart(win);
+      return { status: 'staged', version: staged };
+    }
+    if (cmp(l.version, rootVersion) <= 0) { if (manual) await dialog.showMessageBox(win, { type: 'info', title: '检查更新', message: `已经是最新版本 v${rootVersion}` }); return { status: 'latest', version: rootVersion }; }
+    const notes = (l.notes || []).slice(0, 8).map((n) => '· ' + n).join('\n');
+    if ((l.minDesktop || 0) > SHELL_VERSION) {
+      const r = await dialog.showMessageBox(win, { type: 'info', buttons: ['去下载', '以后再说'], defaultId: 0, title: '有新版本', message: `荒灯棋匣 v${l.version} 需要重新安装电脑版`, detail: notes + '\n\n下载新安装包覆盖安装，存档不会丢。' });
+      if (r.response === 0) shell.openExternal(`https://github.com/${REPO}/releases`);
+      return { status: 'installer', version: l.version };
+    }
+    // 算出要下载的部分：本地已有且指纹相同的直接复制
+    const have = new Map();
+    for (const f of l.manifest) { try { const p = safeJoin(root, f.file_name); if (fs.existsSync(p) && sha256(fs.readFileSync(p)) === f.file_hash) have.set(f.file_name, p); } catch { /* 不算 */ } }
+    const need = l.manifest.filter((f) => !have.has(f.file_name));
+    const bytes = need.reduce((s, f) => s + (f.size || 0), 0);
+    const mb = bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+    const ask = await dialog.showMessageBox(win, { type: 'info', buttons: ['现在更新', '以后再说'], defaultId: 0, cancelId: 1, title: '发现新版本', message: `荒灯棋匣 v${l.version}（当前 v${rootVersion}）`, detail: `${notes}\n\n只需下载 ${need.length} 个变动文件，约 ${mb}。` });
+    if (ask.response !== 0) return { status: 'later', version: l.version };
+    const dir = 'v' + l.version, stage = path.join(OTA(), dir + '.part'), final = path.join(OTA(), dir);
+    fs.rmSync(stage, { recursive: true, force: true });
+    fs.mkdirSync(stage, { recursive: true });
+    let done = 0;
+    for (const f of l.manifest) {
+      const out = safeJoin(stage, f.file_name);
+      fs.mkdirSync(path.dirname(out), { recursive: true });
+      if (have.has(f.file_name)) fs.copyFileSync(have.get(f.file_name), out);
+      else { fs.writeFileSync(out, await download(f)); done++; if (win && !win.isDestroyed()) { win.setProgressBar(done / need.length); win.setTitle(`荒灯棋匣 · 正在更新 ${done}/${need.length}`); } }
+    }
+    fs.rmSync(final, { recursive: true, force: true });
+    fs.renameSync(stage, final);
+    fs.writeFileSync(CUR(), JSON.stringify({ version: l.version, dir, date: l.date }));
+    // 清掉更早的版本，只留当前这份
+    for (const d of fs.readdirSync(OTA())) if (d !== dir && d !== 'current.json' && path.join(OTA(), d) !== root) fs.rmSync(path.join(OTA(), d), { recursive: true, force: true });
+    staged = l.version;
+    if (win && !win.isDestroyed()) { win.setProgressBar(-1); win.setTitle('荒灯棋匣'); }
+    const r = await dialog.showMessageBox(win, { type: 'info', buttons: ['立即重启游戏', '稍后'], defaultId: 0, title: '更新完成', message: `已更新到 v${l.version}`, detail: '重新载入后生效（选稍后则下次打开时生效），存档不会丢。' });
+    if (r.response === 0) restart(win);
+    return { status: 'updated', version: l.version };
+  } catch (e) {
+    if (win && !win.isDestroyed()) { win.setProgressBar(-1); win.setTitle('荒灯棋匣'); }
+    if (manual) await dialog.showMessageBox(win, { type: 'error', title: '更新失败', message: String(e && e.message || e), detail: '可以稍后再试；游戏照常能玩。' });
+    return { status: 'error' };
+  } finally { busy = false; }
 }
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
+  pickRoot();
   protocol.handle('app', (req) => {
     const { pathname } = new URL(req.url);
-    const file = path.normalize(path.join(GAME, decodeURIComponent(pathname)));
-    if (!file.startsWith(GAME)) return new Response('forbidden', { status: 403 });
+    const file = path.normalize(path.join(root, decodeURIComponent(pathname)));
+    if (!file.startsWith(root)) return new Response('forbidden', { status: 403 });
     return net.fetch(pathToFileURL(file).toString());
   });
+  ipcMain.handle('hdqx-update', () => checkUpdate(true));
+  ipcMain.handle('hdqx-version', () => ({ game: rootVersion, shell: SHELL_VERSION, app: app.getVersion() }));
   const win = createWindow();
-  win.webContents.once('did-finish-load', () => setTimeout(() => checkUpdate(win), 3000));
+  win.webContents.once('did-finish-load', () => setTimeout(() => checkUpdate(false), 3000));
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

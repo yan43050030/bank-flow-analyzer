@@ -9,7 +9,7 @@
     "appId": "com.hdqx.game",
     "productName": "荒灯棋匣",
     "artifactName": "hdqx-pc-${version}-${os}-${arch}.${ext}",
-    "files": ["main.cjs", "icon.png", "game/**/*"],
+    "files": ["main.cjs", "preload.cjs", "icon.png", "game/**/*"],
     "directories": { "output": "out" },
     "win": { "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "zip", "arch": ["x64"] }], "icon": "icon.png" },
     "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "shortcutName": "荒灯棋匣" },

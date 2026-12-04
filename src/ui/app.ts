@@ -3195,6 +3195,12 @@ export class App {
   private pendingUpdate: UpdateInfo | null = null;
 
   private async checkForUpdate(manual: boolean) {
+    // 电脑版：交给外壳自己的增量升级（弹窗由电脑版负责）
+    const desk = (window as unknown as { hdqxDesktop?: { checkUpdate(): Promise<unknown> } }).hdqxDesktop;
+    if (desk) {
+      if (manual) void desk.checkUpdate();
+      return;
+    }
     if (!isNative()) {
       if (!manual) return;
       this.modal(`<h3>检查更新</h3><p class="center">正在查询最新版本…</p>`, '');
