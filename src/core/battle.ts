@@ -33,6 +33,8 @@ export interface UnitState {
   side: Side;
   def: PartnerDef;
   star: Star;
+  /** 光环类数值（抗性、重伤、剧毒加速）的倍率：星级 ★2 ×1.5 / ★3 ×2；高塔没有星级，按品质 + 等级 + 效果词条的一半算 */
+  aura: number;
   enchants: Ench[];
   /** 局内永久成长（孵化 / 生成的伙伴会继承） */
   perm?: Placed['perm'];
@@ -343,6 +345,7 @@ export class Battle {
         side,
         def,
         star: p.star,
+        aura: auraStar(p.star) * (1 + affPower / 200),
         enchants: enchantsOf(p),
         perm: p.perm,
         baseCd: (() => { const c = scaledCd(def, p.star); return c === undefined ? undefined : Math.round(c * QUALITY_CD[p.qual ?? 0] * 10) / 10; })(),
@@ -390,7 +393,7 @@ export class Battle {
 
   /** 某一方的极速（%）：伙伴光环 × 星级系数 + 秘宝 / 被动，上限 POISON_HASTE_CAP */
   poisonHasteOf(side: Side) {
-    const fromUnits = this.units[side].reduce((n, x) => n + (x.dead ? 0 : (x.def.poisonHaste ?? 0) * auraStar(x.star)), 0);
+    const fromUnits = this.units[side].reduce((n, x) => n + (x.dead ? 0 : (x.def.poisonHaste ?? 0) * x.aura), 0);
     return Math.min(POISON_HASTE_CAP, Math.round(fromUnits + (this.heroes[side].fx.poisonHaste ?? 0)));
   }
 
@@ -405,7 +408,7 @@ export class Battle {
   resistOf(side: Side, kind: 'poison' | 'burn' | 'ctrl') {
     const field = kind === 'poison' ? 'resPoison' : kind === 'burn' ? 'resBurn' : 'controlResist';
     const fxKey = kind === 'poison' ? 'resPoison' : kind === 'burn' ? 'resBurn' : 'resCtrl';
-    const fromUnits = this.units[side].reduce((n, x) => n + (x.dead ? 0 : (x.def[field] ?? 0) * auraStar(x.star)), 0);
+    const fromUnits = this.units[side].reduce((n, x) => n + (x.dead ? 0 : (x.def[field] ?? 0) * x.aura), 0);
     const res = Math.min(RES_CAP, Math.round(fromUnits + (this.heroes[side].fx[fxKey] ?? 0)));
     if (kind === 'ctrl') return res;
     // 破抗：对方的蚀毒 / 焚抗，最多降到 -15
@@ -1286,7 +1289,7 @@ export class Battle {
 
   /** 暴击时附带重伤（攻击伙伴自带 + 秘宝） */
   private applyGrievous(u: UnitState) {
-    const v = (u.def.grievous ?? 0) * auraStar(u.star) + (this.heroes[u.side].fx.grievous ?? 0);
+    const v = (u.def.grievous ?? 0) * u.aura + (this.heroes[u.side].fx.grievous ?? 0);
     if (v <= 0) return;
     const foe = this.heroes[(1 - u.side) as Side];
     const cur = foe.grievousUntil > this.t ? foe.grievous : 0;

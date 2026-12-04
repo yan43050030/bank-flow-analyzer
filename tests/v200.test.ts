@@ -52,3 +52,15 @@ describe('v2.0 商店保底与金币', () => {
     expect(CONFIG.difficulty.normal.gold).toBeGreaterThan(CONFIG.difficulty.hard.gold);
   });
 });
+
+describe('v2.0.1 高塔光环类数值随品质成长', () => {
+  it('抗火：经典按星级，高塔按品质', async () => {
+    const { Battle } = await import('../src/core/battle');
+    const lo = (board: any[]) => ({ name: 't', icon: 'x', maxHp: 2000, board, effects: [], relicIds: [] });
+    const res = (p: any) => new Battle(lo([{ uid: 1, defId: 'pangolin', r: 0, c: 0, ...p }]) as any, lo([]) as any, 1).resistOf(0, 'burn');
+    expect(res({ star: 1 })).toBe(10);
+    expect(res({ star: 2 })).toBe(15);
+    expect(res({ star: 1, qual: 3 })).toBeGreaterThan(15);
+    expect(res({ star: 1, qual: 0 })).toBe(10);
+  });
+});
