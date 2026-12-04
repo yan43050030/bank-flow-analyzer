@@ -137,6 +137,8 @@ export interface RunOptions {
   story?: Chapter[];
   /** 故事模式：第几部（缺省第一部） */
   book?: number;
+  /** 不把自制伙伴（mod_ 开头）放进本局 */
+  noCustom?: boolean;
   /** AI 挑战：DeepSeek 设计的 7 座擂台 */
   custom?: AiChallenge;
   /** 本周擂主：最后一座奖杯擂台固定对阵这支真实冠军阵容 */
@@ -321,6 +323,11 @@ export interface RunState {
   story?: Chapter[];
   /** 故事模式：第几部（缺省第一部） */
   book?: number;
+  /** 不加入自制卡牌 */
+  noCustom?: boolean;
+  /** 商店保底：每个伙伴上次出现在商店的刷新序号 */
+  shopSeen?: Record<string, number>;
+  shopRolls?: number;
   cells: number[]; // 已解锁的格子
   pendingUnlocks: number; // 升级后待玩家选择解锁的格子数
   skillCd: number; // 主角技能剩余冷却（步）
@@ -494,6 +501,7 @@ export class Game {
     if (opts.blessing) BLESSING_MAP[opts.blessing]?.apply(g);
     if (s.mode === 'story' && opts.story?.length) s.story = opts.story;
     else if (s.mode === 'story' && opts.book && opts.book > 1) s.book = opts.book;
+    if (opts.noCustom) s.noCustom = true;
     if (s.mode === 'story' && opts.remix) s.chapterRules = g.chapters.map(() => g.rng.pick(CHAPTER_RULES).id);
     if (s.mode === 'story') s.phase = { kind: 'story', scenes: [g.chapters[0].id + ':intro'], idx: 0, next: 'map' };
     if (opts.custom) {
@@ -606,7 +614,8 @@ export class Game {
     const races = new Set(this.s.races);
     // 中立伙伴不属于任何种族，任何种族组合都会出现
     // 下架的伙伴（精简名单）不再出现
-    return PARTNERS.filter((p) => !p.retired && (races.has(p.race) || p.race === 'neutral'));
+    // 自制卡牌（mod_ 开头）一律算中立；开局可以选择不加入
+    return PARTNERS.filter((p) => !p.retired && (races.has(p.race) || p.race === 'neutral' || p.id.startsWith('mod_')) && !(this.s.noCustom && p.id.startsWith('mod_')));
   }
 
   get diff() {
@@ -2143,7 +2152,14 @@ export class Game {
     for (let i = 0; i < CONFIG.shopPartners + (this.isTower ? 1 : 0); i++) {
       // 主角绑定的种族在商店里更常见（×1.6）
       const hr = this.hero.race;
-      const d = owned.length && this.rng.chance(CONFIG.shopOwnedChance) ? partnerDef(this.rng.pick(owned)) : this.rng.weighted(pool.length ? pool : this.pool, (p) => w(p.tier) * (hr && p.race === hr ? 1.6 : 1) * raceW(p));
+      // 种族越多卡池越大，主角种族的加成也越大（3 族 ×1.6，全种族 ×2.2）
+      const hrMul = 1.6 + Math.max(0, this.s.races.length - 3) * 0.3;
+      // 保底：很久没在商店出现的伙伴权重逐渐变大（每次刷新没出现 +15%，最多 ×3），多刷几次每张卡都能见到
+      const seen = (this.s.shopSeen ??= {});
+      const nRoll = this.s.shopRolls ?? 0;
+      const pity = (p: PartnerDef) => Math.min(CONFIG.shopPityMax, 1 + CONFIG.shopPity * (nRoll - (seen[p.id] ?? 0)));
+      const d = owned.length && this.rng.chance(CONFIG.shopOwnedChance) ? partnerDef(this.rng.pick(owned)) : this.rng.weighted(pool.length ? pool : this.pool, (p) => w(p.tier) * (hr && p.race === hr ? hrMul : 1) * raceW(p) * pity(p));
+      seen[d.id] = nRoll;
       // 推进到后期，商店有几率直接出售 ★2 / ★3
       let star: Star = 1;
       if (this.s.segment >= S.star3FromSegment && this.rng.chance(S.star3Chance)) star = 3;
@@ -2155,6 +2171,7 @@ export class Game {
         items.push({ type: 'partner', id: d.id, star, qual: q, affixes: rollAffixes(this.rng, q), price: Math.round(starPrice(d, star) * QUALITY_PRICE[q] * this.towerInflation) });
       } else items.push({ type: 'partner', id: d.id, star, price: starPrice(d, star) });
     }
+    this.s.shopRolls = (this.s.shopRolls ?? 0) + 1;
     // 最后一格轮换：秘宝 / 附魔 / 道具 / 生命药剂（附魔不要太常见；经验只在常驻的「修行」里买，避免两个效果一样的书）
     const roll = this.rng.next();
     // 商店只卖普通秘宝，中后期才有稀有；传说秘宝只能从宝箱、精英、首领拿

@@ -87,6 +87,8 @@ export interface Meta {
   storyWins?: number;
   /** 故事模式选的第几部 */
   storyBook?: number;
+  /** 开局是否加入自制卡牌（默认加入） */
+  useCustom?: boolean;
   /** 每一部的通关次数 */
   bookWins?: Record<string, number>;
   /** 爬塔最高层 */

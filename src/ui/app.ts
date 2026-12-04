@@ -354,6 +354,7 @@ export class App {
         ${rm === 'custom' ? `<div class="hs-row"><span></span>${ALL_RACES.map((r) => chip('race', r, st.races.includes(r), RACE_INFO[r].name)).join('')}</div>` : ''}
         <div class="hs-row"><span>祝福</span>${chip('bless', '', !st.blessing, '无')}${BLESSINGS.filter((b) => (this.meta.ach ?? []).includes(b.ach)).map((b) => chip('bless', b.id, st.blessing === b.id, b.name)).join('') || '<small class="muted">完成成就解锁开局祝福</small>'}</div>
         ${st.blessing && BLESSINGS.find((b) => b.id === st.blessing) ? `<div class="hs-row"><span></span><small class="muted">${esc(BLESSINGS.find((b) => b.id === st.blessing)!.desc)}</small></div>` : ''}
+        ${(() => { const mine = PARTNERS.filter((p) => p.id.startsWith('mod_') && !p.token); return mine.length && st.mode !== 'versus' ? `<div class="hs-row"><span>自制卡牌</span>${chip('mycards', 'on', this.meta.useCustom !== false, `加入（${mine.length} 张）`)}${chip('mycards', 'off', this.meta.useCustom === false, '不加入')}</div><div class="hs-row"><span></span><small class="muted">在「设置 → 数值调整 → 制作卡牌」里用照片定制；加入后算中立伙伴，任何种族组合都会出现在商店（敌人也可能用）</small></div>` : ''; })()}
         ${st.mode === 'tower' ? towerSetupHTML(this.tm, chip) : ''}
         ${st.mode === 'story' ? `<div class="hs-row"><span>篇章</span>${BOOKS.map((b) => chip('book', String(b.id), (this.meta.storyBook ?? 1) === b.id, b.name)).join('')}</div><div class="hs-row"><span></span><small class="muted">${esc(bookOf(this.meta.storyBook).desc)}${(this.meta.storyBook ?? 1) > 1 && !this.meta.storyWins ? ' · 建议先通关第一部' : ''}${this.meta.bookWins?.[String(this.meta.storyBook ?? 1)] ? ` · 已通关 ${this.meta.bookWins[String(this.meta.storyBook ?? 1)]} 次` : ''}</small></div>` : ''}
         ${st.mode === 'story' && this.meta.storyWins ? `<div class="hs-row"><span>章节规则</span>${chip('remix', 'on', this.meta.storyRemix !== false, '开启')}${chip('remix', 'off', this.meta.storyRemix === false, '关闭')}<small class="muted">二周目：每章随机一条规则（丰收、狂风、血月、荆棘、寒雾、余烬）</small></div>` : ''}
@@ -2117,6 +2118,7 @@ export class App {
         else if (k === 'champ') this.meta.championFight = v === 'on';
         else if (k === 'remix') this.meta.storyRemix = v === 'on';
         else if (k === 'book') this.meta.storyBook = Number(v);
+        else if (k === 'mycards') this.meta.useCustom = v === 'on';
         else if (k === 'bless') st.blessing = v || undefined;
         else if (k === 'twstart') this.tm.startFloor = Number(v);
         else if (k === 'twcycle') this.tm.cycle = Number(v);
@@ -2171,7 +2173,7 @@ export class App {
           const sf = startFloors(tm).includes(tm.startFloor ?? 1) ? tm.startFloor ?? 1 : 1;
           tower = { gear: pack, talents: { ...tm.talents }, mastery: { ...tm.mastery }, startFloor: sf, cycle: Math.min(tm.cycle ?? 0, tm.summits), trial: tm.trialDay !== todayKey() };
         }
-        this.game = Game.newRun(this.ui.newHero!, undefined, { tower, book: st.mode === 'story' ? this.meta.storyBook : undefined, remix: st.mode === 'story' && !!this.meta.storyWins && this.meta.storyRemix !== false, mode: rivalPick ? 'classic' : versus ? (vsKind === 'arena' ? 'versus' : 'classic') : st.mode, rival: rivalPick ? { id: rivalPick.champion.id, week: rivalPick.week } : undefined, difficulty: versus && vsKind === 'arena' ? 'normal' : st.difficulty, races, raceRandom: rm === 'rand3' || rm === 'rand4', versus, championFight: !!rivalPick || (!versus && st.mode === 'classic' && this.meta.championFight !== false), blessing: st.blessing && BLESSINGS.some((b) => b.id === st.blessing && (this.meta.ach ?? []).includes(b.ach)) ? st.blessing : undefined });
+        this.game = Game.newRun(this.ui.newHero!, undefined, { tower, noCustom: this.meta.useCustom === false, book: st.mode === 'story' ? this.meta.storyBook : undefined, remix: st.mode === 'story' && !!this.meta.storyWins && this.meta.storyRemix !== false, mode: rivalPick ? 'classic' : versus ? (vsKind === 'arena' ? 'versus' : 'classic') : st.mode, rival: rivalPick ? { id: rivalPick.champion.id, week: rivalPick.week } : undefined, difficulty: versus && vsKind === 'arena' ? 'normal' : st.difficulty, races, raceRandom: rm === 'rand3' || rm === 'rand4', versus, championFight: !!rivalPick || (!versus && st.mode === 'classic' && this.meta.championFight !== false), blessing: st.blessing && BLESSINGS.some((b) => b.id === st.blessing && (this.meta.ach ?? []).includes(b.ach)) ? st.blessing : undefined });
         // 从营地出发：用营地存档继续
         const campSnap = tower && tower.startFloor > 1 ? this.tm.camps?.[tower.startFloor - 1] : undefined;
         if (tower && campSnap) {
@@ -2352,6 +2354,12 @@ export class App {
         void import('./modEditor').then(({ mountModEditor }) => mountModEditor(this.root, () => (inRun ? this.render() : this.title())), () => this.toast('加载失败，请检查网络后重试', true));
         return;
       }
+      case 'cardmaker': {
+        this.stopBattle?.();
+        const inRun2 = !!this.game && this.game.s.phase.kind !== 'over';
+        void import('./cardMaker').then(({ mountCardMaker }) => mountCardMaker(this.root, () => (inRun2 ? this.render() : this.title())), () => this.toast('加载失败，请检查网络后重试', true));
+        return;
+      }
       case 'tuner': {
         this.stopBattle?.();
         const inRun = !!this.game && this.game.s.phase.kind !== 'over';
@@ -2488,6 +2496,7 @@ export class App {
               ${inRun && !g!.s.vs ? row('adjust', UI_ICON.boss, '难度微调', g!.s.adjust && (g!.s.adjust.hp || g!.s.adjust.atk) ? `之后的敌人：生命 ${g!.s.adjust.hp >= 0 ? '+' : ''}${g!.s.adjust.hp}%、效果 ${g!.s.adjust.atk >= 0 ? '+' : ''}${g!.s.adjust.atk}%` : '觉得太简单 / 太难？直接调整剩下关卡的敌人，或问 DeepSeek') : ''}
               ${row('rules', UI_ICON.rules, '玩法说明', '规则、种族、附魔、模式')}
               ${row('replays', UI_ICON.replay, '战斗回放', '重看最近 10 场战斗')}
+              ${row('cardmaker', UI_ICON.tuner, '制作卡牌', '上传照片定制自己的伙伴卡，加入游戏')}
               ${row('tuner', UI_ICON.tuner, '数值调整', '改伙伴 / 经济 / 难度，跑模拟测试平衡')}
               ${row('deepseek', UI_ICON.duel, 'DeepSeek 对手', this.meta.deepseekKey ? '已设置 API Key · 对战模式可选大模型对手' : '填写 API Key 后，对战模式可以和大模型对战')}
               ${row('mods', UI_ICON.book, '内容编辑器', '新增 / 修改伙伴和秘宝、换图片，导入导出模组')}

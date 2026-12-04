@@ -2783,3 +2783,29 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .sk-btn > span { width: 26px; height: 26px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 50%; }
 .sk-btn > span .sk-img { width: 26px; height: 26px; }
 .skx-ic .sk-img { width: 88px; height: 88px; }
+/* v2.0 技能图标：彩色圆章底（随技能颜色）+ 光芒纹 + 金边 */
+.sk-btn > span { position: relative; border-radius: 50%; width: 28px; height: 28px; isolation: isolate;
+  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--skc) 85%, #fff) 0%, var(--skc) 38%, color-mix(in srgb, var(--skc) 45%, #000) 100%);
+  box-shadow: 0 0 0 1.5px #e9c983, 0 0 0 3px color-mix(in srgb, var(--skc) 60%, #000), inset 0 -3px 6px rgba(0,0,0,.45), inset 0 2px 3px rgba(255,255,255,.35); }
+.sk-btn > span::before { content: ''; position: absolute; inset: 0; border-radius: 50%; z-index: -1; opacity: .35;
+  background: repeating-conic-gradient(from 0deg, rgba(255,255,255,.55) 0 8deg, transparent 8deg 30deg); }
+.sk-btn > span .sk-img { width: 22px; height: 22px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.6)); }
+.sk-btn.ready > span::before { animation: sk-rays 6s linear infinite; }
+@keyframes sk-rays { to { transform: rotate(360deg); } }
+.sk-cast .skx-ic { position: relative; width: 112px; height: 112px; display: grid; place-items: center; border-radius: 50%; isolation: isolate;
+  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--skc) 80%, #fff) 0%, var(--skc) 40%, color-mix(in srgb, var(--skc) 40%, #000) 100%);
+  box-shadow: 0 0 0 3px #e9c983, 0 0 0 7px color-mix(in srgb, var(--skc) 55%, #000), 0 0 36px var(--skc), inset 0 -8px 16px rgba(0,0,0,.45), inset 0 4px 8px rgba(255,255,255,.35); }
+.sk-cast .skx-ic::before { content: ''; position: absolute; inset: 0; border-radius: 50%; z-index: -1; opacity: .35; background: repeating-conic-gradient(rgba(255,255,255,.6) 0 7deg, transparent 7deg 24deg); animation: sk-rays 5s linear infinite; }
+.skx-ic .sk-img { width: 80px; height: 80px; }
+/* v2.0 制作卡牌 */
+.card-maker .cm-photo { display: flex; gap: 12px; align-items: stretch; margin: 8px 0; }
+.card-maker .cm-pic { flex: none; width: 112px; height: 112px; border-radius: 14px; overflow: hidden; display: grid; place-items: center; cursor: pointer; text-align: center; font-size: 13px; line-height: 1.5; color: #d9c79f;
+  border: 2px dashed rgba(233,201,131,.6); background: radial-gradient(circle, rgba(233,201,131,.12), rgba(0,0,0,.25)); }
+.card-maker .cm-pic img { width: 100%; height: 100%; object-fit: cover; }
+.card-maker .cm-fields { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.card-maker .cm-fields input { width: 100%; }
+.card-maker .hs-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+.card-maker .hs-row > span { width: 3em; color: #cdb98d; font-size: 13px; }
+.card-maker .chip[disabled] { opacity: .35; }
+.card-maker .cm-preview { margin: 10px 0; padding: 8px; border-radius: 12px; background: rgba(0,0,0,.22); }
+.card-maker .me-ava { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; display: grid; place-items: center; font-size: 22px; }

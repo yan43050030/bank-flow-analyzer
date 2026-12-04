@@ -66,7 +66,7 @@ export function mountTuner(root: HTMLElement, onBack: () => void) {
     const prevOpen = [...root.querySelectorAll('.tuner details')].map((d) => (d as HTMLDetailsElement).open);
     const prevScroll = root.querySelector('.tuner')?.scrollTop ?? 0;
     root.innerHTML = `<div class="tuner">
-      <div class="tn-head"><b>数值调整</b><span><button class="btn sm" data-tn="reset">全部重置</button> <button class="btn sm pri" data-tn="back">完成</button></span></div>
+      <div class="tn-head"><b>数值调整</b><span><button class="btn sm pri" data-tn="maker">📷 制作卡牌</button> <button class="btn sm" data-tn="reset">全部重置</button> <button class="btn sm pri" data-tn="back">完成</button></span></div>
       <p class="muted small">改动立即生效并保存在本机，新开一局即可体验。已改过的数值会高亮。</p>
       <details open><summary>伙伴</summary>${partnerForm()}</details>
       <details><summary>经济与奖励</summary><div class="tn-grid">${econ.map(field).join('')}</div></details>
@@ -140,6 +140,10 @@ export function mountTuner(root: HTMLElement, onBack: () => void) {
         root.onchange = null;
         root.onclick = null;
         return onBack();
+      case 'maker':
+        root.onchange = null;
+        root.onclick = null;
+        return void import('./cardMaker').then(({ mountCardMaker }) => mountCardMaker(root, () => mountTuner(root, onBack)));
       case 'reset':
         if (!confirm('把所有数值恢复成默认？')) return;
         tune = {};

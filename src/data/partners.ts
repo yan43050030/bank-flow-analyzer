@@ -7,7 +7,7 @@ export const RACE_INFO: Record<Race, { name: string; desc: string }> = {
   mech: { name: '机械', desc: '耐久耗尽会自毁爆炸，亡语留下新的机械' },
   plant: { name: '植物', desc: '唯一能提供恢复的种族，擅长护甲与剧毒' },
   spirit: { name: '灵族', desc: '冰冻、减速、加速与光环，掌控节奏' },
-  neutral: { name: '中立', desc: '不属于任何种族，能放进任何阵容（后续版本加入）' },
+  neutral: { name: '中立', desc: '不属于任何种族，任何种族组合都会出现在商店，能放进任何阵容；自制卡牌也算中立' },
 };
 
 export const STYLE_INFO: Record<import('../core/types').Style, { name: string; desc: string }> = {
