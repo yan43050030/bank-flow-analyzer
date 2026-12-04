@@ -1,4 +1,4 @@
-// 故事模式：5 章，每章 3 段旅程，章末首领战
+// 故事模式：两部，每部 5 章，每章 3 段旅程，章末首领战
 import type { Race, Star } from '../core/types';
 
 export interface StoryLine {
@@ -166,6 +166,159 @@ export const CHAPTERS: Chapter[] = [
     },
   },
 ];
+
+/** 第二部「长明之灾」：灯重新亮了，却再也不肯熄灭 */
+export const CHAPTERS2: Chapter[] = [
+  {
+    id: 'p2c1', name: '白夜冰原', race: 'beast', bg: 'bg_ch1',
+    scene: '永远是白天的冰原，低垂的太阳不肯落下，雪地反射刺眼的白光，冰面上立着一排烧得通红、永不熄灭的灯柱，疲惫的野兽蜷在雪洞外',
+    intro: [
+      { who: 'narrator', text: '灯重新亮起的第三年，荒原北边的冰原上，太阳忘了落山。' },
+      { who: '老点灯人', text: '是我，从前的熄灯者。孩子，这回不对劲的不是黑夜，是光——有人把灯点成了"长明"，再也熄不掉。' },
+      { who: '老点灯人', text: '冰原上的野兽已经一个冬天没合过眼了。没有黑夜，它们没法冬眠。' },
+      { who: 'hero', text: '灯是为了照亮黑夜，不是为了把黑夜赶尽杀绝。我去看看。' },
+    ],
+    bossIntro: [
+      { who: 'boss', text: '吼……太亮了……我已经三百天没有睡过觉了。' },
+      { who: 'boss', text: '谁再点灯，我就撕碎谁！' },
+      { who: 'hero', text: '我不是来点灯的。我是来帮你把灯调暗一点。' },
+    ],
+    outro: [
+      { who: 'boss', text: '……天黑了。原来黑夜这么暖和。' },
+      { who: '永昼熊王', text: '那些长明灯不是野兽点的。灯芯是从南边海湾漂来的，上面刻着一棵树的印记。' },
+      { who: 'narrator', text: '冰原的灯柱暗了下去，变回了会眨眼的灯。信心 +1。' },
+    ],
+    boss: {
+      id: 'sun_bear', name: '永昼熊王', title: '不眠的冰原之主', icon: '🐻', art: 'bear-head',
+      desc: '庞大的白色冰原巨熊，双眼布满血丝、眼下乌青，皮毛上结着冰霜，背后是永不落下的白色太阳和燃烧的灯柱',
+      fixed: [['frost_bear', 1], ['alpha_wolf', 2], ['war_ape', 1]], alts: [[['frost_bear', 1], ['blood_wolf', 2], ['falconer', 1]], [['war_ape', 1], ['venom_bat', 2], ['plague_beetle', 1]]],
+      hpMul: 1.2, traits: ['steadfast', 'enrage'], relics: ['beast_fang', 'war_banner'],
+    },
+  },
+  {
+    id: 'p2c2', name: '沉灯海湾', race: 'spirit', bg: 'bg_ch5',
+    scene: '夜里也亮如白昼的海湾，海面下沉着成千上万盏发光的灯，一座过亮的灯塔把光柱打向四面八方，水母和海灵在光里迷失方向',
+    intro: [
+      { who: 'narrator', text: '海湾的灯塔从前只在雾夜里亮。现在它一刻不停，把整片海照得像一面镜子。' },
+      { who: '渔家女孩', text: '鱼群看不见星星，就找不到回家的路。爷爷的船也再没回来。' },
+      { who: '老点灯人', text: '灯塔里住着潮汐歌者。她的歌能让灯熄灭，也能让灯永远燃烧。' },
+      { who: 'hero', text: '那就请她换一首歌。' },
+    ],
+    bossIntro: [
+      { who: 'boss', text: '只要灯一直亮着，就不会再有船沉在黑暗里了。' },
+      { who: 'boss', text: '你看，我把每一盏沉下去的灯都捞了回来，让它们永远唱下去……' },
+      { who: 'hero', text: '可是现在，连回家的星星都被你淹没了。' },
+    ],
+    outro: [
+      { who: 'boss', text: '……星星。我已经忘了海上的星星有多亮。' },
+      { who: '潮汐歌者', text: '教我唱长明之歌的，是一位从沙海来的龙。他说，光越亮，就越不会失去。' },
+      { who: 'narrator', text: '灯塔只在雾夜里亮了。海面上，星星一颗颗浮了出来。信心 +1。' },
+    ],
+    boss: {
+      id: 'tide_singer', name: '潮汐歌者', title: '灯塔的塞壬', icon: '🧜', art: 'mermaid',
+      desc: '半透明的海灵歌姬，长发像流动的海水，裙摆是发光的水母触须，怀里抱着一盏沉船上捞起的旧灯，身后是光柱刺眼的灯塔',
+      fixed: [['jellyfish', 2], ['frost_sniper', 1], ['moon_wisp', 1]], alts: [[['medusa', 1], ['gu_witch', 2], ['miasma_totem', 1]], [['frost_wisp', 2], ['jellyfish', 1], ['ice_fire_fox', 1]]],
+      hpMul: 1.25, traits: ['frostAura', 'antidote'], relics: ['spirit_stone', 'ice_crystal'],
+    },
+  },
+  {
+    id: 'p2c3', name: '琉璃沙海', race: 'dragon', bg: 'bg_ch2',
+    scene: '被烈日烤成琉璃的沙漠，沙丘表面像玻璃一样反光，地平线上有两个太阳，巨大的龙骨半埋在琉璃沙里，空气因高温扭曲',
+    intro: [
+      { who: 'narrator', text: '沙海里多了一个太阳。它不在天上，而是蜷在沙丘中央，一呼一吸。' },
+      { who: '骆驼商人', text: '沙子都被烧成了琉璃，脚底下全是镜子。白天看不见路，晚上……已经没有晚上了。' },
+      { who: '炎母赤焰', text: '那是日冕古龙，我的老师。他活了太久，害怕自己的火有一天会熄灭。' },
+      { who: 'hero', text: '害怕熄灭，所以烧掉一切吗……' },
+    ],
+    bossIntro: [
+      { who: 'boss', text: '我见过太多的火熄灭了。龙的火，人的火，灯的火。' },
+      { who: 'boss', text: '所以我成了太阳。太阳，是不会熄灭的。' },
+      { who: 'hero', text: '太阳也会落山。正因为会落山，明天它升起来的时候大家才会高兴。' },
+    ],
+    outro: [
+      { who: 'boss', text: '……落日。好久没有看过落日了。原来火变小的时候，也很美。' },
+      { who: '日冕古龙', text: '长明之歌不是我写的。天穹工坊的机匠造了一千面镜子，说要把光送到每一个角落。' },
+      { who: 'narrator', text: '第二个太阳沉进沙丘，沙海迎来了第一个夜晚。信心 +1。' },
+    ],
+    boss: {
+      id: 'corona_dragon', name: '日冕古龙', title: '自称太阳的龙', icon: '☀️', art: 'sun',
+      desc: '蜷伏在琉璃沙丘上的金色古龙，鳞片像熔化的金子，背后燃着一圈日冕般的火环，眼睛刺目如正午的太阳',
+      fixed: [['pyre_drake', 1], ['ember_herald', 1], ['cinder_wyrm', 1], ['ember_whelp', 2]], alts: [[['elder_dragon', 1], ['wrath_drake', 1], ['blood_whelp', 1]], [['chrono_dragon', 1], ['scale_guard', 1], ['alchemy_lizard', 1]]],
+      hpMul: 1.3, traits: ['emberHide', 'sunder'], relics: ['dragon_scale', 'dragon_brazier'],
+    },
+  },
+  {
+    id: 'p2c4', name: '天穹工坊', race: 'mech', bg: 'bg_ch3',
+    scene: '漂浮在云层上的黄铜工坊，上千面可转动的巨大镜子把阳光反射向大地，齿轮和传送带在云间运转，光束交织成网',
+    intro: [
+      { who: 'narrator', text: '云层上方，有一座看不见尽头的工坊。千面镜子转动着，把光一束一束扔向大地。' },
+      { who: '机械总督', text: '千镜机匠是我造的第一台机器。他的使命是"让每个角落都有光"——我当年写下的指令。' },
+      { who: '机械总督', text: '可我忘了告诉他：也要给黑夜留一个角落。' },
+      { who: 'hero', text: '那就去把这一行补上。' },
+    ],
+    bossIntro: [
+      { who: 'boss', text: '检测到阴影。阴影是错误。错误必须修正。' },
+      { who: 'boss', text: '一千面镜子，照亮一千个角落。我没有错，我只是在执行指令。' },
+      { who: 'hero', text: '指令写漏了一句。我来帮你补上它。' },
+    ],
+    outro: [
+      { who: 'boss', text: '……指令更新：黑夜，不是错误。' },
+      { who: '千镜机匠', text: '那些长明灯的灯芯，都来自同一棵树。它长在荒原最初的那个村子里。' },
+      { who: 'hero', text: '最初的村子……那是我出发的地方。' },
+      { who: 'narrator', text: '镜子一面接一面转向天空，工坊里第一次有了影子。信心 +1。' },
+    ],
+    boss: {
+      id: 'mirror_smith', name: '千镜机匠', title: '天穹工坊之主', icon: '🪞', art: 'shield-reflect',
+      desc: '身形瘦长的黄铜机械工匠，头部是一面会转动的圆镜，背后展开扇形排列的许多小镜子，手持扳手和聚光透镜，周围光束纵横',
+      fixed: [['breaker', 1], ['ap_magazine', 2], ['assembler', 1]], alts: [[['steam_tank', 1], ['furnace_bot', 1], ['rocket_pod', 1]], [['battle_mech', 2], ['crossbow', 1], ['repair_drone', 1]]],
+      hpMul: 1.35, traits: ['bulwark', 'thorns'], relics: ['gearbox', 'ap_arrow'],
+    },
+  },
+  {
+    id: 'p2c5', name: '长明灯树', race: 'plant', bg: 'bg_ch4',
+    scene: '荒原最初的村庄中央长出一棵参天巨树，每一片叶子都是一盏燃烧的灯，树根缠住了整个村子，天空被树冠的光照成白色，没有一丝阴影',
+    intro: [
+      { who: 'narrator', text: '你回到了出发的村子。村子还在，只是被一棵发光的巨树整个抱住了。' },
+      { who: '老点灯人', text: '每一片叶子都是一盏灯。这就是长明之树。' },
+      { who: 'hero', text: '树下面那个人……是老村长。' },
+      { who: '老点灯人', text: '那一夜灯全灭的时候，他是最害怕的那一个。' },
+    ],
+    bossIntro: [
+      { who: 'boss', text: '孩子，你回来了。你看，我再也不会让黑夜回来了。' },
+      { who: 'boss', text: '那一夜，我听见整个村子在哭。我发誓，再也不要有那样的夜晚。' },
+      { who: 'hero', text: '村长，那一夜我也在。可是后来，我们是一盏一盏把灯点回去的——' },
+      { who: 'hero', text: '正因为有过黑夜，大家才学会了守着灯。' },
+    ],
+    outro: [
+      { who: 'boss', text: '……好黑啊。可是，我好像不那么怕了。' },
+      { who: '老村长', text: '因为你们都在这里。' },
+      { who: 'narrator', text: '长明之树落下了所有的叶子。每一片落地的叶子，都变成了一盏会熄灭、也会再点亮的灯。' },
+      { who: 'narrator', text: '那天晚上，荒原迎来了久违的夜空。灯和星星，一起亮着。' },
+      { who: 'narrator', text: '—— 第二部 完 ——' },
+    ],
+    boss: {
+      id: 'lamp_elder', name: '长明村长', title: '长明之树的守护者', icon: '🌳', art: 'tree-face',
+      desc: '与发光巨树融为一体的白发老村长，下半身化作树根扎进村庄，手中握着一盏亮得刺眼的提灯，头顶树冠上挂满燃烧的叶片灯',
+      fixed: [['ancient_tree', 1], ['oak_warden', 2], ['sunflower', 1], ['venom_lily', 1]], alts: [[['miasma_bog', 1], ['thorn_crown', 1], ['life_sapling', 2], ['dew_fairy', 1]], [['maneater', 2], ['seed_sage', 1], ['overflow_spring', 1], ['oak_warden', 1]]],
+      hpMul: 1.5, traits: ['regrowth', 'wither', 'lastStand'], relics: ['fertile_soil', 'world_tree', 'heart', 'war_banner', 'hourglass'],
+    },
+  },
+];
+
+export interface StoryBook {
+  id: number;
+  name: string;
+  desc: string;
+  /** 通关结语 */
+  ending: string;
+  chapters: Chapter[];
+}
+
+export const BOOKS: StoryBook[] = [
+  { id: 1, name: '第一部 · 灯火重燃', desc: '灯一夜之间全灭了，穿过五片土地把灯找回来', ending: '荒原的灯，全部重新亮起。', chapters: CHAPTERS },
+  { id: 2, name: '第二部 · 长明之灾', desc: '灯再也不肯熄灭，没有黑夜的荒原开始失控（首领更强）', ending: '黑夜回来了，灯和星星一起亮着。', chapters: CHAPTERS2 },
+];
+export const bookOf = (id?: number) => BOOKS.find((b) => b.id === id) ?? BOOKS[0];
 
 export const chapterOf = (segment: number) => CHAPTERS[Math.min(CHAPTERS.length - 1, Math.floor(segment / SEGMENTS_PER_CHAPTER))];
 export const isBossSegment = (segment: number) => segment % SEGMENTS_PER_CHAPTER === SEGMENTS_PER_CHAPTER - 1;

@@ -10,7 +10,7 @@ for (const mode of modes) for (const d of diffs) {
   let wins = 0, prog = 0, lvl = 0;
   const lossBy: Record<string, number> = {};
   for (let i = 0; i < runs; i++) {
-    const g = Game.newRun(heroes[i % 6], 5000 + i * 131, { mode, difficulty: d, championFight: false });
+    const g = Game.newRun(heroes[i % 6], 5000 + i * 131, { mode, difficulty: d, championFight: false, book: Number(process.env.BOOK ?? 1) });
     let losses = g.s.stats.losses;
     for (let k = 0; k < 2500 && g.s.phase.kind !== 'over'; k++) {
       const ph = g.s.phase;

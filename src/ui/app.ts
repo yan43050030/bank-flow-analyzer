@@ -1,4 +1,4 @@
-import { CHAPTERS, SEGMENTS_PER_CHAPTER, bossImg, type StoryLine } from '../data/story';
+import { BOOKS, CHAPTERS, SEGMENTS_PER_CHAPTER, bookOf, bossImg, type StoryLine } from '../data/story';
 import type { AiStory } from '../core/aiStory';
 import { BARKS, speakerOf, voiceKey, type BarkKind } from '../data/barks';
 import { CONFIG, type Difficulty } from '../core/config';
@@ -286,7 +286,7 @@ export class App {
       <p class="sub">点亮荒原的灯 · 格子编队 · 自动对决</p>
       <nav class="home-menu">
         ${item('pick-mode', UI_ICON.arena, '经典模式', '每段旅程尽头是擂台，集齐 7 座奖杯', ' data-mode="classic"')}
-        ${item('pick-mode', UI_ICON.boss, '故事模式', `5 章剧情，章末挑战首领${this.meta.storyWins ? ` · 已通关 ${this.meta.storyWins} 次` : ''}`, ' data-mode="story"')}
+        ${item('pick-mode', UI_ICON.boss, '故事模式', `两部剧情，各 5 章，章末挑战首领${this.meta.storyWins ? ` · 已通关 ${this.meta.storyWins} 次` : ''}`, ' data-mode="story"')}
         ${item('pick-mode', UI_ICON.tower, '高塔远征', `60 层 · 器物养成 · 营地存档${this.meta.towerBest ? ` · 最高第 ${this.meta.towerBest} 层` : ''}${this.meta.tower?.summits ? ` · 登顶 ${this.meta.tower.summits} 次` : ''}`, ' data-mode="tower"')}
         ${item('pick-mode', UI_ICON.duel, '对战模式', '灯火对决 / 竞速对决 · 和电脑一决高下', ' data-mode="versus"')}
         ${item('ai-studio', UI_ICON.enchant, 'AI 挑战 · 工坊', 'DeepSeek 设计关卡、按你的反馈调难度，还能对话修改伙伴和秘宝')}
@@ -355,6 +355,7 @@ export class App {
         <div class="hs-row"><span>祝福</span>${chip('bless', '', !st.blessing, '无')}${BLESSINGS.filter((b) => (this.meta.ach ?? []).includes(b.ach)).map((b) => chip('bless', b.id, st.blessing === b.id, b.name)).join('') || '<small class="muted">完成成就解锁开局祝福</small>'}</div>
         ${st.blessing && BLESSINGS.find((b) => b.id === st.blessing) ? `<div class="hs-row"><span></span><small class="muted">${esc(BLESSINGS.find((b) => b.id === st.blessing)!.desc)}</small></div>` : ''}
         ${st.mode === 'tower' ? towerSetupHTML(this.tm, chip) : ''}
+        ${st.mode === 'story' ? `<div class="hs-row"><span>篇章</span>${BOOKS.map((b) => chip('book', String(b.id), (this.meta.storyBook ?? 1) === b.id, b.name)).join('')}</div><div class="hs-row"><span></span><small class="muted">${esc(bookOf(this.meta.storyBook).desc)}${(this.meta.storyBook ?? 1) > 1 && !this.meta.storyWins ? ' · 建议先通关第一部' : ''}${this.meta.bookWins?.[String(this.meta.storyBook ?? 1)] ? ` · 已通关 ${this.meta.bookWins[String(this.meta.storyBook ?? 1)]} 次` : ''}</small></div>` : ''}
         ${st.mode === 'story' && this.meta.storyWins ? `<div class="hs-row"><span>章节规则</span>${chip('remix', 'on', this.meta.storyRemix !== false, '开启')}${chip('remix', 'off', this.meta.storyRemix === false, '关闭')}<small class="muted">二周目：每章随机一条规则（丰收、狂风、血月、荆棘、寒雾、余烬）</small></div>` : ''}
         ${st.mode === 'classic' ? `<div class="hs-row"><span>冠军擂台</span>${chip('champ', 'on', this.meta.championFight !== false, '开启')}${chip('champ', 'off', this.meta.championFight === false, '关闭')}<small class="muted">冠军阵容按难度挑实力；每局随机：最后一座 / 第 4 座加一场 / 最后一座车轮战</small></div>` : ''}
       </div>
@@ -1275,7 +1276,7 @@ export class App {
       seed: ph.seed,
     };
     // 困难以上赢下擂台 / 首领时的阵容：收集起来，以后做高难度的真实对手
-    const snap = (ph.node === 'arena' || ph.node === 'boss') && !g.isTower && !g.isVersus && ['hard', 'nightmare', 'hell'].includes(g.s.difficulty) && !g.s.custom && !g.s.gm && !g.s.story?.length
+    const snap = (ph.node === 'arena' || ph.node === 'boss') && !g.isTower && !g.isVersus && ['hard', 'nightmare', 'hell'].includes(g.s.difficulty) && !g.s.custom && !g.s.gm && !g.s.story?.length && !g.s.book
       ? { ...g.ghostSnapshot(), cells: [...g.s.cells], bonusHp: g.s.bonusHp } : undefined;
     this.playBattle(rec, false, (won) => {
       if (g.s.phase.kind === 'battle') {
@@ -1309,7 +1310,7 @@ export class App {
     this.stopBattle = mountBattle(this.root.querySelector('.battle-root') as HTMLElement, {
       boss: !!rec.enemy.img?.startsWith('boss_') || /冠军阵容|^传说·|之主 · |^本周擂主/.test(rec.enemy.name),
       // 战斗背景：故事按章节、高塔按区域（有图才换）
-      bg: (() => { const g = this.game; if (!g) return undefined; if (g.isStory) return `battle_ch${Math.min(5, g.chapters.indexOf(g.chapter) + 1)}`; if (g.isTower) return `battle_z${Math.min(6, Math.floor((g.floor - 1) / 10) + 1)}`; return undefined; })(),
+      bg: (() => { const g = this.game; if (!g) return undefined; if (g.isStory) return IMAGES['bg_battle_' + g.chapter.id] ? 'battle_' + g.chapter.id : `battle_ch${Math.min(5, g.chapters.indexOf(g.chapter) + 1)}`; if (g.isTower) return `battle_z${Math.min(6, Math.floor((g.floor - 1) / 10) + 1)}`; return undefined; })(),
       loot: replay ? 0 : this.game?.battleLoot() ?? 0,
       player: rec.player,
       enemy: rec.enemy,
@@ -1660,7 +1661,8 @@ export class App {
     const ch = g.chapters.find((c) => c.id === chId) ?? g.chapter;
     const lines: StoryLine[] = part === 'intro' ? ch.intro : part === 'boss' ? ch.bossIntro : ch.outro;
     const n = g.chapters.indexOf(ch) + 1;
-    const title = part === 'intro' ? `第 ${n} 章 · ${ch.name}` : part === 'boss' ? `${ch.boss.title} · ${ch.boss.name}` : `第 ${n} 章 · 终`;
+    const bk = !g.s.story?.length && (g.s.book ?? 1) > 1 ? '第二部 · ' : '';
+    const title = part === 'intro' ? `${bk}第 ${n} 章 · ${ch.name}` : part === 'boss' ? `${ch.boss.title} · ${ch.boss.name}` : `第 ${n} 章 · 终`;
     const face = (who: string) => who === 'hero' ? avatarHTML(g.hero.art, g.hero.icon, 'st-ava', 'hero_' + g.hero.id)
       : who === 'boss' || who === ch.boss.name ? avatarHTML(ch.boss.art, ch.boss.icon, 'st-ava boss', bossImg(ch.boss)) : '';
     const name = (who: string) => who === 'hero' ? g.hero.name : who === 'boss' ? ch.boss.name : who === 'narrator' ? '' : who;
@@ -1697,7 +1699,7 @@ export class App {
       ${full ? `<img class="ov-hero" src="${full}" alt="" draggable="false">` : `<div class="ov-ava">${avatarHTML(g.hero.art, g.hero.icon, 'hero-big', 'hero_' + g.hero.id)}</div>`}
       <div class="ov-body">
       <h1 class="ov-title">${g.isTower ? '高塔之旅结束' : g.s.vs ? (ph.won ? '对战胜利' : '对战失败') : ph.won ? '冒险成功' : '旅途终结'}</h1>
-      <p class="ov-sub">${ph.note ? esc(ph.note) : ph.won ? (g.isStory ? '荒原的灯，全部重新亮起。' : '你集齐了 7 座奖杯！') : '信心耗尽，这次就到这里。'}</p>
+      <p class="ov-sub">${ph.note ? esc(ph.note) : ph.won ? (g.isStory ? (g.s.story?.length ? '荒原的灯，全部重新亮起。' : bookOf(g.s.book).ending) : '你集齐了 7 座奖杯！') : '信心耗尽，这次就到这里。'}</p>
       <div class="ov-chips">
         ${chip(g.hero.name, `Lv${g.s.level} · ${CONFIG.difficulty[g.s.difficulty].name}`)}
         ${g.isTower ? chip(`第 ${g.floor} 层`, `通过 ${g.s.trophies} 层 · 最高 ${Math.max(this.meta.towerBest ?? 0, g.floor)}`) : g.s.vs ? chip(`${g.s.vs.lamp[0]} : ${g.s.vs.lamp[1]}`, '灯火') + chip(g.s.vs.history.length, '对决场次') : g.isStory ? chip(`${g.s.bosses ?? 0}/${g.chapters.length}`, '击败首领') : chip(`${g.s.trophies}/${TROPHIES_TO_WIN}`, '奖杯')}
@@ -2112,6 +2114,7 @@ export class App {
         else if (k === 'diff') st.difficulty = v as Difficulty;
         else if (k === 'champ') this.meta.championFight = v === 'on';
         else if (k === 'remix') this.meta.storyRemix = v === 'on';
+        else if (k === 'book') this.meta.storyBook = Number(v);
         else if (k === 'bless') st.blessing = v || undefined;
         else if (k === 'twstart') this.tm.startFloor = Number(v);
         else if (k === 'twcycle') this.tm.cycle = Number(v);
@@ -2166,7 +2169,7 @@ export class App {
           const sf = startFloors(tm).includes(tm.startFloor ?? 1) ? tm.startFloor ?? 1 : 1;
           tower = { gear: pack, talents: { ...tm.talents }, mastery: { ...tm.mastery }, startFloor: sf, cycle: Math.min(tm.cycle ?? 0, tm.summits), trial: tm.trialDay !== todayKey() };
         }
-        this.game = Game.newRun(this.ui.newHero!, undefined, { tower, remix: st.mode === 'story' && !!this.meta.storyWins && this.meta.storyRemix !== false, mode: rivalPick ? 'classic' : versus ? (vsKind === 'arena' ? 'versus' : 'classic') : st.mode, rival: rivalPick ? { id: rivalPick.champion.id, week: rivalPick.week } : undefined, difficulty: versus && vsKind === 'arena' ? 'normal' : st.difficulty, races, raceRandom: rm === 'rand3' || rm === 'rand4', versus, championFight: !!rivalPick || (!versus && st.mode === 'classic' && this.meta.championFight !== false), blessing: st.blessing && BLESSINGS.some((b) => b.id === st.blessing && (this.meta.ach ?? []).includes(b.ach)) ? st.blessing : undefined });
+        this.game = Game.newRun(this.ui.newHero!, undefined, { tower, book: st.mode === 'story' ? this.meta.storyBook : undefined, remix: st.mode === 'story' && !!this.meta.storyWins && this.meta.storyRemix !== false, mode: rivalPick ? 'classic' : versus ? (vsKind === 'arena' ? 'versus' : 'classic') : st.mode, rival: rivalPick ? { id: rivalPick.champion.id, week: rivalPick.week } : undefined, difficulty: versus && vsKind === 'arena' ? 'normal' : st.difficulty, races, raceRandom: rm === 'rand3' || rm === 'rand4', versus, championFight: !!rivalPick || (!versus && st.mode === 'classic' && this.meta.championFight !== false), blessing: st.blessing && BLESSINGS.some((b) => b.id === st.blessing && (this.meta.ach ?? []).includes(b.ach)) ? st.blessing : undefined });
         // 从营地出发：用营地存档继续
         const campSnap = tower && tower.startFloor > 1 ? this.tm.camps?.[tower.startFloor - 1] : undefined;
         if (tower && campSnap) {
@@ -3288,7 +3291,7 @@ export class App {
   private endRun() {
     const g = this.game!;
     const won = g.s.phase.kind === 'over' && g.s.phase.won;
-    if (won) { this.meta.wins++; if (g.isStory) this.meta.storyWins = (this.meta.storyWins ?? 0) + 1; }
+    if (won) { this.meta.wins++; if (g.isStory) { this.meta.storyWins = (this.meta.storyWins ?? 0) + 1; if (!g.s.story?.length) { const bk = String(g.s.book ?? 1); this.meta.bookWins = { ...this.meta.bookWins, [bk]: (this.meta.bookWins?.[bk] ?? 0) + 1 }; } } }
     if (g.isTower) this.meta.towerBest = Math.max(this.meta.towerBest ?? 0, g.floor);
     this.ui.towerGain = undefined;
     if (g.isTower && g.s.tower) {

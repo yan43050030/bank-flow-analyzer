@@ -85,6 +85,10 @@ export interface Meta {
   /** 关闭灯灵的战前提醒 */
   nudgeOff?: boolean;
   storyWins?: number;
+  /** 故事模式选的第几部 */
+  storyBook?: number;
+  /** 每一部的通关次数 */
+  bookWins?: Record<string, number>;
   /** 爬塔最高层 */
   towerBest?: number;
   /** 高塔远征：星砂、天赋、塔中仓库、熟练度、营地 */

@@ -14,7 +14,7 @@ import { ENCHANT_BASE, ENCHANT_CFG, enchantDesc, enchantName, enchantSlots, ench
 import { championLoadout, championScore, type Champion } from './champion';
 import { BAG_SIZE, ITEM_MAP, GM_ITEMS, itemDef, isGmItem, type GmItemDef, type ItemId } from '../data/items';
 import { BLESSING_MAP } from '../data/blessings';
-import { CHAPTERS, SEGMENTS_PER_CHAPTER, STORY_STEPS, bossImg, isBossSegment, type Chapter } from '../data/story';
+import { CHAPTERS, SEGMENTS_PER_CHAPTER, bookOf, STORY_STEPS, bossImg, isBossSegment, type Chapter } from '../data/story';
 import { Battle } from './battle';
 import { BUILTIN_CHAMPIONS } from '../data/champions';
 import { botArrange, botShop, botStep, type BotSkill } from './bot';
@@ -135,6 +135,8 @@ export interface RunOptions {
   versus?: { kind: VsKind; aiLevel: BotSkill; aiHero?: string; llm?: boolean };
   /** 故事模式：AI 生成的自定义故事 */
   story?: Chapter[];
+  /** 故事模式：第几部（缺省第一部） */
+  book?: number;
   /** AI 挑战：DeepSeek 设计的 7 座擂台 */
   custom?: AiChallenge;
   /** 本周擂主：最后一座奖杯擂台固定对阵这支真实冠军阵容 */
@@ -317,6 +319,8 @@ export interface RunState {
   xpPool?: number;
   /** AI 生成的自定义故事（故事模式） */
   story?: Chapter[];
+  /** 故事模式：第几部（缺省第一部） */
+  book?: number;
   cells: number[]; // 已解锁的格子
   pendingUnlocks: number; // 升级后待玩家选择解锁的格子数
   skillCd: number; // 主角技能剩余冷却（步）
@@ -487,6 +491,7 @@ export class Game {
     g.genOptions();
     if (opts.blessing) BLESSING_MAP[opts.blessing]?.apply(g);
     if (s.mode === 'story' && opts.story?.length) s.story = opts.story;
+    else if (s.mode === 'story' && opts.book && opts.book > 1) s.book = opts.book;
     if (s.mode === 'story' && opts.remix) s.chapterRules = g.chapters.map(() => g.rng.pick(CHAPTER_RULES).id);
     if (s.mode === 'story') s.phase = { kind: 'story', scenes: [g.chapters[0].id + ':intro'], idx: 0, next: 'map' };
     if (opts.custom) {
@@ -546,7 +551,7 @@ export class Game {
 
   /** 故事章节：AI 生成的自定义故事，或内置 5 章 */
   get chapters(): Chapter[] {
-    return this.s.story?.length ? this.s.story : CHAPTERS;
+    return this.s.story?.length ? this.s.story : bookOf(this.s.book).chapters;
   }
 
   get chapter() {
@@ -1654,7 +1659,7 @@ export class Game {
     // 噩梦 / 地狱：擂台优先用玩家上传的真实阵容（同一座擂台、来自同级或更高难度）
     const DR = ['easy', 'normal', 'hard', 'nightmare', 'hell'];
     // 故事模式（v1.10 起）：同一段旅程的擂台也用；首领是剧情角色，不换
-    const sameStage = (g: Ghost) => (this.isStory ? !this.s.story?.length && g.mode === 'story' && g.segment === this.s.segment : (g.mode ?? 'classic') === 'classic' && g.arena === this.s.arenas);
+    const sameStage = (g: Ghost) => (this.isStory ? !this.s.story?.length && !this.s.book && g.mode === 'story' && g.segment === this.s.segment : (g.mode ?? 'classic') === 'classic' && g.arena === this.s.arenas);
     const real = node === 'arena' && DR.indexOf(this.s.difficulty) >= 3 && !this.s.custom
       ? COMMUNITY_GHOSTS.filter((g) => sameStage(g) && HERO_MAP[g.heroId] && g.board.every((b) => PARTNER_MAP[b.defId]) && DR.indexOf(g.difficulty ?? 'hard') >= DR.indexOf(this.s.difficulty) - 1)
       : [];

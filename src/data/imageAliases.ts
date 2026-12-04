@@ -11,15 +11,12 @@ const ALIAS: Record<string, string> = {
   boss_extinguisher: 'shaman', boss_extinguisher_full: 'shaman_full',
   // 章节背景 ← 已有场景
   bg_ch1: 'bg_map', bg_ch2: 'bg_battle', bg_ch3: 'bg_shop', bg_ch4: 'bg_event', bg_ch5: 'bg_title',
-  // v1.18 新伙伴 ← 退役伙伴的插画
-  alpha_wolf: 'trophy_hound', alpha_wolf_full: 'trophy_hound_full',
-  war_ape: 'drummer', war_ape_full: 'drummer_full',
-  ap_magazine: 'crossbow', ap_magazine_full: 'crossbow_full',
-  smith_apprentice: 'hourglass_guard', smith_apprentice_full: 'hourglass_guard_full',
-  gu_witch: 'star_apprentice', gu_witch_full: 'star_apprentice_full',
-  miasma_totem: 'time_moth', miasma_totem_full: 'time_moth_full',
-  venom_bat: 'echo_bat', venom_bat_full: 'echo_bat_full',
-  oak_warden: 'stone_giant', oak_warden_full: 'stone_giant_full',
+  // 故事第二部首领 ← 招牌伙伴（专属图到了自动替换）
+  boss_sun_bear: 'frost_bear', boss_sun_bear_full: 'frost_bear_full',
+  boss_tide_singer: 'jellyfish', boss_tide_singer_full: 'jellyfish_full',
+  boss_corona_dragon: 'sun_phoenix', boss_corona_dragon_full: 'sun_phoenix_full',
+  boss_mirror_smith: 'assembler', boss_mirror_smith_full: 'assembler_full',
+  boss_lamp_elder: 'ancient_tree', boss_lamp_elder_full: 'ancient_tree_full',
   // 道具
   item_potion: 'relic_heart',
 };

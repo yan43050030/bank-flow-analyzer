@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { Battle } from '../src/core/battle';
+import { Game } from '../src/core/run';
+import type { Loadout, Placed, RelicEffect } from '../src/core/types';
+import { PARTNER_MAP } from '../src/data/partners';
+import { RELIC_MAP } from '../src/data/relics';
+import { isTrait } from '../src/data/bossTraits';
+import { BOOKS, CHAPTERS2, bossImg } from '../src/data/story';
+
+const lo = (board: Placed[], effects: RelicEffect[] = [], maxHp = 2000): Loadout => ({ name: 't', icon: 'x', maxHp, board, effects, relicIds: [] });
+const at = (uid: number, defId: string, r: number, c: number): Placed => ({ uid, defId, star: 1, r, c });
+const unit = (b: Battle, uid: number) => b.units[0].find((u) => u.uid === uid)!;
+
+/** 铁匠学徒（攻击 5、冷却 6）打第一下造成的伤害 */
+const firstHit = (fx: RelicEffect[]) => {
+  const b = new Battle(lo([at(1, 'smith_apprentice', 0, 0)], fx), lo([], [], 2000), 1);
+  while (b.t < 6.5 && !b.over) b.step();
+  return 2000 - b.heroes[1].hp;
+};
+
+describe('v1.18 新秘宝', () => {
+  it('砺石 +2、战旗 +5：每下直接伤害固定加', () => {
+    const g = Game.newRun('knight', 1);
+    expect(firstHit([])).toBe(5);
+    expect(firstHit([g.relicEffect('grit_stone')])).toBe(7);
+    expect(firstHit([g.relicEffect('war_banner')])).toBe(10);
+  });
+  it('穿甲箭头：每下 4 点穿过护甲', () => {
+    const g = Game.newRun('knight', 1);
+    expect(g.relicEffect('ap_arrow').pierce).toBe(4);
+    const b = new Battle(lo([at(1, 'smith_apprentice', 0, 0)], [g.relicEffect('ap_arrow')]), lo([], [], 2000), 1);
+    b.heroes[1].shield = 9999;
+    while (b.t < 6.5 && !b.over) b.step();
+    expect(2000 - b.heroes[1].hp).toBe(4);
+  });
+  it('原来的磨刀石还在（按百分比），和砺石不冲突', () => {
+    expect(RELIC_MAP.whetstone.effect.attackPct).toBe(15);
+    expect(RELIC_MAP.grit_stone.effect.attackPlus).toBe(2);
+  });
+});
+
+describe('v1.18 新伙伴', () => {
+  it('战鼓猩猩：野兽每行动 2 次，全体野兽攻击 +1（永久叠加）', () => {
+    const b = new Battle(lo([at(1, 'war_ape', 0, 0), at(2, 'mantis', 0, 2), at(3, 'iron_wolf', 1, 2)]), lo([], [], 99999), 1);
+    while (b.t < 12.5) b.step();
+    const m = unit(b, 2).bonus.attack ?? 0;
+    expect(m).toBeGreaterThanOrEqual(2);
+    expect(unit(b, 1).bonus.attack ?? 0).toBe(m);
+  });
+  it('橡树守卫：护甲伙伴 +6、恢复伙伴 +3', () => {
+    const b = new Battle(lo([at(1, 'oak_warden', 0, 0), at(2, 'guard_mech', 0, 2), at(3, 'thorn_poison', 2, 0)]), lo([]), 1);
+    expect(unit(b, 1).bonus.shield).toBe(6);
+    expect(unit(b, 2).bonus.shield ?? 0).toBe(PARTNER_MAP.guard_mech.actions.some((a) => a.kind === 'shield') ? 6 : 0);
+    expect(unit(b, 3).bonus.regen).toBe(3);
+  });
+  it('毒雾图腾：剧毒伙伴冷却 -12%，自己也有极速', () => {
+    const b = new Battle(lo([at(1, 'miasma_totem', 0, 0), at(2, 'toad', 0, 2)]), lo([]), 1);
+    expect(unit(b, 2).bonus.cdPct).toBe(12);
+    expect(b.poisonIntervalOn(1)).toBeCloseTo(1 / 1.12);
+  });
+});
+
+describe('故事第二部', () => {
+  it('选第二部开局走第二部的章节', () => {
+    const g = Game.newRun('knight', 7, { mode: 'story', book: 2 });
+    expect(g.chapters).toBe(CHAPTERS2);
+    expect(g.chapter.id).toBe('p2c1');
+    expect(Game.newRun('knight', 7, { mode: 'story' }).chapter.id).toBe('ch1');
+    expect(new Game(JSON.parse(JSON.stringify(g.toJSON()))).chapter.id).toBe('p2c1');
+  });
+  it('首领阵容、秘宝、技能都存在；五章五个种族', () => {
+    expect(BOOKS.length).toBe(2);
+    expect(new Set(CHAPTERS2.map((c) => c.race)).size).toBe(5);
+    for (const c of CHAPTERS2) {
+      for (const team of [c.boss.fixed, ...(c.boss.alts ?? [])]) for (const [id] of team) expect(PARTNER_MAP[id], `${c.id} ${id}`).toBeTruthy();
+      for (const r of c.boss.relics) expect(RELIC_MAP[r], r).toBeTruthy();
+      for (const t of c.boss.traits ?? []) expect(isTrait(t), t).toBe(true);
+    }
+  });
+  it('首领有图（专属图到之前借用伙伴插画）', async () => {
+    const { IMAGES } = await import('../src/data/images');
+    const { applyImageAliases } = await import('../src/data/imageAliases');
+    applyImageAliases();
+    for (const c of CHAPTERS2) {
+      expect(IMAGES[bossImg(c.boss)], c.boss.id).toBeTruthy();
+      expect(IMAGES[bossImg(c.boss) + '_full'], c.boss.id).toBeTruthy();
+    }
+  });
+});
