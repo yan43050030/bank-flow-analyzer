@@ -53,7 +53,7 @@ function dailyInfo() {
 import { EVOS, evoChoices, type EvoId } from '../core/evolve';
 import { bindSwipe } from './swipe';
 import { makePuzzle, puzzleLoadout, type Puzzle } from '../core/puzzle';
-import { shapeHTML, affixLinesHTML, avatarHTML, enchantLinesHTML, richText, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, setOwnedRelicLv, RELIC_TIER_NAME, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
+import { artHTML, shapeHTML, affixLinesHTML, avatarHTML, enchantLinesHTML, richText, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, setOwnedRelicLv, RELIC_TIER_NAME, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
 import { mountBattle } from './battleView';
 import { AFFIX_CFG, QUALITY_COLOR, QUALITY_NAME } from '../core/affix';
 import { TRAITS, isTrait } from '../data/bossTraits';
@@ -1355,6 +1355,37 @@ export class App {
     if (box) box.scrollTop = box.scrollHeight;
   }
 
+  /** 秘籍 hope 的惊喜演出：灯火绽放、星星和金币落下、伙伴们一个个亮起来 */
+  private hopeShow(ids: string[]) {
+    document.querySelector('.hope-show')?.remove();
+    const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+    const stars = Array.from({ length: 28 }, () => `<i class="hs-star" style="left:${rnd(0, 100).toFixed(1)}%;top:${rnd(0, 100).toFixed(1)}%;animation-delay:${rnd(0, 2.5).toFixed(2)}s;--s:${rnd(0.5, 1.4).toFixed(2)}">✦</i>`).join('');
+    const coins = Array.from({ length: 24 }, () => `<i class="hs-coin" style="left:${rnd(2, 98).toFixed(1)}%;animation-delay:${rnd(1.2, 3.2).toFixed(2)}s;animation-duration:${rnd(1.6, 2.6).toFixed(2)}s">🪙</i>`).join('');
+    const shown = ids.slice(0, 10);
+    const cards = shown.map((id, i) => `<div class="hs-card" style="--a:${((360 / Math.max(1, shown.length)) * i).toFixed(0)}deg;animation-delay:${(1.6 + i * 0.12).toFixed(2)}s">${artHTML(id)}<b>+20%</b></div>`).join('');
+    const lamp = IMAGES.guide_lamp ? `<img src="${IMAGES.guide_lamp}" alt="">` : '🏮';
+    const el = document.createElement('div');
+    el.className = 'hope-show';
+    el.innerHTML = `<div class="hs-rays"></div>${stars}<div class="hs-lamp">${lamp}</div><div class="hs-ring">${cards}</div>
+      <div class="hs-title">希望之光</div>
+      <div class="hs-gifts"><span style="animation-delay:2.6s">⚔️ 伙伴 +20%</span><span style="animation-delay:2.9s">🪙 金币 +100</span><span style="animation-delay:3.2s">❤️ 生命 +100</span></div>
+      <div class="hs-tip">点一下继续冒险</div>${coins}`;
+    document.body.appendChild(el);
+    this.sfx('trophy');
+    const t1 = setTimeout(() => this.sfx('levelup'), 1500);
+    const t2 = setTimeout(() => this.sfx('coin'), 2200);
+    let done = false;
+    const close = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(t1); clearTimeout(t2); clearTimeout(t3);
+      el.classList.add('out');
+      setTimeout(() => el.remove(), 450);
+    };
+    const t3 = setTimeout(close, 7000);
+    setTimeout(() => el.addEventListener('click', close), 600);
+  }
+
   private async askAdvisor(question: string) {
     const g = this.game!;
     const log = this.advisorLog;
@@ -1362,12 +1393,13 @@ export class App {
     if (log.busy || !q) return;
     // 秘籍：不需要 DeepSeek
     if (/^hope$/i.test(q)) {
+      const ids = [...g.s.board, ...g.s.bench].map((u) => u.defId);
       const results = cheatHope(g);
-      this.sfx('levelup');
       this.save();
       log.items.push({ q, a: '✨ 希望之光！你的伙伴们都变强了，加油通关吧！', results });
       if (g.s.phase.kind !== 'battle') this.render();
-      return this.showAdvisor();
+      this.showAdvisor();
+      return this.hopeShow(ids);
     }
     if (!this.meta.deepseekKey) { this.toast('和灯灵聊天需要先填写 DeepSeek API Key（秘籍不需要）', true); return this.act('deepseek', document.body); }
     log.busy = true;
