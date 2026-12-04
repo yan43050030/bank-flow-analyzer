@@ -408,7 +408,9 @@ export interface RunState {
 /** 怪物清单里的一场：输过的话记住敌人，下次还是它 */
 export interface RosterFight { node: 'wild' | 'elite'; enemy?: Loadout; level?: number; lost?: number }
 
-export const expToNext = (level: number) => level + 2;
+/** 升到下一级要的经验：前几级很快（早期没钱也没格子，先把格子开出来），5 级以后照旧 level + 2 */
+export const EXP_EARLY = [0, 2, 2, 3, 4, 5];
+export const expToNext = (level: number) => EXP_EARLY[level] ?? level + 2;
 
 /** ★1 买价：梯队价 + 体型加价 */
 export const basePrice = (def: PartnerDef) => def.price ?? CONFIG.partnerPrice[def.tier] + CONFIG.sizePrice[def.size];
