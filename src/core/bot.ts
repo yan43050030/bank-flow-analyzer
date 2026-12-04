@@ -40,7 +40,7 @@ function itemScore(g: Game, it: ShopItem, skill: BotSkill, prefer?: BotPrefer): 
   switch (it.type) {
     case 'partner': {
       const d = partnerDef(it.id);
-      let s = 4 + d.tier * 2 + (it.star ?? 1) * 3;
+      let s = 4 + d.tier * 2 + (it.star ?? 1) * 3 + (d.legend ? 12 : 0);
       const copies = g.allUnits().filter((u) => u.defId === it.id && u.star === 1).length;
       if (prefer?.races?.includes(d.race)) s += 4;
       if (prefer?.ids?.includes(d.id)) s += 6;
@@ -140,6 +140,13 @@ export function botShop(g: Game, skill: BotSkill, prefer?: BotPrefer) {
   botArrange(g, skill);
 }
 
+/** 新流程：逛常驻商店 / 特殊商人，买完回地图 */
+function botShopAndLeave(g: Game, skill: BotSkill, prefer?: BotPrefer) {
+  botShop(g, skill, prefer);
+  if (g.s.phase.kind === 'shop') g.leaveShop();
+  botArrange(g, skill);
+}
+
 /** 经典模式里走一步（选路线、打架、拿奖励、逛商店） */
 /** 电脑用升华石：给最强的一对精良 */
 export function botAscend(g: Game) {
@@ -183,6 +190,19 @@ export function botStep(g: Game, skill: BotSkill, prefer?: BotPrefer) {
     const shops = g.s.floorShops ?? 0;
     const pick = shops < Math.floor((n + 1) / 2) && opts.includes('shop') ? 'shop' : n < want ? (n % 2 === 1 && skill >= 1 ? 'elite' : 'wild') : opts.includes('training') ? 'training' : 'arena';
     g.chooseNode(pick, [], BUILTIN_CHAMPIONS);
+  } else if (ph.kind === 'map' && g.newFlow) {
+    // 新流程：每次换货都逛一下商店；特殊商人来了就看看；先用掉去别处的次数，再打清单，最后挑战擂台 / 首领
+    if (!g.s.store) { g.openStore(); return botShopAndLeave(g, skill, prefer); }
+    if (g.s.merchant && skill >= 1 && !g.s.merchant.seen) {
+      g.openMerchant();
+      return botShopAndLeave(g, skill, prefer);
+    }
+    const opts = g.s.options;
+    const side = (['treasure', 'training', 'enchanter', 'event'] as const).find((t) => opts.includes(t));
+    const fight = opts.find((t) => t === 'wild') ?? opts.find((t) => t === 'elite');
+    const goal = opts.find((t) => t === 'arena' || t === 'boss');
+    const pick = side && !(g.s.segment === 0 && g.s.step === 0) && (g.s.extras ?? 0) > 0 ? side : fight ?? goal ?? side ?? opts[0];
+    g.chooseNode(pick, [], BUILTIN_CHAMPIONS);
   } else if (ph.kind === 'map') {
     const pref = skill === 0 ? g.rng.sample(g.s.options, g.s.options.length) : [...g.s.options].sort((a, b) => PREF.indexOf(a) - PREF.indexOf(b));
     const pick = skill >= 1 && g.s.level < 3 && pref.includes('wild') ? 'wild' : pref[0];
@@ -207,7 +227,9 @@ export function botStep(g: Game, skill: BotSkill, prefer?: BotPrefer) {
     g.advance();
   } else if (ph.kind === 'training') {
     const u = [...g.allUnits()].filter((x) => x.star === 1).sort((a, b) => unitPower(b) - unitPower(a))[0];
-    if (u) g.trainUpgrade(u.uid); else g.trainExp();
+    if (u) g.trainUpgrade(u.uid);
+    else if (g.newFlow) return g.leaveTraining(false);
+    else g.trainExp();
     g.advance();
   } else if (ph.kind === 'treasure') {
     if (ph.stone && g.ascendable().length > (g.s.stones ?? 0)) g.takeTreasureStone();

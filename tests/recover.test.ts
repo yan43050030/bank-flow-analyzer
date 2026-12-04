@@ -4,7 +4,7 @@ import './fixtures';
 
 describe('输了以后先发育', () => {
   it('擂台前一步输掉野怪：多给一步发育，不直接进擂台', () => {
-    const g = Game.newRun('keeper', 7, {});
+    const g = Game.newRun('keeper', 7, { oldFlow: true });
     g.s.segment = 1;
     g.s.step = g.steps - 1;
     g.s.phase = { kind: 'reward', node: 'wild', won: false, gold: 0, exp: 0, capture: [], relics: [], trophy: false, confLost: true, levelUps: 0 } as never;

@@ -1,6 +1,6 @@
 import { EVOS, evoChoices, type EvoId } from './evolve';
 import type { EnchantKind, Loadout, PartnerDef, Placed, Race, RelicEffect, Star, Stat, TriggerOn, Unit } from './types';
-import { SHOP_PARTNERS as PARTNERS, PARTNER_MAP, EXTRA_DEFS, registerExtraDef, partnerDef } from '../data/partners';
+import { SHOP_PARTNERS as PARTNERS, PARTNER_MAP, EXTRA_DEFS, registerExtraDef, partnerDef, LEGENDS } from '../data/partners';
 import { COMMUNITY_GHOSTS } from '../data/lineupsCommunity';
 import { HERO_MAP, RELICS, RELIC_MAP } from '../data/relics';
 import { CHAINS, EVENTS, EVENT_MAP } from '../data/events';
@@ -142,6 +142,8 @@ export interface RunOptions {
   tower?: TowerStart;
   /** 故事模式二周目：每章随机章节规则 */
   remix?: boolean;
+  /** 用旧的路线流程（对战模式里的电脑对手） */
+  oldFlow?: boolean;
 }
 
 /** 进塔时带进来的东西（来自存档里的高塔成长） */
@@ -189,6 +191,8 @@ export interface TowerRun {
 
 export interface ShopItem {
   type: 'partner' | 'relic' | 'enchant' | 'mystery' | 'potion' | 'exp' | 'item' | 'stone';
+  /** 特殊商人的稀有货（传说伙伴等） */
+  rare?: boolean;
   /** 可以反复购买（工坊的随机附魔） */
   repeat?: boolean;
   /** 附魔档次 */
@@ -206,9 +210,9 @@ export type Phase =
   | { kind: 'map' }
   | { kind: 'battle'; node: NodeType; enemy: Loadout; enemyLevel: number; seed: number; ghost?: boolean; champion?: boolean }
   | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number; skipped?: boolean; unitUps?: string[]; unitXp?: number; partialPct?: number; stones?: number; gear?: Gear; sand?: number }
-  | { kind: 'shop'; items: ShopItem[]; refreshes: number; variant?: 'enchanter'; enchBought?: number }
+  | { kind: 'shop'; items: ShopItem[]; refreshes: number; variant?: 'enchanter' | 'store' | 'merchant'; enchBought?: number }
   | { kind: 'event'; eventId: string; result?: string; offer?: string[]; deals?: TravelerDeal[] }
-  | { kind: 'training'; done?: boolean }
+  | { kind: 'training'; done?: boolean; /** 新流程：之前选过「稍后再来」 */ held?: boolean }
   | { kind: 'forge'; uses: number; upgraded?: boolean }
   | { kind: 'treasure'; relics: string[]; stone?: boolean }
   | { kind: 'story'; scenes: string[]; idx: number; next: 'map' | 'boss' | 'win' }
@@ -354,7 +358,24 @@ export interface RunState {
   floorElite?: boolean;
   /** 招募令：接下来几次商店只出某个种族 */
   recruit?: { race: Race; left: number };
+  /** v1.16 新流程（经典 / 故事）：每段固定的怪物清单 + 常驻商店 + 特殊商人 */
+  flow?: 2;
+  /** 本段还要打的怪（全部打完才能挑战擂台 / 首领；输了留在清单里，之后再打同一批敌人） */
+  roster?: RosterFight[];
+  /** 本段还能去几次非战斗地点（奇遇 / 宝箱 / 附魔 / 训练） */
+  extras?: number;
+  /** 正在打清单里的第几场 */
+  rosterIdx?: number;
+  /** 常驻商店的货架（每打完一场战斗换一批） */
+  store?: { items: ShopItem[]; refreshes: number };
+  /** 特殊商人（打完一场后有几率出现，下一场战斗结束后离开） */
+  merchant?: { items: ShopItem[]; seen?: boolean };
+  /** 训练场选了「稍后再来」：之后的地图上会一直留着 */
+  trainHeld?: boolean;
 }
+
+/** 怪物清单里的一场：输过的话记住敌人，下次还是它 */
+export interface RosterFight { node: 'wild' | 'elite'; enemy?: Loadout; level?: number; lost?: number }
 
 export const expToNext = (level: number) => level + 2;
 
@@ -438,8 +459,10 @@ export class Game {
       segment: 0, step: 0, board: [], bench: [], relics: [], nextUid: 1, options: [], phase: { kind: 'map' },
       difficulty: opts.difficulty ?? 'normal', races, cells: [...unlockedSet(4)], pendingUnlocks: 0, skillCd: 0,
       stats: { wins: 0, losses: 0, battles: 0, merges: 0 }, mode: opts.mode ?? 'classic', bosses: 0, championFight: opts.championFight ?? true, daily: opts.daily,
+      flow: (opts.mode ?? 'classic') !== 'tower' && (opts.mode ?? 'classic') !== 'versus' && !opts.versus && !opts.oldFlow ? 2 : undefined,
     };
     const g = new Game(s);
+    if (s.flow) g.startSegment();
     // 初始伙伴：3 个能打伤害的 ★1 小型伙伴（优先普通品质）
     const dmg = (p: PartnerDef) => p.cd !== undefined && p.actions.some((a) => a.kind === 'attack' || a.kind === 'poison' || a.kind === 'burn');
     const pool = g.pool;
@@ -473,7 +496,7 @@ export class Game {
       const v = opts.versus;
       const others = Object.keys(HERO_MAP).filter((id) => id !== heroId);
       const aiHero = v.aiHero && HERO_MAP[v.aiHero] ? v.aiHero : g.rng.pick(others);
-      const aiG = Game.newRun(aiHero, g.rng.int(2 ** 31), { mode: v.kind === 'arena' ? 'versus' : 'classic', difficulty: s.difficulty, races, championFight: false });
+      const aiG = Game.newRun(aiHero, g.rng.int(2 ** 31), { mode: v.kind === 'arena' ? 'versus' : 'classic', difficulty: s.difficulty, races, championFight: false, oldFlow: true });
       aiG.s.freeAscend = true;
       const ai = aiG;
       s.championFight = false;
@@ -737,7 +760,92 @@ export class Game {
   }
 
   // ───────── 地图 ─────────
+  // ───────── v1.16 新流程 ─────────
+  /** 新流程：经典 / 故事模式（对战、高塔、旧存档不用） */
+  get newFlow() {
+    return this.s.flow === 2 && !this.isTower && !this.s.vs;
+  }
+
+  /** 每段开始：排好这一段要打的怪和能去几次别的地方 */
+  startSegment() {
+    const seg = this.s.segment;
+    const F = CONFIG.flow;
+    let nodes: RosterFight['node'][];
+    if (this.isStory) nodes = seg % 3 === 1 ? ['wild', 'elite'] : ['wild', 'wild'];
+    else nodes = seg === 0 ? ['wild', 'wild'] : seg % 2 === 1 ? ['wild', 'wild', 'elite'] : ['wild', 'wild'];
+    if (!this.isStory && seg >= F.eliteEveryFrom && seg % 2 === 0) nodes.push('elite');
+    this.s.roster = nodes.map((node) => ({ node }));
+    this.s.extras = this.isStory ? F.storyExtras : F.classicExtras;
+    this.s.rosterIdx = undefined;
+    this.s.store = undefined;
+  }
+
+  /** 新流程的地图选项：清单里的怪 + 一两个别的地方；清单打完出现擂台 / 首领 */
+  private genFlowOptions() {
+    const r = this.s.roster ?? [];
+    const opts: NodeType[] = [];
+    for (const f of r) if (!opts.includes(f.node)) opts.push(f.node);
+    if (!r.length) opts.push(this.goal);
+    if (this.s.trainHeld) opts.push('training');
+    const left = this.s.extras ?? 0;
+    if (left > 0) {
+      const base: Partial<Record<NodeType, number>> = { event: 2, treasure: 1, enchanter: this.s.segment === 0 ? 0 : 0.6, training: this.s.trainHeld ? 0 : 1 };
+      const pool = (Object.keys(base) as NodeType[]).filter((t) => (base[t] ?? 0) > 0);
+      const weight = (t: NodeType) => (base[t] ?? 0) * (this.diff.nodes?.[t as keyof typeof this.diff.nodes] ?? 1);
+      const want = Math.min(2, left);
+      for (let guard = 0; opts.filter((t) => pool.includes(t)).length < want && guard < 30; guard++) {
+        const t = this.rng.weighted(pool, weight);
+        if (!opts.includes(t)) opts.push(t);
+      }
+    }
+    this.s.options = opts;
+  }
+
+  /** 常驻商店：随时进，每打完一场换一批货 */
+  openStore() {
+    if (!this.newFlow || this.s.phase.kind !== 'map') return false;
+    this.s.store ??= { items: this.genShop(), refreshes: 0 };
+    this.s.phase = { kind: 'shop', items: this.s.store.items, refreshes: this.s.store.refreshes, variant: 'store' };
+    return true;
+  }
+
+  /** 特殊商人：有的时候才能进 */
+  openMerchant() {
+    if (!this.newFlow || this.s.phase.kind !== 'map' || !this.s.merchant) return false;
+    this.s.merchant.seen = true;
+    this.s.phase = { kind: 'shop', items: this.s.merchant.items, refreshes: 0, variant: 'merchant' };
+    return true;
+  }
+
+  /** 离开常驻商店 / 特殊商人：回到地图，不算走了一步 */
+  leaveShop() {
+    const ph = this.s.phase;
+    if (ph.kind !== 'shop') return;
+    if (ph.variant === 'store') this.s.store = { items: ph.items, refreshes: ph.refreshes };
+    else if (ph.variant === 'merchant') this.s.merchant = ph.items.some((it) => !it.sold) ? { items: ph.items, seen: true } : undefined;
+    this.s.shopDiscount = undefined;
+    this.s.sellFull = undefined;
+    this.s.phase = { kind: 'map' };
+  }
+
+  /** 训练场：这次不训练（训练场消失），或者稍后再来（留在地图上，不占步数） */
+  leaveTraining(later: boolean) {
+    const ph = this.s.phase;
+    if (ph.kind !== 'training' || ph.done || !this.newFlow) return;
+    if (later) {
+      // 第一次进来时占用了一次地点，留着就退回去（之后再进不再占用）
+      if (!ph.held) this.s.extras = (this.s.extras ?? 0) + 1;
+      this.s.trainHeld = true;
+      this.s.phase = { kind: 'map' };
+      this.s.options = [...this.s.options.filter((t) => t !== 'training'), 'training' as NodeType];
+      return;
+    }
+    ph.done = true;
+    this.advance();
+  }
+
   genOptions() {
+    if (this.newFlow) return this.genFlowOptions();
     if (this.isTower) {
       // 爬塔：每层是一个大厅，想打多少次都行，觉得够强了再挑战塔主
       const rot = this.rng.pick(['forge', 'forge', 'enchanter', 'event'] as NodeType[]);
@@ -803,6 +911,26 @@ export class Game {
 
   chooseNode(t: NodeType, ghosts: Ghost[] = [], champions: Champion[] = []) {
     if (this.s.phase.kind !== 'map' || !this.s.options.includes(t)) return;
+    if (this.newFlow) {
+      if (t === 'wild' || t === 'elite') {
+        const i = (this.s.roster ?? []).findIndex((f) => f.node === t);
+        if (i < 0) return;
+        this.s.rosterIdx = i;
+        const f = this.s.roster![i];
+        if (f.enemy) {
+          // 之前输给过它：还是同一批敌人
+          this.s.phase = { kind: 'battle', node: t, enemy: JSON.parse(JSON.stringify(f.enemy)), enemyLevel: f.level ?? 1, seed: this.rng.int(2 ** 31) };
+          return;
+        }
+      } else if (t !== 'training' && t !== 'arena' && t !== 'boss') this.s.extras = Math.max(0, (this.s.extras ?? 0) - 1);
+      else if (t === 'training' && !this.s.trainHeld) this.s.extras = Math.max(0, (this.s.extras ?? 0) - 1);
+      if (t === 'training') {
+        const held = !!this.s.trainHeld;
+        this.s.trainHeld = undefined;
+        this.s.phase = { kind: 'training', held: held || undefined };
+        return;
+      }
+    }
     // 足迹：记下这一段走过的地点（地图上显示）
     this.s.recover = undefined;
     const trail = (this.s.trail ??= []);
@@ -860,9 +988,49 @@ export class Game {
     }
   }
 
+  /** 新流程：做完一件事回到地图；清单打完、赢了擂台 / 首领才进下一段 */
+  private flowAdvance() {
+    if (this.s.skillCd > 0) this.s.skillCd--;
+    this.s.shopDiscount = undefined;
+    this.s.sellFull = undefined;
+    this.s.freeRefresh = undefined;
+    if (this.checkOver()) return;
+    const ph = this.s.phase;
+    if (ph.kind === 'shop' && (ph.variant === 'store' || ph.variant === 'merchant')) return this.leaveShop();
+    this.s.bossRetry = false;
+    if (ph.kind === 'reward' && (ph.node === 'arena' || ph.node === 'boss')) {
+      if (ph.node === 'boss' && !ph.won) {
+        // 首领没打过：首领留在地图上（每输一次变弱），多给一次去别处发育的机会
+        this.s.extras = (this.s.extras ?? 0) + 1;
+        this.s.phase = { kind: 'map' };
+        this.genOptions();
+        return;
+      }
+      const wasBoss = ph.node === 'boss';
+      const ch = this.chapter;
+      this.s.segment++;
+      this.s.step = 0;
+      this.s.trail = [];
+      this.s.trainHeld = undefined;
+      this.startSegment();
+      if (wasBoss) {
+        const last = this.chapters.indexOf(ch) === this.chapters.length - 1;
+        this.s.confidence = Math.min(this.maxConf, this.s.confidence + 1);
+        this.s.phase = last
+          ? { kind: 'story', scenes: [ch.id + ':outro'], idx: 0, next: 'win' }
+          : { kind: 'story', scenes: [ch.id + ':outro', this.chapter.id + ':intro'], idx: 0, next: 'map' };
+        this.genOptions();
+        return;
+      }
+    } else this.s.step = Math.min(this.steps, this.s.step + 1);
+    this.s.phase = { kind: 'map' };
+    this.genOptions();
+  }
+
   /** 结束当前节点，前进一步 */
   advance() {
     if (this.isTower) return this.towerAdvance();
+    if (this.newFlow) return this.flowAdvance();
     const vs = this.s.vs;
     if (vs) {
       const ph = this.s.phase;
@@ -1676,8 +1844,13 @@ export class Game {
       else { confLost = true; this.s.confidence--; exp = 1; partial = this.partialGold(R.eliteGold + segBonus); gold = partial.gold; }
     } else {
       if (won) { gold = R.wildGold + segBonus; exp = R.wildExp; capture = captureOptions(this.rng, ph.enemy, 3, this.pool); }
-      else { confLost = true; this.s.confidence--; exp = 1; partial = this.partialGold(R.wildGold + segBonus); gold = partial.gold; }
+      else {
+        // 新流程：野怪输了不扣信心（留在清单里，之后再打）
+        if (!this.newFlow) { confLost = true; this.s.confidence--; }
+        exp = 1; partial = this.partialGold(R.wildGold + segBonus); gold = partial.gold;
+      }
     }
+    if (this.newFlow) this.flowAfterBattle(node, won, ph.enemy, ph.enemyLevel);
     if (this.isTower) gold = Math.round(gold * (1 + CONFIG.tower.goldPerFloor * this.s.segment) * (node === 'arena' ? 1 : this.floorAlert.gold) * (this.s.floorElite ? 1.6 : 1));
     gold = Math.round(gold * this.diff.gold * (this.s.custom?.rules.goldMul ?? 1) * this.storyGoldMul * (this.s.goldMul ?? 1));
     // 血之契约：这几场金币翻倍（输了也算一场）
@@ -1727,6 +1900,25 @@ export class Game {
       if (stones) this.gainStones(stones);
     }
     this.s.phase = { kind: 'reward', node, won, gold, exp, capture, relics, trophy, confLost, levelUps, unitUps, unitXp, partialPct: partial?.pct, stones: stones || undefined, gear: gearFound, sand: sand || undefined };
+  }
+
+  /** 新流程：清单记账、商店换货、特殊商人来去 */
+  private flowAfterBattle(node: NodeType, won: boolean, enemy: Loadout, level: number) {
+    const r = this.s.roster ?? [];
+    const i = this.s.rosterIdx;
+    if ((node === 'wild' || node === 'elite') && i !== undefined && r[i]) {
+      if (won) r.splice(i, 1);
+      else {
+        r[i].enemy ??= JSON.parse(JSON.stringify(enemy));
+        r[i].level ??= level;
+        r[i].lost = (r[i].lost ?? 0) + 1;
+      }
+    }
+    this.s.rosterIdx = undefined;
+    this.s.store = undefined;
+    // 特殊商人：下一场战斗打完就走；赢了有几率来一个新的（难度越高越常来）
+    this.s.merchant = undefined;
+    if (won && this.rng.chance(this.diff.merchant ?? 0.15)) this.s.merchant = { items: this.genMerchant() };
   }
 
   gainExp(n: number): number {
@@ -1892,6 +2084,34 @@ export class Game {
       for (const it of items) if (it.type === 'partner') it.price = Math.max(1, Math.round(it.price * grow));
     }
     if (this.isTower) for (const it of items) if (it.type !== 'partner') it.price = Math.round(it.price * this.towerInflation);
+    return items;
+  }
+
+  /** 特殊商人：传说伙伴（只能在这里买）、史诗伙伴、稀有 / 传说秘宝、秘宝精炼、升华石 */
+  genMerchant(): ShopItem[] {
+    const M = CONFIG.merchant;
+    const items: ShopItem[] = [];
+    const races = new Set(this.s.races);
+    const owned = new Set(this.allUnits().map((u) => u.defId));
+    const legends = LEGENDS.filter((d) => (races.has(d.race) || d.race === 'neutral') && !owned.has(d.id));
+    if (legends.length) {
+      // 主角绑定种族的传说更常见
+      const hr = this.hero.race;
+      const d = this.rng.weighted(legends, (x) => (hr && x.race === hr ? 2 : 1));
+      items.push({ type: 'partner', id: d.id, star: 3, price: M.legendPrice + 2 * this.s.segment, rare: true });
+    }
+    const epicPool = this.pool.filter((p) => p.tier >= 2);
+    if (epicPool.length) {
+      const d = this.rng.pick(epicPool);
+      items.push({ type: 'partner', id: d.id, star: 3, price: Math.round(starPrice(d, 3) * M.epicMul) });
+    }
+    const r2 = this.relicChoices(1, 2, 2)[0];
+    if (r2) items.push({ type: 'relic', id: r2, price: Math.round(CONFIG.relicPrice[RELIC_MAP[r2].tier] * M.relicMul) });
+    const r3 = RELICS.filter((r) => r.tier === 3 && r.id !== r2 && (!this.s.relics.includes(r.id) || this.relicLevel(r.id) < 3));
+    if (r3.length) { const r = this.rng.pick(r3); items.push({ type: 'relic', id: r.id, price: Math.round(CONFIG.relicPrice[3] * M.relicMul), rare: true }); }
+    const E = CONFIG.economy;
+    if (this.refinable.length) items.push({ type: 'item', id: 'refine', price: E.refinePrice + E.refineStep * (this.s.refineBought ?? 0) });
+    if (this.needStone) items.push({ type: 'stone', id: 'stone', price: STONE.price });
     return items;
   }
 

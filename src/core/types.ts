@@ -92,6 +92,8 @@ export interface Trigger {
 export interface PartnerDef {
   /** 暂时下架：不出现在商店 / 敌人 / 奖励里（旧存档和冠军阵容里的照常能用） */
   retired?: boolean;
+  /** 传说伙伴：只有特殊商人卖，买来就是最高品质，不能合成 */
+  legend?: boolean;
   id: string;
   name: string;
   icon: string; // 备用 emoji

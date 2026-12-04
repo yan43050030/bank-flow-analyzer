@@ -436,7 +436,7 @@ describe('一局流程', () => {
 
 describe('故事模式', () => {
   it('开场剧情 → 路线 → 首领战（失败可重试）→ 章节结尾 → 下一章；最终首领胜利通关', () => {
-    const g = Game.newRun('keeper', 42, { mode: 'story' });
+    const g = Game.newRun('keeper', 42, { mode: 'story', oldFlow: true });
     expect(g.s.phase.kind).toBe('story');
     g.continueStory();
     expect(g.s.phase.kind).toBe('map');
@@ -489,7 +489,7 @@ describe('故事模式', () => {
   });
 
   it('经典模式每段 4 步后是擂台', () => {
-    const g = Game.newRun('keeper', 7);
+    const g = Game.newRun('keeper', 7, { oldFlow: true });
     expect(g.steps).toBe(4);
     g.s.step = 4; g.genOptions();
     expect(g.s.options).toEqual(['arena']);
@@ -588,14 +588,14 @@ describe('冠军阵容', () => {
   it('经典模式第 7 座奖杯的擂台对阵冠军，赢了记录', async () => {
     const { BUILTIN_CHAMPIONS } = await import('../src/data/champions');
     expect(BUILTIN_CHAMPIONS.length).toBeGreaterThan(0);
-    const g = Game.newRun('keeper', 3, { championFight: true });
+    const g = Game.newRun('keeper', 3, { championFight: true, oldFlow: true });
     g.s.trophies = 6; g.s.step = g.steps; g.genOptions();
     g.chooseNode('arena', [], BUILTIN_CHAMPIONS);
     const ph = g.s.phase;
     expect(ph.kind === 'battle' && ph.champion).toBe(true);
     g.finishBattle(true);
     expect(g.s.championBeaten).toBe(true);
-    const off = Game.newRun('keeper', 3, { championFight: false });
+    const off = Game.newRun('keeper', 3, { championFight: false, oldFlow: true });
     off.s.trophies = 6; off.s.step = off.steps; off.genOptions();
     off.chooseNode('arena', [], BUILTIN_CHAMPIONS);
     expect(off.s.phase.kind === 'battle' && !off.s.phase.champion).toBe(true);

@@ -810,6 +810,16 @@ export class App {
     return this.game!.allUnits().filter((u) => u.defId === defId && u.star === star).length;
   }
 
+  /** 新流程：本段清单进度 */
+  private flowHeadHTML(goalName: string): string {
+    const g = this.game!;
+    const s = g.s;
+    const r = s.roster ?? [];
+    if (!r.length) return `清单打完了！前方就是${goalName}${(s.bossLosses ?? 0) ? `（已被削弱 ${(s.bossLosses ?? 0) * 10}%）` : ''}${s.extras ? ` · 还能先去别处 ${s.extras} 次` : ''}`;
+    const w = r.filter((f) => f.node === 'wild').length, e = r.filter((f) => f.node === 'elite').length;
+    return `本段要打：${w ? `野怪 ×${w}` : ''}${w && e ? '、' : ''}${e ? `精英 ×${e}` : ''}，打完才能挑战${goalName}${s.extras ? ` · 还能去别处 ${s.extras} 次` : ''}`;
+  }
+
   private benchHTML(): string {
     const g = this.game!;
     return `<div class="bench-view">
@@ -830,35 +840,54 @@ export class App {
         const isBoss = g.goal === 'boss';
         const goalName = isBoss ? `首领「${g.chapter.boss.name}」` : g.isTower ? `第 ${g.floor} 层守层者` : '奖杯擂台';
         const head = g.s.custom ? `${esc(g.s.custom.title)} · 第 ${s.segment + 1} 段` : g.isTower ? `爬塔 · 第 ${g.floor} 层 <small>${(this.meta.towerBest ?? 0) ? `最高 ${this.meta.towerBest}` : ''}</small>` : g.isStory ? `第 ${g.chapters.indexOf(g.chapter) + 1} 章 · ${g.chapter.name} <small>${(s.segment % SEGMENTS_PER_CHAPTER) + 1}/${SEGMENTS_PER_CHAPTER}</small>${g.chapterRule ? ` <span class="ch-rule" title="${esc(g.chapterRule.desc)}">${g.chapterRule.icon} ${esc(g.chapterRule.name)}：${esc(g.chapterRule.desc)}</span>` : ''}` : `第 ${s.segment + 1} 段旅程`;
-        const atGoal = s.step >= N && !s.detour;
+        const flow = g.newFlow;
+        const roster = s.roster ?? [];
+        const atGoal = flow ? !roster.length : s.step >= N && !s.detour;
         const trail = (s.trail ?? []).slice(0, s.step);
         // 坐标（百分比）：足迹在底部，从左往右；选项在中间；终点在顶部
-        const opts = atGoal ? [] : s.options;
-        const xs = opts.length === 1 ? [50] : opts.length === 2 ? [28, 72] : [16, 50, 84];
+        const opts = flow ? s.options.filter((t) => t !== g.goal) : atGoal ? [] : s.options;
+        // 4 个以上选项：分两排（上排战斗，下排其他地点）
+        const two = opts.length > 3;
+        const row1 = two ? Math.ceil(opts.length / 2) : opts.length;
+        const spread = (n: number, i: number) => (n === 1 ? 50 : n === 2 ? [28, 72][i] : [16, 50, 84][i] ?? 50);
+        const xs = opts.map((_, i) => (i < row1 ? spread(row1, i) : spread(opts.length - row1, i - row1)));
         const OY = 58;
+        const ys = opts.map((_, i) => (two ? (i < row1 ? OY - 8 : OY + 12) : OY));
         const tx = (i: number) => (trail.length <= 1 ? 50 : 18 + (64 * i) / (trail.length - 1));
         const ty = (i: number) => 90 - Math.sin((i / Math.max(1, trail.length - 1)) * Math.PI) * 3;
         const ox = trail.length ? tx(trail.length - 1) : 50, oy = trail.length ? ty(trail.length - 1) : 92;
-        const futureN = s.detour ? s.detour - 1 : Math.max(0, N - s.step - 1);
+        const futureN = flow ? 0 : s.detour ? s.detour - 1 : Math.max(0, N - s.step - 1);
         const goalY = atGoal ? 40 : 15;
         const paths = [
           // 走过的足迹
           trail.length > 1 ? `<path class="p-done" d="M ${trail.map((_, i) => `${tx(i)} ${ty(i)}`).join(' L ')}"/>` : '',
           // 从脚下分岔到各个选项
-          ...opts.map((_, i) => `<path class="p-next" d="M ${ox} ${oy} C ${ox} ${oy - 14}, ${xs[i]} ${OY + 16}, ${xs[i]} ${OY + 7}"/>`),
+          ...opts.map((_, i) => `<path class="p-next" d="M ${ox} ${oy} C ${ox} ${oy - 14}, ${xs[i]} ${ys[i] + 16}, ${xs[i]} ${ys[i] + 7}"/>`),
           // 选项之后通往终点
           atGoal ? `<path class="p-next" d="M ${ox} ${oy} C ${ox} ${oy - 20}, 50 ${goalY + 24}, 50 ${goalY + 10}"/>` : `<path class="p-far" d="M 50 ${OY - 9} L 50 ${goalY + 8}"/>`,
         ].join('');
         const future = Array.from({ length: futureN }, (_, i) => `<i class="sm-dot" style="top:${OY - 12 - ((OY - 12 - goalY - 8) * (i + 1)) / (futureN + 1)}%"></i>`).join('');
+        // 新流程：清单里的怪（输过的显示「再战」）
+        const flowDesc = (t: NodeType) => {
+          if (!flow) return undefined;
+          if (t === 'wild' || t === 'elite') {
+            const f = roster.find((x) => x.node === t);
+            const n = roster.filter((x) => x.node === t).length;
+            return f?.lost ? `再战！上次输给了它${n > 1 ? ` · 还有 ${n} 场` : ''}` : t === 'wild' ? `必须打完${n > 1 ? ` · 还有 ${n} 场` : ''} · 输了不扣信心` : `必须打完 · 赢了选秘宝${n > 1 ? ` · 还有 ${n} 场` : ''}`;
+          }
+          if (t === 'training') return s.trainHeld ? '留着的训练场，随时可以来' : '免费升星一个伙伴；也可以稍后再来';
+          return undefined;
+        };
         const node = (t: NodeType, x: number, y: number, cls = '') =>
-          `<button class="map-node n-${t}${cls}" data-act="node" data-node="${t}" style="left:${x}%;top:${y}%"><span class="mn-ic">${artOrIcon('node_' + t, UI_ICON[t], 'node-ic')}</span><b>${t === 'arena' && g.championSlot ? (g.championSlot === 'gauntlet' ? '冠军车轮战' : '冠军擂台') : NODE_INFO[t].name}</b><small>${t === 'arena' && g.championSlot ? (g.championSlot === 'gauntlet' ? '连打两支冠军阵容' : g.championSlot === 'weak' ? '一支冠军阵容拦路' : '最终的冠军阵容') : NODE_INFO[t].desc}</small></button>`;
+          `<button class="map-node n-${t}${cls}${flow && (t === 'wild' || t === 'elite') && roster.find((f) => f.node === t)?.lost ? ' rematch' : ''}" data-act="node" data-node="${t}" style="left:${x}%;top:${y}%"><span class="mn-ic">${artOrIcon('node_' + t, UI_ICON[t], 'node-ic')}</span><b>${t === 'arena' && g.championSlot ? (g.championSlot === 'gauntlet' ? '冠军车轮战' : '冠军擂台') : NODE_INFO[t].name}</b><small>${t === 'arena' && g.championSlot ? (g.championSlot === 'gauntlet' ? '连打两支冠军阵容' : g.championSlot === 'weak' ? '一支冠军阵容拦路' : '最终的冠军阵容') : flowDesc(t) ?? NODE_INFO[t].desc}</small></button>`;
         const goalHtml = atGoal
           ? node(g.goal, 50, goalY, ' goal big')
           : `<div class="map-node goal n-${g.goal}" style="left:50%;top:${goalY}%"><span class="mn-ic">${artOrIcon('node_' + g.goal, UI_ICON[g.goal], 'node-ic')}</span><b>${isBoss ? g.chapter.boss.name : g.isTower ? '守层者' : '奖杯擂台'}</b></div>`;
         return `<div class="map scroll-map${IMAGES.map_scroll ? ' has-art' : ''}"${IMAGES.map_scroll ? ` style="--scroll:url('${new URL(IMAGES.map_scroll, location.href).href}')"` : ''}>
           <div class="sm-roll top"></div>
           ${this.scoutStripHTML()}
-          <div class="sm-head"><span>${head}</span><small>${s.detour ? `整顿发育：还有 ${s.detour} 步回到${goalName}面前（首领已被削弱 ${(s.bossLosses ?? 0) * 10}%）` : atGoal ? `前方就是${goalName}，赢下它！` : `还有 ${N - s.step} 步到达${goalName}`}</small></div>
+          <div class="sm-head"><span>${head}</span><small>${flow ? this.flowHeadHTML(goalName) : s.detour ? `整顿发育：还有 ${s.detour} 步回到${goalName}面前（首领已被削弱 ${(s.bossLosses ?? 0) * 10}%）` : atGoal ? `前方就是${goalName}，赢下它！` : `还有 ${N - s.step} 步到达${goalName}`}</small></div>
+          ${flow ? `<div class="sm-shops"><button class="btn sm pri" data-act="open-store">${svgIcon(UI_ICON.shop, 'ui-ic')} 商店</button>${s.merchant ? `<button class="btn sm merchant-btn" data-act="open-merchant">✨ 特殊商人来了！</button>` : ''}</div>` : ''}
           <div class="sm-field">
             <div class="sm-scene"${bgStyle(this.mapBg())}></div>
             <svg class="sm-deco" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -869,7 +898,7 @@ export class App {
             <span class="sm-compass" aria-hidden="true">✦</span>
             <svg class="sm-paths" viewBox="0 0 100 100" preserveAspectRatio="none">${paths}</svg>
             ${goalHtml}${future}
-            ${opts.map((t, i) => node(t, xs[i], OY)).join('')}
+            ${opts.map((t, i) => node(t, xs[i], ys[i], two ? ' compact' : '')).join('')}
             ${trail.map((t, i) => `<span class="sm-step" style="left:${tx(i)}%;top:${ty(i)}%" title="${NODE_INFO[t].name}">${artOrIcon('node_' + t, UI_ICON[t], 'node-ic')}</span>`).join('')}
             ${trail.length ? '' : `<span class="sm-start" style="left:50%;top:92%">出发</span>`}
           </div>
@@ -882,7 +911,8 @@ export class App {
         return this.forgeHTML();
       case 'shop':
         return `<div class="shop${g.isTower ? " tower-shop" : ""}">
-          <div class="st-head"><b>${s.vs?.kind === 'arena' ? `${svgIcon(UI_ICON.duel, 'ui-ic gold')} 第 ${s.vs.round} 回合 · 备战 <span class="vs-timer">${VS_PREP_SECONDS}s</span>` : ph.variant === 'enchanter' ? `${svgIcon(UI_ICON.enchanter, 'ui-ic gold')} 附魔工坊` : `${svgIcon(UI_ICON.shop, 'ui-ic gold')} 旅行商人`}</b><span><button class="btn sm" data-act="refresh">刷新 ${(s.freeRefresh ?? 0) > 0 ? `（免费 ×${s.freeRefresh}）` : g.refreshCost() ? g.refreshCost() + '金' : '（免费）'}</button> <button class="btn sm pri" data-act="leave">${s.vs?.kind === 'arena' ? '开战 ▶' : '离开'}</button></span></div>
+          <div class="st-head"><b>${s.vs?.kind === 'arena' ? `${svgIcon(UI_ICON.duel, 'ui-ic gold')} 第 ${s.vs.round} 回合 · 备战 <span class="vs-timer">${VS_PREP_SECONDS}s</span>` : ph.variant === 'enchanter' ? `${svgIcon(UI_ICON.enchanter, 'ui-ic gold')} 附魔工坊` : ph.variant === 'merchant' ? '✨ 特殊商人' : `${svgIcon(UI_ICON.shop, 'ui-ic gold')} ${ph.variant === 'store' ? '商店' : '旅行商人'}`}</b><span>${ph.variant === 'merchant' ? '' : `<button class="btn sm" data-act="refresh">刷新 ${(s.freeRefresh ?? 0) > 0 ? `（免费 ×${s.freeRefresh}）` : g.refreshCost() ? g.refreshCost() + '金' : '（免费）'}</button> `}<button class="btn sm pri" data-act="leave">${s.vs?.kind === 'arena' ? '开战 ▶' : ph.variant === 'store' || ph.variant === 'merchant' ? '回地图' : '离开'}</button></span></div>
+          ${ph.variant === 'store' ? '<p class="muted small shop-note">商店随时可以来，每打完一场战斗换一批新货。</p>' : ph.variant === 'merchant' ? '<p class="small shop-note merchant-note">偶尔才出现的商人：卖<b>传说伙伴</b>（只有这里能买，不能合成）、史诗伙伴、稀有和传说秘宝。下一场战斗结束后他就走了。</p>' : ''}
           <div class="shop-limits">附魔本次还能 <b>${g.enchantBuysLeft()}</b> 次 · 药剂本局还能买 <b>${g.potionsLeft()}</b> 瓶 <small>（${CONFIG.difficulty[s.difficulty].name}难度）</small></div>
           <div class="mcards">${ph.items.map((it, i) => {
             const p = g.priceOf(it);
@@ -946,7 +976,8 @@ export class App {
         return `<div class="event"><h2>${svgIcon(UI_ICON.training, 'ui-ic gold')} 训练场</h2><p>教官愿意帮你训练一次。</p>
           ${ph.done ? '<p class="ev-result">训练完成。</p><button class="btn pri wide" data-act="leave">继续</button>' : `<div class="ev-opts">
           <button class="btn ev-opt" data-act="train-star"><b>专项训练</b><small>${g.isTower ? '选择一个普通 / 精良伙伴，品质提升一档（多一条词条），最多到史诗' : '选择一个普通品质的伙伴，直接升到精良'}</small></button>
-          <button class="btn ev-opt" data-act="train-exp"><b>体能训练</b><small>获得 5 点经验</small></button></div>`}</div>`;
+          ${g.newFlow ? `<button class="btn ev-opt" data-act="train-later"><b>稍后再来</b><small>训练场会一直留在地图上，有了想升的伙伴再来</small></button>
+          <button class="btn ev-opt" data-act="train-skip"><b>这次不训练</b><small>离开，训练场消失</small></button>` : `<button class="btn ev-opt" data-act="train-exp"><b>体能训练</b><small>获得 5 点经验</small></button>`}</div>`}</div>`;
       case 'treasure': {
         const fresh = ph.relics.length && this.ui.chestFor !== `${s.segment}-${s.step}`;
         if (fresh) {
@@ -2914,6 +2945,21 @@ export class App {
         break;
       case 'train-exp':
         this.track(() => g.trainExp());
+        break;
+      case 'train-later':
+        g.leaveTraining(true);
+        break;
+      case 'train-skip':
+        g.leaveTraining(false);
+        if (g.s.phase.kind === 'over') return this.endRun();
+        break;
+      case 'open-store':
+        this.ui.benchOpen = false;
+        g.openStore();
+        break;
+      case 'open-merchant':
+        this.ui.benchOpen = false;
+        g.openMerchant();
         break;
       case 'drop-enchant':
         g.s.pendingEnchant = undefined;

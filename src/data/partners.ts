@@ -585,7 +585,49 @@ export const PARTNERS: PartnerDef[] = [
   },
 ];
 
-export const PARTNER_MAP: Record<string, PartnerDef> = Object.fromEntries(PARTNERS.map((p) => [p.id, p]));
+/** 传说伙伴：不进商店和敌人池，只有特殊商人卖；买来就是最高品质（数值按 ★3 算），不能合成 */
+export const LEGENDS: PartnerDef[] = [
+  {
+    id: 'storm_roc', name: '天穹神鹏', icon: '🦅', art: 'griffin-symbol', race: 'beast', size: 'm', orient: 'v', tier: 3, legend: true, cd: 6, crit: 35, critDmg: 60, grievous: 30, lifesteal: 15, styles: ['attack'],
+    actions: [{ kind: 'attack', value: 30, hits: 3 }],
+    flavor: '传说它一振翅就是千里，爪下从没有逃脱的猎物。',
+  },
+  {
+    id: 'sun_phoenix', name: '不灭日凰', icon: '☀️', art: 'sun', race: 'dragon', size: 'm', orient: 'h', tier: 3, legend: true, cd: 7, resBurn: 20, styles: ['burn'],
+    actions: [{ kind: 'burn', value: 9 }],
+    triggers: [{ on: 'selfActivate', nth: 2, actions: [{ kind: 'detonate', value: 4 }] }],
+    flavor: '太阳落下的地方，它从灰烬里一次次飞起。',
+  },
+  {
+    id: 'plague_lord', name: '瘟疫之主', icon: '🍄', art: 'mushroom-gills', race: 'plant', size: 'm', orient: 'v', tier: 3, legend: true, cd: 4, crit: 30, resPoison: 20, enemyCdPer10Poison: 3, styles: ['poison'],
+    actions: [{ kind: 'poison', value: 3 }],
+    triggers: [{ on: 'enemyHealed', actions: [{ kind: 'poison', value: 12 }] }],
+    flavor: '整片枯萎森林的孢子都听它号令。',
+  },
+  {
+    id: 'world_turtle', name: '负世玄龟', icon: '🐢', art: 'turtle', race: 'neutral', size: 'm', orient: 'h', tier: 3, legend: true, cd: 9, reflectPer10Shield: 2, resPoison: 15, resBurn: 15, styles: ['regen'],
+    actions: [{ kind: 'shield', value: 60 }, { kind: 'regen', value: 9 }],
+    flavor: '背上驮着一座小小的岛，岛上住着三户人家。',
+  },
+  {
+    id: 'time_weaver', name: '织时者', icon: '⏳', art: 'hourglass', race: 'spirit', size: 'm', orient: 'v', tier: 3, legend: true, cd: 5, styles: ['tempo'],
+    actions: [{ kind: 'haste', value: 1.2, sel: 'row' }, { kind: 'attack', value: 22 }],
+    flavor: '它手里的丝线是时间做的，轻轻一拉，同伴就快了一拍。',
+  },
+  {
+    id: 'frost_queen', name: '冰霜女王', icon: '👑', art: 'crown', race: 'spirit', size: 'm', orient: 'h', tier: 3, legend: true, cd: 6, controlResist: 20, styles: ['tempo'],
+    actions: [{ kind: 'freeze', value: 0.8, sel: 'all' }, { kind: 'slow', value: 1.5, sel: 'random', count: 2 }, { kind: 'attack', value: 18 }],
+    flavor: '她走过的地方，连风都会结冰。',
+  },
+  {
+    id: 'titan_core', name: '泰坦核心', icon: '🤖', art: 'robot-golem', race: 'mech', size: 'm', orient: 'h', tier: 3, legend: true, cd: 8, crit: 20, styles: ['attack', 'regen'],
+    actions: [{ kind: 'attack', value: 40 }, { kind: 'shield', value: 30 }],
+    triggers: [{ on: 'allyDestroyed', fromRace: 'mech', buffs: [{ stat: 'attack', amount: 8, target: 'self' }] }],
+    flavor: '古代机械城的心脏，每倒下一台机械，它就转得更快。',
+  },
+];
+
+export const PARTNER_MAP: Record<string, PartnerDef> = Object.fromEntries([...PARTNERS, ...LEGENDS].map((p) => [p.id, p]));
 export const SHOP_PARTNERS = PARTNERS.filter((p) => !p.token && !p.retired);
 /** 灯灵（DeepSeek）给某一局定制的伙伴：不进商店 / 敌人池，只供拥有它的存档、回放和冠军阵容使用 */
 export const EXTRA_DEFS: Record<string, PartnerDef> = {};
