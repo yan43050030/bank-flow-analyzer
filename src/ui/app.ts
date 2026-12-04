@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { TRAIT_NAME } from '../core/types';
 import { BOOKS, CHAPTERS, CHAPTERS2, SEGMENTS_PER_CHAPTER, bookOf, bossImg, type StoryLine } from '../data/story';
 import type { AiStory } from '../core/aiStory';
@@ -3230,7 +3231,7 @@ export class App {
     const notes = `<ul class="upd-notes">${l.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>`;
     if (info.needApk) {
       this.modal(`<h3>发现新版本 v${l.version}</h3>${notes}<p>这个版本需要重新安装安装包（新增了手机功能），存档不会丢失。</p>
-        <a class="btn pri wide" href="${l.apkUrl}" target="_blank" rel="noopener">去下载新安装包</a>`, '稍后');
+        <a class="btn pri wide" href="${Capacitor.getPlatform() === 'ios' ? RELEASES_URL : l.apkUrl}" target="_blank" rel="noopener">${Capacitor.getPlatform() === 'ios' ? '去发布页下载新 IPA（用 Sideloadly 覆盖安装）' : '去下载新安装包'}</a>`, '稍后');
       return;
     }
     this.modal(`<h3>发现新版本 v${l.version}</h3><p class="muted small">当前 v${APP_VERSION} · ${l.date}</p>${notes}
