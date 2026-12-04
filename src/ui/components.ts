@@ -263,7 +263,7 @@ export function ratingHTML(defId: string, star: Star): string {
 }
 
 /** 紧凑伙伴卡（商店 / 奖励并排显示），点图看详情 */
-export function miniCardHTML(defId: string, star: Star = 1, footer = '', owned = 0, aff?: { qual?: number; affixes?: Affix[] }) {
+export function miniCardHTML(defId: string, star: Star = 1, footer = '', owned = 0, aff?: { qual?: number; affixes?: Affix[] }, plain = false) {
   const def = partnerDef(defId);
   const d = describe(def, star);
   // 爬塔：合成提示放在卡片下方的词条行里，不再盖住图片
@@ -276,8 +276,9 @@ export function miniCardHTML(defId: string, star: Star = 1, footer = '', owned =
   // 爬塔：角标按品质和词条显示实际数值
   const live = aff ? liveStatsOf({ name: '', icon: '', maxHp: 100, effects: [], relicIds: [], board: [{ uid: 1, defId, star, r: 0, c: 0, qual: aff.qual, affixes: aff.affixes }] }).get(1) : undefined;
   return `<div class="mcard t${def.tier} r-${def.race}${def.legend ? ' legend' : ''}${(star < 3 && owned >= 1) || towerMerge ? ' will-merge' : ''}${q !== undefined ? ' qual-' + q : star > 1 ? ' qual-' + (star - 1) : ''}" data-act="detail" data-def="${defId}" data-star="${star}">
-    <button class="mc-art" data-act="detail" data-def="${defId}" data-star="${star}" aria-label="查看${esc(def.name)}详情">${artOrIcon(def.id, def.art, '', def.icon)}${sizeBadgeHTML(def)}${cdGem(def, star, live)}${statChips(def, star, 3, live)}${merge}</button>
+    <button class="mc-art" data-act="detail" data-def="${defId}" data-star="${star}" aria-label="查看${esc(def.name)}详情">${artOrIcon(def.id, def.art, '', def.icon)}${plain ? '' : `${sizeBadgeHTML(def)}${cdGem(def, star, live)}${statChips(def, star, 3, live)}${merge}`}</button>
     <b class="mc-name">${esc(def.name)}${star > 1 ? ` <span class="pc-star">${starsOf(defId, star)}</span>` : ''}</b>
+    ${plain ? `<span class="mc-stats">${cdGem(def, star, live)}${statChips(def, star, 3, live)}${owned > 0 && star < 3 ? `<i class="mc-mtxt">${ready ? `⇧${TIER_NAME[star + 1]}` : `${owned}/${need}`}</i>` : ''}</span>` : ''}
     <span class="mc-tags">${RACE_INFO[def.race].name} · ${sizeLabel(def)}${d.cd !== undefined ? ` · ${d.cd}s` : ''}</span>
     <span class="mc-text">${richText(d.lines.join('；'))}</span>
     ${footer}

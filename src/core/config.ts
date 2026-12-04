@@ -144,7 +144,7 @@ export const DEFAULT_CONFIG = {
   /** 金币消耗：商店常驻的修行（主角经验）和秘宝精炼，伙伴随旅程涨价，故事模式金币收入 */
   economy: { trainBase: 6, trainPerLevel: 1, trainStep: 3, refinePrice: 16, refineStep: 8, priceGrowth: 0.015, priceGrowthMax: 0.25, storyGoldMul: 0.9 },
   /** v1.16 新流程：每段能去几次非战斗地点；经典模式从第几段起偶数段也有精英 */
-  flow: { classicExtras: 2, storyExtras: 1, eliteEveryFrom: 99, classicPower: 1.4, storyPower: 1.2, classicRamp: 5, storyRamp: 8 },
+  flow: { classicExtras: 2, storyExtras: 1, eliteEveryFrom: 99, classicPower: 2.1, storyPower: 1.9, classicRamp: 5, storyRamp: 8 },
   /** 特殊商人：传说伙伴 / 史诗伙伴 / 秘宝的价格倍率 */
   skills: { activePrice: 9, passivePrice: 7, perSeg: 0.6 },
   merchant: { legendPrice: 26, legendPerSeg: 1.5, epicMul: 0.95, relicMul: 1.25, stay: 2 },

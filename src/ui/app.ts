@@ -818,7 +818,7 @@ export class App {
     const r = s.roster ?? [];
     if (!r.length) return `清单打完了！前方就是${goalName}${(s.bossLosses ?? 0) ? `（已被削弱 ${(s.bossLosses ?? 0) * 10}%）` : ''}${s.extras ? ` · 还能先去别处 ${s.extras} 次` : ''}`;
     const w = r.filter((f) => f.node === 'wild').length, e = r.filter((f) => f.node === 'elite').length;
-    return `本段要打：${w ? `野怪 ×${w}` : ''}${w && e ? '、' : ''}${e ? `精英 ×${e}` : ''}<br>打完才能挑战${goalName}${s.extras ? ` · 还能去别处 ${s.extras} 次` : ''}`;
+    return `先打完${w ? ` 野怪×${w}` : ''}${w && e ? '、' : ''}${e ? ` 精英×${e}` : ''}，再挑战${goalName.replace(/^首领/, '')}${s.extras ? ` · 可去别处 ${s.extras} 次` : ''}`;
   }
 
   /** 技能页：我的战斗技能 + 技能商店（新流程的地图上） */
@@ -887,7 +887,7 @@ export class App {
         const row1 = two ? Math.ceil(opts.length / 2) : opts.length;
         const spread = (n: number, i: number) => (n === 1 ? 50 : n === 2 ? [28, 72][i] : [16, 50, 84][i] ?? 50);
         const xs = opts.map((_, i) => (i < row1 ? spread(row1, i) : spread(opts.length - row1, i - row1)));
-        const OY = 58;
+        const OY = flow ? 70 : 58;
         const ys = opts.map((_, i) => (two ? (i < row1 ? OY - 8 : OY + 12) : OY));
         const tx = (i: number) => (trail.length <= 1 ? 50 : 18 + (64 * i) / (trail.length - 1));
         const ty = (i: number) => 90 - Math.sin((i / Math.max(1, trail.length - 1)) * Math.PI) * 3;
@@ -919,11 +919,11 @@ export class App {
         const goalHtml = atGoal
           ? node(g.goal, 50, goalY, ' goal big')
           : `<div class="map-node goal n-${g.goal}" style="left:50%;top:${goalY}%"><span class="mn-ic">${artOrIcon('node_' + g.goal, UI_ICON[g.goal], 'node-ic')}</span><b>${isBoss ? g.chapter.boss.name : g.isTower ? '守层者' : '奖杯擂台'}</b></div>`;
-        return `<div class="map scroll-map${IMAGES.map_scroll ? ' has-art' : ''}"${IMAGES.map_scroll ? ` style="--scroll:url('${new URL(IMAGES.map_scroll, location.href).href}')"` : ''}>
+        return `<div class="map scroll-map${flow ? ' flow' : ''}${IMAGES.map_scroll ? ' has-art' : ''}"${IMAGES.map_scroll ? ` style="--scroll:url('${new URL(IMAGES.map_scroll, location.href).href}')"` : ''}>
           <div class="sm-roll top"></div>
           ${this.scoutStripHTML()}
           <div class="sm-head"><span>${head}</span><small>${flow ? this.flowHeadHTML(goalName) : s.detour ? `整顿发育：还有 ${s.detour} 步回到${goalName}面前（首领已被削弱 ${(s.bossLosses ?? 0) * 10}%）` : atGoal ? `前方就是${goalName}，赢下它！` : `还有 ${N - s.step} 步到达${goalName}`}</small></div>
-          ${flow ? `<div class="sm-shops"><button class="btn sm pri" data-act="open-store">${svgIcon(UI_ICON.shop, 'ui-ic')} 商店</button><button class="btn sm skillshop-btn" data-act="open-skills">📜 技能</button>${s.merchant ? `<button class="btn sm merchant-btn" data-act="open-merchant">✨ 特殊商人（还停留 ${s.merchant.left ?? 1} 场）</button>` : ''}</div>` : ''}
+
           <div class="sm-field">
             <div class="sm-scene"${bgStyle(this.mapBg())}></div>
             <svg class="sm-deco" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -934,9 +934,12 @@ export class App {
             <span class="sm-compass" aria-hidden="true">✦</span>
             <svg class="sm-paths" viewBox="0 0 100 100" preserveAspectRatio="none">${paths}</svg>
             ${goalHtml}${future}
+            ${flow ? `<button class="map-poi poi-store" data-act="open-store"><span class="poi-ic">${artOrIcon('node_shop', UI_ICON.shop, 'node-ic')}</span><b>商店</b><small>随时可逛</small></button>
+            <button class="map-poi poi-skill" data-act="open-skills"><span class="poi-ic"><span class="poi-emoji">📜</span></span><b>技能</b><small>${(s.learnA?.length ?? 0) + (s.learnP?.length ?? 0) ? `已学 ${(s.learnA?.length ?? 0) + (s.learnP?.length ?? 0)}` : '学技能'}</small></button>
+            ${s.merchant ? `<button class="map-poi poi-merchant" data-act="open-merchant"><span class="poi-ic"><span class="poi-emoji">✨</span></span><b>特殊商人</b><small>还停留 ${s.merchant.left ?? 1} 场</small></button>` : ''}` : ''}
             ${opts.map((t, i) => node(t, xs[i], ys[i], two ? ' compact' : '')).join('')}
             ${trail.map((t, i) => `<span class="sm-step" style="left:${tx(i)}%;top:${ty(i)}%" title="${NODE_INFO[t].name}">${artOrIcon('node_' + t, UI_ICON[t], 'node-ic')}</span>`).join('')}
-            ${trail.length ? '' : `<span class="sm-start" style="left:50%;top:92%">出发</span>`}
+            ${trail.length || flow ? '' : `<span class="sm-start" style="left:50%;top:92%">出发</span>`}
           </div>
           <div class="sm-roll bottom"></div>
         </div>`;
@@ -945,25 +948,30 @@ export class App {
         return this.vsResultHTML();
       case 'forge':
         return this.forgeHTML();
-      case 'shop':
+      case 'shop': {
+        // 商店卡片：图片不盖按钮，价格写成小字；拖到下方（阵上 / 主角区）购买，点开详情也能买
+        const plainShop = !g.isTower && !s.vs;
         return `<div class="shop${g.isTower ? " tower-shop" : ""}">
           <div class="st-head"><b>${s.vs?.kind === 'arena' ? `${svgIcon(UI_ICON.duel, 'ui-ic gold')} 第 ${s.vs.round} 回合 · 备战 <span class="vs-timer">${VS_PREP_SECONDS}s</span>` : ph.variant === 'enchanter' ? `${svgIcon(UI_ICON.enchanter, 'ui-ic gold')} 附魔工坊` : ph.variant === 'merchant' ? '✨ 特殊商人' : `${svgIcon(UI_ICON.shop, 'ui-ic gold')} ${ph.variant === 'store' ? '商店' : '旅行商人'}`}</b><span>${ph.variant === 'merchant' ? '' : `<button class="btn sm" data-act="refresh">刷新 ${(s.freeRefresh ?? 0) > 0 ? `（免费 ×${s.freeRefresh}）` : g.refreshCost() ? g.refreshCost() + '金' : '（免费）'}</button> `}<button class="btn sm pri" data-act="leave">${s.vs?.kind === 'arena' ? '开战 ▶' : ph.variant === 'store' || ph.variant === 'merchant' ? '回地图' : '离开'}</button></span></div>
-          ${ph.variant === 'store' ? '<p class="muted small shop-note">商店随时可以来，每打完一场战斗换一批新货。</p>' : ph.variant === 'merchant' ? '<p class="small shop-note merchant-note">偶尔才出现的商人：卖<b>传说伙伴</b>（只有这里能买，不能合成）、史诗伙伴、稀有和传说秘宝。他只停留 ${s.merchant?.left ?? 1} 场战斗，想要的话先攒钱。</p>' : ''}
-          <div class="shop-limits">附魔本次还能 <b>${g.enchantBuysLeft()}</b> 次 · 药剂本局还能买 <b>${g.potionsLeft()}</b> 瓶 <small>（${CONFIG.difficulty[s.difficulty].name}难度）</small></div>
-          <div class="mcards">${ph.items.map((it, i) => {
+          <div class="shop-limits">${ph.variant === 'store' ? '随时可来 · 每场换货 · ' : ph.variant === 'merchant' ? `<b class="merchant-note">传说伙伴只在这里卖 · 还停留 ${s.merchant?.left ?? 1} 场</b> · ` : ''}附魔还能 <b>${g.enchantBuysLeft()}</b> 次 · 药剂还能 <b>${g.potionsLeft()}</b> 瓶${plainShop ? ' · <span class="drag-hint">拖到下方购买</span>' : ''}</div>
+          <div class="mcards${plainShop ? ' plain' : ''}">${ph.items.map((it, i) => {
             const p = g.priceOf(it);
             const capped = ((it.type === 'enchant' || it.type === 'mystery') && g.enchantBuysLeft() <= 0) || (it.type === 'potion' && g.potionsLeft() <= 0);
-            const buy = it.sold ? '<div class="sold">已售出</div>' : capped ? '<div class="sold">已达限购</div>' : `<button class="btn sm pri buy" data-act="buy" data-i="${i}" ${s.gold < p ? 'disabled' : ''}>${p !== it.price ? `<s>${it.price}</s> ` : ''}${p} 金</button>`;
-            if (it.type === 'partner') { const html = miniCardHTML(it.id, it.star ?? 1, buy, g.isTower ? this.ownedTwin(it.id, it.qual ?? 0, it.star ?? 1) : (it.star ?? 1) < 3 ? this.owned1(it.id, it.star ?? 1) : 0, g.isTower ? { qual: it.qual, affixes: it.affixes } : undefined); return g.isTower ? html.replace(/data-act="detail"/g, `data-act="shop-detail" data-i="${i}"`) : html; }
-            if (it.type === 'relic') return miniRelicHTML(it.id, buy.replace('金</button>', `金${g.s.relics.includes(it.id) ? ' · 升级' : ''}</button>`));
-            if (it.type === 'enchant') { const k = it.id as keyof typeof ENCHANTS; return miniItemHTML(UI_ICON.enchant, enchantName(k, it.lv), `${enchantDesc(k, it.lv)}。买下后点一个伙伴施加；每个伙伴的附魔槽数按品质（普通 1 个、精良 2 个、史诗 3 个；爬塔按品质：普通 / 精良 1 个、史诗 2 个、传说 3 个），施加时在区间内随机（10% 几率完美、10% 几率最低）；同种附魔可以叠加，合成时附魔都会保留。`, buy, 'enchant_' + it.id, `ench-card elv-${it.lv ?? 3}`, ENCHANT_BASE[k].color); }
-            if (it.type === 'item') { const d = ITEM_MAP[it.id as ItemId]; return miniItemHTML(UI_ICON[('item_' + d.id) as keyof typeof UI_ICON], d.name, `${d.desc}。买下后放进背包，需要时使用（背包最多 ${BAG_SIZE} 个）。`, buy, 'item_' + d.id, 'bag-card'); }
-            if (it.type === 'mystery') return miniItemHTML(UI_ICON.mystery, '附魔', `随机效果（剧毒 / 烈焰 / 生命 / 坚盾 / 疾风 / 迟缓 / 寒霜）、随机品质。买下后揭晓，点一个伙伴施加，覆盖它原来的附魔。${it.repeat ? `不满意可以再买一次重新随机（每次 +2 金，本次还能 ${g.enchantBuysLeft()} 次，次数按难度：简单 4 / 普通 3 / 困难 2 / 噩梦 1）。` : ''}`, buy, 'item_mystery', 'ench-card mystery', '#d6a6ff');
-            if (it.type === 'stone') return miniItemHTML(UI_ICON.stone, '升华石', `两个同名精良伙伴 + 1 块升华石 = 史诗。你有 ${s.stones ?? 0} 块。`, buy, '', 'stone-card');
-            if (it.type === 'potion') return miniItemHTML(UI_ICON.potion, '生命药剂', `最大生命永久 +${CONFIG.potionHp}（已喝 ${s.potions ?? 0} 瓶，每瓶涨价 ${CONFIG.potionStep} 金）`, buy, 'item_potion');
-            if (it.id === 'exp_service') return miniItemHTML(UI_ICON.book, '修行', `主角获得 ${CONFIG.expItemAmount} 点经验（升级解锁格子、加生命）。可以反复买，每次 +${CONFIG.economy.trainStep} 金。`, buy, 'item_exp');
-            return miniItemHTML(UI_ICON.book, '修行手册', `获得 ${CONFIG.expItemAmount} 点经验`, buy, 'item_exp');
+            const buy = plainShop
+              ? (it.sold ? '<span class="mc-price sold">已售</span>' : capped ? '<span class="mc-price sold">限购</span>' : `<span class="mc-price${s.gold < p ? ' poor' : ''}">${p !== it.price ? `<s>${it.price}</s>` : ''}${p}金</span>`)
+              : it.sold ? '<div class="sold">已售出</div>' : capped ? '<div class="sold">已达限购</div>' : `<button class="btn sm pri buy" data-act="buy" data-i="${i}" ${s.gold < p ? 'disabled' : ''}>${p !== it.price ? `<s>${it.price}</s> ` : ''}${p} 金</button>`;
+            const tag = (h: string) => (plainShop && !it.sold && !capped ? h.replace('<div class="mcard ', `<div data-shop="${i}" class="mcard `) : h);
+            if (it.type === 'partner') { const html = miniCardHTML(it.id, it.star ?? 1, buy, g.isTower ? this.ownedTwin(it.id, it.qual ?? 0, it.star ?? 1) : (it.star ?? 1) < 3 ? this.owned1(it.id, it.star ?? 1) : 0, g.isTower ? { qual: it.qual, affixes: it.affixes } : undefined, plainShop); return tag(g.isTower ? html.replace(/data-act="detail"/g, `data-act="shop-detail" data-i="${i}"`) : html); }
+            if (it.type === 'relic') return tag(miniRelicHTML(it.id, buy.replace('金</button>', `金${g.s.relics.includes(it.id) ? ' · 升级' : ''}</button>`)));
+            if (it.type === 'enchant') { const k = it.id as keyof typeof ENCHANTS; return tag(miniItemHTML(UI_ICON.enchant, enchantName(k, it.lv), `${enchantDesc(k, it.lv)}。买下后点一个伙伴施加；每个伙伴的附魔槽数按品质（普通 1 个、精良 2 个、史诗 3 个；爬塔按品质：普通 / 精良 1 个、史诗 2 个、传说 3 个），施加时在区间内随机（10% 几率完美、10% 几率最低）；同种附魔可以叠加，合成时附魔都会保留。`, buy, 'enchant_' + it.id, `ench-card elv-${it.lv ?? 3}`, ENCHANT_BASE[k].color)); }
+            if (it.type === 'item') { const d = ITEM_MAP[it.id as ItemId]; return tag(miniItemHTML(UI_ICON[('item_' + d.id) as keyof typeof UI_ICON], d.name, `${d.desc}。买下后放进背包，需要时使用（背包最多 ${BAG_SIZE} 个）。`, buy, 'item_' + d.id, 'bag-card')); }
+            if (it.type === 'mystery') return tag(miniItemHTML(UI_ICON.mystery, '附魔', `随机效果（剧毒 / 烈焰 / 生命 / 坚盾 / 疾风 / 迟缓 / 寒霜）、随机品质。买下后揭晓，点一个伙伴施加，覆盖它原来的附魔。${it.repeat ? `不满意可以再买一次重新随机（每次 +2 金，本次还能 ${g.enchantBuysLeft()} 次，次数按难度：简单 4 / 普通 3 / 困难 2 / 噩梦 1）。` : ''}`, buy, 'item_mystery', 'ench-card mystery', '#d6a6ff'));
+            if (it.type === 'stone') return tag(miniItemHTML(UI_ICON.stone, '升华石', `两个同名精良伙伴 + 1 块升华石 = 史诗。你有 ${s.stones ?? 0} 块。`, buy, '', 'stone-card'));
+            if (it.type === 'potion') return tag(miniItemHTML(UI_ICON.potion, '生命药剂', `最大生命永久 +${CONFIG.potionHp}（已喝 ${s.potions ?? 0} 瓶，每瓶涨价 ${CONFIG.potionStep} 金）`, buy, 'item_potion'));
+            if (it.id === 'exp_service') return tag(miniItemHTML(UI_ICON.book, '修行', `主角获得 ${CONFIG.expItemAmount} 点经验（升级解锁格子、加生命）。可以反复买，每次 +${CONFIG.economy.trainStep} 金。`, buy, 'item_exp'));
+            return tag(miniItemHTML(UI_ICON.book, '修行手册', `获得 ${CONFIG.expItemAmount} 点经验`, buy, 'item_exp'));
           }).join('')}</div></div>`;
+      }
       case 'reward': {
         const lines = [
           ph.trophy ? '<li class="good">🏆 获得一座奖杯！</li>' : '',
@@ -1721,13 +1729,20 @@ export class App {
 
   // ───────── 拖动 ─────────
   /** 奖励页：拖动俘获的伙伴卡 */
-  private capDrag: { id: string; startX: number; startY: number; pointerId: number; started: boolean; ghost?: HTMLElement } | null = null;
+  private capDrag: { id: string; startX: number; startY: number; pointerId: number; started: boolean; ghost?: HTMLElement; /** 商店：拖动购买第几件 */ shop?: number } | null = null;
 
   private onPointerDown(e: PointerEvent) {
     if (!this.game || this.game.s.phase.kind === 'battle' || this.game.s.phase.kind === 'over') return;
     const card = (e.target as HTMLElement).closest('.game .mcard[data-cap]') as HTMLElement | null;
     if (card && e.button <= 0 && !(e.target as HTMLElement).closest('button.btn')) {
       this.capDrag = { id: card.dataset.cap!, startX: e.clientX, startY: e.clientY, pointerId: e.pointerId, started: false };
+      return;
+    }
+    const sc = (e.target as HTMLElement).closest('.game .shop .mcard[data-shop]') as HTMLElement | null;
+    if (sc && e.button <= 0) {
+      const ph = this.game.s.phase;
+      const it = ph.kind === 'shop' ? ph.items[Number(sc.dataset.shop)] : undefined;
+      if (it) this.capDrag = { id: it.id, startX: e.clientX, startY: e.clientY, pointerId: e.pointerId, started: false, shop: Number(sc.dataset.shop) };
       return;
     }
     this.hideQuickTip();
@@ -1792,7 +1807,7 @@ export class App {
       if (!cd.started) {
         if (Math.hypot(e.clientX - cd.startX, e.clientY - cd.startY) < 10) return;
         cd.started = true;
-        const art = this.root.querySelector(`.mcard[data-cap="${cd.id}"] .mc-art`) as HTMLElement | null;
+        const art = this.root.querySelector(cd.shop !== undefined ? `.mcard[data-shop="${cd.shop}"] .mc-art` : `.mcard[data-cap="${cd.id}"] .mc-art`) as HTMLElement | null;
         const ghost = document.createElement('div');
         ghost.className = 'drag-ghost cap-ghost';
         ghost.innerHTML = art ? art.innerHTML : '';
@@ -1805,7 +1820,13 @@ export class App {
       cd.ghost!.style.transform = `translate(${e.clientX - 36}px, ${e.clientY - 36}px)`;
       this.root.querySelectorAll('.drop-ok,.drop-bad,.drop-hot').forEach((n) => n.classList.remove('drop-ok', 'drop-bad', 'drop-hot'));
       const t = this.dropTarget(e.clientX, e.clientY);
-      if (t?.kind === 'sell') this.root.querySelector('.sell-zone')?.classList.add('drop-hot');
+      if (cd.shop !== undefined) {
+        const over = this.shopDropOk(e.clientX, e.clientY);
+        this.root.querySelector('.game')?.classList.toggle('buy-hot', over);
+        if (!over || t?.kind !== 'cell' || t.where !== 'board') return;
+        const it = (this.game!.s.phase as { items: { type: string }[] }).items[cd.shop];
+        if (it?.type !== 'partner') return;
+      } else if (t?.kind === 'sell') this.root.querySelector('.sell-zone')?.classList.add('drop-hot');
       else if (t?.kind === 'bench') this.root.querySelector('.bench-btn:not(.bag-btn)')?.classList.add('drop-hot');
       else if (t?.kind === 'cell' && t.where === 'board') {
         const g = this.game!;
@@ -1839,6 +1860,12 @@ export class App {
     const gk = uiK(), gg = 4 * gk;
     d.ghost!.style.transform = `translate(${e.clientX - d.cellW / 2 - d.grabC * (d.cellW + gg)}px, ${e.clientY - d.cellH / 2 - d.grabR * (d.cellH + gg)}px) scale(${gk})`;
     this.highlightDrop(e.clientX, e.clientY);
+  }
+
+  /** 商店拖动购买：松手在商店面板外面（阵上 / 仓库 / 主角区）就算买 */
+  private shopDropOk(x: number, y: number) {
+    const el = document.elementFromPoint(x, y) as HTMLElement | null;
+    return !!el && !!el.closest('.game') && !el.closest('.shop');
   }
 
   private dropTarget(x: number, y: number): { kind: 'cell'; r: number; c: number; where: 'board' | 'bench' } | { kind: 'bench' } | { kind: 'sell' } | null {
@@ -1888,6 +1915,17 @@ export class App {
       this.root.querySelector('.game')?.classList.remove('dragging');
       const g = this.game!;
       const t = this.dropTarget(e.clientX, e.clientY);
+      this.root.querySelector('.game')?.classList.remove('buy-hot');
+      if (cd.shop !== undefined) {
+        if (!this.shopDropOk(e.clientX, e.clientY)) return;
+        const before = g.s.nextUid;
+        const fake = document.createElement('i');
+        fake.dataset.i = String(cd.shop);
+        this.act('buy', fake);
+        const u = g.allUnits().find((x) => x.uid === before);
+        if (u && t?.kind === 'cell' && g.unlockedOf(t.where).has(cellKey(t.r, t.c))) { g.moveUnit(u.uid, t.r, t.c, t.where); this.save(); this.render(); }
+        return;
+      }
       if (t?.kind === 'sell') {
         const gold = g.sellCapture(cd.id);
         if (gold) { this.sfx('coin'); this.toast(`卖掉了，+${gold} 金`); }
@@ -1959,6 +1997,18 @@ export class App {
     if (actEl) {
       this.sfx('click');
       this.act(actEl.dataset.act!, actEl);
+      // 商店卡片：详情弹窗里加「购买」按钮（卡片上没有按钮）
+      const sc = actEl.closest('.shop .mcard[data-shop]') as HTMLElement | null;
+      const mc = sc && this.root.querySelector('.modal .modal-card');
+      if (sc && mc && this.game?.s.phase.kind === 'shop') {
+        const i = Number(sc.dataset.shop);
+        const it = this.game.s.phase.items[i];
+        const p = this.game.priceOf(it);
+        const html = `<button class="btn pri wide big shop-buy-modal" data-act="buy-close" data-i="${i}"${this.game.s.gold < p ? ' disabled' : ''}>购买 · ${p} 金</button>`;
+        const close = mc.querySelector(':scope > [data-act="close-modal"]');
+        if (close) close.insertAdjacentHTML('beforebegin', html);
+        else mc.insertAdjacentHTML('beforeend', html);
+      }
       return;
     }
     if (target.classList.contains('modal')) this.closeModal();
@@ -2953,6 +3003,9 @@ export class App {
         }
         break;
       }
+      case 'buy-close':
+        this.closeModal();
+        return this.act('buy', el);
       case 'refresh':
         if (!g.refreshShop()) this.toast('金币不足', true);
         break;

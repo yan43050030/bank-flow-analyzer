@@ -2652,3 +2652,85 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .skc-main small { margin-left: 6px; color: #b8a888; font-size: 11px; }
 .skc-main p { margin: 2px 0 0; font-size: 12px; color: #e8dcc4; }
 .skc-sold { font-size: 12px; color: #9ad89a; }
+
+/* ───────── v1.17 商店：图片不盖按钮，价格 / 数值写成小字，拖到下方购买 ───────── */
+.stage .shop .shop-limits { font-size: 11px; line-height: 1.35; padding: 2px 6px; margin: 2px 0 4px; }
+.stage .shop .shop-limits .merchant-note { color: #ffd88a; font-weight: 600; }
+.stage .shop .shop-limits .drag-hint { color: #9ad8ff; }
+.stage .shop .mcards.plain { grid-template-rows: none; grid-auto-rows: minmax(0, 1fr); }
+.stage .shop .mcards.plain .mcard { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr) auto 17px; touch-action: none; cursor: grab; }
+.stage .shop .mcards.plain .mc-name { padding: 3px 2px 1px 6px; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stage .shop .mcards.plain .mc-price { grid-column: 2; grid-row: 2; align-self: center; margin-right: 6px; font-size: 12px; font-weight: 700; color: #ffd36a; white-space: nowrap; }
+.stage .shop .mcards.plain .mc-price s { color: #a09070; font-weight: 400; margin-right: 2px; font-size: 10px; }
+.stage .shop .mcards.plain .mc-price.poor { color: #d08070; }
+.stage .shop .mcards.plain .mc-price.sold { color: #9a9080; font-weight: 400; }
+.stage .shop .mcards.plain .mc-stats { grid-column: 1 / -1; grid-row: 3; display: flex; align-items: center; gap: 3px; padding: 0 5px 2px; overflow: hidden; white-space: nowrap; font-size: 10px; }
+.stage .shop .mcards.plain .mc-stats .t-gem { position: static; transform: none; width: auto; height: 15px; min-width: 15px; padding: 0 3px; font-size: 9.5px; line-height: 15px; border-radius: 8px; }
+.stage .shop .mcards.plain .mc-stats .chip-st { position: static; transform: none; height: 15px; padding: 0 3px; font-size: 9.5px; line-height: 15px; }
+.stage .shop .mcards.plain .mc-stats .chip-st .cs-ic { width: 10px; height: 10px; }
+.stage .shop .mcards.plain .mc-stats .mc-mtxt { font-style: normal; color: #ffd36a; font-weight: 700; margin-left: auto; }
+.stage .shop .mcards.plain .mcard:not(:has(.mc-stats)) .mc-tags { display: block; grid-column: 1 / -1; grid-row: 3; font-size: 10px; color: #b8a888; padding: 0 6px; white-space: nowrap; overflow: hidden; }
+.stage .shop .mcards.plain .mcard.will-merge .mc-name { color: #ffe07a; }
+.game.buy-hot #myboard, .game.buy-hot .hud { outline: 2px dashed #ffd36a; outline-offset: -2px; }
+.shop-buy-modal { margin-top: 10px; }
+
+/* v1.17 地图地标：商店 / 技能 / 特殊商人（不占步数，随时可去） */
+.map-poi { position: absolute; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 0; background: none; border: 0; padding: 0; color: #4a2a0c; width: 22%; }
+.map-poi .poi-ic { width: 54px; height: 54px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center;
+  border: 3px solid #b8862e; background: radial-gradient(circle at 40% 35%, #fff3d0, #e0b870 70%, #a87830); box-shadow: 0 0 0 2px #fff0c8, 0 3px 8px rgba(60, 30, 5, .45); }
+.map-poi .poi-ic img, .map-poi .poi-ic .node-ic { width: 100%; height: 100%; object-fit: cover; }
+.map-poi .poi-emoji { font-size: 28px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
+.map-poi b { margin-top: 2px; font-size: 13px; font-family: var(--title-font); background: rgba(244, 226, 184, .9); padding: 0 8px; border-radius: 10px; white-space: nowrap; }
+.map-poi small { font-size: 10px; color: #7a4a18; white-space: nowrap; }
+.map-poi:active .poi-ic { transform: scale(.94); }
+.poi-store { left: 2%; top: 4%; }
+.poi-skill { right: 2%; top: 4%; }
+.poi-skill .poi-ic { border-color: #7a5ab0; background: radial-gradient(circle at 40% 35%, #f4ecff, #b8a0e0 70%, #6a4a9a); }
+.poi-merchant { left: 2%; top: 38%; }
+.poi-merchant .poi-ic { border-color: #e08a1e; background: radial-gradient(circle at 40% 35%, #fff8d0, #ffc84a 60%, #d0701a); animation: merchant-pulse 1.4s ease-in-out infinite alternate; }
+@container app (max-height: 760px) { .map-poi .poi-ic { width: 46px; height: 46px; } .map-poi small { display: none; } }
+/* 终点（擂台 / 首领）：顶部居中的大徽章，和地标、选项不重叠 */
+.scroll-map .map-node.goal:not(.big) { flex-direction: column; gap: 0; padding: 0; background: none; box-shadow: none; }
+.scroll-map .map-node.goal:not(.big) .mn-ic { width: 62px; height: 62px; }
+.scroll-map .map-node.goal:not(.big) b { background: rgba(244, 226, 184, .92); padding: 0 10px; border-radius: 10px; font-size: 14px; }
+.scroll-map .map-node.goal:not(.big)::before { content: '终点'; order: 3; align-self: center; margin: 0; font-size: 10px; }
+@container app (max-height: 760px) { .scroll-map .map-node.goal:not(.big) .mn-ic { width: 54px; height: 54px; } }
+/* 商店卡：数值行改成卡片下方的小字（不压在图片上） */
+.stage .shop .mcards.plain .mc-stats .t-stats { position: static; display: inline-flex; flex-direction: row; gap: 3px; transform: none; }
+.stage .shop .mcards.plain .mc-stats .t-gem { position: static; display: inline-grid; place-items: center; }
+.stage .shop .mcards.plain .mcard { grid-template-rows: minmax(0, 1fr) 20px 18px; }
+.stage .shop .mcards.plain .mc-art { grid-row: 1; }
+.stage .shop .mcards.plain .mc-name { grid-row: 2; align-self: center; padding: 0 2px 0 6px; font-size: 12px; line-height: 20px; }
+.stage .shop .mcards.plain .mc-art .pimg, .stage .shop .mcards.plain .mc-art img { object-position: center 30%; }
+/* 新流程地图：终点小牌子在顶部居中，地标在两侧，选项在下半部 */
+.scroll-map.flow .map-node.goal:not(.big) { flex-direction: row; gap: 4px; padding: 2px 10px 2px 2px; background: rgba(244, 226, 184, .88); border-radius: 40px; box-shadow: 0 2px 8px rgba(60, 30, 5, .35); top: 2px !important; }
+.scroll-map.flow .map-node.goal:not(.big) .mn-ic { width: 48px; height: 48px; }
+.scroll-map.flow .map-node.goal:not(.big) b { background: none; padding: 0; font-size: 14px; }
+.scroll-map.flow .map-node.goal:not(.big)::before { align-self: flex-end; margin-bottom: 4px; }
+.scroll-map.flow .map-node:not(.goal) .mn-ic { width: 64px; height: 64px; }
+.scroll-map.flow .map-node:not(.goal) b { font-size: 15px; }
+.scroll-map.flow .map-poi { top: 2px; }
+.scroll-map.flow .map-poi .poi-ic { width: 46px; height: 46px; }
+.scroll-map.flow .map-poi small { display: none; }
+.scroll-map.flow .poi-merchant { top: auto; bottom: 2px; left: auto; right: 2px; }
+/* 商店卡（v1.17 第二版）：图片占满上方，下面一行小字：名字 · 数值 · 价格 */
+.stage .shop .mcards.plain .mcard { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr) 19px; }
+.stage .shop .mcards.plain .mc-art { grid-column: 1 / -1; grid-row: 1; }
+.stage .shop .mcards.plain .mc-name { grid-column: 1; grid-row: 2; max-width: 4.6em; padding: 0 2px 0 5px; font-size: 11px; line-height: 19px; }
+.stage .shop .mcards.plain .mc-stats { grid-column: 2; grid-row: 2; padding: 0 2px; gap: 2px; }
+.stage .shop .mcards.plain .mc-stats .mc-mtxt { display: none; }
+.stage .shop .mcards.plain .mc-price { grid-column: 3; grid-row: 2; margin-right: 5px; font-size: 11px; }
+.stage .shop .mcards.plain .mcard:not(:has(.mc-stats)) .mc-tags { grid-column: 2; grid-row: 2; padding: 0 2px; font-size: 9.5px; line-height: 19px; }
+.stage .shop .mcards.plain .mcard.will-merge .mc-price::before { content: '⇧'; color: #7dff9a; margin-right: 1px; }
+.stage .shop .mcards.plain .mc-stats .t-gem { height: 14px; min-width: 14px; font-size: 9px; line-height: 14px; }
+.stage .shop .mcards.plain .mc-stats .chip-st { height: 14px; font-size: 9px; padding: 0 2px; }
+.stage .shop .mcards.plain .mc-stats .chip-st .cs-ic { width: 9px; height: 9px; }
+.stage .shop .shop-limits { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scroll-map.flow .map-node.goal:not(.big) { padding-right: 12px; }
+.scroll-map.flow .map-node.goal:not(.big)::before { display: none; }
+.scroll-map.flow .map-node.goal:not(.big) .mn-ic { width: 44px; height: 44px; }
+.scroll-map.flow .map-poi .poi-ic { width: 42px; height: 42px; }
+.scroll-map.flow .map-poi b { font-size: 12px; }
+.stage .shop .mcards.plain .mc-stats .t-stats { flex-wrap: nowrap; align-items: center; height: 15px; overflow: hidden; flex-direction: row !important; }
+.stage .shop .mcards.plain .mc-stats .t-stats > :nth-child(n+2) { display: none; }
+.stage .shop .mcards.plain .mc-stats > .chip-st:nth-of-type(n+2) { display: none; }
