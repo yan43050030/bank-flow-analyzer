@@ -36,7 +36,8 @@ export function ratingType(def: PartnerDef): RatingType {
   if (tr.some((t) => t.on === 'selfActivate' && t.buffs?.some((b) => b.target === 'self'))) return 'growth';
   if ((def.lifesteal && !(def.styles ?? []).includes('attack')) || def.overhealMax || def.controlResist || def.actions.some((a) => a.kind === 'maxhp' || a.kind === 'shieldBash')) return 'sustain';
   if (def.cd === undefined) return 'trigger';
-  if (tr.some((t) => t.on === 'battleStart' && t.buffs?.some((b) => b.target !== 'self'))) return 'support';
+  // 穿甲 / 碎甲只在对方有护甲时才有用，不按辅助算（标准战斗里没有护甲）
+  if (tr.some((t) => t.on === 'battleStart' && t.buffs?.some((b) => b.target !== 'self' && b.stat !== 'pierce' && b.stat !== 'shred'))) return 'support';
   const combo = def.starMult || def.actions.some((a) => a.kind === 'detonate') || tr.some((t) => t.fromRace || t.buffs?.some((b) => b.perRace || b.perLine || b.raceFilter) || t.on === 'allyActivate' || t.on === 'enemyFrozen' || t.on === 'allyHasted' || t.on === 'allyDestroyed');
   if (combo) return 'combo';
   const main = def.actions.filter((a) => a.kind === 'attack' || a.kind === 'poison' || a.kind === 'burn' || a.kind === 'heal' || a.kind === 'shield' || a.kind === 'regen');

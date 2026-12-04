@@ -2770,3 +2770,6 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .scroll-map.flow:has(.poi-merchant:not(.at-goal)) .map-poi .poi-ic { width: 52px !important; height: 52px !important; }
 .scroll-map.flow:has(.poi-merchant:not(.at-goal)) .map-node.goal:not(.big) .mn-ic { width: 60px !important; height: 60px !important; }
 .scroll-map.flow:has(.poi-merchant:not(.at-goal)) .map-poi b { font-size: 12px !important; padding: 0 6px; }
+/* 技能插画（有 skill_<id> 图时） */
+.sk-img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+.skx-ic .sk-img { width: 120px; height: 120px; box-shadow: 0 0 30px var(--skc, #fff); }

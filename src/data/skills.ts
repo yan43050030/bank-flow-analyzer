@@ -2,7 +2,7 @@ import type { RelicEffect } from '../core/types';
 
 /**
  * 战斗技能（v1.17）
- * - 主动：战斗中点主角头像旁的按钮施放，消耗 1 个技能点（开场 1 点，第 12 秒再攒 1 点，只攒一次；秘宝可以多攒）。
+ * - 主动：战斗中点主角头像旁的按钮施放，消耗 1 个技能点（开场 1 点，第 6 秒再攒 1 点，只攒一次；秘宝可以多攒）。
  * - 被动：带进每场战斗，一直生效。
  * 每个主角自带一个招牌主动技能；技能商店还能学 1 个主动、2 个被动。
  * 数值随主角等级成长（lv = 主角等级）。
@@ -42,7 +42,7 @@ export const SK = {
 /** 技能持续时间（秒） */
 export const SK_SECS = { tamer: 6, war: 5, douse: 4, antidote: 5, plague: 6 };
 /** 第二个技能点攒满的时间（秒）、额外技能点的间隔 */
-export const SKILL_CHARGE_T = 12;
+export const SKILL_CHARGE_T = 6;
 
 export const SKILLS: SkillDef[] = [
   // ── 主角招牌 ──
@@ -62,12 +62,14 @@ export const SKILLS: SkillDef[] = [
   // ── 技能商店：被动 ──
   { id: 'corrode', name: '蚀毒', icon: '🦠', kind: 'passive', tag: 'poison', color: '#8ad05a', desc: () => '敌方抗毒 -30（最多降到 -15，剧毒伤害反而更高）', passive: () => ({ penPoison: 30 }) },
   { id: 'scorch', name: '焚抗', icon: '♨️', kind: 'passive', tag: 'burn', color: '#ff8a4a', desc: () => '敌方抗火 -30（最多降到 -15，燃烧伤害反而更高）', passive: () => ({ penBurn: 30 }) },
-  { id: 'swift', name: '极速', icon: '💨', kind: 'passive', tag: 'poison', color: '#b0f070', desc: () => '剧毒发作更快：每 0.8 秒发作一次（原来 1 秒）', passive: () => ({ poisonHaste: 25 }) },
+  { id: 'swift', name: '极速', icon: '💨', kind: 'passive', tag: 'poison', color: '#b0f070', desc: () => '极速 +25%：剧毒每 0.8 秒发作一次（原来 1 秒；极速总上限 43%，最快 0.7 秒）', passive: () => ({ poisonHaste: 25 }) },
   { id: 'guard', name: '坚甲', icon: '🪨', kind: 'passive', tag: 'guard', color: '#d8c08a', desc: () => '开战获得最大生命 8% 的护甲', passive: () => ({ startShieldPct: 8 }) },
   { id: 'keen', name: '锋锐', icon: '🗡️', kind: 'passive', tag: 'attack', color: '#ffb0a0', desc: () => '所有伙伴暴击率 +8%', passive: () => ({ critPlus: 8 }) },
-  { id: 'focus', name: '凝神', icon: '🔮', kind: 'passive', tag: 'tempo', color: '#c8a0ff', desc: () => '第二个技能点提前 5 秒攒满（第 7 秒）', passive: () => ({ skillCharge: 5 }) },
+  { id: 'focus', name: '凝神', icon: '🔮', kind: 'passive', tag: 'tempo', color: '#c8a0ff', desc: () => '第二个技能点提前 3 秒攒满（第 3 秒）', passive: () => ({ skillCharge: 3 }) },
 ];
 
+/** 技能图标：有专属插画（skill_<id>）就用插画，没有就用 emoji */
+export const skillIconHTML = (d: SkillDef, images: Record<string, string>) => images['skill_' + d.id] ? `<img class="sk-img" src="${images['skill_' + d.id]}" alt="" draggable="false">` : d.icon;
 export const SKILL_MAP: Record<string, SkillDef> = Object.fromEntries(SKILLS.map((s) => [s.id, s]));
 export const SHOP_SKILLS = SKILLS.filter((s) => !s.hero);
 export const heroSignature = (heroId: string) => SKILLS.find((s) => s.hero === heroId);

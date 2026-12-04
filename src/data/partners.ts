@@ -587,8 +587,58 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'breaker', name: '碎甲锤', icon: '🔨', art: 'gear-hammer', race: 'mech', size: 'm', orient: 'h', tier: 2, cd: 7, crit: 15, grievous: 20, critDmg: 40, lifesteal: 8, styles: ['attack'],
-    actions: [{ kind: 'attack', value: 33 }], shieldBreak: true,
+    actions: [{ kind: 'attack', value: 37 }], shieldBreak: true,
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'shred', amount: 50, target: 'adjacent', kindFilter: 'attack' }] }],
     flavor: '专门敲开乌龟壳的大锤，护甲越厚敲得越响。',
+  },
+  // ── v1.18：攻击加成 / 穿甲 / 剧毒辅助 / 护甲恢复辅助 ──
+  {
+    id: 'alpha_wolf', name: '头狼', icon: '🐺', art: 'wolf-head', race: 'beast', size: 's', orient: 'h', tier: 2, styles: ['attack'],
+    actions: [],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'attack', amount: 3, target: 'allAllies', kindFilter: 'attack' }, { stat: 'attack', amount: 2, target: 'allAllies', kindFilter: 'attack', raceFilter: 'beast' }] }],
+    flavor: '它一声嚎叫，整个狼群的牙都更利了。连咬好几口的家伙最开心。',
+  },
+  {
+    id: 'war_ape', name: '战鼓猩猩', icon: '🦍', art: 'drum', race: 'beast', size: 'm', orient: 'v', tier: 3, cd: 6, styles: ['attack'],
+    actions: [{ kind: 'attack', value: 30 }],
+    triggers: [{ on: 'allyActivate', fromRace: 'beast', nth: 2, buffs: [{ stat: 'attack', amount: 1, target: 'raceAllies', raceFilter: 'beast' }] }],
+    flavor: '鼓点越来越急，野兽们越打越凶。',
+  },
+  {
+    id: 'ap_magazine', name: '穿甲弹匣', icon: '🎯', art: 'crossbow', race: 'mech', size: 's', orient: 'h', tier: 2, cd: 6, styles: ['attack'],
+    actions: [{ kind: 'attack', value: 11, hits: 2 }],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'pierce', amount: 4, target: 'row', kindFilter: 'attack' }, { stat: 'pierce', amount: 4, target: 'self' }] }],
+    flavor: '给同一排的伙伴换上钨芯弹头，护甲再厚也挡不住每一发的尖儿。',
+  },
+  {
+    id: 'smith_apprentice', name: '铁匠学徒', icon: '⚒️', art: 'anvil-impact', race: 'neutral', size: 's', orient: 'h', tier: 1, cd: 6, styles: ['attack'],
+    actions: [{ kind: 'attack', value: 5 }],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'attack', amount: 2, target: 'adjacent', kindFilter: 'attack' }] }],
+    flavor: '手艺还不精，但给身边人磨磨刀还是够的。',
+  },
+  {
+    id: 'gu_witch', name: '蛊婆', icon: '🧙‍♀️', art: 'witch-face', race: 'spirit', size: 's', orient: 'h', tier: 2, cd: 6, styles: ['poison'],
+    actions: [{ kind: 'poison', value: 1 }],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'poison', amount: 1, target: 'kindAllies', kindFilter: 'poison' }] }],
+    flavor: '往每一只毒虫的牙上再抹一点。下毒越勤快的伙伴，受益越多。',
+  },
+  {
+    id: 'miasma_totem', name: '毒雾图腾', icon: '☠️', art: 'skull-crossed-bones', race: 'spirit', size: 's', orient: 'v', tier: 3, cd: 7, styles: ['poison', 'tempo'],
+    poisonHaste: 12,
+    actions: [{ kind: 'poison', value: 4 }],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'cdPct', amount: 12, target: 'kindAllies', kindFilter: 'poison' }] }],
+    flavor: '浓雾升起，所有下毒的伙伴手脚都快了起来。',
+  },
+  {
+    id: 'venom_bat', name: '毒翼蝙蝠', icon: '🦇', art: 'bat-wing', race: 'beast', size: 's', orient: 'h', tier: 1, cd: 4, poisonHaste: 10, styles: ['poison'],
+    actions: [{ kind: 'poison', value: 2 }],
+    flavor: '翅膀扇起的风让毒性发作得更快。',
+  },
+  {
+    id: 'oak_warden', name: '橡树守卫', icon: '🌳', art: 'tree-face', race: 'plant', size: 's', orient: 'v', tier: 2, cd: 7, styles: ['regen'],
+    actions: [{ kind: 'shield', value: 24 }],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'shield', amount: 6, target: 'kindAllies', kindFilter: 'shield' }, { stat: 'regen', amount: 3, target: 'kindAllies', kindFilter: 'regen' }] }],
+    flavor: '老橡树的根扎得很深，护着林子里每一棵小苗。',
   },
 ];
 

@@ -105,6 +105,9 @@ export const CRIT_CAP_ATTACK = 75;
 export const CRIT_CAP_OTHER = 40;
 /** 抗性（抗毒 / 抗火 / 抗控）总上限 % */
 export const RES_CAP = 60;
+/** 极速（剧毒发作加快）总加成上限：43% → 最快 0.7 秒发作一次；毒发技能再翻倍也不快过燃烧的 0.5 秒 */
+export const POISON_HASTE_CAP = 43;
+export const POISON_MIN_IV = 0.5;
 /** 体型基础抗控 % */
 export const SIZE_CTRL_RES = { s: 0, m: 20, l: 40 } as const;
 /** 韧性：每次被控 +N，每秒消退 N，最多减少控制时间 N% */
@@ -385,6 +388,19 @@ export class Battle {
     return b;
   }
 
+  /** 某一方的极速（%）：伙伴光环 × 星级系数 + 秘宝 / 被动，上限 POISON_HASTE_CAP */
+  poisonHasteOf(side: Side) {
+    const fromUnits = this.units[side].reduce((n, x) => n + (x.dead ? 0 : (x.def.poisonHaste ?? 0) * auraStar(x.star)), 0);
+    return Math.min(POISON_HASTE_CAP, Math.round(fromUnits + (this.heroes[side].fx.poisonHaste ?? 0)));
+  }
+
+  /** 对 side 的剧毒发作间隔（秒） */
+  poisonIntervalOn(side: Side) {
+    const foe = (1 - side) as Side;
+    const iv = 1 / (1 + this.poisonHasteOf(foe) / 100);
+    return this.sk[foe].plagueUntil > this.t ? Math.max(POISON_MIN_IV, iv * 0.5) : iv;
+  }
+
   /** 某一方的抗性（%）：伙伴光环 × 星级系数 + 秘宝，总上限 60% */
   resistOf(side: Side, kind: 'poison' | 'burn' | 'ctrl') {
     const field = kind === 'poison' ? 'resPoison' : kind === 'burn' ? 'resBurn' : 'controlResist';
@@ -617,8 +633,7 @@ export class Battle {
       tm.regen += dt;
       const foeFx = this.heroes[(1 - side) as Side].fx;
       // 极速：剧毒发作间隔缩短；毒发：再快一倍
-      const foeK = this.sk[(1 - side) as Side];
-      const pIv = Math.max(0.5, 1 / (1 + (foeFx.poisonHaste ?? 0) / 100)) * (foeK.plagueUntil > this.t ? 0.5 : 1);
+      const pIv = this.poisonIntervalOn(side);
       if (tm.poison >= pIv - 1e-9) {
         tm.poison -= pIv;
         if (h.poison > 0) {
@@ -1218,11 +1233,18 @@ export class Battle {
     let blocked = 0;
     if (!ignoreShield && h.shield > 0) {
       // 燃烧 / 引爆：护甲只能挡一半；破甲攻击打在护甲上翻倍
-      const brk = kind === 'attack' && from?.def.shieldBreak;
-      if (brk) {
-        const want = Math.min(amount, Math.ceil(h.shield / 2));
-        h.shield = Math.max(0, h.shield - want * 2);
+      // 穿甲：每下有 N 点不经过护甲；碎甲：打在护甲上的部分按倍率消耗护甲
+      const pierce = kind === 'attack' && from ? Math.min(amount, Math.round((from.bonus.pierce ?? 0) + (this.heroes[from.side].fx.pierce ?? 0))) : 0;
+      const mult = kind === 'attack' && from ? (from.def.shieldBreak ? 2 : 1) * (1 + (from.bonus.shred ?? 0) / 100) : 1;
+      if (pierce > 0) this.stat((1 - side) as Side, 'pierce', Math.min(pierce, h.shield));
+      if (mult > 1) {
+        const rest = amount - pierce;
+        const want = Math.min(rest, Math.ceil(h.shield / mult));
+        h.shield = Math.max(0, h.shield - Math.round(want * mult));
         blocked = want;
+      } else if (pierce > 0) {
+        blocked = Math.min(h.shield, amount - pierce);
+        h.shield -= blocked;
       } else {
         blocked = Math.min(h.shield, halfShield ? Math.ceil(amount / 2) : amount);
         h.shield -= blocked;

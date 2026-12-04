@@ -12,7 +12,7 @@ import { describe } from './describe';
 import { canPlace, cellsAt, ROWS, COLS, cellKey, defSpan, unlockedSet } from '../core/grid';
 import { partnerDef } from '../data/partners';
 import { HEROES, HERO_MAP, RELIC_MAP, relicDescAt } from '../data/relics';
-import { SKILL_MAP, heroSignature } from '../data/skills';
+import { SKILL_MAP, heroSignature, skillIconHTML } from '../data/skills';
 import { EVENT_MAP } from '../data/events';
 import { clearData, DATA_KINDS, deleteReplay, exportSave, importSave, type DataKind, addGhost, deleteChampion, loadChampions, loadGhosts, loadMeta, loadReplays, loadRun, saveChampion, saveMeta, saveReplay, saveRun, slotOf, RUN_SLOT_NAME, type RunSlot, type ReplayRecord } from './storage';
 import { liveStatsOf, previewUnit } from '../core/preview';
@@ -829,7 +829,7 @@ export class App {
     const sig = heroSignature(g.hero.id);
     const card = (id: string, extra = '') => {
       const d = SKILL_MAP[id];
-      return `<div class="skc ${d.kind}" style="--skc:${d.color}"><span class="skc-ic">${d.icon}</span><div class="skc-main"><b>${esc(d.name)}</b><small>${d.kind === 'active' ? '主动' : '被动'}${d.hero ? ' · 招牌' : ''}</small><p>${esc(d.desc(lv))}</p></div>${extra}</div>`;
+      return `<div class="skc ${d.kind}" style="--skc:${d.color}"><span class="skc-ic">${skillIconHTML(d, IMAGES)}</span><div class="skc-main"><b>${esc(d.name)}</b><small>${d.kind === 'active' ? '主动' : '被动'}${d.hero ? ' · 招牌' : ''}</small><p>${esc(d.desc(lv))}</p></div>${extra}</div>`;
     };
     const mine = [sig?.id, ...(s.learnA ?? []), ...(s.learnP ?? [])].filter((x): x is string => !!x);
     let shop = '';
@@ -850,7 +850,7 @@ export class App {
     }
     this.modal(`<div class="skill-shop">
       <h3>战斗技能</h3>
-      <p class="muted small">主动技能在战斗中点主角旁的按钮施放：开场 1 个技能点，第 12 秒再攒 1 个（只攒一次）。数值随主角等级（现在 Lv${lv}）提高。设置里可以改成自动施放。</p>
+      <p class="muted small">主动技能在战斗中点主角旁的按钮施放：开场 1 个技能点，第 6 秒再攒 1 个（只攒一次）。数值随主角等级（现在 Lv${lv}）提高。设置里可以改成自动施放。</p>
       ${mine.map((id) => card(id)).join('')}
       ${shop}
     </div>`);
@@ -937,8 +937,8 @@ export class App {
             <svg class="sm-paths" viewBox="0 0 100 100" preserveAspectRatio="none">${paths}</svg>
             ${goalHtml}${future}
             ${flow ? `<button class="map-poi poi-store" data-act="open-store"><span class="poi-ic">${artOrIcon('node_shop', UI_ICON.shop, 'node-ic')}</span><b>商店</b><small>随时可逛</small></button>
-            <button class="map-poi poi-skill" data-act="open-skills"><span class="poi-ic"><span class="poi-emoji">📜</span></span><b>技能</b><small>${(s.learnA?.length ?? 0) + (s.learnP?.length ?? 0) ? `已学 ${(s.learnA?.length ?? 0) + (s.learnP?.length ?? 0)}` : '学技能'}</small></button>
-            ${s.merchant ? `<button class="map-poi poi-merchant${atGoal ? ' at-goal' : ''}" data-act="open-merchant"><span class="poi-ic"><span class="poi-emoji">🧙</span></span><b>特殊商人</b><small>还停留 ${s.merchant.left ?? 1} 场</small></button>` : ''}` : ''}
+            <button class="map-poi poi-skill" data-act="open-skills"><span class="poi-ic">${IMAGES.node_skill ? artOrIcon('node_skill', '', 'node-ic') : '<span class="poi-emoji">📜</span>'}</span><b>技能</b><small>${(s.learnA?.length ?? 0) + (s.learnP?.length ?? 0) ? `已学 ${(s.learnA?.length ?? 0) + (s.learnP?.length ?? 0)}` : '学技能'}</small></button>
+            ${s.merchant ? `<button class="map-poi poi-merchant${atGoal ? ' at-goal' : ''}" data-act="open-merchant"><span class="poi-ic">${IMAGES.node_merchant ? artOrIcon('node_merchant', '', 'node-ic') : '<span class="poi-emoji">🧙</span>'}</span><b>特殊商人</b><small>还停留 ${s.merchant.left ?? 1} 场</small></button>` : ''}` : ''}
             ${opts.map((t, i) => node(t, xs[i], ys[i], two ? ' compact' : '')).join('')}
             ${trail.map((t, i) => `<span class="sm-step" style="left:${tx(i)}%;top:${ty(i)}%" title="${NODE_INFO[t].name}">${artOrIcon('node_' + t, UI_ICON[t], 'node-ic')}</span>`).join('')}
             ${trail.length || flow ? '' : `<span class="sm-start" style="left:50%;top:92%">出发</span>`}

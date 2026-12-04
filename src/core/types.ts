@@ -37,7 +37,8 @@ export interface Action {
 export type Dir = 'adjacent' | 'left' | 'right' | 'up' | 'down' | 'row' | 'col' | 'other';
 
 /** 可以在战斗中成长的属性（战斗结束即复原） */
-export type Stat = ActionKind | 'crit' | 'critDmg' | 'cdPct';
+/** pierce：每下直接攻击有 N 点无视护甲直接打血；shred：直接攻击打在护甲上 +N%（v1.18） */
+export type Stat = ActionKind | 'crit' | 'critDmg' | 'cdPct' | 'pierce' | 'shred';
 
 export type BuffTarget = 'self' | 'adjacent' | 'up-down' | 'left-right' | 'row' | 'col' | 'allAllies' | 'kindAllies' | 'raceAllies';
 
@@ -125,6 +126,7 @@ export interface PartnerDef {
   shieldBreak?: boolean; // 此伙伴的直接攻击打在护甲上翻倍（克制叠护甲）
   cureBurn?: number; // 治疗时顺便扑灭我方 N 层燃烧（×星级）
   controlResist?: number; // 抗控：加到我方主角上，我方全体伙伴受到的冰冻 / 减速时间 -N%（可叠加，×星级系数，总上限 60%）
+  poisonHaste?: number; // 极速：加到我方主角，我方施加的剧毒发作更快 +N%（×星级系数；总加成上限 43%，即最快 0.7 秒一次，慢于燃烧的 0.5 秒）
   resPoison?: number; // 抗毒：加到我方主角，受到的剧毒伤害 -N%（可叠加，×星级系数，总上限 60%）
   resBurn?: number; // 抗火：加到我方主角，受到的燃烧伤害 -N%（可叠加，×星级系数，总上限 60%）
   grievous?: number; // 重伤：暴击时让敌方主角受到的治疗 / 恢复 -N%（4 秒，取最高，上限 50%）
@@ -168,6 +170,7 @@ export interface Placed extends Unit {
 
 export interface RelicEffect {
   attackPlus?: number; // 所有直接伤害 +N
+  pierce?: number; // 我方每下直接攻击有 N 点无视护甲（v1.18）
   cdPct?: number; // 所有伙伴冷却 -N%
   startShield?: number;
   lifesteal?: number; // 直接伤害的 N% 转为生命

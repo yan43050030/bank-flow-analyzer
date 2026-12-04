@@ -11,7 +11,7 @@ import { uiK } from './scale';
 import { audio } from './audio';
 import { IMAGES } from '../data/images';
 import { artOrIcon } from './icons';
-import { SKILL_MAP } from '../data/skills';
+import { SKILL_MAP, skillIconHTML } from '../data/skills';
 import { TRAITS, isTrait } from '../data/bossTraits';
 import { ParticleLayer } from './particles';
 import { FxGL, preloadFxGL, type FxKey, type FxTex } from './fxGL';
@@ -104,8 +104,8 @@ export function traitChipsHTML(ids?: string[]) {
 /** 战斗技能按钮（我方主角下方）：技能点 + 每个主动技能一个按钮 */
 function skillBarHTML(l: Loadout, replay: boolean) {
   if (!l.skills?.length) return '';
-  return `<div class="sk-bar${replay ? ' replay' : ''}"><span class="sk-pts" title="技能点：开场 1 个，第 12 秒再攒 1 个"><i></i><i></i><i></i></span>${l.skills
-    .map(({ id, lv }) => { const d = SKILL_MAP[id]; return d ? `<button class="sk-btn" data-sk="${id}" style="--skc:${d.color}" title="${esc(d.name + '：' + d.desc(lv))}"><span>${d.icon}</span><b>${esc(d.name)}</b></button>` : ''; })
+  return `<div class="sk-bar${replay ? ' replay' : ''}"><span class="sk-pts" title="技能点：开场 1 个，第 6 秒再攒 1 个"><i></i><i></i><i></i></span>${l.skills
+    .map(({ id, lv }) => { const d = SKILL_MAP[id]; return d ? `<button class="sk-btn" data-sk="${id}" style="--skc:${d.color}" title="${esc(d.name + '：' + d.desc(lv))}"><span>${skillIconHTML(d, IMAGES)}</span><b>${esc(d.name)}</b></button>` : ''; })
     .join('')}${l.skillAuto !== undefined && !replay ? '<small class="sk-auto">自动</small>' : ''}</div>`;
 }
 
@@ -588,7 +588,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     const ov = document.createElement('div');
     ov.className = 'sk-cast side' + side;
     ov.style.setProperty('--skc', d.color);
-    ov.innerHTML = `<i class="skx-ring"></i><i class="skx-ring r2"></i><div class="skx-ic">${d.icon}</div><div class="skx-name"><small>${side === 0 ? '我方' : '敌方'} · ${d.kind === 'active' ? '主动技能' : '技能'}</small><b>${esc(d.name)}</b></div>`;
+    ov.innerHTML = `<i class="skx-ring"></i><i class="skx-ring r2"></i><div class="skx-ic">${skillIconHTML(d, IMAGES)}</div><div class="skx-name"><small>${side === 0 ? '我方' : '敌方'} · ${d.kind === 'active' ? '主动技能' : '技能'}</small><b>${esc(d.name)}</b></div>`;
     el.appendChild(ov);
     stopUntil = Math.max(stopUntil, performance.now() + 650);
     audio.play('levelup');

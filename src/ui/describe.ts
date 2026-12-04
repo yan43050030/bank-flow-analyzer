@@ -66,7 +66,9 @@ function buffText(b: Buff): string {
     case 'crit': return `${per}${W}暴击率${perm ? '永久' : ''} +${b.amount}%`;
     case 'critDmg': return `${per}${W}暴击伤害${perm ? '永久' : ''} +${b.amount}%`;
     case 'cdPct': return `${per}${W}冷却${perm ? '永久' : ''} -${b.amount}%`;
-    case 'attack': return `${per}${W}伤害${perm ? '永久' : ''} +${b.amount}`;
+    case 'attack': return `${per}${W}伤害${perm ? '永久' : ''} +${b.amount}（连击每下都加）`;
+    case 'pierce': return `${per}${W}的攻击穿甲 ${b.amount}（每下有 ${b.amount} 点无视护甲）`;
+    case 'shred': return `${per}${W}的攻击打护甲 +${b.amount}%`;
     default: return `${per}${W}${KIND_NAME[b.stat]}${perm ? '永久' : ''} +${b.amount}`;
   }
 }
@@ -128,6 +130,7 @@ export function describe(def: PartnerDef, star: Star): UnitDesc {
   if (def.actions.some((a) => a.kind === 'heal' || a.kind === 'regen')) lines.push('治疗 / 恢复随主角最大生命变强（每 600 点 ×1，最多 ×2.5）');
   const aura = (v: number) => Math.round(v * (1 + 0.5 * (star - 1)));
   if (def.controlResist) lines.push(`抗控 +${aura(def.controlResist)}：我方所有伙伴受到的冰冻 / 减速时间 -${aura(def.controlResist)}%（可叠加，上限 60%）`);
+  if (def.poisonHaste) lines.push(`极速 +${aura(def.poisonHaste)}%：我方施加的剧毒发作更快（可叠加，总上限 43%，最快 0.7 秒一次）`);
   if (def.resPoison) lines.push(`抗毒 +${aura(def.resPoison)}：我方主角受到的剧毒伤害 -${aura(def.resPoison)}%（可叠加，上限 60%）`);
   if (def.resBurn) lines.push(`抗火 +${aura(def.resBurn)}：我方主角受到的燃烧伤害 -${aura(def.resBurn)}%（可叠加，上限 60%）`);
   if (def.grievous) lines.push(`重伤：暴击时让敌方主角受到的治疗 / 恢复 -${aura(def.grievous)}%，持续 4 秒`);
