@@ -7,7 +7,7 @@ import type { Rng } from './rng';
 
 const hasKind = (d: PartnerDef, k?: ActionKind) => !k || d.actions.some((a) => a.kind === k);
 const isActive = (d: PartnerDef) => d.cd !== undefined && d.actions.length > 0;
-const isDamage = (d: PartnerDef) => d.cd !== undefined && d.actions.some((a) => a.kind === 'attack' || a.kind === 'poison' || a.kind === 'burn');
+const isDamage = (d: PartnerDef) => d.cd !== undefined && d.actions.some((a) => a.kind === 'attack' || a.kind === 'poison' || a.kind === 'burn' || a.kind === 'rend');
 
 function dirsOf(t: string): Dir[] {
   if (t === 'up-down') return ['up', 'down'];

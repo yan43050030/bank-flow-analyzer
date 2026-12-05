@@ -17,7 +17,8 @@ export function round1(x: number) {
 export function scaleAction(a: Action, star: Star, extraPct = 0, starMult?: [number, number, number]): Action {
   const time = isTimeKind(a.kind);
   const sm = !time && starMult ? starMult[star - 1] : time ? TIME_MULT[star] : VALUE_MULT[star];
-  const m = sm * (time ? 1 : 1 + extraPct / 100);
+  // 撕裂按敌人最大生命算，本身就跟着进度涨：等级 / 品质只给一半成长
+  const m = sm * (time ? 1 : 1 + (a.kind === 'rend' ? extraPct / 2 : extraPct) / 100);
   const value = time ? round1(a.value * m) : Math.max(1, Math.round(a.value * m));
   return { ...a, value };
 }
@@ -50,7 +51,7 @@ export function scaledCd(def: PartnerDef, star: Star): number | undefined {
 
 export function isDamageDef(def: PartnerDef) {
   const all = [...def.actions, ...(def.triggers ?? []).flatMap((t) => t.actions ?? [])];
-  return all.some((a) => a.kind === 'attack' || a.kind === 'poison' || a.kind === 'burn');
+  return all.some((a) => a.kind === 'attack' || a.kind === 'poison' || a.kind === 'burn' || a.kind === 'rend');
 }
 
 export function hasKind(def: PartnerDef, kind: ActionKind) {

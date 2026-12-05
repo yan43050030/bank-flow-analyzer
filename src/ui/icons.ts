@@ -28,6 +28,7 @@ export const UI_ICON = {
   st_haste: gi('feather'),
   st_detonate: gi('fire-bomb'),
   st_shieldBash: gi('shield-reflect'),
+  st_rend: gi('claw-slashes'),
   st_maxhp: gi('heart-plus'),
   st_trig: gi('lightning-helix'),
   st_dur: gi('gears'),

@@ -966,10 +966,12 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         signature(ev.side, ev.uid);
         if (ev.via) tag(tiles[ev.side].get(ev.uid), ev.via === 'chain' ? '联动' : '连发', ev.via === 'chain' ? 'chain' : 'recast');
         break;
-      case 'note':
-        tag(tiles[ev.side].get(ev.uid), ev.text, 'buff');
-        pulse(tiles[ev.side].get(ev.uid), 'buffed');
+      case 'note': {
+        const cond = ['独行', '有巨物', '纯血', '背水'].includes(ev.text);
+        tag(tiles[ev.side].get(ev.uid), cond ? '✦' + ev.text : ev.text, cond ? 'cond' : 'buff');
+        pulse(tiles[ev.side].get(ev.uid), cond ? 'cond-on' : 'buffed');
         break;
+      }
       case 'enchant': {
         const t = tiles[ev.side].get(ev.uid);
         pulse(t, 'ench-fire');
@@ -1065,11 +1067,14 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         // 韧性：刚被控过的伙伴受控时间更短，飘字里标出来
         const tu = ev.kind === 'haste' ? undefined : b.roster[ev.side].find((x) => x.uid === ev.target);
         const tenBefore = tu ? Math.max(0, tu.tenacity - TENACITY_GAIN) : 0;
-        const label = { haste: `加速 ${ev.secs}s`, slow: `减速 ${ev.secs}s`, freeze: `冰冻 ${ev.secs}s` }[ev.kind] + (tenBefore >= 5 ? ` (韧性-${Math.round(Math.min(TENACITY_MAX, tenBefore))}%)` : '');
+        // ⚡充能（v2.5）：给自己加速——冷却条闪光跳格
+        const charge = ev.kind === 'haste' && ev.from === ev.target;
+        const label = charge ? `⚡充能 ${ev.secs}s` : { haste: `加速 ${ev.secs}s`, slow: `减速 ${ev.secs}s`, freeze: `冰冻 ${ev.secs}s` }[ev.kind] + (tenBefore >= 5 ? ` (韧性-${Math.round(Math.min(TENACITY_MAX, tenBefore))}%)` : '');
         const kind = ev.kind;
         const go = () => {
           audio.play(kind);
-          floatText(tgt, label, 'f-' + kind);
+          floatText(tgt, label, charge ? 'f-charge' : 'f-' + kind);
+          if (charge) pulse(tgt, 'charged');
         };
         if (src && src !== tgt) projectile(src, tgt, 'pj-' + ev.kind, go);
         else go();

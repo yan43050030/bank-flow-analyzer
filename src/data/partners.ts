@@ -34,6 +34,7 @@ export const PARTNERS: PartnerDef[] = [
   {
     id: 'mantis', name: '双刃螳螂', icon: '🦗', art: 'praying-mantis', race: 'beast', size: 's', orient: 'h', tier: 1, cd: 4, crit: 15, grievous: 15, lifesteal: 10, styles: ['attack'],
     actions: [{ kind: 'attack', value: 6, hits: 2 }],
+    triggers: [{ on: 'allyCrit', actions: [{ kind: 'haste', value: 0.8, sel: 'self' }] }],
     flavor: '两把镰刀从不同时落下，总是一前一后。',
   },
   {
@@ -57,7 +58,7 @@ export const PARTNERS: PartnerDef[] = [
   {
     id: 'rage_boar', name: '狂怒野猪', icon: '🐗', art: 'boar', race: 'beast', size: 'm', orient: 'v', tier: 2, cd: 8, crit: 10, critDmg: 50, lifesteal: 10, styles: ['attack', 'tempo'],
     actions: [{ kind: 'attack', value: 61 }],
-    triggers: [{ on: 'selfHasted', buffs: [{ stat: 'attack', amount: 6, target: 'self' }] }],
+    triggers: [{ on: 'selfHasted', buffs: [{ stat: 'attack', amount: 6, target: 'self' }] }, { on: 'selfActivate', cond: 'low', nth: 2, recast: true }],
     flavor: '越催它跑得快，它就越生气。',
   },
   {
@@ -74,13 +75,13 @@ export const PARTNERS: PartnerDef[] = [
   {
     id: 'whetsmith', name: '磨刀獾', icon: '⚒️', art: 'anvil', race: 'beast', size: 's', orient: 'h', tier: 2, styles: ['attack'],
     actions: [],
-    triggers: [{ on: 'battleStart', buffs: [{ stat: 'attack', amount: 10, target: 'adjacent', kindFilter: 'attack' }] }],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'attack', amount: 10, target: 'adjacent', kindFilter: 'attack' }] }, { on: 'battleStart', cond: 'solo', buffs: [{ stat: 'attack', amount: 10, target: 'adjacent', kindFilter: 'attack' }, { stat: 'atkPct', amount: 20, target: 'adjacent', kindFilter: 'attack' }] }],
     flavor: '一言不发地替身边的伙伴把爪子磨亮。',
   },
   {
     id: 'war_horn', name: '号角牦牛', icon: '📯', art: 'hunting-horn', race: 'beast', size: 's', orient: 'h', tier: 2, styles: ['tempo'],
     actions: [],
-    triggers: [{ on: 'battleStart', buffs: [{ stat: 'cdPct', amount: 20, target: 'row' }] }],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'cdPct', amount: 20, target: 'row' }] }, { on: 'battleStart', cond: 'large', buffs: [{ stat: 'atkPct', amount: 15, target: 'row' }] }],
     flavor: '一声长号，同一排的伙伴都跟着加快脚步。',
   },
   {
@@ -120,6 +121,7 @@ export const PARTNERS: PartnerDef[] = [
   {
     id: 'pangolin', name: '铠甲穿山甲', icon: '🦔', art: 'armadillo', race: 'beast', size: 's', orient: 'h', tier: 1, cd: 5, resBurn: 10, styles: ['regen'],
     actions: [{ kind: 'shield', value: 11 }],
+    triggers: [{ on: 'shieldGained', nth: 3, actions: [{ kind: 'haste', value: 1.5, sel: 'self' }] }],
     flavor: '把自己的鳞片一片片借给主人当盾。',
   },
   {
@@ -257,7 +259,7 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'steam_tank', name: '蒸汽坦克', icon: '🚂', art: 'battle-tank', race: 'mech', size: 'l', orient: 'h', tier: 3, cd: 10, styles: ['attack', 'regen'],
-    actions: [{ kind: 'attack', value: 89 }, { kind: 'shield', value: 52 }],
+    actions: [{ kind: 'attack', value: 72 }, { kind: 'rend', value: 15 }, { kind: 'shield', value: 52 }],
     triggers: [{ on: 'allyDestroyed', fromRace: 'mech', buffs: [{ stat: 'attack', amount: 10, target: 'self' }] }],
     flavor: '每有一台机械倒下，锅炉就烧得更旺。',
   },
@@ -339,7 +341,7 @@ export const PARTNERS: PartnerDef[] = [
   {
     id: 'cinder_wyrm', name: '灰烬飞龙', icon: '🐉', art: 'wyvern', race: 'dragon', size: 'm', orient: 'h', tier: 2, cd: 7, styles: ['burn'],
     actions: [{ kind: 'burn', value: 6 }],
-    triggers: [{ on: 'battleStart', buffs: [{ stat: 'burn', amount: 2, target: 'adjacent', raceFilter: 'dragon' }] }],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'burn', amount: 2, target: 'adjacent', raceFilter: 'dragon' }] }, { on: 'battleStart', cond: 'pure', buffs: [{ stat: 'burn', amount: 2, target: 'self' }] }],
     flavor: '它掠过的地方灰烬不散，身边的龙吐息也更旺。',
   },
   {
@@ -397,7 +399,7 @@ export const PARTNERS: PartnerDef[] = [
   {
     id: 'falconer', name: '猎鹰教官', icon: '🦅', art: 'eagle-emblem', race: 'beast', size: 's', orient: 'h', tier: 2, cd: 6, crit: 10, styles: ['attack'],
     actions: [{ kind: 'attack', value: 12 }],
-    triggers: [{ on: 'battleStart', buffs: [{ stat: 'crit', amount: 10, target: 'adjacent', kindFilter: 'attack' }] }],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'crit', amount: 10, target: 'adjacent', kindFilter: 'attack' }] }, { on: 'allyCrit', from: 'adjacent', actions: [{ kind: 'attack', value: 7 }] }],
     flavor: '一声哨响，身边的同伴都知道该咬哪里。',
   },
   {
@@ -436,6 +438,7 @@ export const PARTNERS: PartnerDef[] = [
   {
     id: 'frost_whelp', name: '霜鳞幼龙', icon: '❄️', art: 'dragon-head', race: 'dragon', size: 's', orient: 'h', tier: 1, cd: 6, styles: ['tempo', 'attack'],
     actions: [{ kind: 'freeze', value: 1.2, sel: 'random' }, { kind: 'attack', value: 12 }],
+    triggers: [{ on: 'enemyFrozen', buffs: [{ stat: 'attack', amount: 2, target: 'self' }] }],
     flavor: '吐出的不是火，是一口冷气。',
   },
   {
@@ -583,11 +586,12 @@ export const PARTNERS: PartnerDef[] = [
   {
     id: 'stone_skin', name: '石肤卫士', icon: '🪨', art: 'rock-golem', race: 'neutral', size: 'm', orient: 'h', tier: 2, cd: 9, resBurn: 10, resPoison: 10, styles: ['regen'],
     actions: [{ kind: 'shield', value: 20 }], hitReduce: 3, hitReducePct: 9,
+    triggers: [{ on: 'enemyActivate', nth: 4, actions: [{ kind: 'shield', value: 8 }] }],
     flavor: '皮肤像岩石一样硬，小刀小爪划上去只留下白印。',
   },
   {
     id: 'breaker', name: '碎甲锤', icon: '🔨', art: 'gear-hammer', race: 'mech', size: 'm', orient: 'h', tier: 2, cd: 7, crit: 15, grievous: 20, critDmg: 40, lifesteal: 8, styles: ['attack'],
-    actions: [{ kind: 'attack', value: 44 }], shieldBreak: true,
+    actions: [{ kind: 'attack', value: 36 }, { kind: 'rend', value: 12 }], shieldBreak: true,
     triggers: [{ on: 'battleStart', buffs: [{ stat: 'shred', amount: 50, target: 'adjacent', kindFilter: 'attack' }] }],
     flavor: '专门敲开乌龟壳的大锤，护甲越厚敲得越响。',
   },
@@ -595,7 +599,7 @@ export const PARTNERS: PartnerDef[] = [
   {
     id: 'alpha_wolf', name: '头狼', icon: '🐺', art: 'wolf-head', race: 'beast', size: 's', orient: 'h', tier: 2, styles: ['attack'],
     actions: [],
-    triggers: [{ on: 'battleStart', buffs: [{ stat: 'attack', amount: 3, target: 'allAllies', kindFilter: 'attack' }, { stat: 'attack', amount: 2, target: 'allAllies', kindFilter: 'attack', raceFilter: 'beast' }] }],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'attack', amount: 3, target: 'allAllies', kindFilter: 'attack' }, { stat: 'attack', amount: 2, target: 'allAllies', kindFilter: 'attack', raceFilter: 'beast' }] }, { on: 'battleStart', cond: 'pure', buffs: [{ stat: 'crit', amount: 10, target: 'raceAllies', raceFilter: 'beast' }] }],
     flavor: '它一声嚎叫，整个狼群的牙都更利了。连咬好几口的家伙最开心。',
   },
   {
@@ -623,7 +627,7 @@ export const PARTNERS: PartnerDef[] = [
   {
     id: 'gu_witch', name: '蛊婆', icon: '🧙‍♀️', art: 'witch-face', race: 'spirit', size: 's', orient: 'h', tier: 2, cd: 6, styles: ['poison'],
     actions: [{ kind: 'poison', value: 1 }],
-    triggers: [{ on: 'battleStart', buffs: [{ stat: 'poison', amount: 1, target: 'kindAllies', kindFilter: 'poison' }] }],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'poison', amount: 1, target: 'kindAllies', kindFilter: 'poison' }] }, { on: 'enemyActivate', nth: 4, actions: [{ kind: 'poison', value: 2 }] }],
     flavor: '往每一只毒虫的牙上再抹一点。下毒越勤快的伙伴，受益越多。',
   },
   {
@@ -643,6 +647,66 @@ export const PARTNERS: PartnerDef[] = [
     actions: [{ kind: 'shield', value: 24 }],
     triggers: [{ on: 'battleStart', buffs: [{ stat: 'shield', amount: 6, target: 'kindAllies', kindFilter: 'shield' }, { stat: 'regen', amount: 3, target: 'kindAllies', kindFilter: 'regen' }] }],
     flavor: '老橡树的根扎得很深，护着林子里每一棵小苗。',
+  },
+  // ── v2.5 新伙伴：充能 / 状态计数 / 阵容条件 / 撕裂 ──
+  {
+    id: 'wick_mouse', name: '灯芯鼠', icon: '🐁', art: 'mouse', race: 'neutral', size: 's', orient: 'h', tier: 1, cd: 5, crit: 10, styles: ['attack', 'tempo'],
+    actions: [{ kind: 'attack', value: 9 }],
+    triggers: [{ on: 'enemyActivate', nth: 3, actions: [{ kind: 'haste', value: 1.2, sel: 'self' }] }],
+    flavor: '叼着一截灯芯到处跑。敌人一有动静，灯芯就噼啪一跳，它也跟着窜出去。',
+  },
+  {
+    id: 'hearth_keeper', name: '守炉人', icon: '🔥', art: 'fireplace', race: 'dragon', size: 'm', orient: 'h', tier: 2, cd: 8, styles: ['burn', 'regen'],
+    actions: [{ kind: 'shield', value: 22 }],
+    triggers: [{ on: 'shieldGained', nth: 2, actions: [{ kind: 'burn', value: 3 }] }],
+    flavor: '老龙守着一口炉子过了几百年。炉膛每添一块铁甲，炉火就往外喷一口。',
+  },
+  {
+    id: 'rev_scale', name: '逆鳞龙崽', icon: '🐲', art: 'spiked-dragon-head', race: 'dragon', size: 's', orient: 'h', tier: 1, cd: 6, crit: 10, styles: ['attack'],
+    actions: [{ kind: 'attack', value: 15 }],
+    triggers: [{ on: 'selfActivate', cond: 'low', recast: true }],
+    flavor: '平时乖得很。一旦被逼到墙角，喉咙下那片倒长的鳞就竖起来了。',
+  },
+  {
+    id: 'lone_knight', name: '孤星骑士', icon: '⚔️', art: 'black-knight-helm', race: 'neutral', size: 'm', orient: 'v', tier: 2, cd: 7, crit: 10, critDmg: 30, styles: ['attack'],
+    actions: [{ kind: 'attack', value: 42 }],
+    triggers: [{ on: 'battleStart', cond: 'solo', buffs: [{ stat: 'atkPct', amount: 45, target: 'self' }, { stat: 'crit', amount: 20, target: 'self' }] }],
+    flavor: '从不和别的骑士并肩。身后站着的人越少，他的剑越快。',
+  },
+  {
+    id: 'pendulum', name: '钟摆机关', icon: '🕰️', art: 'pendulum-swing', race: 'mech', size: 's', orient: 'v', tier: 2, cd: 6, styles: ['tempo'],
+    actions: [{ kind: 'haste', value: 1, sel: 'adjacent' }],
+    triggers: [{ on: 'selfActivate', nth: 2, actions: [{ kind: 'haste', value: 3, sel: 'self' }, { kind: 'haste', value: 1, sel: 'adjacent' }] }],
+    flavor: '摆过去慢，摆回来快。每摆两下，就猛地荡回来一次。',
+  },
+  {
+    id: 'tinder_lizard', name: '火种蜥', icon: '🦎', art: 'salamander', race: 'dragon', size: 's', orient: 'h', tier: 1, cd: 5, styles: ['burn'],
+    actions: [{ kind: 'burn', value: 2 }],
+    triggers: [{ on: 'allyCrit', actions: [{ kind: 'burn', value: 2 }] }],
+    flavor: '尾巴尖上一直揣着一颗火种。身边一有火星迸出来，它就顺手扔过去。',
+  },
+  {
+    id: 'ancient_jaw', name: '巨颚古兽', icon: '🦖', art: 'dinosaur-rex', race: 'beast', size: 'l', orient: 'h', tier: 3, cd: 12, crit: 10, critDmg: 30, styles: ['attack'],
+    actions: [{ kind: 'attack', value: 75 }, { kind: 'rend', value: 30 }],
+    flavor: '从冰层里醒来的老东西。猎物越大，它咬得越深。',
+  },
+  {
+    id: 'brood_mother', name: '毒巢母虫', icon: '🕷️', art: 'spider-face', race: 'beast', size: 'm', orient: 'h', tier: 2, cd: 9, crit: 15, styles: ['poison'],
+    actions: [{ kind: 'poison', value: 5 }],
+    triggers: [{ on: 'enemyActivate', nth: 3, actions: [{ kind: 'poison', value: 2 }] }],
+    flavor: '巢里的小虫子顺着敌人的脚步爬过去。敌人走得越勤，身上虫子越多。',
+  },
+  {
+    id: 'moon_cat', name: '月影猫', icon: '🐈', art: 'cat', race: 'spirit', size: 's', orient: 'h', tier: 2, cd: 5, crit: 20, styles: ['attack'],
+    actions: [{ kind: 'attack', value: 11 }],
+    triggers: [{ on: 'battleStart', cond: 'pure', buffs: [{ stat: 'crit', amount: 20, target: 'self' }, { stat: 'critDmg', amount: 50, target: 'self' }] }, { on: 'allyCrit', actions: [{ kind: 'haste', value: 0.6, sel: 'self' }] }],
+    flavor: '只在月光下现身。同伴的刀光一闪，它就跟着那道影子扑上去。',
+  },
+  {
+    id: 'tinker', name: '流浪工匠', icon: '🧰', art: 'toolbox', race: 'neutral', size: 's', orient: 'h', tier: 1, price: 3, styles: ['mixed'],
+    actions: [],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'atkPct', amount: 8, target: 'adjacent' }] }, { on: 'battleWin', buffs: [{ stat: 'attack', amount: 1, target: 'adjacent', permanent: true }] }],
+    flavor: '背着工具箱四处流浪。每赢一场，就顺手给身边伙伴的兵器磨一磨。',
   },
 ];
 

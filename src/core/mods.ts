@@ -42,7 +42,7 @@ export const CARD_FRAMES: [string, string][] = [['gold', '鎏金'], ['jade', '�
 export function sanitizePartner(p: PartnerDef): PartnerDef | null {
   if (!p || typeof p.id !== 'string' || !p.id || typeof p.name !== 'string') return null;
   const races = ['beast', 'dragon', 'mech', 'plant', 'spirit', 'neutral'];
-  const kinds = ['attack', 'poison', 'burn', 'heal', 'shield', 'regen', 'haste', 'slow', 'freeze', 'detonate', 'shieldBash', 'maxhp'];
+  const kinds = ['attack', 'poison', 'burn', 'heal', 'shield', 'regen', 'haste', 'slow', 'freeze', 'detonate', 'shieldBash', 'maxhp', 'rend'];
   const q = clone(p);
   q.name = q.name.slice(0, 12);
   if (!races.includes(q.race)) q.race = 'neutral';
@@ -65,7 +65,7 @@ export function sanitizePartner(p: PartnerDef): PartnerDef | null {
   if (q.forge && !isBuiltin(q.id)) delete q.forge;
   // 触发效果：只保留认得的字段（AI 设计的伙伴也能安全使用）
   if (q.triggers !== undefined) {
-    const ons = ['battleStart', 'allyActivate', 'enemyFrozen', 'selfHasted', 'enemyHealed', 'selfActivate', 'allyDestroyed', 'allyHasted', 'battleWin', 'buy', 'sell', 'starUp', 'arenaWin'];
+    const ons = ['battleStart', 'allyActivate', 'enemyFrozen', 'selfHasted', 'enemyHealed', 'selfActivate', 'allyDestroyed', 'allyHasted', 'battleWin', 'buy', 'sell', 'starUp', 'arenaWin', 'allyCrit', 'shieldGained', 'enemyActivate'];
     const dirs = ['adjacent', 'left', 'right', 'up', 'down', 'row', 'col', 'other'];
     const stats = [...kinds, 'crit', 'critDmg', 'cdPct'];
     const targets = ['self', 'adjacent', 'up-down', 'left-right', 'row', 'col', 'allAllies', 'kindAllies', 'raceAllies'];
@@ -79,6 +79,7 @@ export function sanitizePartner(p: PartnerDef): PartnerDef | null {
       if (Array.isArray(t.buffs)) out.buffs = t.buffs.filter((b) => b && stats.includes(b.stat) && targets.includes(b.target)).slice(0, 3).map((b) => ({ stat: b.stat, amount: num(b.amount, -100, 300, 1), target: b.target, ...(b.permanent ? { permanent: true } : {}) }));
       if (t.nth) out.nth = num(t.nth, 2, 10, 2);
       if (t.recast) out.recast = true;
+      if (t.cond && ['solo', 'large', 'pure', 'low'].includes(t.cond)) out.cond = t.cond;
       if (t.gold) out.gold = num(t.gold, 0, 5, 0);
       return out;
     }).filter((t) => t.actions?.length || t.buffs?.length || t.recast || t.gold);

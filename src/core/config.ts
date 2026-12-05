@@ -40,6 +40,8 @@ export const DEFAULT_CONFIG = {
   hpScale: 1.5,
   /** 主角每升一级的生命（再 ×hpScale） */
   hpPerLevel: 30,
+  /** 单下直接伤害最多打掉主角最大生命的百分比（v2.5，防前期被秒） */
+  hitCapPct: 20,
   /** 商店每次出几个伙伴 */
   shopPartners: 5,
   /** 商店里每个伙伴格子有多大几率出你已有的伙伴（方便凑三连） */

@@ -2890,3 +2890,18 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .gallery .gal[class*=" fr-"] { border: 2px solid transparent; background: linear-gradient(#211a28, #211a28) padding-box, var(--frame) border-box; }
 .gal-filter .chip.on { background: linear-gradient(#f5c25e, #c98a2e); color: #2a1a08; border-color: #ffe0a0; box-shadow: 0 0 6px rgba(245, 194, 94, .6); }
 .gal-filter .chip.on small { opacity: .85; }
+
+/* v2.5 ⚡充能：冷却条闪光并向前跳一格 */
+.f-charge { color: #7fe8ff; font-size: 12px; font-weight: 700; text-shadow: 0 0 6px #3fc9ff; }
+.tile.charged { animation: charged .7s ease-out; }
+.tile.charged .cdbar { animation: chargebar .7s ease-out; }
+@keyframes charged { 0% { filter: none; } 25% { filter: brightness(1.5) drop-shadow(0 0 8px #5fd8ff); } 100% { filter: none; } }
+@keyframes chargebar { 0% { box-shadow: none; } 20% { box-shadow: 0 0 10px 3px #7fe8ff, inset 0 0 6px #fff; transform: scaleY(1.8); } 100% { box-shadow: none; transform: none; } }
+/* v2.5 阵容条件生效：金色符文闪一下 */
+.tagfx.cond { background: linear-gradient(#fff3c4, #ffc94a); color: #5a3a00; }
+.tile.cond-on { animation: condon 1s ease-out; }
+@keyframes condon { 0% { filter: none; } 30% { filter: brightness(1.4) drop-shadow(0 0 10px #ffc94a); } 100% { filter: none; } }
+/* 卡面条件关键词 */
+.kw-cond { border-radius: 3px; padding: 0 2px; color: #ffd86b; background: rgba(201,138,26,.18); }
+.kw-charge { color: #7fe8ff; background: rgba(63,201,255,.15); }
+.kw-rend { color: #ff8a7a; background: rgba(255,90,70,.15); }

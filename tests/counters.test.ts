@@ -25,7 +25,9 @@ describe('克制机制', () => {
   it('碎甲锤打护甲翻倍', () => {
     const b = new Battle(lo([at('breaker', 1, 1, 0)]), lo([], 9999, [{ startShield: 200 }]), 7);
     for (let i = 0; i < 400 && !b.events.some((e) => e.type === 'damage' && e.side === 1); i++) b.step();
-    const ev = b.events.find((e) => e.type === 'damage' && e.side === 1) as { blocked: number };
-    expect(b.heroes[1].shield).toBe(200 - ev.blocked * 2);
+    // v2.5：碎甲锤一下 = 攻击 + 撕裂，两段都破甲翻倍
+    const t0 = b.events.find((e) => e.type === 'damage' && e.side === 1)!.t;
+    const blocked = b.events.filter((e) => e.type === 'damage' && e.side === 1 && e.t === t0).reduce((s, e) => s + ((e as { blocked: number }).blocked ?? 0), 0);
+    expect(b.heroes[1].shield).toBe(200 - blocked * 2);
   });
 });

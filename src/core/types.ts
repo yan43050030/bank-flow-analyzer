@@ -18,9 +18,10 @@ export type ActionKind =
   | 'freeze' // 冻结敌方伙伴 N 秒（冷却暂停）
   | 'detonate' // 引爆：消耗敌方全部燃烧层数，造成 层数 × value 的燃烧伤害
   | 'shieldBash' // 盾击：造成我方当前护甲 value% 的直接伤害（可暴击）
-  | 'maxhp'; // 我方主角最大生命 +value（同时回复同样多的生命）
+  | 'maxhp' // 我方主角最大生命 +value（同时回复同样多的生命）
+  | 'rend'; // 撕裂（v2.5）：造成敌方主角最大生命 value‰ 的直接伤害（千分比；护甲可挡、可暴击）——前期打不疼、后期打得动
 
-export const DAMAGE_KINDS: ActionKind[] = ['attack', 'poison', 'burn'];
+export const DAMAGE_KINDS: ActionKind[] = ['attack', 'poison', 'burn', 'rend'];
 
 /** 加速 / 减速 / 冰冻 的目标选择 */
 export type UnitSel = 'adjacent' | 'random' | 'all' | 'left' | 'right' | 'up' | 'down' | 'self' | 'row' | 'col' | 'slowest';
@@ -71,6 +72,10 @@ export type TriggerOn =
   | 'allyDestroyed' // 我方其他伙伴自毁 / 孵化时
   | 'allyHasted' // 我方任意伙伴被加速时
   | 'battleWin' // 每赢一场战斗（局外）
+  // ── v2.5 状态计数触发 ──
+  | 'allyCrit' // 我方伙伴（from 方位内，默认任意其他）暴击时
+  | 'shieldGained' // 我方主角获得护甲时
+  | 'enemyActivate' // 敌方伙伴出手时（配 nth：敌人每出手 N 次）
   // ── 战斗外触发：效果只能是永久成长（buffs.permanent）或金币 ──
   | 'buy' // 被买下 / 俘获时
   | 'sell' // 被出售时
@@ -88,7 +93,11 @@ export interface Trigger {
   nth?: number; // 每第 N 次满足条件时才生效
   recast?: boolean; // 连发：再执行一遍自身的激活效果
   gold?: number; // 战斗外触发时获得金币
+  /** 阵容条件（v2.5）：solo=我方只有自己一个伤害伙伴；large=我方有其他大型伙伴；pure=我方伙伴全是同族（中立不算）；low=我方主角生命低于一半 */
+  cond?: TriggerCond;
 }
+
+export type TriggerCond = 'solo' | 'large' | 'pure' | 'low';
 
 export interface PartnerDef {
   /** 暂时下架：不出现在商店 / 敌人 / 奖励里（旧存档和冠军阵容里的照常能用） */

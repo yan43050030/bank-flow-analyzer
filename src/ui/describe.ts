@@ -1,13 +1,13 @@
-import type { Action, Buff, PartnerDef, Star, Trigger, ActionKind } from '../core/types';
+import type { Action, Buff, PartnerDef, Star, Trigger, ActionKind, TriggerCond } from '../core/types';
 import { RACE_INFO, partnerDef } from '../data/partners';
 import { scaleAction, scaledCd, scaleTrigger, mainKind } from '../core/stats';
 
 export const KIND_NAME: Record<ActionKind, string> = {
-  attack: '攻击', poison: '剧毒', burn: '燃烧', heal: '治疗', shield: '护甲', regen: '恢复', haste: '加速', slow: '减速', freeze: '冰冻', detonate: '引爆', shieldBash: '盾击', maxhp: '生命上限',
+  attack: '攻击', poison: '剧毒', burn: '燃烧', heal: '治疗', shield: '护甲', regen: '恢复', haste: '加速', slow: '减速', freeze: '冰冻', detonate: '引爆', shieldBash: '盾击', maxhp: '生命上限', rend: '撕裂',
 };
 
 export const KIND_CLASS: Record<ActionKind | 'passive', string> = {
-  attack: 'k-attack', poison: 'k-poison', burn: 'k-burn', heal: 'k-heal', shield: 'k-shield', regen: 'k-heal', haste: 'k-haste', slow: 'k-slow', freeze: 'k-freeze', detonate: 'k-burn', shieldBash: 'k-attack', maxhp: 'k-heal', passive: 'k-passive',
+  attack: 'k-attack', poison: 'k-poison', burn: 'k-burn', heal: 'k-heal', shield: 'k-shield', regen: 'k-heal', haste: 'k-haste', slow: 'k-slow', freeze: 'k-freeze', detonate: 'k-burn', shieldBash: 'k-attack', maxhp: 'k-heal', rend: 'k-attack', passive: 'k-passive',
 };
 
 export function sizeLabel(def: PartnerDef) {
@@ -35,7 +35,7 @@ export function actionText(a: Action): string {
     case 'shield': return `获得 ${n} 点护甲`;
     case 'regen': return `获得 ${n} 层恢复`;
     case 'haste':
-      if (a.sel === 'self') return `自身加速 ${a.value} 秒`;
+      if (a.sel === 'self') return `⚡充能 ${a.value} 秒（自己的冷却立刻前进）`;
       if (a.sel === 'adjacent') return `相邻伙伴加速 ${a.value} 秒`;
       if (a.sel === 'row') return `同一行的伙伴加速 ${a.value} 秒`;
       if (a.sel === 'col') return `同一列的伙伴加速 ${a.value} 秒`;
@@ -44,11 +44,15 @@ export function actionText(a: Action): string {
     case 'detonate': return `引爆敌方燃烧：每层造成 ${a.value} 点伤害，烧掉一半层数（剩下的继续烧）`;
     case 'shieldBash': return `造成等于我方当前护甲 ${a.value}% 的伤害`;
     case 'maxhp': return `我方最大生命 +${a.value}（同时回复）`;
+    case 'rend': return `撕裂：造成敌方最大生命 ${rendPct(a.value)}% 的伤害${a.hits && a.hits > 1 ? ` ×${a.hits}` : ''}（护甲可挡）`;
     case 'slow': return a.sel === 'slowest' ? `冷却最长的 ${cnt}敌方伙伴减速 ${a.value} 秒` : `随机 ${cnt}敌方伙伴减速 ${a.value} 秒`;
     case 'freeze': return a.sel === 'all' ? `冻结所有敌方伙伴 ${a.value} 秒` : a.sel === 'slowest' ? `冻结冷却最长的 ${cnt}敌方伙伴 ${a.value} 秒` : `冻结随机 ${cnt}敌方伙伴 ${a.value} 秒`;
   }
   return '';
 }
+
+/** 撕裂数值是千分比：12 → 1.2 */
+export const rendPct = (v: number) => Math.round(v) / 10;
 
 function buffText(b: Buff): string {
   const who = {
@@ -74,8 +78,18 @@ function buffText(b: Buff): string {
   }
 }
 
+export const COND_TEXT: Record<TriggerCond, string> = { solo: '【独行】我方只有一个伤害伙伴', large: '【有巨物】我方有其他大型伙伴', pure: '【纯血】我方伙伴全是同族', low: '【背水】我方生命低于一半' };
+
 function triggerHead(t: Trigger): string {
+  const c = t.cond ? COND_TEXT[t.cond].replace(/^(【[^】]+】)(.*)$/, '$1若$2，') : '';
+  return c + triggerHead0(t);
+}
+
+function triggerHead0(t: Trigger): string {
   switch (t.on) {
+    case 'allyCrit': return t.from && t.from !== 'other' ? `${DIR_TEXT[t.from]}的伙伴暴击时` : '我方其他伙伴暴击时';
+    case 'shieldGained': return t.nth ? `我方每第 ${t.nth} 次从别处获得护甲` : '我方从别处获得护甲时';
+    case 'enemyActivate': return t.nth ? `敌方伙伴每出手 ${t.nth} 次` : '敌方伙伴出手时';
     case 'allyDestroyed': return `其他${t.fromRace ? RACE_INFO[t.fromRace].name : ''}伙伴自毁时`;
     case 'battleStart': return '开战时';
     case 'enemyFrozen': return '敌方伙伴被冻结时';

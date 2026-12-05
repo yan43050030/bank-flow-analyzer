@@ -30,11 +30,22 @@ const KW: [RegExp, string][] = [
   [/(伤害|攻击)/g, 'kw-dmg'],
   [/(激活时|被激活时|触发|联动|连发|亡语|自毁|孵化|开战时?|永久)/g, 'kw-trig'],
 ];
+/** v2.5 新关键词：带说明（长按 / 悬停可看） */
+const KW_TIP: [RegExp, string, string][] = [
+  [/(【独行】)/g, 'kw-cond', '独行：我方只有一个伤害伙伴（其余都是辅助）时才生效——集中养一个主力'],
+  [/(【有巨物】)/g, 'kw-cond', '有巨物：我方还有其他大型伙伴时才生效'],
+  [/(【纯血】)/g, 'kw-cond', '纯血：我方伙伴全是同一种族（中立不算，至少 2 个）时才生效'],
+  [/(【背水】)/g, 'kw-cond', '背水：我方主角生命低于一半时才生效'],
+  [/(⚡充能)/g, 'kw-charge', '充能：自己的冷却进度立刻前进 N 秒，可能马上再出手'],
+  [/(撕裂)/g, 'kw-rend', '撕裂：按敌方主角最大生命的百分比造成伤害，敌人越肥打得越疼（单下最多 10%）'],
+];
 export function richText(s: string): string {
   let out = esc(s);
   for (const [re, cls] of KW) out = out.replace(re, `<b class="kw ${cls}">$1</b>`);
   // 数字（含 +、%、秒）高亮；跳过标签属性里的内容
   out = out.replace(/(^|[^\w#"=-])([+-]?\d+(?:\.\d+)?%?)(?![^<]*>)/g, '$1<b class="kw-num">$2</b>');
+  // 最后再套带说明的关键词（说明文字放在属性里，不能再被上面的高亮拆开）
+  for (const [re, cls, tip] of KW_TIP) out = out.replace(re, `<b class="kw ${cls}" title="${tip}">$1</b>`);
   return out;
 }
 
@@ -76,7 +87,7 @@ export function statChips(def: ReturnType<typeof partnerDef>, star: Star, max = 
 }
 
 export const chipText = (kind: string, value: number, hits?: number) =>
-  isTimeKind(kind as Parameters<typeof isTimeKind>[0]) ? `${value}s` : kind === 'shieldBash' ? `${value}%` : `${value}${hits && hits > 1 ? '×' + hits : ''}`;
+  isTimeKind(kind as Parameters<typeof isTimeKind>[0]) ? `${value}s` : kind === 'shieldBash' ? `${value}%` : kind === 'rend' ? `${Math.round(value) / 10}%` : `${value}${hits && hits > 1 ? '×' + hits : ''}`;
 
 /** 冷却宝石（右上角）：冷却型显示秒数（有加成时显示实际冷却，变快为绿色），孵化 / 触发 / 被动显示文字 */
 export function cdGem(def: ReturnType<typeof partnerDef>, star: Star, live?: LiveStats): string {

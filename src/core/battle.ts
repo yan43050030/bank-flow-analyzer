@@ -28,6 +28,8 @@ export const FATIGUE_START = 40;
 export const MAX_TIME = 120;
 const MIN_CD = 1.5;
 const MAX_CHAIN = 4;
+/** 阵容条件生效时战场上冒的字 */
+const COND_NOTE = { solo: '独行', large: '有巨物', pure: '纯血', low: '背水' } as const;
 
 export interface UnitState {
   uid: number;
@@ -522,7 +524,7 @@ export class Battle {
       if (h.fx.startEnemyPoison) this.heroes[(1 - side) as Side].poison += h.fx.startEnemyPoison;
       if (h.fx.startEnemyBurn) this.heroes[(1 - side) as Side].burn += h.fx.startEnemyBurn;
       for (const u of this.units[side]) {
-        for (const tr of u.triggers) if (tr.on === 'battleStart' && tr.buffs) this.applyBuffs(u, tr.buffs);
+        for (const tr of u.triggers) if (tr.on === 'battleStart' && tr.buffs && this.condOk(u, tr)) { this.applyBuffs(u, tr.buffs); if (tr.cond) this.emit({ t: this.t, type: 'note', side: u.side, uid: u.uid, text: COND_NOTE[tr.cond] }); }
       }
       this.applyBonds(side);
       this.traitStart(side);
@@ -691,7 +693,8 @@ export class Battle {
       if (this.fatigueTimer >= 1 - 1e-9) {
         this.fatigueTimer -= 1;
         this.fatigueN += 1;
-        for (const side of [0, 1] as Side[]) this.damageHero(side, this.fatigueN * 3, 'fatigue', undefined, true);
+        // 疲惫伤害（v2.5）：按最大生命算（每层 0.25%，至少 3 点），血厚的后期也拖不久
+        for (const side of [0, 1] as Side[]) this.damageHero(side, this.fatigueN * Math.max(3, Math.round(this.heroes[side].maxHp * 0.0025)), 'fatigue', undefined, true);
       }
     }
   }
@@ -724,7 +727,7 @@ export class Battle {
     const h = this.heroes[1];
     if (h.fx.startShield) this.addShield(1, Math.round(h.fx.startShield * (1 + (h.fx.shieldPct ?? 0) / 100)), -1);
     if (h.fx.startRegen) h.regen += h.fx.startRegen;
-    for (const u of this.units[1]) for (const tr of u.triggers) if (tr.on === 'battleStart' && tr.buffs) this.applyBuffs(u, tr.buffs);
+    for (const u of this.units[1]) for (const tr of u.triggers) if (tr.on === 'battleStart' && tr.buffs && this.condOk(u, tr)) { this.applyBuffs(u, tr.buffs); if (tr.cond) this.emit({ t: this.t, type: 'note', side: u.side, uid: u.uid, text: COND_NOTE[tr.cond] }); }
     this.trTimer[1] = { regrowth: 0, frostAura: 0, purify: 0 };
     this.emit({ t: this.t, type: 'phase', side: 1, name: p2.name });
     this.traitStart(1);
@@ -766,6 +769,8 @@ export class Battle {
   private activate(u: UnitState, depth: number, chain: Set<number>) {
     chain.add(u.uid);
     this.castActions(u, u.actions);
+    // 「敌方伙伴出手时」（v2.5）：只算正常出手，连锁 / 连发不算
+    for (const e of [...this.units[(1 - u.side) as Side]]) if (!e.dead) for (const tr of e.triggers) if (tr.on === 'enemyActivate') this.fireTrigger(e, tr, MAX_CHAIN - 1, new Set());
     // 驯兽人 Lv5：野兽每第 N 次激活连发
     const br = this.heroes[u.side].fx.beastRecast;
     if (br && u.def.race === 'beast' && u.activations % br === 0) this.castActions(u, u.actions, 'recast');
@@ -778,7 +783,7 @@ export class Battle {
 
   /** 暴击率上限：带直接攻击的伙伴 75%，其他（剧毒、护甲、治疗…）40%。命运刻盘的必暴不受限 */
   critCapOf(u: UnitState) {
-    return u.actions.some((a) => a.kind === 'attack' || a.kind === 'shieldBash') ? CRIT_CAP_ATTACK : CRIT_CAP_OTHER;
+    return u.actions.some((a) => a.kind === 'attack' || a.kind === 'shieldBash' || a.kind === 'rend') ? CRIT_CAP_ATTACK : CRIT_CAP_OTHER;
   }
 
   /** 执行一次激活：先掷暴击，暴击时本次所有数值效果翻倍（攻击按暴击伤害计算） */
@@ -790,6 +795,26 @@ export class Battle {
     const forced = !!every && u.activations % every === 0 && actions.some((a) => !isTimeKind(a.kind));
     const crit = forced || (critChance > 0 && actions.some((a) => !isTimeKind(a.kind)) && this.rng.next() * 100 < critChance);
     for (const a of actions) this.doAction(u, a, crit);
+    // 「我方伙伴暴击时」（v2.5）
+    if (crit && !this.over) {
+      for (const o of [...this.units[u.side]]) {
+        if (o.uid === u.uid || o.dead) continue;
+        for (const tr of o.triggers) if (tr.on === 'allyCrit' && (!tr.from || tr.from === 'other' || o.adj[tr.from].includes(u.uid))) this.fireTrigger(o, tr, MAX_CHAIN - 1, new Set());
+      }
+    }
+  }
+
+  /** 阵容条件（v2.5）：独行 / 有巨物 / 纯血 / 背水 */
+  condOk(u: UnitState, tr: Trigger): boolean {
+    if (!tr.cond) return true;
+    const allies = this.units[u.side].filter((x) => !x.dead);
+    switch (tr.cond) {
+      case 'solo': return allies.filter((x) => x.isDamage).length === 1;
+      case 'large': return allies.some((x) => x.uid !== u.uid && x.def.size === 'l');
+      case 'pure': { const r = allies.map((x) => x.def.race).filter((r) => r !== 'neutral'); return r.length >= 2 && r.every((x) => x === r[0]); }
+      case 'low': return this.heroes[u.side].hp < this.heroes[u.side].maxHp / 2;
+    }
+    return true;
   }
 
   /** 引爆：按敌方 stacks 层燃烧每层造成 per 点伤害（护甲只挡一半），只烧掉其中一半层数——剩下的继续烧，引爆不会亏掉持续伤害 */
@@ -845,6 +870,7 @@ export class Battle {
   }
 
   private fireTriggerInner(u: UnitState, tr: Trigger, depth: number, chain: Set<number>) {
+    if (!this.condOk(u, tr)) return;
     if (tr.nth) {
       const n = (u.trigCount.get(tr) ?? 0) + 1;
       u.trigCount.set(tr, n);
@@ -956,6 +982,13 @@ export class Battle {
             this.emit({ t: this.t, type: 'heal', side: me, from: u.uid, amount: amt });
           }
         }
+        break;
+      }
+      case 'rend': {
+        // 撕裂（v2.5）：敌方最大生命的 v‰，单下最多 10%
+        const foeMax = this.heroes[foe].maxHp;
+        const dmg = Math.min(Math.round((foeMax * v) / 1000), Math.round(foeMax * 0.1));
+        if (dmg > 0) this.applyKind(u, 'attack', dmg, undefined, crit);
         break;
       }
       case 'shieldBash': {
@@ -1246,6 +1279,9 @@ export class Battle {
       const pct = Math.min(HIT_REDUCE_CAP, this.units[side].reduce((n, x) => n + (x.dead ? 0 : (x.def.hitReducePct ?? 0) * auraStar(x.star)), 0));
       if (pct > 0) amount = Math.max(1, Math.round(amount * (1 - pct / 100)));
       if (before > amount) this.stat(side, 'hitReduce', before - amount);
+      // 单下封顶（v2.5）：一下直接伤害最多打掉主角最大生命的 hitCapPct%——前期血薄时不会被一两下秒掉
+      const cap = Math.round((h.maxHp * CONFIG.hitCapPct) / 100);
+      if (amount > cap) { this.stat(side, 'hitCap', amount - cap); amount = cap; }
     }
     let blocked = 0;
     if (!ignoreShield && h.shield > 0) {
@@ -1304,7 +1340,9 @@ export class Battle {
   private healMul(side: Side) {
     const h = this.heroes[side];
     const g = h.grievousUntil > this.t ? h.grievous : 0;
-    return (this.heroes[(1 - side) as Side].traits.has('wither') ? 0.6 : 1) * (1 - g / 100);
+    // 疲惫（v2.5）：拖过 FATIGUE_START 秒后治疗 / 恢复逐秒变弱（每秒 -8%，最少剩 25%），奶量再高也拖不住
+    const tired = this.t - this.phaseT >= FATIGUE_START ? Math.max(0.25, 1 - 0.08 * (this.fatigueN + 1)) : 1;
+    return (this.heroes[(1 - side) as Side].traits.has('wither') ? 0.6 : 1) * (1 - g / 100) * tired;
   }
 
   /** 暴击时附带重伤（攻击伙伴自带 + 秘宝） */
@@ -1349,6 +1387,8 @@ export class Battle {
     }
   }
 
+  private inShieldTrig = false;
+
   private addShield(side: Side, amount: number, from: number) {
     if (this.heroes[(1 - side) as Side].traits.has('sunder')) {
       const cut = amount - Math.round(amount * 0.7);
@@ -1358,6 +1398,15 @@ export class Battle {
     if (amount <= 0) return;
     this.heroes[side].shield += amount;
     this.emit({ t: this.t, type: 'apply', side, from, kind: 'shield', amount });
+    // 「我方获得护甲时」（v2.5）：自己触发的护甲不再触发自己（防止无限循环）
+    if (!this.inShieldTrig) {
+      this.inShieldTrig = true;
+      try {
+        for (const u of [...this.units[side]]) if (!u.dead && u.uid !== from) for (const tr of u.triggers) if (tr.on === 'shieldGained') this.fireTrigger(u, tr, MAX_CHAIN - 1, new Set());
+      } finally {
+        this.inShieldTrig = false;
+      }
+    }
     // 反伤：荆棘类伙伴每 10 护甲、守灯人 Lv5 每 20 护甲
     const before = this.shieldAcc[side];
     this.shieldAcc[side] += amount;

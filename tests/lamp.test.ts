@@ -96,7 +96,7 @@ describe('v2.3 高塔：工坊召唤', () => {
 describe('v2.3 辅助加成跟着辅助者成长', () => {
   const lo = (board: Placed[]): Loadout => ({ name: 't', icon: 'x', maxHp: 2000, board, effects: [], relicIds: [] });
   const bonusOf = (smith: Partial<Placed>) => {
-    const b = new Battle(lo([{ uid: 1, defId: 'whetsmith', star: 1, r: 0, c: 0, ...smith }, { uid: 2, defId: 'mantis', star: 1, r: 0, c: 1 }]), lo([]), 1);
+    const b = new Battle(lo([{ uid: 1, defId: 'whetsmith', star: 1, r: 0, c: 0, ...smith }, { uid: 2, defId: 'mantis', star: 1, r: 0, c: 1 }, { uid: 3, defId: 'mantis', star: 1, r: 2, c: 4 }]), lo([]), 1);
     return b.units[0].find((u) => u.uid === 2)!.bonus.attack;
   };
   it('磨刀獾：等级 / 品质越高，相邻攻击加成越多（百分比类不放大）', () => {
