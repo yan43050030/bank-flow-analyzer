@@ -12,7 +12,7 @@ export const RELICS: RelicDef[] = [
   { id: 'harp', name: '竖琴弦', icon: '🎻', art: 'harp', tier: 2, desc: '竖排伙伴冷却 -1 秒', effect: { vertCd: 1 } },
   { id: 'grit_stone', name: '砺石', icon: '🪨', art: 'stone-sphere', tier: 1, desc: '所有直接伤害每下 +2（连击每下都加）', effect: { attackPlus: 2 } },
   { id: 'war_banner', name: '战旗', icon: '🚩', art: 'tower-flag', tier: 2, desc: '所有直接伤害每下 +5（连击每下都加）', effect: { attackPlus: 5 } },
-  { id: 'ap_arrow', name: '穿甲箭头', icon: '🏹', art: 'spear-feather', tier: 2, desc: '我方每下直接攻击有 4 点无视护甲，直接打血', effect: { pierce: 4 } },
+  { id: 'ap_arrow', name: '穿甲箭头', icon: '🏹', art: 'spear-feather', tier: 2, desc: '穿甲 3 + 碎甲 20%：对方有护甲时，我方每下直接攻击额外打碎 3 点护甲，打在护甲上的伤害再 +20%', effect: { pierce: 3, shred: 20 } },
   { id: 'venom_vial', name: '毒液瓶', icon: '🧪', art: 'poison-bottle', tier: 1, desc: '每次施加剧毒额外 +1 层', effect: { poisonPlus: 1 } },
   { id: 'oil', name: '火油罐', icon: '🛢️', art: 'oil-drum', tier: 1, desc: '每次施加燃烧额外 +2 层', effect: { burnPlus: 2 } },
   { id: 'herb', name: '药草包', icon: '🌿', art: 'herbs-bundle', tier: 1, desc: '治疗与恢复效果 +30%', effect: { healPct: 30 } },

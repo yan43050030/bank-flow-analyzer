@@ -1,3 +1,5 @@
+import { CONFIG } from './config';
+import { QUALITY_POWER, unitLevelPct } from './affix';
 // 伙伴实际数值预览：按当前阵容 + 主角 + 秘宝算出开战时的真实数值，并拆分每个来源贡献了多少
 import { Battle } from './battle';
 import type { Loadout, Placed, RelicEffect } from './types';
@@ -111,13 +113,17 @@ export function adjacentBuffMarks(board: Placed[]): Map<number, { icon: string; 
     const def = partnerDef(p.defId);
     for (const raw of def.triggers ?? []) {
       if (raw.on !== 'battleStart' || !raw.buffs) continue;
-      const t = scaleTrigger(raw, p.star);
+      // 和战斗里一样：固定数值的加成跟着加成者的等级 / 品质 / 强化词条放大
+      const grow = (p.affixes ?? []).filter((x) => x.k === 'power').reduce((n, x) => n + x.v, 0) + unitLevelPct(p.lv) + QUALITY_POWER[p.qual ?? 0];
+      const t = scaleTrigger(raw, p.star, grow);
+      const fg = 1 + (grow * CONFIG.buffGrow) / 100;
       for (const b of t.buffs ?? []) {
         if (b.target !== 'adjacent' && b.target !== 'up-down' && b.target !== 'left-right') continue;
         const a = adj.get(p.uid);
         if (!a) continue;
         const ids = b.target === 'up-down' ? [...a.up, ...a.down] : b.target === 'left-right' ? [...a.left, ...a.right] : a.adjacent;
-        const amount = Math.round((b.amount + (def.forge ? p.forge ?? 0 : 0)) * 10) / 10;
+        const pctStat = ['atkPct', 'crit', 'critDmg', 'cdPct', 'shred'].includes(b.stat);
+        const amount = Math.round((b.amount + (def.forge && b.stat === 'attack' ? Math.round((p.forge ?? 0) * fg) : 0)) * 10) / 10;
         if (!amount) continue;
         for (const id of ids) {
           const q = board.find((x) => x.uid === id);
@@ -126,7 +132,7 @@ export function adjacentBuffMarks(board: Placed[]): Map<number, { icon: string; 
           if (b.kindFilter && !qd.actions.some((x) => x.kind === b.kindFilter) && !(qd.triggers ?? []).some((x) => x.actions?.some((y) => y.kind === b.kindFilter))) continue;
           if (b.raceFilter && qd.race !== b.raceFilter) continue;
           const list = out.get(id) ?? [];
-          list.push({ icon: def.icon, name: def.name, text: `${amount > 0 ? '+' : ''}${amount}` });
+          list.push({ icon: def.icon, name: def.name, text: `${amount > 0 ? '+' : ''}${amount}${pctStat ? '%' : ''}` });
           out.set(id, list);
         }
       }

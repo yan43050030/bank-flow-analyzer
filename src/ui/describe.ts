@@ -67,7 +67,8 @@ function buffText(b: Buff): string {
     case 'critDmg': return `${per}${W}暴击伤害${perm ? '永久' : ''} +${b.amount}%`;
     case 'cdPct': return `${per}${W}冷却${perm ? '永久' : ''} -${b.amount}%`;
     case 'attack': return `${per}${W}伤害${perm ? '永久' : ''} +${b.amount}（连击每下都加）`;
-    case 'pierce': return `${per}${W}的攻击穿甲 ${b.amount}（每下有 ${b.amount} 点无视护甲）`;
+    case 'pierce': return `${per}${W}的攻击穿甲 ${b.amount}（对方有护甲时，每下额外打碎 ${b.amount} 点护甲）`;
+    case 'atkPct': return `${per}${W}直接伤害 +${b.amount}%`;
     case 'shred': return `${per}${W}的攻击打护甲 +${b.amount}%`;
     default: return `${per}${W}${KIND_NAME[b.stat]}${perm ? '永久' : ''} +${b.amount}`;
   }
@@ -125,7 +126,8 @@ export function describe(def: PartnerDef, star: Star): UnitDesc {
   if (def.lifesteal) lines.push(`此伙伴直接伤害的 ${def.lifesteal}% 转为我方生命`);
   if (def.healLowHp) lines.push(`我方生命低于一半时，治疗 +${def.healLowHp}%`);
   if (def.cureBurn) lines.push(`治疗时扑灭我方 ${def.cureBurn * star} 层燃烧`);
-  if (def.hitReduce) lines.push(`光环：我方主角每次受到直接攻击伤害 -${def.hitReduce * star}（克制高频小伤害）`);
+  if (def.hitReduce) lines.push(`光环：我方主角每次受到直接攻击伤害 -${def.hitReduce * star}（固定数值，随等级 / 品质成长；克制高频小伤害）`);
+  if (def.hitReducePct) lines.push(`光环：受到的直接攻击伤害再 -${Math.round(def.hitReducePct * (1 + 0.5 * (star - 1)))}%（比例，对大伤害也有用；多个总共最多 -45%）`);
   if (def.shieldBreak) lines.push('破甲：此伙伴的攻击打在护甲上翻倍（克制叠护甲）');
   if (def.actions.some((a) => a.sel === 'slowest')) lines.push('专挑冷却最长的敌人（克制出手慢、伤害高的大型伙伴）');
   if (def.actions.some((a) => a.kind === 'heal' || a.kind === 'regen')) lines.push('治疗 / 恢复随主角最大生命变强（每 600 点 ×1，最多 ×2.5）');

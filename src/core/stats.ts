@@ -1,4 +1,5 @@
 import type { Action, ActionKind, Buff, PartnerDef, Star, Trigger } from './types';
+import { CONFIG } from './config';
 
 const TIME_KINDS: ActionKind[] = ['haste', 'slow', 'freeze'];
 
@@ -21,9 +22,17 @@ export function scaleAction(a: Action, star: Star, extraPct = 0, starMult?: [num
   return { ...a, value };
 }
 
-export function scaleBuff(b: Buff, star: Star): Buff {
+/** 百分比类加成（暴击率、暴击伤害、冷却、碎甲）：不跟着伙伴的等级 / 品质放大 */
+const PCT_STATS = new Set(['crit', 'critDmg', 'cdPct', 'shred', 'atkPct']);
+
+/**
+ * 加成数值：按星级放大；固定数值的加成（伤害 / 剧毒 / 燃烧 / 治疗 / 护甲……）还跟着加成者自己的成长放大
+ * （品质、等级、强化词条、秘宝的全体效果 +%，v2.3），否则辅助伙伴到后期会被攻击伙伴甩开
+ */
+export function scaleBuff(b: Buff, star: Star, extraPct = 0): Buff {
   const time = isTimeKind(b.stat as ActionKind);
-  const m = BUFF_MULT[star];
+  const grow = time || PCT_STATS.has(b.stat) ? 1 : 1 + (extraPct * CONFIG.buffGrow) / 100;
+  const m = BUFF_MULT[star] * grow;
   return { ...b, amount: time ? round1(b.amount * m) : Math.round(b.amount * m) };
 }
 
@@ -31,7 +40,7 @@ export function scaleTrigger(t: Trigger, star: Star, extraPct = 0): Trigger {
   return {
     ...t,
     actions: t.actions?.map((a) => scaleAction(a, star, extraPct)),
-    buffs: t.buffs?.map((b) => scaleBuff(b, star)),
+    buffs: t.buffs?.map((b) => scaleBuff(b, star, extraPct)),
   };
 }
 

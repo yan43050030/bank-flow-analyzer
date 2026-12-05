@@ -22,6 +22,7 @@ import { RANDOM_TRAITS, type TraitId } from '../data/bossTraits';
 import { arenaLoadout, type AiChallenge } from './aiChallenge';
 import { gearEffects, gearName as GEAR_NAME, gearSlotsFor, rollGear, type Gear } from './gear';
 import { SUMMON_TAGS, SUMMON_TAG_MAP } from './workshop';
+import { LAMP_TOOLS, LAMP_TOOL_MAP, LAMP_TOOL_MAX_LV } from '../data/lampTools';
 import { TOWER_FLOORS, isZoneBoss, zoneOf, zoneIndex as zoneIdxOf } from '../data/towerZones';
 import { MASTERY_PCT, masteryLevel } from '../data/towerTalents';
 import { CHAPTER_RULES, CHAPTER_RULE_MAP, type ChapterRule } from '../data/chapterRules';
@@ -215,7 +216,7 @@ export interface ShopItem {
 export type Phase =
   | { kind: 'map' }
   | { kind: 'battle'; node: NodeType; enemy: Loadout; enemyLevel: number; seed: number; ghost?: boolean; champion?: boolean; /** 战斗技能：手动施放记录 / 从第几秒起自动施放 */ casts?: { t: number; id: string }[]; skillAuto?: number }
-  | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number; skipped?: boolean; unitUps?: string[]; unitXp?: number; partialPct?: number; stones?: number; gear?: Gear; sand?: number; shard?: string }
+  | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number; skipped?: boolean; unitUps?: string[]; unitXp?: number; partialPct?: number; stones?: number; gear?: Gear; sand?: number; shard?: string; lampXp?: number; lampUp?: number }
   | { kind: 'shop'; items: ShopItem[]; refreshes: number; variant?: 'enchanter' | 'store' | 'merchant' | 'workshop'; enchBought?: number }
   | { kind: 'event'; eventId: string; result?: string; offer?: string[]; deals?: TravelerDeal[] }
   | { kind: 'workshop' }
@@ -405,6 +406,16 @@ export interface RunState {
   wsVisit?: number;
   /** 传说碎片：传说 id → 片数 */
   shards?: Record<string, number>;
+  /** 随身灯器（高塔）：带着的灯器、点亮的是第几盏、等着选的新灯器 */
+  lamps?: LampTool[];
+  lampOn?: number;
+  lampOffer?: string[];
+}
+
+export interface LampTool {
+  id: string;
+  lv: number;
+  xp: number;
 }
 
 /** 怪物清单里的一场：输过的话记住敌人，下次还是它 */
@@ -527,6 +538,7 @@ export class Game {
       if (opts.custom.rules.startGold !== undefined) s.gold = opts.custom.rules.startGold;
       if (opts.custom.rules.lives !== undefined) s.confidence = opts.custom.rules.lives;
     }
+    if (s.mode === 'tower' && !opts.versus) g.initLamps();
     if (opts.tower && s.mode === 'tower') g.initTower(opts.tower, true);
     // 冠军安排随机：一半是传统的最后一座，其余是中途加一场或车轮战
     if (s.championFight && s.mode === 'classic') s.champPlan = g.rng.pick(['final', 'final', 'twin', 'gauntlet'] as const);
@@ -716,7 +728,7 @@ export class Game {
       img: 'hero_' + h.id,
       maxHp: this.s.evNext?.hpPct ? Math.round(this.maxHp * (1 - this.s.evNext.hpPct / 100)) : this.maxHp,
       board: this.s.board.map((p) => this.battleUnit(p)),
-      effects: [h.effect, ...(this.s.level >= 5 ? [h.lv5Effect] : []), ...this.s.relics.map((id) => this.relicEffect(id)), ...(this.s.nextFx ? [this.s.nextFx] : []), ...(this.s.blessFx ? [this.s.blessFx] : []), ...(this.chapterRule?.meFx ? [this.chapterRule.meFx] : []), ...this.passiveSkillFx],
+      effects: [h.effect, ...(this.s.level >= 5 ? [h.lv5Effect] : []), ...this.s.relics.map((id) => this.relicEffect(id)), ...(this.s.nextFx ? [this.s.nextFx] : []), ...(this.s.blessFx ? [this.s.blessFx] : []), ...(this.chapterRule?.meFx ? [this.chapterRule.meFx] : []), ...this.passiveSkillFx, ...(this.lampFx ? [this.lampFx] : [])],
       relicIds: [...this.s.relics],
       relicLv: { ...(this.s.relicLv ?? {}) },
       cells: [...this.s.cells],
@@ -796,6 +808,7 @@ export class Game {
   initTower(t: TowerStart, fresh: boolean, seed?: number) {
     const s = this.s;
     const tl = (id: string) => t.talents[id] ?? 0;
+    this.initLamps();
     s.tower = { talents: { ...t.talents }, mastery: { ...t.mastery }, cycle: t.cycle, startFloor: t.startFloor, trial: t.trial, sand: 0, found: 0, ...(t.weekly ? { weekly: { ...t.weekly } } : {}) };
     s.gearBag = t.gear.map((x) => ({ ...x, affixes: x.affixes.map((a) => ({ ...a })) }));
     for (const u of this.allUnits()) u.gear = [];
@@ -963,7 +976,7 @@ export class Game {
   // ───────── 灯火工坊（v2.1，故事 / 经典常驻）─────────
   /** 常驻工坊：升级伙伴、附魔、召唤，随时进，不占步数 */
   openWorkshop() {
-    if (!this.newFlow || this.s.phase.kind !== 'map') return false;
+    if (!(this.newFlow || (this.isTower && !this.s.vs)) || this.s.phase.kind !== 'map') return false;
     this.s.phase = { kind: 'workshop' };
     return true;
   }
@@ -1035,7 +1048,92 @@ export class Game {
     return cache[tag];
   }
   summonPrice(defId: string) {
+    // 高塔：和商店的普通品质同价，随楼层上涨
+    if (this.isTower) return Math.round(starPrice(partnerDef(defId), 1) * QUALITY_PRICE[0] * CONFIG.lamp.summonMul * this.towerInflation);
     return starPrice(partnerDef(defId), 1);
+  }
+
+  // ───────── 随身灯器（v2.3，高塔）─────────
+  /** 点亮的那盏灯器 */
+  get activeLamp(): LampTool | undefined {
+    const l = this.s.lamps;
+    return l?.length ? l[Math.min(l.length - 1, this.s.lampOn ?? 0)] : undefined;
+  }
+  get lampFx(): RelicEffect | undefined {
+    const a = this.activeLamp;
+    return a && LAMP_TOOL_MAP[a.id] ? LAMP_TOOL_MAP[a.id].fx(a.lv) : undefined;
+  }
+  /** 升到下一级要的经验 */
+  lampXpNeed(lv: number) {
+    return CONFIG.lamp.xpNeed[lv - 1] ?? 999;
+  }
+  /** 高塔开局：随身灯器挑一盏、引魂灯 1 盏（旧营地存档没有灯器的也补上） */
+  initLamps() {
+    if (this.s.lamps) return;
+    this.s.lamps = [];
+    this.s.lampOn = 0;
+    this.offerLamps();
+    this.s.lanterns = Math.max(this.s.lanterns ?? 0, CONFIG.lamp.startLanterns);
+  }
+  /** 给 3 盏没带过的灯器让玩家挑 */
+  offerLamps() {
+    const have = new Set((this.s.lamps ?? []).map((x) => x.id));
+    const pool = LAMP_TOOLS.filter((t) => !have.has(t.id));
+    if (pool.length) this.s.lampOffer = this.rng.sample(pool, Math.min(CONFIG.lamp.offer, pool.length)).map((t) => t.id);
+  }
+  /** 选一盏新灯器；带满了要换掉一盏（replace = 换掉第几盏） */
+  pickLamp(id: string, replace?: number): string | null {
+    if (!this.s.lampOffer?.includes(id)) return '没有这盏灯器';
+    const l = (this.s.lamps ??= []);
+    const t: LampTool = { id, lv: 1, xp: 0 };
+    if (l.length >= CONFIG.lamp.max) {
+      if (replace === undefined || !l[replace]) return `最多带 ${CONFIG.lamp.max} 盏，选一盏换掉`;
+      l[replace] = t;
+    } else {
+      l.push(t);
+      // 第一盏自动点亮
+      if (l.length === 1) this.s.lampOn = 0;
+    }
+    this.s.lampOffer = undefined;
+    return null;
+  }
+  skipLampOffer() {
+    this.s.lampOffer = undefined;
+  }
+  /** 换着点：战斗之间随便换，没点亮的不涨经验 */
+  setLamp(i: number) {
+    if (!this.s.lamps?.[i] || this.s.phase.kind === 'battle') return false;
+    this.s.lampOn = i;
+    return true;
+  }
+  /** 添灯油：花金币直接升 1 级（越高越贵，跟着楼层物价走） */
+  lampUpPrice(t = this.activeLamp) {
+    return t ? Math.round(CONFIG.lamp.upGold * t.lv * this.towerInflation) : 0;
+  }
+  lampUp(i = this.s.lampOn ?? 0): string | null {
+    const t = this.s.lamps?.[i];
+    if (!t) return '没有这盏灯器';
+    if (t.lv >= LAMP_TOOL_MAX_LV) return '已经满级了';
+    const price = this.lampUpPrice(t);
+    if (this.s.gold < price) return '金币不够';
+    this.s.gold -= price;
+    t.lv++;
+    t.xp = 0;
+    return null;
+  }
+  /** 点亮的灯器涨经验，返回升了几级 */
+  private gainLampXp(n: number) {
+    const t = this.activeLamp;
+    if (!t || n <= 0) return 0;
+    let ups = 0;
+    t.xp += n;
+    while (t.lv < LAMP_TOOL_MAX_LV && t.xp >= this.lampXpNeed(t.lv)) {
+      t.xp -= this.lampXpNeed(t.lv);
+      t.lv++;
+      ups++;
+    }
+    if (t.lv >= LAMP_TOOL_MAX_LV) t.xp = 0;
+    return ups;
   }
   /** 召唤：1 盏引魂灯 + 这张卡的正常买价，得到一个普通品质的伙伴 */
   summon(tag: string, defId: string): string | null {
@@ -1303,6 +1401,8 @@ export class Game {
 
   /** 爬塔：做完一件事回到本层大厅；赢了塔主就上楼 */
   private towerAdvance() {
+    // 灯火工坊：离开不算一步
+    if (this.s.phase.kind === 'workshop') return this.leaveWorkshop();
     if (this.s.skillCd > 0) this.s.skillCd--;
     this.s.shopDiscount = undefined;
     this.s.sellFull = undefined;
@@ -2077,6 +2177,21 @@ export class Game {
       }
     }
     if (this.newFlow) this.flowAfterBattle(node, won, ph.enemy, ph.enemyLevel);
+    // 高塔：召唤候选每场换一批；精英 / 塔主输了给 1 盏引魂灯，赢精英有几率给；点亮的灯器涨经验
+    let lampXp = 0;
+    let lampUp = 0;
+    if (this.isTower && !this.s.vs) {
+      this.s.summonOffers = undefined;
+      if (!won && node !== 'wild') this.gainLanterns(1);
+      else if (won && node === 'elite' && this.rng.chance(CONFIG.workshop.eliteLantern)) this.gainLanterns(1);
+      if (won && this.activeLamp) {
+        const LC = CONFIG.lamp;
+        lampXp = node === 'arena' ? LC.xpBoss : node === 'elite' ? LC.xpElite : LC.xpWild;
+        lampUp = this.gainLampXp(lampXp);
+      }
+      // 每 5 层的塔主：送一盏新灯器挑
+      if (won && node === 'arena' && this.floor % CONFIG.lamp.offerEvery === 0) this.offerLamps();
+    }
     if (this.isTower) gold = Math.round(gold * (1 + CONFIG.tower.goldPerFloor * this.s.segment) * (node === 'arena' ? 1 : this.floorAlert.gold) * (this.s.floorElite ? 1.6 : 1));
     gold = Math.round(gold * this.diff.gold * (this.s.custom?.rules.goldMul ?? 1) * this.storyGoldMul * (this.s.goldMul ?? 1));
     // 血之契约：这几场金币翻倍（输了也算一场）
@@ -2136,7 +2251,7 @@ export class Game {
         if (shard) this.gainShard(shard);
       }
     }
-    this.s.phase = { kind: 'reward', node, won, gold, exp, capture, relics, trophy, confLost, levelUps, unitUps, unitXp, partialPct: partial?.pct, stones: stones || undefined, gear: gearFound, sand: sand || undefined, shard };
+    this.s.phase = { kind: 'reward', node, won, gold, exp, capture, relics, trophy, confLost, levelUps, unitUps, unitXp, partialPct: partial?.pct, stones: stones || undefined, gear: gearFound, sand: sand || undefined, shard, lampXp: lampXp || undefined, lampUp: lampUp || undefined };
   }
 
   /** 新流程：清单记账、商店换货、特殊商人来去 */

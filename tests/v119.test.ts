@@ -25,13 +25,13 @@ describe('v1.18 新秘宝', () => {
     expect(firstHit([g.relicEffect('grit_stone')])).toBe(7);
     expect(firstHit([g.relicEffect('war_banner')])).toBe(10);
   });
-  it('穿甲箭头：每下 4 点穿过护甲', () => {
+  it('穿甲箭头：每下额外打碎 3 点护甲，打护甲再 +20%', () => {
     const g = Game.newRun('keeper', 1);
-    expect(g.relicEffect('ap_arrow').pierce).toBe(4);
+    expect(g.relicEffect('ap_arrow')).toMatchObject({ pierce: 3, shred: 20 });
     const b = new Battle(lo([at(1, 'smith_apprentice', 0, 0)], [g.relicEffect('ap_arrow')]), lo([], [], 2000), 1);
     b.heroes[1].shield = 9999;
     while (b.t < 6.5 && !b.over) b.step();
-    expect(2000 - b.heroes[1].hp).toBe(4);
+    expect(9999 - b.heroes[1].shield).toBe(3 + Math.round(5 * 1.2));
   });
   it('原来的磨刀石还在（按百分比），和砺石不冲突', () => {
     expect(RELIC_MAP.whetstone.effect.attackPct).toBe(15);

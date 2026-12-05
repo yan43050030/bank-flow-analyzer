@@ -13,14 +13,14 @@ describe('克制机制', () => {
     const ev = b.events.find((e) => e.type === 'unitFx' && e.kind === 'freeze') as { target: number };
     expect(ev.target).toBe(12);
   });
-  it('石肤卫士让每次直接攻击少 3 点', () => {
+  it('石肤卫士：每下先 -3 点，再 -9%', () => {
     const run = (withSkin: boolean) => {
       const b = new Battle(lo([at('iron_wolf', 1, 1, 0)]), lo(withSkin ? [at('stone_skin', 11, 2, 0)] : [], 9999), 5);
       for (let i = 0; i < 400 && !b.events.some((e) => e.type === 'damage' && e.side === 1 && e.kind === 'attack'); i++) b.step();
       return (b.events.find((e) => e.type === 'damage' && e.side === 1 && e.kind === 'attack') as { amount: number; blocked: number });
     };
     const a = run(false), c = run(true);
-    expect(a.amount + a.blocked - (c.amount + c.blocked)).toBe(3);
+    expect(c.amount + c.blocked).toBe(Math.round((a.amount + a.blocked - 3) * 0.91));
   });
   it('碎甲锤打护甲翻倍', () => {
     const b = new Battle(lo([at('breaker', 1, 1, 0)]), lo([], 9999, [{ startShield: 200 }]), 7);

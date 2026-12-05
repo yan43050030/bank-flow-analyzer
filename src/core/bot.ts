@@ -1,3 +1,4 @@
+import { zoneIndex } from '../data/towerZones';
 import { smartArrange } from './arrange';
 import { Rng } from './rng';
 import { evoChoices } from './evolve';
@@ -238,6 +239,39 @@ function botBuySkill(g: Game) {
   }
 }
 
+/** 高塔每个区更想点亮的灯器（区规则：熔岩→避火、毒沼→避毒、齿轮→破甲、书库→定神、塔顶→护心） */
+const ZONE_LAMP = [['lt_edge'], ['lt_firewall', 'lt_edge'], ['lt_antidote'], ['lt_pierce'], ['lt_steady'], ['lt_heart', 'lt_edge']];
+const LAMP_PREF = ['lt_edge', 'lt_pierce', 'lt_heart', 'lt_antidote', 'lt_steady', 'lt_firewall', 'lt_grievous'];
+
+/** 高塔的灯火工坊：挑灯器、按区换灯、钱多添灯油、有引魂灯就召唤 */
+function botTowerWorkshop(g: Game, skill: BotSkill, prefer?: BotPrefer) {
+  if (!g.openWorkshop()) return;
+  const s = g.s;
+  const zl = ZONE_LAMP[zoneIndex(g.floor)] ?? [];
+  if (s.lampOffer?.length) {
+    const want = [...s.lampOffer].sort((a, b) => (zl.includes(b) ? 1 : 0) - (zl.includes(a) ? 1 : 0) || LAMP_PREF.indexOf(a) - LAMP_PREF.indexOf(b))[0];
+    const l = s.lamps ?? [];
+    if (l.length < CONFIG.lamp.max) g.pickLamp(want);
+    else if (skill >= 1) {
+      // 带满了：换掉等级最低的那盏（不是这一区要用的）
+      const worst = l.map((t, i) => ({ t, i })).filter((x) => !zl.includes(x.t.id)).sort((a, b) => a.t.lv - b.t.lv)[0];
+      if (worst && worst.t.lv <= 2) g.pickLamp(want, worst.i); else g.skipLampOffer();
+    } else g.skipLampOffer();
+  }
+  const l = s.lamps ?? [];
+  if (skill >= 1 && l.length) {
+    const best = l.map((t, i) => ({ t, i })).sort((a, b) => (zl.includes(b.t.id) ? 10 : 0) + b.t.lv - (zl.includes(a.t.id) ? 10 : 0) - a.t.lv)[0];
+    g.setLamp(best.i);
+  }
+  if (skill >= 2 && g.activeLamp && g.s.gold >= g.lampUpPrice() + 30) g.lampUp();
+  if (skill >= 1 && (s.lanterns ?? 0) > 0) {
+    const cands = g.summonTags().flatMap((t) => g.summonOffers(t.id).map((id) => ({ tag: t.id, id })));
+    const pick = cands.filter((c) => g.summonPrice(c.id) <= g.s.gold - 8).sort((a, b) => partnerDef(b.id).tier - partnerDef(a.id).tier || (prefer?.races?.includes(partnerDef(b.id).race) ? 1 : 0) - (prefer?.races?.includes(partnerDef(a.id).race) ? 1 : 0))[0];
+    if (pick) g.summon(pick.tag, pick.id);
+  }
+  g.leaveWorkshop();
+}
+
 export function botStep(g: Game, skill: BotSkill, prefer?: BotPrefer) {
   botAscend(g);
   // ★3 进化：电脑总选第一条（破军）
@@ -251,6 +285,7 @@ export function botStep(g: Game, skill: BotSkill, prefer?: BotPrefer) {
   const ph = g.s.phase;
   if (ph.kind === 'map' && g.isTower) {
     // 爬塔：先在本层打几场、逛商店，够强了再挑战塔主；输了多练两场
+    if (g.s.wsVisit !== g.s.stats.battles) { g.s.wsVisit = g.s.stats.battles; botTowerWorkshop(g, skill, prefer); }
     const n = g.s.floorFights ?? 0;
     const want = 3 + 2 * Math.min(3, g.s.loseStreak ?? 0);
     const opts = g.s.options;

@@ -37,8 +37,8 @@ export interface Action {
 export type Dir = 'adjacent' | 'left' | 'right' | 'up' | 'down' | 'row' | 'col' | 'other';
 
 /** 可以在战斗中成长的属性（战斗结束即复原） */
-/** pierce：每下直接攻击有 N 点无视护甲直接打血；shred：直接攻击打在护甲上 +N%（v1.18） */
-export type Stat = ActionKind | 'crit' | 'critDmg' | 'cdPct' | 'pierce' | 'shred';
+/** pierce：对方有护甲时，每下直接攻击额外打碎 N 点护甲（固定数值，随加成者成长，v2.3）；atkPct：直接伤害 +N%（百分比，v2.3）；shred：直接攻击打在护甲上 +N%（v1.18） */
+export type Stat = ActionKind | 'crit' | 'critDmg' | 'cdPct' | 'pierce' | 'shred' | 'atkPct';
 
 export type BuffTarget = 'self' | 'adjacent' | 'up-down' | 'left-right' | 'row' | 'col' | 'allAllies' | 'kindAllies' | 'raceAllies';
 
@@ -122,7 +122,8 @@ export interface PartnerDef {
   reflectPer10Shield?: number; // 我方每获得 10 点护甲，对敌方造成 N 点伤害
   lifesteal?: number; // 自身直接伤害的 N% 转为我方生命
   healLowHp?: number; // 我方主角生命低于一半时，治疗 +N%
-  hitReduce?: number; // 光环：我方主角每次受到直接攻击伤害 -N（×星级，最少剩 1 点；克制高频小伤害）
+  hitReduce?: number; // 光环：我方主角每次受到直接攻击伤害 -N（×星级，随它自己的等级 / 品质成长，最少剩 1 点；克制高频小伤害）
+  hitReducePct?: number; // 光环：我方主角受到的直接攻击伤害再 -N%（×星级系数；总上限 45%，v2.3）
   shieldBreak?: boolean; // 此伙伴的直接攻击打在护甲上翻倍（克制叠护甲）
   cureBurn?: number; // 治疗时顺便扑灭我方 N 层燃烧（×星级）
   controlResist?: number; // 抗控：加到我方主角上，我方全体伙伴受到的冰冻 / 减速时间 -N%（可叠加，×星级系数，总上限 60%）
@@ -179,7 +180,8 @@ export interface Placed extends Unit {
 
 export interface RelicEffect {
   attackPlus?: number; // 所有直接伤害 +N
-  pierce?: number; // 我方每下直接攻击有 N 点无视护甲（v1.18）
+  pierce?: number; // 穿甲 N：对方有护甲时，我方每下直接攻击额外打碎 N 点护甲（v2.3）
+  shred?: number; // 我方直接攻击打在护甲上 +N%（更快打碎护甲，v2.3）
   cdPct?: number; // 所有伙伴冷却 -N%
   startShield?: number;
   lifesteal?: number; // 直接伤害的 N% 转为生命

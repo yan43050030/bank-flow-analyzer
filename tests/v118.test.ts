@@ -15,15 +15,19 @@ describe('v1.18 攻击加成 / 穿甲 / 碎甲 / 剧毒辅助', () => {
     expect(unit(b, 3).bonus.attack).toBe(3);
   });
 
-  it('穿甲：护甲再厚，每下也有 N 点直接打血', () => {
-    const hit = (fx: RelicEffect[]) => {
+  it('穿甲 N（v2.3）：对方有护甲时每下额外打碎 N 点护甲；碎甲 X%：打在护甲上 +X%；没有护甲都没用', () => {
+    const hit = (fx: RelicEffect[], shield: number) => {
       const b = new Battle(lo([at(1, 'smith_apprentice', 0, 0)], fx), lo([], [], 2000), 1);
-      b.heroes[1].shield = 9999;
+      b.heroes[1].shield = shield;
       while (b.t < 7 && !b.over) b.step();
-      return 2000 - b.heroes[1].hp;
+      return { hp: 2000 - b.heroes[1].hp, shield: shield - b.heroes[1].shield };
     };
-    expect(hit([])).toBe(0);
-    expect(hit([{ pierce: 4 }])).toBe(4);
+    expect(hit([], 9999)).toEqual({ hp: 0, shield: 5 });
+    expect(hit([{ pierce: 4 }], 9999)).toEqual({ hp: 0, shield: 9 });
+    expect(hit([{ shred: 100 }], 9999)).toEqual({ hp: 0, shield: 10 });
+    expect(hit([{ pierce: 4, shred: 100 }], 0)).toEqual(hit([], 0));
+    // 护甲只剩 3 点：先被碎掉，这一下全部打血
+    expect(hit([{ pierce: 4 }], 3)).toEqual({ hp: 5, shield: 3 });
   });
 
   it('碎甲锤：相邻攻击伙伴打护甲 +50%', () => {

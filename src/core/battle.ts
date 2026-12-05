@@ -1,3 +1,4 @@
+import { CONFIG } from './config';
 import { ENCHANT_CFG, EFFECT_VALUE, enchantValue, enchantsOf, type Ench } from './enchant';
 import type { Action, ActionKind, BattleEvent, Buff, Dir, EnchantKind, Loadout, PartnerDef, Placed, Race, RelicEffect, Side, Star, Stat, Trigger } from './types';
 import { partnerDef } from '../data/partners';
@@ -35,6 +36,8 @@ export interface UnitState {
   star: Star;
   /** 光环类数值（抗性、重伤、剧毒加速）的倍率：星级 ★2 ×1.5 / ★3 ×2；高塔没有星级，按品质 + 等级 + 效果词条的一半算 */
   aura: number;
+  /** 固定数值光环（石肤每下减伤）的成长倍率：和固定数值的加成一样，按 CONFIG.buffGrow 跟着品质 / 等级 / 效果加成放大（v2.3） */
+  grow: number;
   enchants: Ench[];
   /** 局内永久成长（孵化 / 生成的伙伴会继承） */
   perm?: Placed['perm'];
@@ -103,6 +106,8 @@ export const MIN_GAP = 0.8;
 /** 控制递减：同一伙伴第 N 次被冰冻 / 减速的时长倍率 */
 export const CONTROL_DR = [1, 0.75, 0.5, 0.25];
 /** 暴击率上限 %：攻击类 / 其他 */
+/** 石肤类按比例减伤的总上限 % */
+export const HIT_REDUCE_CAP = 45;
 export const CRIT_CAP_ATTACK = 75;
 export const CRIT_CAP_OTHER = 40;
 /** 抗性（抗毒 / 抗火 / 抗控）总上限 % */
@@ -348,6 +353,7 @@ export class Battle {
         def,
         star: p.star,
         aura: auraStar(p.star) * (1 + affPower / 200),
+        grow: 1 + (extra * CONFIG.buffGrow) / 100,
         enchants: enchantsOf(p),
         perm: p.perm,
         baseCd: (() => { const c = scaledCd(def, p.star); return c === undefined ? undefined : Math.round(c * QUALITY_CD[p.qual ?? 0] * 10) / 10; })(),
@@ -357,7 +363,7 @@ export class Battle {
         hastedFx: 0,
         actions: [...def.actions.map((a) => scaleAction(a, p.star, extra, def.starMult)), ...(p.extraActions ?? []).map((a) => ({ ...a }))],
         // 磨刀成长：开战加成额外 +forge
-        triggers: (def.triggers ?? []).map((t) => scaleTrigger(t, p.star, extra)).map((t) => (p.forge && def.forge && t.on === 'battleStart' && t.buffs ? { ...t, buffs: t.buffs.map((x) => ({ ...x, amount: x.amount + p.forge! })) } : t)),
+        triggers: (def.triggers ?? []).map((t) => scaleTrigger(t, p.star, extra)).map((t) => (p.forge && def.forge && t.on === 'battleStart' && t.buffs ? { ...t, buffs: t.buffs.map((x) => (x.stat === 'attack' ? { ...x, amount: x.amount + Math.round(p.forge! * (1 + (extra * CONFIG.buffGrow) / 100)) } : x)) } : t)),
         bonus: this.initBonus(def, p, fx),
         isDamage: isDamageDef(def),
         activations: 0,
@@ -898,7 +904,7 @@ export class Battle {
     const fx = this.heroes[u.side].fx;
     let v = a.value + (u.bonus[a.kind] ?? 0);
     switch (a.kind) {
-      case 'attack': v = (v + (fx.attackPlus ?? 0)) * (1 + (fx.attackPct ?? 0) / 100); break;
+      case 'attack': v = (v + (fx.attackPlus ?? 0)) * (1 + ((fx.attackPct ?? 0) + (u.bonus.atkPct ?? 0)) / 100); break;
       case 'poison': v += fx.poisonPlus ?? 0; break;
       case 'burn': v += fx.burnPlus ?? 0; break;
       case 'heal': case 'regen': v *= 1 + (fx.healPct ?? 0) / 100; break;
@@ -1231,26 +1237,37 @@ export class Battle {
       const res = this.resistOf(side, kind);
       if (res !== 0) { const before = amount; amount = Math.round(amount * (1 - res / 100)); this.stat(side, kind === 'poison' ? 'resPoison' : 'resBurn', before - amount); }
     }
-    // 石肤光环：每次直接攻击减伤（最少剩 1 点）
+    // 石肤光环（v2.3）：固定减伤 + 按比例减伤。每下先 -N 点（×星级，随它自己的等级 / 品质成长；最少剩 1 点），
+    // 再 -X%（×星级系数，总共最多 -HIT_REDUCE_CAP%）。固定的克制高频小伤害，比例的对大伤害也有用
     if (kind === 'attack' && amount > 0) {
-      const red = this.units[side].reduce((n, x) => n + (x.dead ? 0 : (x.def.hitReduce ?? 0) * x.star), 0);
-      if (red) { const before = amount; amount = Math.max(1, amount - red); this.stat(side, 'hitReduce', before - amount); }
+      const before = amount;
+      const red = this.units[side].reduce((n, x) => n + (x.dead ? 0 : Math.round((x.def.hitReduce ?? 0) * x.star * x.grow)), 0);
+      if (red) amount = Math.max(1, amount - red);
+      const pct = Math.min(HIT_REDUCE_CAP, this.units[side].reduce((n, x) => n + (x.dead ? 0 : (x.def.hitReducePct ?? 0) * auraStar(x.star)), 0));
+      if (pct > 0) amount = Math.max(1, Math.round(amount * (1 - pct / 100)));
+      if (before > amount) this.stat(side, 'hitReduce', before - amount);
     }
     let blocked = 0;
     if (!ignoreShield && h.shield > 0) {
       // 燃烧 / 引爆：护甲只能挡一半；破甲攻击打在护甲上翻倍
-      // 穿甲：每下有 N 点不经过护甲；碎甲：打在护甲上的部分按倍率消耗护甲
-      const pierce = kind === 'attack' && from ? Math.min(amount, Math.round((from.bonus.pierce ?? 0) + (this.heroes[from.side].fx.pierce ?? 0))) : 0;
-      const mult = kind === 'attack' && from ? (from.def.shieldBreak ? 2 : 1) * (1 + (from.bonus.shred ?? 0) / 100) : 1;
-      if (pierce > 0) this.stat((1 - side) as Side, 'pierce', Math.min(pierce, h.shield));
-      if (mult > 1) {
-        const rest = amount - pierce;
-        const want = Math.min(rest, Math.ceil(h.shield / mult));
-        h.shield = Math.max(0, h.shield - Math.round(want * mult));
+      // 碎甲：打在护甲上的部分按倍率消耗护甲
+      // 穿甲 N（v2.3 改，固定数值）：每下直接攻击额外打碎 N 点护甲，不占这一下的伤害；伙伴给的穿甲随它的等级 / 品质成长。
+      // 旧规则"每下 N 点绕过护甲"：剩下的伤害照样要磨掉护甲，总共要打的量几乎不变，实测对胜率没影响。
+      // 碎甲 X%（百分比）：打在护甲上的伤害 +X%。小伤害多下的伙伴吃穿甲，大伤害的吃碎甲
+      const pierce = kind === 'attack' && from && amount > 0 ? Math.min(h.shield, Math.round((from.bonus.pierce ?? 0) + (this.heroes[from.side].fx.pierce ?? 0))) : 0;
+      if (pierce > 0) {
+        h.shield -= pierce;
+        this.stat((1 - side) as Side, 'pierce', pierce);
+      }
+      const pen = kind === 'attack' && from ? (from.bonus.shred ?? 0) + (this.heroes[from.side].fx.shred ?? 0) : 0;
+      const mult = kind === 'attack' && from ? (from.def.shieldBreak ? 2 : 1) * (1 + pen / 100) : 1;
+      if (h.shield <= 0) blocked = 0;
+      else if (mult > 1) {
+        const want = Math.min(amount, Math.ceil(h.shield / mult));
+        const used = Math.min(h.shield, Math.round(want * mult));
+        if (pen > 0) this.stat((1 - side) as Side, 'shred', used - want);
+        h.shield -= used;
         blocked = want;
-      } else if (pierce > 0) {
-        blocked = Math.min(h.shield, amount - pierce);
-        h.shield -= blocked;
       } else {
         blocked = Math.min(h.shield, halfShield ? Math.ceil(amount / 2) : amount);
         h.shield -= blocked;

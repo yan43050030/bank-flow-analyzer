@@ -1,3 +1,4 @@
+import { LAMP_TOOL_MAP, LAMP_TOOL_MAX_LV } from '../data/lampTools';
 import { Capacitor } from '@capacitor/core';
 import { TRAIT_NAME } from '../core/types';
 import { BOOKS, CHAPTERS, CHAPTERS2, SEGMENTS_PER_CHAPTER, bookOf, bossImg, type StoryLine } from '../data/story';
@@ -412,7 +413,7 @@ export class App {
     const g = this.game;
     const grid = this.root.querySelector('#myboard');
     if (!g || !grid) return;
-    for (const [uid, list] of adjacentBuffMarks(g.s.board)) {
+    for (const [uid, list] of adjacentBuffMarks(g.playerLoadout().board)) {
       const t = grid.querySelector(`.tile[data-uid="${uid}"]`);
       if (!t) continue;
       const m = document.createElement('i');
@@ -785,10 +786,45 @@ export class App {
       <div class="th-head"><b>${svgIcon(UI_ICON.tower, 'ui-ic gold')} 高塔 · 第 ${g.floor} 层</b><small>${this.meta.towerBest ? `最高第 ${this.meta.towerBest} 层 · ` : ''}已通过 ${s.trophies} 层</small></div>${s.tower ? `<div class="th-zone"><b>${esc(zoneOf(g.floor).name)}</b> <small>${esc(zoneOf(g.floor).desc)}</small></div>` : ''}
       <p class="th-alert">${n ? `本层已战斗 ${n} 场：怪物被惊动 <b>强度 +${Math.round(al.power * 100)}%</b>${al.capped ? '（已到上限，小怪和精英始终比塔主弱）' : ''}，金币 <b>×${al.gold.toFixed(2)}</b>（经验不减）` : '本层的怪物还在沉睡。在这一层打怪、逛商店、培养伙伴，够强了再挑战塔主。'}</p>
       ${this.towerBossPanel()}
+      ${this.lampBarHTML()}
       <p class="th-note">胜利：上楼、三选一秘宝、伙伴经验 +${T.xpBoss + fl * 2}；失败：信心 -1，回到本层继续练</p>
       ${(s.xpPool ?? 0) > 0 ? `<p class="th-note">经验池 <b>${s.xpPool}</b> 点：每场战斗最多 ${T.poolPerFight} 点分给阵上等级最低的伙伴</p>` : ''}
-      <div class="th-grid">${acts.map(card).join('')}${g.hasSkillShop ? `<button class="th-card n-skill" data-act="open-skills"><span class="th-ic">${IMAGES.node_skill ? artOrIcon('node_skill', '', 'node-ic') : '<span class="poi-emoji">📜</span>'}</span><b>技能</b><small>${(s.learnA?.length ?? 0) + (s.learnP?.length ?? 0) ? `已学 ${(s.learnA?.length ?? 0) + (s.learnP?.length ?? 0)} 个 · ` : ''}每 5 层换一批：1 个主动、2 个被动</small></button>` : ''}</div>
+      <div class="th-grid">${acts.map(card).join('')}${g.hasSkillShop ? `<button class="th-card n-skill" data-act="open-skills"><span class="th-ic">${IMAGES.node_skill ? artOrIcon('node_skill', '', 'node-ic') : '<span class="poi-emoji">📜</span>'}</span><b>技能</b><small>${(s.learnA?.length ?? 0) + (s.learnP?.length ?? 0) ? `已学 ${(s.learnA?.length ?? 0) + (s.learnP?.length ?? 0)} 个 · ` : ''}每 5 层换一批：1 个主动、2 个被动</small></button>` : ''}<button class="th-card n-workshop" data-act="open-workshop"><span class="th-ic">${IMAGES.node_workshop ? artOrIcon('node_workshop', '', 'node-ic') : '<span class="poi-emoji">🏮</span>'}</span><b>灯火工坊</b><small>召唤伙伴（引魂灯 ×${s.lanterns ?? 0}）· 随身灯器${s.lampOffer ? ' · <b class="good">有新灯器可选</b>' : ''}</small></button></div>
     </div>`;
+  }
+
+  /** 高塔大厅：随身灯器一栏（点一下切换点亮的那盏） */
+  private lampBarHTML(): string {
+    const g = this.game!;
+    const s = g.s;
+    if (!s.lamps) return '';
+    if (s.lampOffer && !s.lamps.length) return `<button class="btn wide pri lamp-pick-cta" data-act="open-workshop">🏮 先挑一盏随身灯器（秘宝之外主角随身带的，会成长）</button>`;
+    const chips = s.lamps.map((t, i) => { const d = LAMP_TOOL_MAP[t.id]; return `<button class="chip lamp-chip${i === (s.lampOn ?? 0) ? ' on' : ''}" data-act="lamp-on" data-i="${i}" title="${esc(d.desc(t.lv))}">${d.icon} ${esc(d.name)} <small>Lv${t.lv}</small></button>`; }).join('');
+    const a = g.activeLamp;
+    return `<div class="lamp-bar"><span class="muted small">随身灯器（点亮的那盏生效，点一下切换）</span><div class="hs-row">${chips}${s.lampOffer ? '<button class="chip good" data-act="open-workshop">✨ 新灯器</button>' : ''}</div>${a ? `<small class="muted">${esc(LAMP_TOOL_MAP[a.id].desc(a.lv))}</small>` : ''}</div>`;
+  }
+
+  /** 工坊 · 随身灯器 */
+  private lampSectionHTML(): string {
+    const g = this.game!;
+    const s = g.s;
+    const L = CONFIG.lamp;
+    const lamps = s.lamps ?? [];
+    const on = s.lampOn ?? 0;
+    const full = lamps.length >= L.max;
+    const offer = s.lampOffer ?? [];
+    const row = (t: { id: string; lv: number; xp: number }, i: number) => {
+      const d = LAMP_TOOL_MAP[t.id];
+      const max = t.lv >= LAMP_TOOL_MAX_LV;
+      const price = g.lampUpPrice(t);
+      return `<div class="lamp-row${i === on ? ' on' : ''}"><span class="lamp-ic">${d.icon}</span><span class="lamp-txt"><b>${esc(d.name)} Lv${t.lv}${i === on ? ' · 点亮中' : ''}</b><small>${esc(d.desc(t.lv))}</small><small class="muted">${esc(d.vs)}${max ? ' · 已满级' : ` · 经验 ${t.xp}/${g.lampXpNeed(t.lv)} · 下一级：${esc(d.desc(t.lv + 1))}`}</small></span><span class="bag-btns">${i === on ? '' : `<button class="btn sm pri" data-act="lamp-on" data-i="${i}">点亮</button>`}${max ? '' : `<button class="btn sm" data-act="lamp-up" data-i="${i}"${s.gold < price ? ' disabled' : ''}>添灯油 ${price} 金</button>`}</span></div>`;
+    };
+    const offerHTML = offer.length ? `<div class="lamp-offer"><b>✨ ${lamps.length ? '新灯器，挑一盏' : '挑一盏随身灯器'}</b>${full ? `<small class="muted">已经带了 ${L.max} 盏：挑中后选一盏换掉（换掉的那盏等级不保留）</small>` : ''}${offer.map((id) => { const d = LAMP_TOOL_MAP[id]; return `<div class="lamp-row"><span class="lamp-ic">${d.icon}</span><span class="lamp-txt"><b>${esc(d.name)}</b><small>${esc(d.desc(1))} → 满级 ${esc(d.desc(LAMP_TOOL_MAX_LV))}</small><small class="muted">${esc(d.vs)}</small></span><span class="bag-btns">${full ? lamps.map((t, i) => `<button class="btn sm" data-act="lamp-pick" data-id="${id}" data-i="${i}">换掉${esc(LAMP_TOOL_MAP[t.id].name)}</button>`).join('') : `<button class="btn sm pri" data-act="lamp-pick" data-id="${id}">带上</button>`}</span></div>`; }).join('')}${lamps.length ? '<button class="btn sm ghost" data-act="lamp-skip">都不要</button>' : ''}</div>` : '';
+    return `<section class="ws-sec"><h3>🏮 随身灯器 <small>带着 ${lamps.length} / ${L.max} 盏</small></h3>
+      <p class="muted small">秘宝之外主角随身带的道具。同时只点亮 1 盏，战斗之间随时换（在高塔大厅点一下就行）。点亮的那盏打赢就涨经验（野怪 ${L.xpWild}、精英 ${L.xpElite}、塔主 ${L.xpBoss}），最高 ${LAMP_TOOL_MAX_LV} 级；也可以花金币「添灯油」直接升 1 级。每 ${L.offerEvery} 层的塔主送一盏新的让你挑。看区域换灯：毒沼点避毒、齿轮点破甲、书库点定神……</p>
+      ${offerHTML}
+      ${lamps.map(row).join('')}
+    </section>`;
   }
 
   /** 词条工坊（爬塔）：选一个伙伴，洗练 / 重铸 / 升品 */
@@ -1036,6 +1072,8 @@ export class App {
           ${ph.skipped ? '<p class="muted small">烟雾弹：跳过了这场战斗，金币减半。</p>' : ''}
           ${ph.sand ? `<p class="good">星砂 +${ph.sand}（本局共 ${s.tower?.sand ?? 0}）</p>` : ''}
           ${ph.gear ? `<p class="good">获得器物：</p>${(s.gearBag ?? []).some((x) => x.id === ph.gear!.id) ? gearCardHTML(ph.gear, `<button class="btn sm pri" data-act="gear-bag">去装备</button><button class="btn sm warn" data-act="gear-salvage" data-id="${ph.gear.id}">不要，拆解 +${gearSalvage(ph.gear)} 星砂</button>`) : '<p class="muted small">（已拆解）</p>'}` : ''}
+          ${ph.lampXp && g.activeLamp ? `<p class="${ph.lampUp ? 'good' : 'muted small'}">${LAMP_TOOL_MAP[g.activeLamp.id].icon} ${esc(LAMP_TOOL_MAP[g.activeLamp.id].name)}${ph.lampUp ? ` 升到 Lv${g.activeLamp.lv}！${esc(LAMP_TOOL_MAP[g.activeLamp.id].desc(g.activeLamp.lv))}` : ` 经验 +${ph.lampXp}（${g.activeLamp.xp}/${g.lampXpNeed(g.activeLamp.lv)}）`}</p>` : ''}
+          ${g.s.lampOffer && ph.won && ph.node === 'arena' ? '<p class="good">✨ 塔主留下了一盏新灯器，去「灯火工坊」挑一盏</p>' : ''}
           ${ph.shard ? `<p class="good">💠 获得「${esc(partnerDef(ph.shard).name)}」传说碎片（${s.shards?.[ph.shard] ?? 0} / ${CONFIG.shard.need}）${(s.shards?.[ph.shard] ?? 0) >= CONFIG.shard.need ? ' · 可以去工坊合成了！' : ''}</p>` : ''}
           ${ph.stones ? `<p class="good">${svgIcon(UI_ICON.stone, 'ui-ic')} 获得升华石 ×${ph.stones}（现有 ${s.stones ?? 0} 块）</p>` : ''}
           ${ph.relics.length ? `<h3>选择一个秘宝</h3><div class="mcards">${ph.relics.map((id) => miniRelicHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">${g.s.relics.includes(id) ? `升到 Lv${g.relicLevel(id) + 1}` : '拿取'}</button>`)).join('')}</div>` : ''}
@@ -1592,6 +1630,18 @@ export class App {
     const tag = this.ui.wsTag && tags.some((t) => t.id === this.ui.wsTag) ? this.ui.wsTag : undefined;
     const lan = s.lanterns ?? 0;
     const offers = tag ? g.summonOffers(tag) : [];
+    const summonSec = `<section class="ws-sec"><h3>🪔 召唤 <small>引魂灯 ×${lan} / ${W.lanternMax}</small></h3>
+        <p class="muted small">选你缺的能力，从这局能出现的伙伴（你的种族 + 中立 + 自制卡）里挑一个。花 1 盏引魂灯 + 这张卡的买价，得到普通品质${g.isTower ? '（没有词条；比商店的普通品质贵 30%，跟着楼层物价走）' : ''}。顶级伙伴要等级 ${W.summonT3Level} 起${g.isTower ? '' : '；传说要用碎片合成（见下）'}。<br>引魂灯来源：${g.isTower ? '开局 1 盏，精英 / 塔主输了给 1 盏，打赢精英有几率给' : `精英 / 擂台 / 首领输了给 1 盏，打赢精英有几率给，特殊商人偶尔卖${s.difficulty === 'easy' || s.difficulty === 'normal' ? '，简单 / 普通开局送 1 盏' : ''}`}。</p>
+        <div class="hs-row ws-tags">${tags.map((t) => `<button class="chip${t.id === tag ? ' on' : ''}" data-act="ws-tag" data-id="${t.id}">${t.icon} ${esc(t.name)} <small>${t.n}</small></button>`).join('')}</div>
+        ${tag ? `<div class="mcards">${offers.map((id) => { const p = g.summonPrice(id); return miniCardHTML(id, 1, `<button class="btn sm pri" data-act="ws-summon" data-tag="${tag}" data-id="${id}"${lan > 0 && s.gold >= p ? '' : ' disabled'}>🪔 + ${p} 金</button>`, 0, g.isTower ? { qual: 0, affixes: [] } : undefined); }).join('')}</div>${lan > 0 ? '' : '<p class="muted small">没有引魂灯，暂时不能召唤。</p>'}` : '<p class="muted small">先点上面一种能力看看候选（打完一场才会换一批）。</p>'}
+      </section>`;
+    // 高塔：已经有词条工坊 / 训练场，这里只有召唤 + 随身灯器
+    if (g.isTower) return `<div class="workshop">
+      <div class="st-head"><b>🏮 灯火工坊</b><span><button class="btn sm pri" data-act="leave">回大厅</button></span></div>
+      <p class="muted small">随时可来，不占场次。</p>
+      ${this.lampSectionHTML()}
+      ${summonSec}
+    </div>`;
     return `<div class="workshop">
       <div class="st-head"><b>🏮 灯火工坊</b><span><button class="btn sm pri" data-act="leave">回地图</button></span></div>
       <p class="muted small">随时可来，不占步数。卡关时在这里补强：升级伙伴、附魔、召唤商店刷不出来的伙伴。</p>
@@ -1604,11 +1654,7 @@ export class App {
         <p class="muted small">随机附魔、生命药剂都在这里买（商店不再卖）。每 2 段旅程恢复一次附魔次数。</p>
         <button class="btn wide" data-act="ws-ench">去附魔台</button>
       </section>
-      <section class="ws-sec"><h3>🪔 召唤 <small>引魂灯 ×${lan} / ${W.lanternMax}</small></h3>
-        <p class="muted small">选你缺的能力，从这局能出现的伙伴（你的种族 + 中立 + 自制卡）里挑一个。花 1 盏引魂灯 + 这张卡的买价，得到普通品质。顶级伙伴要等级 ${W.summonT3Level} 起；传说要用碎片合成（见下）。<br>引魂灯来源：精英 / 擂台 / 首领输了给 1 盏，打赢精英有几率给，特殊商人偶尔卖${s.difficulty === 'easy' || s.difficulty === 'normal' ? '，简单 / 普通开局送 1 盏' : ''}。</p>
-        <div class="hs-row ws-tags">${tags.map((t) => `<button class="chip${t.id === tag ? ' on' : ''}" data-act="ws-tag" data-id="${t.id}">${t.icon} ${esc(t.name)} <small>${t.n}</small></button>`).join('')}</div>
-        ${tag ? `<div class="mcards">${offers.map((id) => { const p = g.summonPrice(id); return miniCardHTML(id, 1, `<button class="btn sm pri" data-act="ws-summon" data-tag="${tag}" data-id="${id}"${lan > 0 && s.gold >= p ? '' : ' disabled'}>🪔 + ${p} 金</button>`); }).join('')}</div>${lan > 0 ? '' : '<p class="muted small">没有引魂灯，暂时不能召唤。</p>'}` : '<p class="muted small">先点上面一种能力看看候选（打完一场才会换一批）。</p>'}
-      </section>
+      ${summonSec}
       ${this.shardSectionHTML()}
     </div>`;
   }
@@ -3235,6 +3281,25 @@ export class App {
         this.toast(`换到 1 片「${partnerDef(el.dataset.id!).name}」碎片`);
         break;
       }
+      case 'lamp-on':
+        if (g.setLamp(Number(el.dataset.i))) { this.sfx('buy'); this.toast(`点亮了「${LAMP_TOOL_MAP[g.s.lamps![Number(el.dataset.i)].id].name}」`); }
+        break;
+      case 'lamp-up': {
+        const err = g.lampUp(Number(el.dataset.i));
+        if (err) return this.toast(err, true);
+        this.sfx('levelup');
+        break;
+      }
+      case 'lamp-pick': {
+        const err = g.pickLamp(el.dataset.id!, el.dataset.i !== undefined ? Number(el.dataset.i) : undefined);
+        if (err) return this.toast(err, true);
+        this.sfx('trophy');
+        this.toast(`带上了「${LAMP_TOOL_MAP[el.dataset.id!].name}」`);
+        break;
+      }
+      case 'lamp-skip':
+        g.skipLampOffer();
+        break;
       case 'ws-tag':
         this.ui.wsTag = this.ui.wsTag === el.dataset.id ? undefined : el.dataset.id;
         break;

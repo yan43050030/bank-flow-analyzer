@@ -582,12 +582,12 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'stone_skin', name: '石肤卫士', icon: '🪨', art: 'rock-golem', race: 'neutral', size: 'm', orient: 'h', tier: 2, cd: 9, resBurn: 10, resPoison: 10, styles: ['regen'],
-    actions: [{ kind: 'shield', value: 14 }], hitReduce: 3,
+    actions: [{ kind: 'shield', value: 20 }], hitReduce: 3, hitReducePct: 9,
     flavor: '皮肤像岩石一样硬，小刀小爪划上去只留下白印。',
   },
   {
     id: 'breaker', name: '碎甲锤', icon: '🔨', art: 'gear-hammer', race: 'mech', size: 'm', orient: 'h', tier: 2, cd: 7, crit: 15, grievous: 20, critDmg: 40, lifesteal: 8, styles: ['attack'],
-    actions: [{ kind: 'attack', value: 37 }], shieldBreak: true,
+    actions: [{ kind: 'attack', value: 44 }], shieldBreak: true,
     triggers: [{ on: 'battleStart', buffs: [{ stat: 'shred', amount: 50, target: 'adjacent', kindFilter: 'attack' }] }],
     flavor: '专门敲开乌龟壳的大锤，护甲越厚敲得越响。',
   },
@@ -607,13 +607,13 @@ export const PARTNERS: PartnerDef[] = [
   {
     id: 'ap_magazine', name: '穿甲弹匣', icon: '🎯', art: 'crossbow', race: 'mech', size: 's', orient: 'h', tier: 2, cd: 6, styles: ['attack'],
     actions: [{ kind: 'attack', value: 11, hits: 2 }],
-    triggers: [{ on: 'battleStart', buffs: [{ stat: 'pierce', amount: 4, target: 'row', kindFilter: 'attack' }, { stat: 'pierce', amount: 4, target: 'self' }] }],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'pierce', amount: 5, target: 'row', kindFilter: 'attack' }, { stat: 'pierce', amount: 5, target: 'self' }] }],
     flavor: '给同一排的伙伴换上钨芯弹头，护甲再厚也挡不住每一发的尖儿。',
   },
   {
     id: 'smith_apprentice', name: '铁匠学徒', icon: '⚒️', art: 'anvil-impact', race: 'neutral', size: 's', orient: 'h', tier: 1, cd: 6, styles: ['attack'],
     actions: [{ kind: 'attack', value: 5 }],
-    triggers: [{ on: 'battleStart', buffs: [{ stat: 'attack', amount: 2, target: 'adjacent', kindFilter: 'attack' }] }],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'attack', amount: 2, target: 'adjacent', kindFilter: 'attack' }, { stat: 'atkPct', amount: 10, target: 'adjacent', kindFilter: 'attack' }] }],
     forge: { per: 1, cap: [6, 10, 16] },
     flavor: '手艺还不精，但给身边人磨磨刀还是够的。每打赢一场，手艺就长进一点。',
   },
