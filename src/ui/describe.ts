@@ -87,7 +87,7 @@ function triggerHead(t: Trigger): string {
 
 function triggerHead0(t: Trigger): string {
   switch (t.on) {
-    case 'allyCrit': return t.from && t.from !== 'other' ? `${DIR_TEXT[t.from]}的伙伴暴击时` : '我方其他伙伴暴击时';
+    case 'allyCrit': { const who = t.from && t.from !== 'other' ? `${DIR_TEXT[t.from]}的伙伴` : '我方其他伙伴'; return t.nth ? `${who}每暴击 ${t.nth} 次` : `${who}暴击时`; }
     case 'shieldGained': return t.nth ? `我方每第 ${t.nth} 次从别处获得护甲` : '我方从别处获得护甲时';
     case 'enemyActivate': return t.nth ? `敌方伙伴每出手 ${t.nth} 次` : '敌方伙伴出手时';
     case 'allyDestroyed': return `其他${t.fromRace ? RACE_INFO[t.fromRace].name : ''}伙伴自毁时`;

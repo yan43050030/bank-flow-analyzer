@@ -34,7 +34,7 @@ describe('v2.5 新机制', () => {
   it('其他伙伴暴击时：触发充能（冷却条前进）', () => {
     const critter = def({ id: 'v25_crit', cd: 3, crit: 100, critDmg: 0, actions: [{ kind: 'attack', value: 5 }] });
     const b = new Battle(lo([at(critter, 1, 0, 0), at('mantis', 2, 2, 4)]), lo([]), 1);
-    run(b, 12.05);
+    run(b, 30);
     const fx = b.events.find((e) => e.type === 'unitFx' && e.kind === 'haste') as { target: number; from: number };
     expect(fx).toBeTruthy();
     expect(fx.target).toBe(2);

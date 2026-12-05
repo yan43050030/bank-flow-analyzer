@@ -34,7 +34,7 @@ export const PARTNERS: PartnerDef[] = [
   {
     id: 'mantis', name: '双刃螳螂', icon: '🦗', art: 'praying-mantis', race: 'beast', size: 's', orient: 'h', tier: 1, cd: 4, crit: 15, grievous: 15, lifesteal: 10, styles: ['attack'],
     actions: [{ kind: 'attack', value: 6, hits: 2 }],
-    triggers: [{ on: 'allyCrit', actions: [{ kind: 'haste', value: 0.8, sel: 'self' }] }],
+    triggers: [{ on: 'allyCrit', nth: 3, actions: [{ kind: 'haste', value: 1.2, sel: 'self' }] }],
     flavor: '两把镰刀从不同时落下，总是一前一后。',
   },
   {
@@ -399,7 +399,7 @@ export const PARTNERS: PartnerDef[] = [
   {
     id: 'falconer', name: '猎鹰教官', icon: '🦅', art: 'eagle-emblem', race: 'beast', size: 's', orient: 'h', tier: 2, cd: 6, crit: 10, styles: ['attack'],
     actions: [{ kind: 'attack', value: 12 }],
-    triggers: [{ on: 'battleStart', buffs: [{ stat: 'crit', amount: 10, target: 'adjacent', kindFilter: 'attack' }] }, { on: 'allyCrit', from: 'adjacent', actions: [{ kind: 'attack', value: 7 }] }],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'crit', amount: 10, target: 'adjacent', kindFilter: 'attack' }] }, { on: 'allyCrit', from: 'adjacent', nth: 2, actions: [{ kind: 'attack', value: 8 }] }],
     flavor: '一声哨响，身边的同伴都知道该咬哪里。',
   },
   {
@@ -682,7 +682,7 @@ export const PARTNERS: PartnerDef[] = [
   {
     id: 'tinder_lizard', name: '火种蜥', icon: '🦎', art: 'salamander', race: 'dragon', size: 's', orient: 'h', tier: 1, cd: 5, styles: ['burn'],
     actions: [{ kind: 'burn', value: 2 }],
-    triggers: [{ on: 'allyCrit', actions: [{ kind: 'burn', value: 2 }] }],
+    triggers: [{ on: 'allyCrit', nth: 2, actions: [{ kind: 'burn', value: 3 }] }],
     flavor: '尾巴尖上一直揣着一颗火种。身边一有火星迸出来，它就顺手扔过去。',
   },
   {
@@ -699,7 +699,7 @@ export const PARTNERS: PartnerDef[] = [
   {
     id: 'moon_cat', name: '月影猫', icon: '🐈', art: 'cat', race: 'spirit', size: 's', orient: 'h', tier: 2, cd: 5, crit: 20, styles: ['attack'],
     actions: [{ kind: 'attack', value: 11 }],
-    triggers: [{ on: 'battleStart', cond: 'pure', buffs: [{ stat: 'crit', amount: 20, target: 'self' }, { stat: 'critDmg', amount: 50, target: 'self' }] }, { on: 'allyCrit', actions: [{ kind: 'haste', value: 0.6, sel: 'self' }] }],
+    triggers: [{ on: 'battleStart', cond: 'pure', buffs: [{ stat: 'crit', amount: 20, target: 'self' }, { stat: 'critDmg', amount: 50, target: 'self' }] }, { on: 'allyCrit', nth: 3, actions: [{ kind: 'haste', value: 1, sel: 'self' }] }],
     flavor: '只在月光下现身。同伴的刀光一闪，它就跟着那道影子扑上去。',
   },
   {
