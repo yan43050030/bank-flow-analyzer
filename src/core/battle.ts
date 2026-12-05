@@ -332,7 +332,9 @@ export class Battle {
     // 爬塔词条：活力（最大生命）、守护（开战护甲）
     const aff = (k: string) => l.board.reduce((n, p) => n + (p.affixes ?? []).filter((a) => a.k === k).reduce((m, a) => m + a.v, 0), 0);
     fx.startShield = (fx.startShield ?? 0) + aff('guard');
-    const maxHp = Math.round((l.maxHp + (fx.hpPlus ?? 0) + aff('vigor')) * (1 + (fx.hpPct ?? 0) / 100));
+    const hp0 = Math.round((l.maxHp + (fx.hpPlus ?? 0) + aff('vigor')) * (1 + (fx.hpPct ?? 0) / 100));
+    // 护体（v2.5）：血少的时候（前期）双方开战各多一截生命，越接近 cushionPivot 越少——前期不会几下被打穿
+    const maxHp = hp0 + Math.round(Math.max(0, CONFIG.cushionPivot - hp0) * CONFIG.cushionK);
     return { name: l.name, icon: l.icon, maxHp, hp: maxHp, shield: 0, poison: 0, burn: 0, regen: 0, fx, traits: new Set(l.traits ?? []), trUsed: new Set(), boost: 0, grievous: 0, grievousUntil: 0 };
   }
 
