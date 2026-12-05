@@ -2881,3 +2881,12 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .card-maker .me-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .card-maker .me-txt small { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-maker .me-row .btn.sm { flex: none; }
+.gal-filter .hs-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin: 4px 0; }
+.gal-filter .hs-row > span { width: 2.6em; color: #cdb98d; font-size: 12px; }
+.gal-filter .chip small { opacity: .7; font-size: 10px; }
+.gallery .gal.t2 { border-color: rgba(150, 180, 255, .55); }
+.gallery .gal.t3 { border-color: rgba(255, 200, 80, .7); }
+.gallery .gal.legend { border-color: #ff9a3a; box-shadow: 0 0 8px rgba(255, 140, 40, .45); }
+.gallery .gal[class*=" fr-"] { border: 2px solid transparent; background: linear-gradient(#211a28, #211a28) padding-box, var(--frame) border-box; }
+.gal-filter .chip.on { background: linear-gradient(#f5c25e, #c98a2e); color: #2a1a08; border-color: #ffe0a0; box-shadow: 0 0 6px rgba(245, 194, 94, .6); }
+.gal-filter .chip.on small { opacity: .85; }

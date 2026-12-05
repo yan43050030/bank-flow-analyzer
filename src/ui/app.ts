@@ -6,11 +6,11 @@ import type { AiStory } from '../core/aiStory';
 import { BARKS, speakerOf, voiceKey, type BarkKind } from '../data/barks';
 import { CONFIG, type Difficulty } from '../core/config';
 import { ENCHANT_BASE, enchantDesc, enchantName, enchantSlots, enchantsOf } from '../core/enchant';
-import { RACE_INFO, PARTNER_MAP } from '../data/partners';
+import { RACE_INFO, PARTNER_MAP, LEGENDS } from '../data/partners';
 import { scoutFoe, type ScoutTag } from '../core/scout';
 import type { Race } from '../core/types';
 import { Game, ALL_RACES, NODE_INFO, ENCHANTS, BENCH_SIZE, BENCH_CELLS, TROPHIES_TO_WIN, expToNext, sellPrice, starPrice, TRAVELER_PRICE, MAX_LEVEL, VS_LAMP, VS_LEVEL_NAME, VS_MAX_ROUNDS, VS_PREP_SECONDS, type NodeType } from '../core/run';
-import type { Loadout, Placed, Star, Unit } from '../core/types';
+import type { Loadout, PartnerDef, Placed, Star, Unit } from '../core/types';
 import { describe } from './describe';
 import { canPlace, cellsAt, ROWS, COLS, cellKey, defSpan, unlockedSet } from '../core/grid';
 import { partnerDef } from '../data/partners';
@@ -57,7 +57,7 @@ function dailyInfo() {
 import { EVOS, evoChoices, type EvoId } from '../core/evolve';
 import { bindSwipe } from './swipe';
 import { makePuzzle, puzzleLoadout, type Puzzle } from '../core/puzzle';
-import { artHTML, shapeHTML, affixLinesHTML, avatarHTML, enchantLinesHTML, richText, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, setOwnedRelicLv, RELIC_TIER_NAME, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
+import { artHTML, shapeHTML, affixLinesHTML, avatarHTML, enchantLinesHTML, richText, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, setOwnedRelicLv, RELIC_TIER_NAME, RARITY_NAME, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
 import { mountBattle } from './battleView';
 import { AFFIX_CFG, QUALITY_COLOR, QUALITY_NAME } from '../core/affix';
 import { TRAITS, isTrait } from '../data/bossTraits';
@@ -2504,11 +2504,13 @@ export class App {
       }
       case 'champions':
         return this.showChampions();
-      case 'gallery': {
-        const seen = new Set(this.meta.seen ?? []);
-        const all = PARTNERS.filter((p) => !p.token);
-        return this.modal(`<h3>伙伴图鉴 ${all.filter((p) => seen.has(p.id)).length} / ${all.length}</h3><p class="muted small">拥有过的伙伴会点亮，点开能看全身立绘和完整说明。</p>
-          <div class="gallery">${all.map((p) => seen.has(p.id) ? `<button class="gal on r-${p.race}" data-act="detail" data-def="${p.id}" data-star="1">${artOrIcon(p.id, p.art, 'gal-art', p.icon)}<b>${esc(p.name)}</b></button>` : `<div class="gal off">${artOrIcon(p.id, p.art, 'gal-art', p.icon)}<b>？？？</b></div>`).join('')}</div>`);
+      case 'gallery':
+        return this.showGallery();
+      case 'gal-filter': {
+        const k = el.dataset.k, v = el.dataset.v ?? 'all';
+        if (k === 'race') this.galRace = v;
+        else this.galTier = v;
+        return this.showGallery();
       }
       case 'mods': {
         this.stopBattle?.();
@@ -3525,6 +3527,31 @@ export class App {
         btn.textContent = '换一条线路重试';
       }
     }
+  }
+
+  // ───────── 伙伴图鉴：按阵容（种族）/ 稀有度筛选，自制卡单独一类 ─────────
+  private galRace = 'all';
+  private galTier = 'all';
+  private showGallery() {
+    const seen = new Set(this.meta.seen ?? []);
+    const custom = (p: PartnerDef) => p.id.startsWith('mod_');
+    const all = [...PARTNERS.filter((p) => !p.token), ...LEGENDS];
+    const owned = (p: PartnerDef) => custom(p) || seen.has(p.id);
+    const R = this.galRace, T = this.galTier;
+    const list = all.filter((p) => (R === 'all' ? true : R === 'custom' ? custom(p) : R === 'legend' ? !!p.legend : !custom(p) && !p.legend && p.race === R)
+      && (T === 'all' || (T === 'legend' ? !!p.legend : !p.legend && String(p.tier) === T)));
+    const cnt = (f: (p: PartnerDef) => boolean) => { const l = all.filter(f); return `${l.filter(owned).length}/${l.length}`; };
+    const chip = (k: string, v: string, label: string) => `<button class="chip${(k === 'race' ? R : T) === v ? ' on' : ''}" data-act="gal-filter" data-k="${k}" data-v="${v}">${label}</button>`;
+    const races = (['beast', 'dragon', 'mech', 'plant', 'spirit', 'neutral'] as Race[]).map((r) => chip('race', r, `${RACE_INFO[r].name} <small>${cnt((p) => !custom(p) && !p.legend && p.race === r)}</small>`)).join('');
+    const nCustom = all.filter(custom).length;
+    const tiers = [['all', '全部'], ['1', RARITY_NAME[1]], ['2', RARITY_NAME[2]], ['3', RARITY_NAME[3]], ['legend', '传说']].map(([v, n]) => chip('tier', v, n)).join('');
+    const item = (p: PartnerDef) => owned(p)
+      ? `<button class="gal on r-${p.race} t${p.tier}${p.legend ? ' legend' : ''}${p.frame ? ' fr-' + p.frame : ''}" data-act="detail" data-def="${p.id}" data-star="${p.legend ? 3 : 1}">${artOrIcon(p.id, p.art, 'gal-art', p.icon)}<b>${esc(p.name)}</b></button>`
+      : `<div class="gal off">${artOrIcon(p.id, p.art, 'gal-art', p.icon)}<b>？？？</b></div>`;
+    return this.modal(`<h3>伙伴图鉴 ${all.filter(owned).length} / ${all.length}</h3><p class="muted small">拥有过的伙伴会点亮，点开能看全身立绘和完整说明。自制卡在「制作卡牌」里做，灯灵定制的是这一局的临时卡，不收进图鉴。</p>
+      <div class="gal-filter"><div class="hs-row"><span>阵容</span>${chip('race', 'all', '全部')}${races}${chip('race', 'legend', `传说 <small>${cnt((p) => !!p.legend)}</small>`)}${chip('race', 'custom', `自制 <small>${nCustom}</small>`)}</div>
+      <div class="hs-row"><span>稀有</span>${tiers}</div></div>
+      ${list.length ? `<div class="gallery">${list.map(item).join('')}</div>` : `<p class="muted center">${R === 'custom' ? '还没有自制卡，去「设置 → 制作卡牌」做一张吧' : '这个分类里没有伙伴'}</p>`}`);
   }
 
   /** 高塔存档 */
