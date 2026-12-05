@@ -112,7 +112,8 @@ export function adjacentBuffMarks(board: Placed[]): Map<number, { icon: string; 
   for (const p of board) {
     const def = partnerDef(p.defId);
     for (const raw of def.triggers ?? []) {
-      if (raw.on !== 'battleStart' || !raw.buffs) continue;
+      if ((raw.on !== 'battleStart' && raw.on !== 'selfActivate') || !raw.buffs) continue;
+      const per = raw.on === 'selfActivate' ? '/次' : '';
       // 和战斗里一样：固定数值的加成跟着加成者的等级 / 品质 / 强化词条放大
       const grow = (p.affixes ?? []).filter((x) => x.k === 'power').reduce((n, x) => n + x.v, 0) + unitLevelPct(p.lv) + QUALITY_POWER[p.qual ?? 0];
       const t = scaleTrigger(raw, p.star, grow);
@@ -123,7 +124,7 @@ export function adjacentBuffMarks(board: Placed[]): Map<number, { icon: string; 
         if (!a) continue;
         const ids = b.target === 'up-down' ? [...a.up, ...a.down] : b.target === 'left-right' ? [...a.left, ...a.right] : a.adjacent;
         const pctStat = ['atkPct', 'crit', 'critDmg', 'cdPct', 'shred'].includes(b.stat);
-        const amount = Math.round((b.amount + (def.forge && b.stat === 'attack' ? Math.round((p.forge ?? 0) * fg) : 0)) * 10) / 10;
+        const amount = Math.round((b.amount + (def.forge && b.stat === 'attack' ? (p.forge ?? 0) : 0)) * 10) / 10;
         if (!amount) continue;
         for (const id of ids) {
           const q = board.find((x) => x.uid === id);
@@ -132,7 +133,7 @@ export function adjacentBuffMarks(board: Placed[]): Map<number, { icon: string; 
           if (b.kindFilter && !qd.actions.some((x) => x.kind === b.kindFilter) && !(qd.triggers ?? []).some((x) => x.actions?.some((y) => y.kind === b.kindFilter))) continue;
           if (b.raceFilter && qd.race !== b.raceFilter) continue;
           const list = out.get(id) ?? [];
-          list.push({ icon: def.icon, name: def.name, text: `${amount > 0 ? '+' : ''}${amount}${pctStat ? '%' : ''}` });
+          list.push({ icon: def.icon, name: def.name, text: `${amount > 0 ? '+' : ''}${amount}${pctStat ? '%' : ''}${per}` });
           out.set(id, list);
         }
       }

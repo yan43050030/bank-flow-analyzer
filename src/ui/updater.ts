@@ -10,10 +10,24 @@ export const NATIVE_VERSION = 1;
 
 const REPO = 'yan43050030/bank-flow-analyzer';
 /** jsDelivr 的几个镜像节点：国内网络下不同节点快慢差别很大，下载前先测速挑最快的 */
-export const MIRRORS = ['gcore.jsdelivr.net', 'testingcf.jsdelivr.net', 'quantil.jsdelivr.net', 'fastly.jsdelivr.net', 'cdn.jsdelivr.net'];
+const JSD = ['gcore.jsdelivr.net', 'testingcf.jsdelivr.net', 'quantil.jsdelivr.net', 'fastly.jsdelivr.net', 'cdn.jsdelivr.net'];
+/** GitHub 加速代理（国内 jsDelivr 不通时用）：地址形如 https://代理/https://raw.githubusercontent.com/... */
+const GH_PROXIES = ['ghfast.top', 'gh-proxy.com'];
+/** 全部下载线路：jsDelivr 各节点 + GitHub 加速代理 + GitHub 原始地址（开了代理 / 海外网络能用） */
+export const MIRRORS = [...JSD, ...GH_PROXIES, 'raw.githubusercontent.com'];
+const rawUrl = (ref: string, file: string) => `https://raw.githubusercontent.com/${REPO}/${ref}/${file}`;
+/** 把一个 jsDelivr 地址换成指定线路 */
+export function routeUrl(url: string, host: string) {
+  const m = /^https:\/\/[^/]+\/gh\/([^@]+)@([^/]+)\/(.+)$/.exec(url);
+  if (!m) return url;
+  if (host.endsWith('jsdelivr.net')) return `https://${host}/gh/${m[1]}@${m[2]}/${m[3]}`;
+  const raw = `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}`;
+  return host === 'raw.githubusercontent.com' ? raw : `https://${host}/${raw}`;
+}
 const LATEST_URLS = [
-  ...MIRRORS.map((h) => `https://${h}/gh/${REPO}@ota/latest.json`),
-  `https://raw.githubusercontent.com/${REPO}/ota/latest.json`,
+  ...JSD.map((h) => `https://${h}/gh/${REPO}@ota/latest.json`),
+  ...GH_PROXIES.map((h) => `https://${h}/${rawUrl('ota', 'latest.json')}`),
+  rawUrl('ota', 'latest.json'),
 ];
 
 export interface OtaFile {
@@ -98,9 +112,9 @@ async function latestBySha(): Promise<Latest | null> {
     clearTimeout(timer);
   }
   if (!/^[0-9a-f]{40}$/.test(sha)) return null;
-  for (const host of ['gcore.jsdelivr.net', 'cdn.jsdelivr.net', 'fastly.jsdelivr.net', 'testingcf.jsdelivr.net']) {
+  for (const host of ['gcore.jsdelivr.net', 'cdn.jsdelivr.net', ...GH_PROXIES, 'testingcf.jsdelivr.net']) {
     try {
-      return await fetchJson<Latest>(`https://${host}/gh/${REPO}@${sha}/latest.json`, 8000);
+      return await fetchJson<Latest>(routeUrl(`https://cdn.jsdelivr.net/gh/${REPO}@${sha}/latest.json`, host), 8000);
     } catch {
       /* 换下一个节点 */
     }
@@ -144,7 +158,7 @@ export async function checkUpdate(): Promise<UpdateInfo | null> {
   };
 }
 
-const withHost = (url: string, host: string) => url.replace(/^https:\/\/[^/]*jsdelivr\.net\//, `https://${host}/`);
+const withHost = routeUrl;
 
 /**
  * 测速：每个镜像下载同一个文件（选一个 100KB 以上的变化文件），按完成时间排序。

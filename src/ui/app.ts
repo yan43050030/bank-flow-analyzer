@@ -1325,7 +1325,9 @@ export class App {
     const evoLine = u.evo && !g.isTower ? `<div class="evo-line"><span>${EVOS[u.evo].icon}</span><b>进化 · ${EVOS[u.evo].name}</b><small>${EVOS[u.evo].desc}</small></div>` : '';
     const trLine = u.tr ? `<div class="evo-line"><span>🏮</span><b>灯灵特性</b><small>${Object.entries(u.tr).map(([k, v]) => `${TRAIT_NAME[k as keyof typeof TRAIT_NAME]} +${v}${k === 'critDmg' || k === 'crit' || k === 'grievous' || k === 'lifesteal' ? '%' : ''}`).join('、')}</small></div>` : '';
     const fd = partnerDef(u.defId).forge;
-    const forgeLine = fd ? `<div class="evo-line"><span>⚒️</span><b>磨刀成长 +${u.forge ?? 0}</b><small>上限 +${fd.cap[u.star - 1]}，在阵上每打赢一场 +${fd.per}</small></div>` : '';
+    const lu = partnerDef(u.defId).levelUp;
+    const forgeLine = fd ? `<div class="evo-line"><span>⚒️</span><b>磨刀成长 +${u.forge ?? 0}</b><small>上限 +${fd.cap[Math.min(2, Math.max(u.star - 1, u.qual ?? 0))]}，在阵上每打赢一场 +${fd.per}</small></div>`
+      : lu ? `<div class="evo-line"><span>📈</span><b>成长 ${Math.min(lu.max, u.forge ?? 0)} / ${lu.max} 级（+${Math.min(lu.max, u.forge ?? 0) * lu.pct}%）</b><small>在阵上每打赢一场升 1 级，每级所有效果 +${lu.pct}%</small></div>` : '';
     const ench = forgeLine + evoLine + trLine + affixLinesHTML(u) + enchantLinesHTML(u, u.star) + gearSec + this.livePreviewHTML(uid, f.where === 'board');
     const actions = `<div class="info-btns">
       ${f.where === 'board' ? `<button class="btn" data-act="to-bench" data-uid="${uid}">放回仓库</button>` : `<button class="btn" data-act="auto-place" data-uid="${uid}">上阵</button>`}

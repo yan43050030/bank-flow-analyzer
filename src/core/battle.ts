@@ -346,7 +346,7 @@ export class Battle {
       const def = p.tr ? { ...def0, ...Object.fromEntries(Object.entries(p.tr).map(([k, v]) => [k, ((def0 as unknown as Record<string, number>)[k] ?? 0) + (v as number)])) } : def0;
       const racePct: Partial<Record<Race, number>> = { dragon: fx.dragonPct, plant: fx.plantPct, spirit: fx.spiritPct, mech: fx.mechPct, beast: fx.beastPct };
       const affPower = (p.affixes ?? []).filter((a) => a.k === 'power').reduce((n, a) => n + a.v, 0) + unitLevelPct(p.lv) + QUALITY_POWER[p.qual ?? 0];
-      const extra = (def.cd === undefined ? fx.triggerPct ?? 0 : 0) + (def.size === 'l' ? fx.bigValuePct ?? 0 : 0) + (racePct[def.race] ?? 0) + (fx.allPct ?? 0) + affPower;
+      const extra = (def.cd === undefined ? fx.triggerPct ?? 0 : 0) + (def.size === 'l' ? fx.bigValuePct ?? 0 : 0) + (racePct[def.race] ?? 0) + (fx.allPct ?? 0) + affPower + (def.levelUp ? Math.min(def.levelUp.max, p.forge ?? 0) * def.levelUp.pct : 0);
       return {
         uid: p.uid,
         side,
@@ -362,8 +362,8 @@ export class Battle {
         slowedFx: 0,
         hastedFx: 0,
         actions: [...def.actions.map((a) => scaleAction(a, p.star, extra, def.starMult)), ...(p.extraActions ?? []).map((a) => ({ ...a }))],
-        // 磨刀成长：开战加成额外 +forge
-        triggers: (def.triggers ?? []).map((t) => scaleTrigger(t, p.star, extra)).map((t) => (p.forge && def.forge && t.on === 'battleStart' && t.buffs ? { ...t, buffs: t.buffs.map((x) => (x.stat === 'attack' ? { ...x, amount: x.amount + Math.round(p.forge! * (1 + (extra * CONFIG.buffGrow) / 100)) } : x)) } : t)),
+        // 磨刀成长：加攻击的那条加成额外 +forge（磨刀本身就是成长，不再按等级放大）
+        triggers: (def.triggers ?? []).map((t) => scaleTrigger(t, p.star, def.forge && t.on === 'selfActivate' ? 0 : extra)).map((t) => (p.forge && def.forge && (t.on === 'battleStart' || t.on === 'selfActivate') && t.buffs ? { ...t, buffs: t.buffs.map((x) => (x.stat === 'attack' ? { ...x, amount: x.amount + p.forge! } : x)) } : t)),
         bonus: this.initBonus(def, p, fx),
         isDamage: isDamageDef(def),
         activations: 0,

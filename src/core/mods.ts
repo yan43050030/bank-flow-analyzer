@@ -35,6 +35,9 @@ const num = (v: unknown, lo: number, hi: number, d: number) => {
   return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d;
 };
 
+/** 自制卡可选边框：[id, 名字] */
+export const CARD_FRAMES: [string, string][] = [['gold', '鎏金'], ['jade', '翡翠'], ['flame', '烈焰'], ['frost', '霜晶'], ['shadow', '暗影'], ['rainbow', '虹光'], ['blossom', '桃花'], ['abyss', '深渊']];
+
 /** 检查并修正一张伙伴卡，防止坏数据弄崩游戏 */
 export function sanitizePartner(p: PartnerDef): PartnerDef | null {
   if (!p || typeof p.id !== 'string' || !p.id || typeof p.name !== 'string') return null;
@@ -56,6 +59,10 @@ export function sanitizePartner(p: PartnerDef): PartnerDef | null {
   for (const k of ['critDmg', 'grievous', 'lifesteal', 'resPoison', 'resBurn', 'controlResist'] as const) if (q[k] !== undefined) (q as unknown as Record<string, number>)[k] = num(q[k], 0, k === 'critDmg' ? 500 : 100, 0);
   if (q.durability !== undefined) q.durability = num(q.durability, 1, 50, 5);
   if (q.flavor) q.flavor = String(q.flavor).slice(0, 200);
+  if (q.line) q.line = String(q.line).slice(0, 30); else delete q.line;
+  if (q.frame && !CARD_FRAMES.some((f) => f[0] === q.frame)) delete q.frame;
+  if (q.levelUp) q.levelUp = { max: num(q.levelUp.max, 1, 10, 3), pct: num(q.levelUp.pct, 1, 15, 8) };
+  if (q.forge && !isBuiltin(q.id)) delete q.forge;
   // 触发效果：只保留认得的字段（AI 设计的伙伴也能安全使用）
   if (q.triggers !== undefined) {
     const ons = ['battleStart', 'allyActivate', 'enemyFrozen', 'selfHasted', 'enemyHealed', 'selfActivate', 'allyDestroyed', 'allyHasted', 'battleWin', 'buy', 'sell', 'starUp', 'arenaWin'];

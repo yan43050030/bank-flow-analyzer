@@ -11,27 +11,27 @@ const lo = (board: Placed[], effects: RelicEffect[] = [], maxHp = 2000): Loadout
 const at = (uid: number, defId: string, r: number, c: number): Placed => ({ uid, defId, star: 1, r, c });
 const unit = (b: Battle, uid: number) => b.units[0].find((u) => u.uid === uid)!;
 
-/** 铁匠学徒（攻击 5、冷却 6）打第一下造成的伤害 */
+/** 铁匠学徒（攻击 4、冷却 10）打第一下造成的伤害 */
 const firstHit = (fx: RelicEffect[]) => {
   const b = new Battle(lo([at(1, 'smith_apprentice', 0, 0)], fx), lo([], [], 2000), 1);
-  while (b.t < 6.5 && !b.over) b.step();
+  while (b.t < 10.5 && !b.over) b.step();
   return 2000 - b.heroes[1].hp;
 };
 
 describe('v1.18 新秘宝', () => {
   it('砺石 +2、战旗 +5：每下直接伤害固定加', () => {
     const g = Game.newRun('keeper', 1);
-    expect(firstHit([])).toBe(5);
-    expect(firstHit([g.relicEffect('grit_stone')])).toBe(7);
-    expect(firstHit([g.relicEffect('war_banner')])).toBe(10);
+    expect(firstHit([])).toBe(4);
+    expect(firstHit([g.relicEffect('grit_stone')])).toBe(6);
+    expect(firstHit([g.relicEffect('war_banner')])).toBe(9);
   });
   it('穿甲箭头：每下额外打碎 3 点护甲，打护甲再 +20%', () => {
     const g = Game.newRun('keeper', 1);
     expect(g.relicEffect('ap_arrow')).toMatchObject({ pierce: 3, shred: 20 });
     const b = new Battle(lo([at(1, 'smith_apprentice', 0, 0)], [g.relicEffect('ap_arrow')]), lo([], [], 2000), 1);
     b.heroes[1].shield = 9999;
-    while (b.t < 6.5 && !b.over) b.step();
-    expect(9999 - b.heroes[1].shield).toBe(3 + Math.round(5 * 1.2));
+    while (b.t < 10.5 && !b.over) b.step();
+    expect(9999 - b.heroes[1].shield).toBe(3 + Math.round(4 * 1.2));
   });
   it('原来的磨刀石还在（按百分比），和砺石不冲突', () => {
     expect(RELIC_MAP.whetstone.effect.attackPct).toBe(15);

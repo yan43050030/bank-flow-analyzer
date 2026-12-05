@@ -134,8 +134,14 @@ export interface PartnerDef {
   overhealMax?: number; // 我方溢出治疗的 N% 变成最大生命上限
   enemyCdPer10Poison?: number; // 敌方每有 10 层剧毒，敌方伙伴冷却 +N%
   flavor?: string; // 背景介绍
-  /** 磨刀成长（铁匠学徒）：每赢一场，开战加成 +per，按星级封顶 */
+  /** 磨刀成长（铁匠学徒）：每赢一场，攻击加成 +per，按星级封顶 */
   forge?: { per: number; cap: [number, number, number] };
+  /** 自制卡成长：在阵上每打赢一场升 1 级（存在 Placed.forge），每级所有效果 +pct%，最多 max 级 */
+  levelUp?: { max: number; pct: number };
+  /** 自制卡边框样式 */
+  frame?: string;
+  /** 自制卡台词：点开 / 上场时朗读（没录音时用系统语音） */
+  line?: string;
   look?: string; // 借用哪个伙伴的立绘（灯灵定制伙伴）
 }
 

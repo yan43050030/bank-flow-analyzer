@@ -23,7 +23,15 @@ export function cardSay(id: string, kind: 'open' | 'deploy') {
   const now = Date.now();
   if (id === lastId && now - lastAt < 1500) return;
   const src = cardSoundSrc(id, kind);
-  if (!src) return;
+  if (!src) {
+    // 自制卡只写了台词没录音：用系统语音读出来
+    const line = isCustomCard(id) ? partnerDef(id)?.line : undefined;
+    if (!line || !audio.cardVoiceOn || typeof speechSynthesis === 'undefined') return;
+    lastId = id;
+    lastAt = now;
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(line); u.lang = 'zh-CN'; u.rate = 1.05; speechSynthesis.speak(u); } catch { /* 不支持就算了 */ }
+    return;
+  }
   lastId = id;
   lastAt = now;
   audio.card(src);

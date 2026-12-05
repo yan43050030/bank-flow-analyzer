@@ -100,7 +100,7 @@ export function tileHTML(u: Unit, opts: { selected?: boolean; battle?: boolean; 
   const top = es[0];
   const ench = top ? ` ench ench-${top.k} elv-${top.lv}${es.length > 1 ? ' multi' : ''}` : '';
   const vars = es.map((e, i) => `--ench${i ? i + 1 : ''}:${ENCHANT_BASE[e.k].color};`).join('');
-  return `<div class="tile r-${def.race} sz-${def.size} or-${def.orient} t${def.tier} s${u.star}${def.legend ? ' legend' : ''}${opts.selected ? ' sel' : ''}${ench}${u.qual !== undefined ? ' qual-' + u.qual : u.star > 1 ? ' qual-' + (u.star - 1) : ''}" style="${vars}${pos}" data-uid="${u.uid}" data-def="${def.id}" data-side="${opts.side ?? 0}">
+  return `<div class="tile r-${def.race} sz-${def.size} or-${def.orient} t${def.tier} s${u.star}${def.legend ? ' legend' : ''}${def.frame ? ' fr-' + def.frame : ''}${opts.selected ? ' sel' : ''}${ench}${u.qual !== undefined ? ' qual-' + u.qual : u.star > 1 ? ' qual-' + (u.star - 1) : ''}" style="${vars}${pos}" data-uid="${u.uid}" data-def="${def.id}" data-side="${opts.side ?? 0}">
     ${artOrIcon(def.id, def.art, 't-art', def.icon)}<i class="t-frame"></i>
     <span class="t-name">${esc(def.name)}</span>
     ${u.qual === undefined && u.star > 1 ? `<span class="t-qc" title="${def.legend ? '传说' : TIER_NAME[u.star]}"></span>` : ''}
@@ -178,13 +178,15 @@ export function detailHTML(defId: string, star: Star, opts: { enchant?: string; 
   }).join('');
   return `<div class="detail compact">
     <div class="dt-top">
-      <div class="dt-pic r-${def.race} t${def.tier}${def.legend ? ' legend' : ''}${full ? ' full' : ''}">${full ? `<img src="${full}" alt="${esc(def.name)}" draggable="false">` : artHTML(defId, 'big')}</div>
+      <div class="dt-pic r-${def.race} t${def.tier}${def.legend ? ' legend' : ''}${def.frame ? ' fr-' + def.frame : ''}${full ? ' full' : ''}">${full ? `<img src="${full}" alt="${esc(def.name)}" draggable="false">` : artHTML(defId, 'big')}</div>
       <div class="dt-info">
         <h2>${esc(def.name)}</h2>
         <div class="pc-star big">${opts.qual !== undefined ? `<span class="tier-name" style="color:${QUALITY_COLOR[opts.qual]}">${QUALITY_NAME[opts.qual]}品质</span>` : `${starsOf(defId, star)}<small class="muted">品质</small>`}</div>
         <div class="pc-tags">${tagsHTML(defId, star)}<span class="tag tier t${def.tier}" title="稀有度：决定商店出现频率和价格，和品质无关">${RARITY_NAME[def.tier]}</span></div>
         <div class="dt-shape">${sizeBadgeHTML(def)}</div>
         ${def.flavor ? `<p class="flavor">“${esc(def.flavor)}”</p>` : ''}
+        ${def.line ? `<p class="flavor">💬 ${esc(def.line)}</p>` : ''}
+        ${def.levelUp ? `<p class="race-note">📈 成长卡：在阵上每打赢一场升 1 级，每级所有效果 +${def.levelUp.pct}%，最高 ${def.levelUp.max} 级（+${def.levelUp.max * def.levelUp.pct}%）</p>` : ''}
         <p class="race-note">${RACE_INFO[def.race].name}：${RACE_INFO[def.race].desc}</p>
         ${bondsOf(defId).map(({ bond, partner }) => `<p class="bond-note">🔗 羁绊·${esc(bond.name)}：和<b>${esc(partnerDef(partner).name)}</b>相邻时，双方主效果 +20%</p>`).join('')}
       </div>

@@ -2896,8 +2896,10 @@ export class Game {
    */
   runTriggers(u: Placed, on: TriggerOn) {
     const def = partnerDef(u.defId);
-    // 磨刀成长：阵上的铁匠学徒每赢一场 +1（按星级封顶）
-    if (on === 'battleWin' && def.forge && this.s.board.some((x) => x.uid === u.uid)) u.forge = Math.min(def.forge.cap[u.star - 1] ?? def.forge.cap[0], (u.forge ?? 0) + def.forge.per);
+    // 磨刀成长：阵上的铁匠学徒每赢一场 +per（按星级封顶）
+    if (on === 'battleWin' && def.forge && this.s.board.some((x) => x.uid === u.uid)) u.forge = Math.min(def.forge.cap[Math.min(2, Math.max(u.star - 1, u.qual ?? 0))] ?? def.forge.cap[0], (u.forge ?? 0) + def.forge.per);
+    // 自制卡成长：每赢一场升 1 级
+    if (on === 'battleWin' && def.levelUp && this.s.board.some((x) => x.uid === u.uid)) u.forge = Math.min(def.levelUp.max, (u.forge ?? 0) + 1);
     const where = this.s.board.some((x) => x.uid === u.uid) ? this.s.board : this.s.bench;
     for (const raw of def.triggers ?? []) {
       if (raw.on !== on) continue;

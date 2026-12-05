@@ -19,15 +19,15 @@ describe('v1.18 攻击加成 / 穿甲 / 碎甲 / 剧毒辅助', () => {
     const hit = (fx: RelicEffect[], shield: number) => {
       const b = new Battle(lo([at(1, 'smith_apprentice', 0, 0)], fx), lo([], [], 2000), 1);
       b.heroes[1].shield = shield;
-      while (b.t < 7 && !b.over) b.step();
+      while (b.t < 10.5 && !b.over) b.step();
       return { hp: 2000 - b.heroes[1].hp, shield: shield - b.heroes[1].shield };
     };
-    expect(hit([], 9999)).toEqual({ hp: 0, shield: 5 });
-    expect(hit([{ pierce: 4 }], 9999)).toEqual({ hp: 0, shield: 9 });
-    expect(hit([{ shred: 100 }], 9999)).toEqual({ hp: 0, shield: 10 });
+    expect(hit([], 9999)).toEqual({ hp: 0, shield: 4 });
+    expect(hit([{ pierce: 4 }], 9999)).toEqual({ hp: 0, shield: 8 });
+    expect(hit([{ shred: 100 }], 9999)).toEqual({ hp: 0, shield: 8 });
     expect(hit([{ pierce: 4, shred: 100 }], 0)).toEqual(hit([], 0));
     // 护甲只剩 3 点：先被碎掉，这一下全部打血
-    expect(hit([{ pierce: 4 }], 3)).toEqual({ hp: 5, shield: 3 });
+    expect(hit([{ pierce: 4 }], 3)).toEqual({ hp: 4, shield: 3 });
   });
 
   it('碎甲锤：相邻攻击伙伴打护甲 +50%', () => {

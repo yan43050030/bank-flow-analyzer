@@ -11,6 +11,9 @@ const REPO = 'yan43050030/bank-flow-analyzer';
 /** 电脑版外壳版本：只有 main.cjs / preload 需要大改时才加 1，latest.json 里 minDesktop 高于它才提示重装 */
 const SHELL_VERSION = 2;
 const MIRRORS = ['gcore.jsdelivr.net', 'testingcf.jsdelivr.net', 'quantil.jsdelivr.net', 'fastly.jsdelivr.net', 'cdn.jsdelivr.net'];
+/** GitHub 加速代理（国内 jsDelivr 不通时用） */
+const GH_PROXIES = ['ghfast.top', 'gh-proxy.com'];
+const viaProxies = (raw) => GH_PROXIES.map((h) => `https://${h}/${raw}`);
 
 const cmp = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
 const OTA = () => path.join(app.getPath('userData'), 'ota');
@@ -58,9 +61,9 @@ async function fetchLatest() {
   const urls = [];
   try {
     const r = await fetchT(`https://api.github.com/repos/${REPO}/commits/ota`, 8000, { headers: { 'User-Agent': 'hdqx-desktop', Accept: 'application/vnd.github+json' } });
-    if (r.ok) { const sha = (await r.json()).sha; if (sha) urls.push(...MIRRORS.slice(0, 3).map((h) => `https://${h}/gh/${REPO}@${sha}/latest.json`), `https://raw.githubusercontent.com/${REPO}/${sha}/latest.json`); }
+    if (r.ok) { const sha = (await r.json()).sha; if (sha) urls.push(...MIRRORS.slice(0, 3).map((h) => `https://${h}/gh/${REPO}@${sha}/latest.json`), ...viaProxies(`https://raw.githubusercontent.com/${REPO}/${sha}/latest.json`), `https://raw.githubusercontent.com/${REPO}/${sha}/latest.json`); }
   } catch { /* 用下面的 */ }
-  urls.push(...MIRRORS.map((h) => `https://${h}/gh/${REPO}@ota/latest.json`), `https://raw.githubusercontent.com/${REPO}/ota/latest.json`);
+  urls.push(...MIRRORS.map((h) => `https://${h}/gh/${REPO}@ota/latest.json`), ...viaProxies(`https://raw.githubusercontent.com/${REPO}/ota/latest.json`), `https://raw.githubusercontent.com/${REPO}/ota/latest.json`);
   for (const u of urls) {
     try { const r = await fetchT(u + '?t=' + Date.now(), 8000); if (r.ok) { const j = await r.json(); if (j && j.version && Array.isArray(j.manifest)) return j; } } catch { /* 下一个 */ }
   }
@@ -71,7 +74,8 @@ const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 function altUrls(u) {
   const m = /^https:\/\/[^/]+\/gh\/([^@]+)@([^/]+)\/(.+)$/.exec(u);
   if (!m) return [u];
-  return [u, ...MIRRORS.map((h) => `https://${h}/gh/${m[1]}@${m[2]}/${m[3]}`).filter((x) => x !== u), `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}`];
+  const raw = `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}`;
+  return [u, ...MIRRORS.map((h) => `https://${h}/gh/${m[1]}@${m[2]}/${m[3]}`).filter((x) => x !== u), ...viaProxies(raw), raw];
 }
 async function download(f) {
   for (const u of altUrls(f.download_url)) {

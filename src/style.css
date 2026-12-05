@@ -2848,3 +2848,36 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .lamp-txt small { font-size: 12px; }
 .lamp-offer { margin: 6px 0; padding: 6px; border-radius: 10px; border: 1px dashed rgba(255, 220, 140, .6); }
 .lamp-pick-cta { margin: 6px 0; }
+
+/* ════════ v2.4 自制卡边框 ════════ */
+.fr-gold { --frame: linear-gradient(135deg, #7a4f0a, #ffe9a0 25%, #d99a20 50%, #fff3c0 72%, #8a5a10); box-shadow: 0 3px 8px rgba(0,0,0,.55), 0 0 10px rgba(255, 200, 80, .5); }
+.fr-jade { --frame: linear-gradient(135deg, #0d4a3a, #8ef0c8 30%, #2a9a74 55%, #c8ffe8 78%, #0a3a2c); box-shadow: 0 3px 8px rgba(0,0,0,.55), 0 0 10px rgba(80, 230, 170, .45); }
+.fr-flame { --frame: linear-gradient(135deg, #6a1000, #ff7a1a 25%, #ffd24a 45%, #ff3a10 70%, #5a0a00); box-shadow: 0 3px 8px rgba(0,0,0,.55), 0 0 12px rgba(255, 110, 30, .6); }
+.fr-frost { --frame: linear-gradient(135deg, #1a3a6a, #d8f4ff 28%, #6ac0ff 52%, #f0fbff 75%, #20508a); box-shadow: 0 3px 8px rgba(0,0,0,.55), 0 0 12px rgba(120, 200, 255, .55); }
+.fr-shadow { --frame: linear-gradient(135deg, #0a0610, #6a3a9a 30%, #1a0e28 55%, #a070d8 78%, #0a0610); box-shadow: 0 3px 8px rgba(0,0,0,.7), 0 0 12px rgba(140, 80, 220, .55); }
+.fr-rainbow { --frame: linear-gradient(90deg, #ff5a5a, #ffb84a, #fff06a, #6aff8a, #5ac8ff, #a07aff, #ff5a5a); box-shadow: 0 3px 8px rgba(0,0,0,.55), 0 0 12px rgba(255, 255, 255, .35); }
+.fr-blossom { --frame: linear-gradient(135deg, #8a2a5a, #ffd0e6 28%, #ff7ab0 52%, #fff0f6 76%, #a03a6a); box-shadow: 0 3px 8px rgba(0,0,0,.55), 0 0 12px rgba(255, 140, 190, .5); }
+.fr-abyss { --frame: linear-gradient(135deg, #000a14, #1a6a8a 30%, #00141e 50%, #3ad0d0 75%, #000a14); box-shadow: 0 3px 8px rgba(0,0,0,.7), 0 0 12px rgba(40, 200, 210, .5); }
+.tile[class*=" fr-"] .t-frame { padding: 3px; }
+.tile.fr-rainbow .t-frame, .tile.fr-flame .t-frame { background-size: 300% 300%; animation: frameFlow 3s linear infinite; }
+@keyframes frameFlow { from { background-position: 0% 50%; } to { background-position: 300% 50%; } }
+.dt-pic[class*=" fr-"] { border: 3px solid transparent; background-origin: border-box; }
+.dt-pic.fr-gold { border-color: #e8b440; box-shadow: 0 0 14px rgba(255, 200, 80, .55); }
+.dt-pic.fr-jade { border-color: #3ac090; box-shadow: 0 0 14px rgba(80, 230, 170, .5); }
+.dt-pic.fr-flame { border-color: #ff6a1a; box-shadow: 0 0 16px rgba(255, 110, 30, .65); }
+.dt-pic.fr-frost { border-color: #8ad4ff; box-shadow: 0 0 16px rgba(120, 200, 255, .6); }
+.dt-pic.fr-shadow { border-color: #8a5ac8; box-shadow: 0 0 16px rgba(140, 80, 220, .6); }
+.dt-pic.fr-rainbow { border-color: #ffd86a; box-shadow: 0 0 16px rgba(255, 120, 200, .5), 0 0 26px rgba(90, 200, 255, .35); }
+.dt-pic.fr-blossom { border-color: #ff8ab8; box-shadow: 0 0 16px rgba(255, 140, 190, .55); }
+.dt-pic.fr-abyss { border-color: #2ab8c0; box-shadow: 0 0 16px rgba(40, 200, 210, .55); }
+@media (prefers-reduced-motion: reduce) { .tile.fr-rainbow .t-frame, .tile.fr-flame .t-frame { animation: none; } }
+.card-maker .cm-pic.full { width: 84px; height: 112px; }
+.card-maker .cm-pics { display: flex; gap: 8px; flex: none; }
+.card-maker .cm-pics small { display: block; text-align: center; color: #cdb98d; font-size: 11px; margin-top: 2px; }
+.card-maker .fr-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; margin-right: 4px; background: var(--frame); }
+.card-maker .cm-tilebox { display: flex; justify-content: center; margin-bottom: 8px; }
+.card-maker .cm-tilebox .tile { position: relative; width: 86px; height: 86px; }
+.card-maker .me-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
+.card-maker .me-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.card-maker .me-txt small { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-maker .me-row .btn.sm { flex: none; }

@@ -611,11 +611,14 @@ export const PARTNERS: PartnerDef[] = [
     flavor: '给同一排的伙伴换上钨芯弹头，护甲再厚也挡不住每一发的尖儿。',
   },
   {
-    id: 'smith_apprentice', name: '铁匠学徒', icon: '⚒️', art: 'anvil-impact', race: 'neutral', size: 's', orient: 'h', tier: 1, cd: 6, styles: ['attack'],
-    actions: [{ kind: 'attack', value: 5 }],
-    triggers: [{ on: 'battleStart', buffs: [{ stat: 'attack', amount: 2, target: 'adjacent', kindFilter: 'attack' }, { stat: 'atkPct', amount: 10, target: 'adjacent', kindFilter: 'attack' }] }],
-    forge: { per: 1, cap: [6, 10, 16] },
-    flavor: '手艺还不精，但给身边人磨磨刀还是够的。每打赢一场，手艺就长进一点。',
+    id: 'smith_apprentice', name: '铁匠学徒', icon: '⚒️', art: 'anvil-impact', race: 'neutral', size: 's', orient: 'h', tier: 1, cd: 10, styles: ['attack'],
+    actions: [{ kind: 'attack', value: 4 }],
+    triggers: [
+      { on: 'battleStart', buffs: [{ stat: 'atkPct', amount: 10, target: 'adjacent', kindFilter: 'attack' }] },
+      { on: 'selfActivate', buffs: [{ stat: 'attack', amount: 8, target: 'adjacent', kindFilter: 'attack' }] },
+    ],
+    forge: { per: 2, cap: [6, 10, 14] },
+    flavor: '每抡一次锤，身边的刀就利一分，越打越锋利。每打赢一场，手艺就长进一截。',
   },
   {
     id: 'gu_witch', name: '蛊婆', icon: '🧙‍♀️', art: 'witch-face', race: 'spirit', size: 's', orient: 'h', tier: 2, cd: 6, styles: ['poison'],

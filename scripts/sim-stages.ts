@@ -8,6 +8,9 @@ import { cellsAt } from '../src/core/grid';
 import type { Loadout, Placed } from '../src/core/types';
 
 if (process.env.BG) CONFIG.buffGrow = Number(process.env.BG);
+// 试铁匠数值：SMITH=每次加多少,冷却  FORGE=四个阶段的磨刀成长（例 0,10,30,60）
+if (process.env.SMITH) { const [amt, cd] = process.env.SMITH.split(',').map(Number); const d = partnerDef('smith_apprentice'); d.cd = cd; for (const t of d.triggers ?? []) if (t.on === 'selfActivate') for (const b of t.buffs ?? []) b.amount = amt; }
+const FORGE = (process.env.FORGE ?? '0,10,30,60').split(',').map(Number);
 type Spec = [string, number, number][];
 const ARCH: Record<string, Spec> = {
   大型重击: [['frost_bear', 0, 0], ['elder_dragon', 1, 0], ['chrono_dragon', 2, 0], ['rage_boar', 0, 3], ['battle_mech', 2, 3], ['mantis', 0, 4]],
@@ -17,19 +20,19 @@ const ARCH: Record<string, Spec> = {
   重击加铁匠: [['frost_bear', 0, 0], ['elder_dragon', 1, 0], ['chrono_dragon', 2, 0], ['smith_apprentice', 1, 3], ['battle_mech', 2, 3], ['rage_boar', 0, 4]],
   中型混搭: [['rage_boar', 0, 0], ['hawk', 0, 1], ['iron_wolf', 0, 2], ['mantis', 0, 4], ['whetsmith', 1, 2], ['mantis', 1, 3], ['spark_beetle', 1, 4], ['battle_mech', 2, 0], ['breaker', 2, 2], ['spark_beetle', 2, 4]],
 };
-const board = (spec: Spec, lv: number, qual: number): Placed[] => {
+const board = (spec: Spec, lv: number, qual: number, forge = 0): Placed[] => {
   const used = new Set<string>();
   return spec.map(([id, r, c], i) => {
     for (const [a, b] of cellsAt(partnerDef(id), r, c)) { const k = `${a},${b}`; if (used.has(k) || a > 2 || b > 4) throw new Error(`格子冲突 ${id} ${k}`); used.add(k); }
-    return { uid: 900 + i, defId: id, star: 1, r, c, lv, qual: qual as 0, affixes: [] };
+    return { uid: 900 + i, defId: id, star: 1, r, c, lv, qual: qual as 0, affixes: [], ...(partnerDef(id).forge ? { forge } : {}) };
   });
 };
 for (const [n, s] of Object.entries(ARCH)) { board(s, 1, 0); console.log(`${n}：${s.length} 个伙伴，${s.reduce((m, [id]) => m + starPrice(partnerDef(id), 1), 0)} 金`); }
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
 const names = Object.keys(ARCH);
 console.log(`辅助成长比例 ${CONFIG.buffGrow}`);
-for (const [label, lv, q, hp] of [['前期 Lv1 普通', 1, 0, 600], ['中前 Lv5 精良', 5, 1, 1200], ['中期 Lv10 史诗', 10, 2, 2500], ['后期 Lv15 传说', 15, 3, 5000]] as const) {
-  const mk = (n: string): Loadout => ({ name: n, icon: 'x', maxHp: hp, board: board(ARCH[n], lv, q), effects: [], relicIds: [] });
+for (const [si, [label, lv, q, hp]] of ([['前期 Lv1 普通', 1, 0, 600], ['中前 Lv5 精良', 5, 1, 1200], ['中期 Lv10 史诗', 10, 2, 2500], ['后期 Lv15 传说', 15, 3, 5000]] as const).entries()) {
+  const mk = (n: string): Loadout => ({ name: n, icon: 'x', maxHp: hp, board: board(ARCH[n], lv, q, FORGE[si]), effects: [], relicIds: [] });
   const wr = (a: string, b: string) => SEEDS.filter((s) => new Battle(mk(a), mk(b), s).runToEnd() === 0).length / SEEDS.length;
   const avg: Record<string, number> = {};
   const rows = names.map((x) => {
