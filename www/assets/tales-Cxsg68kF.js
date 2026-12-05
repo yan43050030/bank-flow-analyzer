@@ -1,4 +1,4 @@
-import{ag as T,a3 as U,c as M,a6 as S,P as Y}from"./index-HlMCx2Iq.js";const Q={id:"flame_mother",title:"炎母的孵蛋季",sub:"黑雾还没来的那些年，熔岩峡谷里最温暖的一个季节",engine:"cosy",voice:"zh-CN-XiaoxiaoNeural",rate:"用温柔、轻缓、像在睡前给人讲故事一样的语气，慢慢地说",ambient:{fire:.55,wind:.2},cover:"bg_ch2",scenes:[{img:"bg_ch2",text:`
+import{ag as T,a3 as U,c as M,a6 as S,P as Y}from"./index-CaQoUSs-.js";const Q={id:"flame_mother",title:"炎母的孵蛋季",sub:"黑雾还没来的那些年，熔岩峡谷里最温暖的一个季节",engine:"cosy",voice:"zh-CN-XiaoxiaoNeural",rate:"用温柔、轻缓、像在睡前给人讲故事一样的语气，慢慢地说",ambient:{fire:.55,wind:.2},cover:"bg_ch2",scenes:[{img:"bg_ch2",text:`
 今晚的故事，发生在很久以前的熔岩峡谷。
 那时候，峡谷里的熔岩是金红色的，像一条慢慢流淌的夕阳。黑雾还没有来，谁也不知道以后会发生什么。
 你可以把被子拉到下巴，让自己暖和起来。因为今晚，我们要去一个非常、非常温暖的地方。
