@@ -121,7 +121,7 @@ export const PARTNERS: PartnerDef[] = [
   {
     id: 'pangolin', name: '铠甲穿山甲', icon: '🦔', art: 'armadillo', race: 'beast', size: 's', orient: 'h', tier: 1, cd: 5, resBurn: 10, styles: ['regen'],
     actions: [{ kind: 'shield', value: 11 }],
-    triggers: [{ on: 'shieldGained', nth: 3, actions: [{ kind: 'haste', value: 1.5, sel: 'self' }] }],
+    triggers: [{ on: 'shieldGained', nth: 2, actions: [{ kind: 'haste', value: 1.5, sel: 'self' }] }],
     flavor: '把自己的鳞片一片片借给主人当盾。',
   },
   {
@@ -627,7 +627,7 @@ export const PARTNERS: PartnerDef[] = [
   {
     id: 'gu_witch', name: '蛊婆', icon: '🧙‍♀️', art: 'witch-face', race: 'spirit', size: 's', orient: 'h', tier: 2, cd: 6, styles: ['poison'],
     actions: [{ kind: 'poison', value: 1 }],
-    triggers: [{ on: 'battleStart', buffs: [{ stat: 'poison', amount: 1, target: 'kindAllies', kindFilter: 'poison' }] }, { on: 'enemyActivate', nth: 4, actions: [{ kind: 'poison', value: 2 }] }],
+    triggers: [{ on: 'battleStart', buffs: [{ stat: 'poison', amount: 1, target: 'kindAllies', kindFilter: 'poison' }] }, { on: 'enemyActivate', nth: 5, actions: [{ kind: 'poison', value: 2 }] }],
     flavor: '往每一只毒虫的牙上再抹一点。下毒越勤快的伙伴，受益越多。',
   },
   {
@@ -663,7 +663,7 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'rev_scale', name: '逆鳞龙崽', icon: '🐲', art: 'spiked-dragon-head', race: 'dragon', size: 's', orient: 'h', tier: 1, cd: 6, crit: 10, styles: ['attack'],
-    actions: [{ kind: 'attack', value: 15 }],
+    actions: [{ kind: 'attack', value: 17 }],
     triggers: [{ on: 'selfActivate', cond: 'low', recast: true }],
     flavor: '平时乖得很。一旦被逼到墙角，喉咙下那片倒长的鳞就竖起来了。',
   },
@@ -681,19 +681,19 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'tinder_lizard', name: '火种蜥', icon: '🦎', art: 'salamander', race: 'dragon', size: 's', orient: 'h', tier: 1, cd: 5, styles: ['burn'],
-    actions: [{ kind: 'burn', value: 2 }],
+    actions: [{ kind: 'burn', value: 3 }],
     triggers: [{ on: 'allyCrit', nth: 2, actions: [{ kind: 'burn', value: 3 }] }],
     flavor: '尾巴尖上一直揣着一颗火种。身边一有火星迸出来，它就顺手扔过去。',
   },
   {
     id: 'ancient_jaw', name: '巨颚古兽', icon: '🦖', art: 'dinosaur-rex', race: 'beast', size: 'l', orient: 'h', tier: 3, cd: 12, crit: 10, critDmg: 30, styles: ['attack'],
-    actions: [{ kind: 'attack', value: 75 }, { kind: 'rend', value: 30 }],
+    actions: [{ kind: 'attack', value: 90 }, { kind: 'rend', value: 30 }],
     flavor: '从冰层里醒来的老东西。猎物越大，它咬得越深。',
   },
   {
     id: 'brood_mother', name: '毒巢母虫', icon: '🕷️', art: 'spider-face', race: 'beast', size: 'm', orient: 'h', tier: 2, cd: 9, crit: 15, styles: ['poison'],
     actions: [{ kind: 'poison', value: 5 }],
-    triggers: [{ on: 'enemyActivate', nth: 3, actions: [{ kind: 'poison', value: 2 }] }],
+    triggers: [{ on: 'enemyActivate', nth: 4, actions: [{ kind: 'poison', value: 2 }] }],
     flavor: '巢里的小虫子顺着敌人的脚步爬过去。敌人走得越勤，身上虫子越多。',
   },
   {

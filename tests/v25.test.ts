@@ -52,9 +52,9 @@ describe('v2.5 新机制', () => {
   it('敌方伙伴每出手 N 次触发', () => {
     const foe = def({ id: 'v25_foe', cd: 2, actions: [{ kind: 'attack', value: 1 }] });
     const b = new Battle(lo([at('brood_mother', 1, 0, 0)]), lo([at(foe, 11, 0, 0)]), 1);
-    run(b, 12.05);
+    run(b, 16.05);
     const extra = b.events.filter((e) => e.type === 'apply' && e.kind === 'poison' && (e as { amount: number }).amount === 2);
-    expect(extra.length).toBe(2); // 敌人出手 6 次 → 2 次
+    expect(extra.length).toBe(2); // 敌人出手 8 次 → 每 4 次一下 → 2 次
   });
 
   it('阵容条件：独行 / 纯血 / 背水', () => {
