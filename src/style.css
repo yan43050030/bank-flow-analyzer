@@ -2836,3 +2836,5 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 @media (prefers-reduced-motion: reduce) { .mod-entry { animation: none; } }
 .cm-sounds { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; padding: 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); }
 .cm-sounds .hs-row > span { min-width: 6.5em; }
+/* 相邻加成标记（铁匠学徒 / 磨刀獾等）：卡片左上角 */
+.tile .buff-mark { position: absolute; left: 2px; top: 2px; z-index: 4; padding: 0 4px; border-radius: 8px; font-style: normal; font-size: 10px; line-height: 15px; font-weight: 700; color: #ffe6a8; background: rgba(60, 30, 10, 0.82); border: 1px solid rgba(255, 200, 110, 0.7); pointer-events: none; white-space: nowrap; }

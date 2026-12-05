@@ -2,6 +2,9 @@
 import { Battle } from './battle';
 import type { Loadout, Placed, RelicEffect } from './types';
 import { KIND_NAME_ZH } from './kindNames';
+import { buildAdjacency } from './grid';
+import { scaleTrigger } from './stats';
+import { partnerDef } from '../data/partners';
 
 export interface PreviewLine {
   label: string; // 例如"伤害"
@@ -96,6 +99,38 @@ export function liveStatsOf(lo: Loadout): Map<number, { cd?: number; vals: numbe
     for (const u of b.units[0]) out.set(u.uid, { cd: u.baseCd === undefined ? undefined : b.cdOf(u), vals: u.actions.map((a) => b.valueOf(u, a)) });
   } catch {
     /* 出错时退回基础数值 */
+  }
+  return out;
+}
+
+/** 棋盘上的相邻加成标记：哪个伙伴给相邻伙伴加了多少（开战加成 + 磨刀成长），让加成看得见 */
+export function adjacentBuffMarks(board: Placed[]): Map<number, { icon: string; name: string; text: string }[]> {
+  const out = new Map<number, { icon: string; name: string; text: string }[]>();
+  const adj = buildAdjacency(board);
+  for (const p of board) {
+    const def = partnerDef(p.defId);
+    for (const raw of def.triggers ?? []) {
+      if (raw.on !== 'battleStart' || !raw.buffs) continue;
+      const t = scaleTrigger(raw, p.star);
+      for (const b of t.buffs ?? []) {
+        if (b.target !== 'adjacent' && b.target !== 'up-down' && b.target !== 'left-right') continue;
+        const a = adj.get(p.uid);
+        if (!a) continue;
+        const ids = b.target === 'up-down' ? [...a.up, ...a.down] : b.target === 'left-right' ? [...a.left, ...a.right] : a.adjacent;
+        const amount = Math.round((b.amount + (def.forge ? p.forge ?? 0 : 0)) * 10) / 10;
+        if (!amount) continue;
+        for (const id of ids) {
+          const q = board.find((x) => x.uid === id);
+          if (!q) continue;
+          const qd = partnerDef(q.defId);
+          if (b.kindFilter && !qd.actions.some((x) => x.kind === b.kindFilter) && !(qd.triggers ?? []).some((x) => x.actions?.some((y) => y.kind === b.kindFilter))) continue;
+          if (b.raceFilter && qd.race !== b.raceFilter) continue;
+          const list = out.get(id) ?? [];
+          list.push({ icon: def.icon, name: def.name, text: `${amount > 0 ? '+' : ''}${amount}` });
+          out.set(id, list);
+        }
+      }
+    }
   }
   return out;
 }

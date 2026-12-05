@@ -65,6 +65,7 @@ import { RULES_HTML, CREDITS_HTML } from './rules';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
 import { audio, TRACKS, type Sfx } from './audio';
 import { cardSay } from './cardVoice';
+import { adjacentBuffMarks } from '../core/preview';
 import { setKeepAwake, watchAppState } from './lifecycle';
 import { askLamp, loadGmDefs, saveGmDefs, type LampTurn } from './lampSpirit';
 import { applyGmOp, cheatHope } from '../core/gm';
@@ -406,6 +407,22 @@ export class App {
     return (['fireflies', 'embers', 'steam', 'petals', 'snow'] as Weather[])[Math.max(0, g.chapters.indexOf(g.chapter))] ?? 'fireflies';
   }
 
+  /** 棋盘上相邻加成看得见：被铁匠学徒 / 磨刀獾等加成的伙伴，卡角显示「⚒️+5」 */
+  private markAdjacentBuffs() {
+    const g = this.game;
+    const grid = this.root.querySelector('#myboard');
+    if (!g || !grid) return;
+    for (const [uid, list] of adjacentBuffMarks(g.s.board)) {
+      const t = grid.querySelector(`.tile[data-uid="${uid}"]`);
+      if (!t) continue;
+      const m = document.createElement('i');
+      m.className = 'buff-mark';
+      m.title = list.map((x) => `${x.name} ${x.text}`).join('，');
+      m.textContent = list.slice(0, 2).map((x) => x.icon + x.text).join(' ');
+      t.appendChild(m);
+    }
+  }
+
   /** 新上阵的伙伴说一句（伙伴语音）；换局 / 读档时只记下来不说话 */
   private boardSeen?: { g: Game; uids: Set<number> };
   private noticeDeploy() {
@@ -431,6 +448,7 @@ export class App {
     if (s.phase.kind === 'over') return this.renderOver();
     if (s.phase.kind === 'story') return this.renderStory();
     this.noticeDeploy();
+    queueMicrotask(() => this.markAdjacentBuffs());
     queueMicrotask(() => {
       const st = this.root.querySelector('.game > .stage') as HTMLElement | null;
       if (st && !this.wx) { this.wx = new ParticleLayer(st, 0); this.wx.setWeather(this.weatherFor()); }
@@ -1268,7 +1286,9 @@ export class App {
       ${partnerDef(u.defId).cd === undefined ? '<small class="muted">（触发型伙伴：「每次激活」类器物只在被触发时生效）</small>' : ''}</div>` : '';
     const evoLine = u.evo && !g.isTower ? `<div class="evo-line"><span>${EVOS[u.evo].icon}</span><b>进化 · ${EVOS[u.evo].name}</b><small>${EVOS[u.evo].desc}</small></div>` : '';
     const trLine = u.tr ? `<div class="evo-line"><span>🏮</span><b>灯灵特性</b><small>${Object.entries(u.tr).map(([k, v]) => `${TRAIT_NAME[k as keyof typeof TRAIT_NAME]} +${v}${k === 'critDmg' || k === 'crit' || k === 'grievous' || k === 'lifesteal' ? '%' : ''}`).join('、')}</small></div>` : '';
-    const ench = evoLine + trLine + affixLinesHTML(u) + enchantLinesHTML(u, u.star) + gearSec + this.livePreviewHTML(uid, f.where === 'board');
+    const fd = partnerDef(u.defId).forge;
+    const forgeLine = fd ? `<div class="evo-line"><span>⚒️</span><b>磨刀成长 +${u.forge ?? 0}</b><small>上限 +${fd.cap[u.star - 1]}，在阵上每打赢一场 +${fd.per}</small></div>` : '';
+    const ench = forgeLine + evoLine + trLine + affixLinesHTML(u) + enchantLinesHTML(u, u.star) + gearSec + this.livePreviewHTML(uid, f.where === 'board');
     const actions = `<div class="info-btns">
       ${f.where === 'board' ? `<button class="btn" data-act="to-bench" data-uid="${uid}">放回仓库</button>` : `<button class="btn" data-act="auto-place" data-uid="${uid}">上阵</button>`}
       <button class="btn warn" data-act="sell" data-uid="${uid}">出售 +${sellPrice(u)} 金</button>

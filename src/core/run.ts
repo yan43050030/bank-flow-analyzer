@@ -2781,6 +2781,8 @@ export class Game {
    */
   runTriggers(u: Placed, on: TriggerOn) {
     const def = partnerDef(u.defId);
+    // 磨刀成长：阵上的铁匠学徒每赢一场 +1（按星级封顶）
+    if (on === 'battleWin' && def.forge && this.s.board.some((x) => x.uid === u.uid)) u.forge = Math.min(def.forge.cap[u.star - 1] ?? def.forge.cap[0], (u.forge ?? 0) + def.forge.per);
     const where = this.s.board.some((x) => x.uid === u.uid) ? this.s.board : this.s.bench;
     for (const raw of def.triggers ?? []) {
       if (raw.on !== on) continue;
@@ -2809,6 +2811,7 @@ export class Game {
   /** 合并永久成长：被合成掉的伙伴的成长加到保留者身上 */
   private absorbPerm(keep: Unit, gone: Unit) {
     if (gone.tr) { keep.tr ??= {}; for (const [k, v] of Object.entries(gone.tr)) (keep.tr as Record<string, number>)[k] = Math.max((keep.tr as Record<string, number>)[k] ?? 0, v as number); }
+    if (gone.forge) keep.forge = Math.max(keep.forge ?? 0, gone.forge);
     if (!gone.perm) return;
     keep.perm ??= {};
     for (const [k, v] of Object.entries(gone.perm)) keep.perm[k as Stat] = (keep.perm[k as Stat] ?? 0) + (v as number);

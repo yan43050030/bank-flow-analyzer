@@ -356,7 +356,8 @@ export class Battle {
         slowedFx: 0,
         hastedFx: 0,
         actions: [...def.actions.map((a) => scaleAction(a, p.star, extra, def.starMult)), ...(p.extraActions ?? []).map((a) => ({ ...a }))],
-        triggers: (def.triggers ?? []).map((t) => scaleTrigger(t, p.star, extra)),
+        // 磨刀成长：开战加成额外 +forge
+        triggers: (def.triggers ?? []).map((t) => scaleTrigger(t, p.star, extra)).map((t) => (p.forge && def.forge && t.on === 'battleStart' && t.buffs ? { ...t, buffs: t.buffs.map((x) => ({ ...x, amount: x.amount + p.forge! })) } : t)),
         bonus: this.initBonus(def, p, fx),
         isDamage: isDamageDef(def),
         activations: 0,

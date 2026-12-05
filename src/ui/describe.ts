@@ -121,6 +121,7 @@ export function describe(def: PartnerDef, star: Star): UnitDesc {
     lines.push(`耐久 ${def.durability}：激活 ${def.durability} 次后自毁` + (da.length ? `，${da.map(actionText).join('，')}` : ''));
     if (def.deathSpawn) lines.push(`亡语：在原位置生成${def.spawnCount && def.spawnCount > 1 ? ` ${def.spawnCount} 个` : ''}同星级的「${partnerDef(def.deathSpawn).name}」`);
   }
+  if (def.forge) lines.push(`磨刀成长：在阵上每打赢一场，上面的开战加成 +${def.forge.per}（★1 最多 +${def.forge.cap[0]}、★2 +${def.forge.cap[1]}、★3 +${def.forge.cap[2]}；合成保留较高的，卖掉就没了）`);
   if (def.lifesteal) lines.push(`此伙伴直接伤害的 ${def.lifesteal}% 转为我方生命`);
   if (def.healLowHp) lines.push(`我方生命低于一半时，治疗 +${def.healLowHp}%`);
   if (def.cureBurn) lines.push(`治疗时扑灭我方 ${def.cureBurn * star} 层燃烧`);

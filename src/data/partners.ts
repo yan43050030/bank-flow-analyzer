@@ -614,7 +614,8 @@ export const PARTNERS: PartnerDef[] = [
     id: 'smith_apprentice', name: '铁匠学徒', icon: '⚒️', art: 'anvil-impact', race: 'neutral', size: 's', orient: 'h', tier: 1, cd: 6, styles: ['attack'],
     actions: [{ kind: 'attack', value: 5 }],
     triggers: [{ on: 'battleStart', buffs: [{ stat: 'attack', amount: 2, target: 'adjacent', kindFilter: 'attack' }] }],
-    flavor: '手艺还不精，但给身边人磨磨刀还是够的。',
+    forge: { per: 1, cap: [6, 10, 16] },
+    flavor: '手艺还不精，但给身边人磨磨刀还是够的。每打赢一场，手艺就长进一点。',
   },
   {
     id: 'gu_witch', name: '蛊婆', icon: '🧙‍♀️', art: 'witch-face', race: 'spirit', size: 's', orient: 'h', tier: 2, cd: 6, styles: ['poison'],

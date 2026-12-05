@@ -133,6 +133,8 @@ export interface PartnerDef {
   overhealMax?: number; // 我方溢出治疗的 N% 变成最大生命上限
   enemyCdPer10Poison?: number; // 敌方每有 10 层剧毒，敌方伙伴冷却 +N%
   flavor?: string; // 背景介绍
+  /** 磨刀成长（铁匠学徒）：每赢一场，开战加成 +per，按星级封顶 */
+  forge?: { per: number; cap: [number, number, number] };
   look?: string; // 借用哪个伙伴的立绘（灯灵定制伙伴）
 }
 
@@ -163,6 +165,8 @@ export interface Unit {
   evo?: import('./evolve').EvoId;
   /** 额外特性（灯灵加的）：暴击、暴伤、重伤、吸血、抗毒 / 抗火 / 抗控，叠加在伙伴原有数值上 */
   tr?: UnitTraits;
+  /** 磨刀成长：开战加成额外 +N（见 PartnerDef.forge） */
+  forge?: number;
 }
 export interface UnitTraits { crit?: number; critDmg?: number; grievous?: number; lifesteal?: number; resPoison?: number; resBurn?: number; controlResist?: number }
 export const TRAIT_KEYS: (keyof UnitTraits)[] = ['crit', 'critDmg', 'grievous', 'lifesteal', 'resPoison', 'resBurn', 'controlResist'];
