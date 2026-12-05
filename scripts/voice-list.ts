@@ -1,5 +1,7 @@
 // 列出所有需要配音的台词：npx vite-node scripts/voice-list.ts > voice.json
 import { CHAPTERS, CHAPTERS2 } from '../src/data/story';
+import { CARD_LINES } from '../src/data/cardLines';
+import { partnerDef } from '../src/data/partners';
 import { BARKS, HERO_VOICE, speakerOf, voiceKey, voiceOf } from '../src/data/barks';
 const bossNames = Object.fromEntries([...CHAPTERS, ...CHAPTERS2].map((c) => [c.boss.name, c.boss.id]));
 const out = new Map<string, { key: string; text: string; speaker: string; kind?: string; voice: string; rate?: string; pitch?: string }>();
@@ -17,4 +19,6 @@ for (const hero of Object.keys(HERO_VOICE)) {
     }
   for (const [kind, lines] of Object.entries(BARKS[hero])) for (const t of lines) add('hero_' + hero, t, kind);
 }
+// 伙伴语音：按种族配音
+for (const [id, t] of Object.entries(CARD_LINES)) add('card_' + partnerDef(id).race, t, 'card');
 console.log(JSON.stringify([...out.values()]));

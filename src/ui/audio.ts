@@ -186,6 +186,19 @@ class AudioManager {
     this.duck(false);
   }
 
+  // ───────── 伙伴语音（上阵 / 点开卡牌；自制卡可以用自己录的声音） ─────────
+  cardVoiceOn = true;
+  private cardEl: HTMLAudioElement | null = null;
+  /** 播一段伙伴语音：src 是 voice/<key>.mp3 或自制卡的 data: 音频；剧情语音正在说时不打断 */
+  card(src: string) {
+    if (!this.cardVoiceOn || this.bg || this.voiceEl || !src) return;
+    this.cardEl?.pause();
+    const a = new Audio(src);
+    a.volume = 0.95;
+    this.cardEl = a;
+    a.play().catch(() => undefined);
+  }
+
   /** 说话时把音乐压低 */
   private ducked = false;
   private duck(on: boolean) {

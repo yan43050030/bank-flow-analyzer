@@ -42,6 +42,8 @@ jobs:
           VER=$(node -p "require('./package.json').version")
           # 竖屏
           sed -i 's/<activity/<activity android:screenOrientation="portrait"/' android/app/src/main/AndroidManifest.xml
+          # 自制卡录音（制作卡牌 → 声音）要用麦克风
+          grep -q RECORD_AUDIO android/app/src/main/AndroidManifest.xml || sed -i 's#</manifest>#    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n</manifest>#' android/app/src/main/AndroidManifest.xml
           # 隐藏状态栏，内容延伸到刘海区域
           python3 - <<'PY'
           import re

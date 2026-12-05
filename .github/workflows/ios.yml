@@ -43,6 +43,7 @@ jobs:
           $B -c "Add :UIStatusBarHidden bool true" $P || $B -c "Set :UIStatusBarHidden true" $P
           $B -c "Add :UIViewControllerBasedStatusBarAppearance bool false" $P || $B -c "Set :UIViewControllerBasedStatusBarAppearance false" $P
           $B -c "Add :UIRequiresFullScreen bool true" $P || true
+          $B -c "Add :NSMicrophoneUsageDescription string 制作卡牌时录一段伙伴的声音" $P || true
       - name: 编译（不签名）
         run: |
           cd ios/App

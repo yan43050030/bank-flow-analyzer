@@ -9,6 +9,7 @@ import { ENCHANT_BASE, enchantDesc, enchantName } from '../core/enchant';
 import { KIND_NAME } from './describe';
 import { uiK } from './scale';
 import { audio } from './audio';
+import { cardSay, isCustomCard } from './cardVoice';
 import { IMAGES } from '../data/images';
 import { artOrIcon } from './icons';
 import { SKILL_MAP, skillIconHTML } from '../data/skills';
@@ -1442,10 +1443,30 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     setTimeout(() => ov.classList.add('out'), 1700);
     setTimeout(() => ov.remove(), 2100);
   }
+  /** 自制卡登场：开战时我方自己做的卡逐个亮相（光柱 + 彩色火花 + 名字），第一张播放它的上场声音 */
+  function customEntrance() {
+    if (o.replay || reduced) return;
+    const mine = o.player.board.filter((p) => isCustomCard(p.defId));
+    if (!mine.length) return;
+    cardSay(mine[0].defId, 'deploy');
+    mine.slice(0, 4).forEach((p, i) => setTimeout(() => {
+      const t = tiles[0].get(p.uid);
+      if (!t || done) return;
+      t.classList.remove('mod-entry'); void t.offsetWidth; t.classList.add('mod-entry');
+      floatText(t, `✨ ${partnerDef(p.defId).name} 登场`, 'f-trait');
+      if (gl.ready) {
+        const q = rel(t);
+        gl.emit({ tex: 'rays', tint: 0xffe08a, w: 200, add: true, x: q.x, y: q.y, keys: [{ s: 0.2, o: 0 }, { s: 1.1, r: 40, o: 0.9, at: 0.35 }, { s: 1.5, r: 90, o: 0 }], dur: 900, ease: 'linear' });
+        for (let k = 0; k < 18; k++) gl.emit({ tex: 'spark', tint: [0xff7ad9, 0x7ad9ff, 0xffe07a, 0x9aff8a][k % 4], w: 8 + Math.random() * 8, add: true, x: q.x, y: q.y, keys: [{ o: 0 }, { x: rnd(-70, 70), y: rnd(-80, 20), o: 1, at: 0.3 }, { x: rnd(-110, 110), y: rnd(-140, -30), s: 0.3, o: 0 }], dur: 800 + Math.random() * 400, ease: 'linear' });
+      }
+    }, i * 260));
+    stopUntil = Math.max(stopUntil, performance.now() + 500 + Math.min(4, mine.length) * 260);
+  }
   setTimeout(() => {
     el.querySelector('.banner')?.remove();
     started = true;
     last = performance.now();
+    customEntrance();
   }, intro ? 2000 : 700);
   setTimeout(() => !done && o.onVoice?.('start'), 300);
   raf = requestAnimationFrame(frame);

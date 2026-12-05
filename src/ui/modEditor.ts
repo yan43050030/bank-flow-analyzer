@@ -259,6 +259,7 @@ export function mountModEditor(root: HTMLElement, onBack: () => void) {
       if (!confirm(isBuiltin(d.delPartner) ? `把「${name}」恢复成游戏自带的样子？` : `删除新伙伴「${name}」？（正在进行的冒险里如果有它，读档会失败）`)) return;
       mod.partners = mod.partners.filter((p) => p.id !== d.delPartner);
       delete mod.images[d.delPartner];
+      delete mod.sounds?.[d.delPartner];
       return commit(isBuiltin(d.delPartner) ? `已恢复「${originalPartner(d.delPartner)?.name ?? name}」` : `已删除「${name}」`);
     }
     if (d.delRelic) {
@@ -343,6 +344,7 @@ export function mountModEditor(root: HTMLElement, onBack: () => void) {
         mod.partners = [...mod.partners.filter((p) => !m.partners.some((q) => q.id === p.id)), ...m.partners];
         mod.relics = [...mod.relics.filter((r) => !m.relics.some((q) => q.id === r.id)), ...m.relics];
         mod.images = { ...mod.images, ...m.images };
+        mod.sounds = { ...(mod.sounds ?? {}), ...(m.sounds ?? {}) };
       }
       code = '';
       return commit(`已导入：${m.partners.length} 个伙伴、${m.relics.length} 个秘宝`);

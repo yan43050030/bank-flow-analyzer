@@ -1,3 +1,4 @@
+import { RACE_VOICE } from './cardLines';
 // 主角战斗台词（会生成语音）：开战 / 胜利 / 失败 / 使用技能，每种随机挑一句
 export type BarkKind = 'start' | 'win' | 'lose' | 'skill';
 
@@ -87,6 +88,7 @@ export function speakerOf(who: string, heroId: string, bossId: string, bossNames
 }
 
 export function voiceOf(speaker: string): { voice: string; rate?: string; pitch?: string } {
+  if (speaker.startsWith('card_')) return RACE_VOICE[speaker.slice(5)] ?? RACE_VOICE.neutral;
   if (speaker.startsWith('hero_')) return HERO_VOICE[speaker.slice(5)] ?? HERO_VOICE.keeper;
   return OTHER_VOICE[speaker] ?? OTHER_VOICE.narrator;
 }

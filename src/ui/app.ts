@@ -64,6 +64,7 @@ import { uiK } from './scale';
 import { RULES_HTML, CREDITS_HTML } from './rules';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
 import { audio, TRACKS, type Sfx } from './audio';
+import { cardSay } from './cardVoice';
 import { setKeepAwake, watchAppState } from './lifecycle';
 import { askLamp, loadGmDefs, saveGmDefs, type LampTurn } from './lampSpirit';
 import { applyGmOp, cheatHope } from '../core/gm';
@@ -143,6 +144,7 @@ export class App {
     if (this.meta.musicPrefs) audio.setPrefs(this.meta.musicPrefs);
     audio.setSfx(this.meta.sfx);
     audio.setVoice(this.meta.voice !== false);
+    audio.cardVoiceOn = this.meta.cardVoice !== false;
     installPeek(root);
     // 返回手势 / 返回键：有弹窗时关弹窗
     window.addEventListener('popstate', () => {
@@ -404,6 +406,18 @@ export class App {
     return (['fireflies', 'embers', 'steam', 'petals', 'snow'] as Weather[])[Math.max(0, g.chapters.indexOf(g.chapter))] ?? 'fireflies';
   }
 
+  /** 新上阵的伙伴说一句（伙伴语音）；换局 / 读档时只记下来不说话 */
+  private boardSeen?: { g: Game; uids: Set<number> };
+  private noticeDeploy() {
+    const g = this.game!;
+    const now = new Set(g.s.board.map((u) => u.uid));
+    const prev = this.boardSeen?.g === g ? this.boardSeen.uids : undefined;
+    this.boardSeen = { g, uids: now };
+    if (!prev) return;
+    const fresh = g.s.board.find((u) => !prev.has(u.uid));
+    if (fresh) cardSay(fresh.defId, 'deploy');
+  }
+
   render() {
     this.hideQuickTip();
     this.wx?.destroy();
@@ -416,6 +430,7 @@ export class App {
     if (s.phase.kind === 'battle') return this.renderBattle();
     if (s.phase.kind === 'over') return this.renderOver();
     if (s.phase.kind === 'story') return this.renderStory();
+    this.noticeDeploy();
     queueMicrotask(() => {
       const st = this.root.querySelector('.game > .stage') as HTMLElement | null;
       if (st && !this.wx) { this.wx = new ParticleLayer(st, 0); this.wx.setWeather(this.weatherFor()); }
@@ -1259,6 +1274,7 @@ export class App {
       <button class="btn warn" data-act="sell" data-uid="${uid}">出售 +${sellPrice(u)} 金</button>
       ${u.star === 2 && g.ascendable().includes(u.defId) ? `<button class="btn pri" data-act="${(g.s.stones ?? 0) > 0 ? 'ascend' : 'stones'}" data-id="${u.defId}">${(g.s.stones ?? 0) > 0 ? '用升华石升到史诗' : '可升华（缺升华石）'}</button>` : ''}</div>`;
     this.modal(detailHTML(u.defId, u.star, { enchant: ench, actions, owned: true, qual: g.isTower ? u.qual ?? 0 : undefined }));
+    cardSay(u.defId, 'open');
     // 左右滑动：看同一处（棋盘 / 仓库）的上一个 / 下一个伙伴
     const list = [...(f.where === 'board' ? g.s.board : g.s.bench)].sort((a, b) => a.r - b.r || a.c - b.c).map((x) => x.uid);
     const card = this.root.querySelector<HTMLElement>('.modal .modal-card');
@@ -2567,6 +2583,7 @@ export class App {
               ${row('toggle-glfx', UI_ICON.flame, 'GPU 战斗特效', '用显卡（WebGL）画弹道和粒子；手机上反而卡时可以关掉', sw(fxGLOn()))}
               ${row('toggle-autoskill', UI_ICON.enchant, '战斗技能自动施放', '关闭时（默认）在战斗中点主角旁的技能按钮手动施放；打开后按情况自动施放。跳过战斗时剩下的技能点会自动施放', sw(!!this.meta.autoSkill))}
               ${row('toggle-cutin', UI_ICON.flame, '史诗登场演出', '史诗 / 塔内高品质伙伴第一次出手时，放大立绘亮相（每场最多 3 次，不是暴击）', sw(this.meta.cutIn !== false))}
+              ${row('toggle-card-voice', this.meta.cardVoice !== false ? UI_ICON.speaker : UI_ICON.speakerOff, '伙伴语音', '伙伴上阵、点开卡牌时说一句（自制卡播放你录的声音）', sw(this.meta.cardVoice !== false))}
               ${row('toggle-voice', this.meta.voice !== false ? UI_ICON.speaker : UI_ICON.speakerOff, '语音', '剧情对白、主角战斗台词', sw(this.meta.voice !== false))}
             </div>
             <div class="set-group"><div class="set-title">游戏</div>
@@ -2730,6 +2747,11 @@ export class App {
         setKeepAwake(this.meta.awake);
         saveMeta(this.meta);
         return this.act(g && this.root.querySelector('.game') ? 'menu' : 'settings', el);
+      case 'toggle-card-voice':
+        this.meta.cardVoice = this.meta.cardVoice === false;
+        audio.cardVoiceOn = this.meta.cardVoice;
+        saveMeta(this.meta);
+        return this.act(g && this.root.querySelector('.game') ? 'menu' : 'settings', el);
       case 'toggle-voice':
         this.meta.voice = this.meta.voice === false;
         audio.setVoice(this.meta.voice);
@@ -2834,12 +2856,14 @@ export class App {
         const it = ph?.kind === 'shop' ? ph.items[Number(el.dataset.i)] : undefined;
         if (!it || it.type !== 'partner') return;
         const star = (it.star ?? 1) as Star;
+        cardSay(it.id, 'open');
         return this.modal(detailHTML(it.id, star, { enchant: affixLinesHTML({ qual: it.qual, affixes: it.affixes, star }), qual: it.qual }));
       }
       case 'detail': {
         const star = Number(el.dataset.star ?? 1) as Star;
         const mo = this.root.querySelector('.modal') as HTMLElement | null;
         if (el.closest('.gallery') && this.lastModal && mo) this.modalBack = { ...this.lastModal, scroll: Math.max(mo.scrollTop, (mo.querySelector('.modal-card') as HTMLElement | null)?.scrollTop ?? 0) };
+        cardSay(el.dataset.def!, 'open');
         return this.modal(detailHTML(el.dataset.def!, star));
       }
       case 'item-info': {

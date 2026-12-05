@@ -64,6 +64,8 @@ export interface Meta {
   sfx: boolean;
   /** 剧情 / 战斗语音 */
   voice?: boolean;
+  /** 伙伴语音：上阵 / 点开卡牌时说一句（默认开） */
+  cardVoice?: boolean;
   /** 史诗伙伴首次出手的大立绘演出（默认开） */
   cutIn?: boolean;
   /** 战斗技能自动施放（默认手动） */

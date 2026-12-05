@@ -5,6 +5,33 @@ import { PARTNERS } from '../data/partners';
 import type { ActionKind, PartnerDef, Size, Tier } from '../core/types';
 import { detailHTML, esc } from './components';
 import { loadMod, loadTune, saveMod } from './contentStore';
+import { audio } from './audio';
+
+type SoundKind = 'open' | 'deploy';
+const SOUND_NAME: Record<SoundKind, string> = { open: '点开卡牌时', deploy: '上场时' };
+const MAX_SOUND = 300_000; // data URL 长度上限（约 220KB 的音频）
+const REC_MS = 4000;
+
+/** 录一段声音（最长 4 秒），返回 data URL */
+async function recordClip(onTick: (left: number) => void): Promise<string> {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find((t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t));
+  const rec = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 32000 } : undefined);
+  const parts: Blob[] = [];
+  rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
+  const done = new Promise<Blob>((res) => (rec.onstop = () => res(new Blob(parts, { type: rec.mimeType || 'audio/webm' }))));
+  rec.start();
+  const t0 = Date.now();
+  const iv = setInterval(() => onTick(Math.max(0, REC_MS - (Date.now() - t0))), 200);
+  await new Promise((r) => setTimeout(r, REC_MS));
+  clearInterval(iv);
+  rec.stop();
+  stream.getTracks().forEach((t) => t.stop());
+  return blobToURL(await done);
+}
+function blobToURL(b: Blob): Promise<string> {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
+}
 
 /** 可以选的流派：按主动效果分 */
 export const CARD_STYLES: [ActionKind, string, string][] = [
@@ -65,7 +92,7 @@ export function photoToDataURL(file: File, size = 320): Promise<string> {
 }
 
 export function mountCardMaker(root: HTMLElement, onBack: () => void) {
-  const st = { name: '', kind: 'attack' as ActionKind, size: 's' as Size, tier: 1 as Tier, flavor: '', photo: '', seed: 0, msg: '' };
+  const st = { name: '', kind: 'attack' as ActionKind, size: 's' as Size, tier: 1 as Tier, flavor: '', photo: '', seed: 0, msg: '', sounds: {} as Partial<Record<SoundKind, string>>, recording: '' as '' | SoundKind, recLeft: 0 };
   const fix = () => {
     const o = options(st.kind);
     if (!o.sizes.includes(st.size)) st.size = o.sizes[0];
@@ -104,10 +131,13 @@ export function mountCardMaker(root: HTMLElement, onBack: () => void) {
       <div class="hs-row"><span>体型</span>${(['s', 'm', 'l'] as Size[]).map((s) => chip('size', s, st.size === s, SIZE_NAME[s], !o.sizes.includes(s))).join('')}</div>
       <div class="hs-row"><span>品质</span>${([1, 2, 3] as Tier[]).map((r) => chip('tier', String(r), st.tier === r, TIER_NAME[r], !o.has(st.size, r))).join('')}<button class="chip" data-cm="reroll">🎲 换一套数值</button></div>
       <div class="cm-preview">${preview}</div>
+      <div class="cm-sounds"><b>🔊 声音（可不填）</b><small class="muted">点开卡牌、上场（开战亮相）时播放。可以自己录（最长 4 秒），也可以上传一段音频（200KB 以内）。不填就只有亮相特效。</small>
+        ${(['open', 'deploy'] as SoundKind[]).map((k) => `<div class="hs-row"><span>${SOUND_NAME[k]}</span>${st.recording === k ? `<button class="chip on" disabled>🔴 录音中… ${Math.ceil(st.recLeft / 1000)}</button>` : `<button class="chip" data-cm="rec" data-v="${k}"${st.recording ? ' disabled' : ''}>🎙 录音</button>`}<label class="chip">📁 上传<input type="file" accept="audio/*" data-cm-sound="${k}" hidden></label>${st.sounds[k] ? `<button class="chip" data-cm="play" data-v="${k}">▶ 试听</button><button class="chip" data-cm="unsound" data-v="${k}">✕</button>` : '<small class="muted">未设置</small>'}</div>`).join('')}
+      </div>
       <button class="btn pri big wide" data-cm="save"${card ? '' : ' disabled'}>保存这张卡</button>
       ${st.msg ? `<p class="good">${esc(st.msg)}</p>` : ''}
       <details open><summary>我做的卡（${mine.length}）</summary>
-        ${mine.map((p) => `<div class="me-row">${mod.images[p.id] ? `<img class="pimg me-ava" src="${mod.images[p.id]}" alt="">` : `<span class="me-ava">${esc(p.icon)}</span>`}<div class="me-txt"><b>${esc(p.name)}</b><small>${TIER_NAME[p.tier]} · ${SIZE_NAME[p.size]}</small></div><button class="btn sm danger" data-cm="del" data-v="${p.id}">删除</button></div>`).join('') || '<p class="muted small">还没有</p>'}
+        ${mine.map((p) => `<div class="me-row">${mod.images[p.id] ? `<img class="pimg me-ava" src="${mod.images[p.id]}" alt="">` : `<span class="me-ava">${esc(p.icon)}</span>`}<div class="me-txt"><b>${esc(p.name)}</b><small>${TIER_NAME[p.tier]} · ${SIZE_NAME[p.size]}</small></div>${mod.sounds?.[p.id] ? `<button class="btn sm" data-cm="playmine" data-v="${p.id}">🔊</button>` : ''}<button class="btn sm danger" data-cm="del" data-v="${p.id}">删除</button></div>`).join('') || '<p class="muted small">还没有</p>'}
         <p class="muted small">想改得更细（触发效果、冷却、数值），去「设置 → 修改器」编辑；也能导出模组码分享给朋友。</p>
       </details>
     </div>`;
@@ -125,11 +155,26 @@ export function mountCardMaker(root: HTMLElement, onBack: () => void) {
       case 'size': st.size = v as Size; st.seed = 0; break;
       case 'tier': st.tier = Number(v) as Tier; st.seed = 0; break;
       case 'reroll': st.seed++; break;
+      case 'play': if (st.sounds[v as SoundKind]) new Audio(st.sounds[v as SoundKind]!).play().catch(() => undefined); return;
+      case 'playmine': { const so = loadMod().sounds?.[v]; const src = so?.deploy ?? so?.open; if (src) new Audio(src).play().catch(() => undefined); return; }
+      case 'unsound': delete st.sounds[v as SoundKind]; break;
+      case 'rec': {
+        if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { st.msg = '这个设备不支持录音，可以用「上传」'; break; }
+        const k = v as SoundKind;
+        st.recording = k; st.recLeft = REC_MS; st.msg = '';
+        audio.stopVoice();
+        recordClip((left) => { st.recLeft = left; render(); })
+          .then((url) => { if (url.length > MAX_SOUND) st.msg = '录得太长了，再录短一点'; else st.sounds[k] = url; })
+          .catch(() => { st.msg = '没法录音：请允许使用麦克风（手机安装版可能要更新安装包），或者用「上传」'; })
+          .finally(() => { st.recording = ''; render(); });
+        break;
+      }
       case 'del': {
         if (!confirm('删除这张卡？')) return;
         const mod = loadMod();
         mod.partners = mod.partners.filter((p) => p.id !== v);
         delete mod.images[v];
+        delete mod.sounds?.[v];
         saveMod(mod);
         applyMods(mod);
         refreshTuneBase();
@@ -144,12 +189,13 @@ export function mountCardMaker(root: HTMLElement, onBack: () => void) {
         const mod = loadMod();
         mod.partners.push(card);
         if (st.photo) mod.images[id] = st.photo;
+        if (st.sounds.open || st.sounds.deploy) (mod.sounds ??= {})[id] = { ...st.sounds };
         if (!saveMod(mod)) { st.msg = '保存失败：本机存储空间不够，删掉几张卡再试'; break; }
         applyMods(mod);
         refreshTuneBase();
         applyTuning(loadTune());
         st.msg = `「${card.name}」已保存，新开一局就会出现在商店里`;
-        st.name = ''; st.flavor = ''; st.photo = ''; st.seed = 0;
+        st.name = ''; st.flavor = ''; st.photo = ''; st.seed = 0; st.sounds = {};
         break;
       }
       default: return;
@@ -164,6 +210,18 @@ export function mountCardMaker(root: HTMLElement, onBack: () => void) {
   root.onchange = (e) => {
     const t = e.target as HTMLInputElement;
     if (t.matches('[data-cm-name],[data-cm-flavor]')) return render();
+    if (t.matches('[data-cm-sound]')) {
+      const k = t.dataset.cmSound as SoundKind;
+      const f = t.files?.[0];
+      if (!f) return;
+      blobToURL(f).then((u) => {
+        if (!u.startsWith('data:audio/')) st.msg = '这不是音频文件';
+        else if (u.length > MAX_SOUND) st.msg = '音频太大了（200KB 以内），剪短一点再传';
+        else { st.sounds[k] = u; st.msg = ''; }
+        render();
+      }, () => { st.msg = '读取失败，换一个文件试试'; render(); });
+      return;
+    }
     if (!t.matches('[data-cm-photo]')) return;
     const f = t.files?.[0];
     if (!f) return;

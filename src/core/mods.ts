@@ -11,7 +11,14 @@ export interface ModPack {
   relics: RelicDef[];
   /** 伙伴 / 秘宝 id → 图片（data URL） */
   images: Record<string, string>;
+  /** 自制卡的声音：伙伴 id → 点开 / 上场时播放的音频（data URL） */
+  sounds?: Record<string, CardSounds>;
 }
+export interface CardSounds { open?: string; deploy?: string }
+
+/** 当前生效的自制卡声音 */
+export const MOD_SOUNDS: Record<string, CardSounds> = {};
+const okSound = (v: unknown) => typeof v === 'string' && v.startsWith('data:audio/') && v.length < 400_000;
 
 export const emptyMod = (): ModPack => ({ v: 1, partners: [], relics: [], images: {} });
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -130,6 +137,14 @@ export function applyMods(m: ModPack | null | undefined) {
     if (!(k in modImages)) modImages[k] = IMAGES[k];
     IMAGES[k] = v;
   }
+  for (const k of Object.keys(MOD_SOUNDS)) delete MOD_SOUNDS[k];
+  for (const [k, v] of Object.entries(m.sounds ?? {})) {
+    if (!v || typeof v !== 'object') continue;
+    const o: CardSounds = {};
+    if (okSound(v.open)) o.open = v.open;
+    if (okSound(v.deploy)) o.deploy = v.deploy;
+    if (o.open || o.deploy) MOD_SOUNDS[k] = o;
+  }
   syncShop();
 }
 
@@ -160,7 +175,7 @@ export function decodeMod(text: string): ModPack | null {
     const json = t.startsWith(PREFIX) ? new TextDecoder().decode(Uint8Array.from(atob(t.slice(PREFIX.length).replace(/\s+/g, '')), (c) => c.charCodeAt(0))) : t;
     const m = JSON.parse(json) as Partial<ModPack>;
     if (!m || typeof m !== 'object') return null;
-    return { v: 1, partners: Array.isArray(m.partners) ? m.partners : [], relics: Array.isArray(m.relics) ? m.relics : [], images: m.images && typeof m.images === 'object' ? m.images : {} };
+    return { v: 1, partners: Array.isArray(m.partners) ? m.partners : [], relics: Array.isArray(m.relics) ? m.relics : [], images: m.images && typeof m.images === 'object' ? m.images : {}, ...(m.sounds && typeof m.sounds === 'object' ? { sounds: m.sounds } : {}) };
   } catch {
     return null;
   }
