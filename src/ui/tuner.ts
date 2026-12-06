@@ -8,55 +8,99 @@ import { budgetCheck, simulate } from '../core/balance';
 import { rateAll, TYPE_INFO } from '../core/rating';
 import { KIND_NAME } from './describe';
 import { esc } from './components';
+import { describePath, PARTNER_HELP } from './tuneLabels';
+import { KIND_NAME_ZH } from '../core/kindNames';
+import { artOrIcon } from './icons';
 
 export { loadTune, saveTune } from './contentStore';
 import { loadTune, saveTune } from './contentStore';
 
-const LABEL: Record<string, string> = {
-  startGold: '开局金币', partnerPrice: '伙伴价格(按梯队)', sizePrice: '体型加价', relicPrice: '秘宝价格(按梯队)', potionPrice: '药剂起价', potionStep: '药剂每瓶涨价', potionHp: '药剂加血',
-  expPrice: '修行手册价格', economy: '金币消耗', trainBase: '修行基础价', trainPerLevel: '修行每级加价', trainStep: '修行每次涨价', refinePrice: '精炼价格', refineStep: '精炼每次涨价', priceGrowth: '伙伴每段涨价', priceGrowthMax: '伙伴涨价上限', storyGoldMul: '故事模式金币倍率', expItemAmount: '修行手册经验', refreshStep: '刷新每次涨价', sellRate: '卖价比例', reward: '奖励', wildGold: '野怪金币', eliteGold: '精英金币',
-  arenaWinGold: '擂台胜金币', arenaLoseGold: '擂台负金币', goldPerSegment: '每段额外金币', wildExp: '野怪经验', eliteExp: '精英经验', arenaWinExp: '擂台胜经验', arenaLoseExp: '擂台负经验',
-  shop: '商店', star2FromSegment: '商店出精良的段数', star2Chance: '商店出精良概率', star3FromSegment: '商店出史诗的段数', star3Chance: '商店出史诗概率', starDiscount: '★2 折扣', star3Discount: '★3 折扣',
-  power: '敌人强度', hp: '敌人血量', extraUnits: '额外格子', star: '升星加成', relics: '额外秘宝', gold: '金币倍率',
-  share: '转化比例(小/中/大)', haste: '疾风[个数,秒]', slow: '迟缓秒数', freeze: '寒霜秒数', price: '价格(小/中/大)', mysteryPrice: '神秘附魔价格', mysteryWeights: '神秘附魔档次权重',
-  easy: '简单', normal: '普通', hard: '困难', nightmare: '噩梦',
-  tower: '爬塔', floorSlope: '每层强度增长', wildPower: '野怪强度偏移', elitePower: '精英强度偏移', bossPower: '塔主强度偏移', alertPerFight: '惊动每场强度+', alertCap: '惊动强度上限',
-  goldDropPerFight: '惊动每场金币-', goldMin: '惊动金币最低倍率', goldPerFloor: '每层金币+', pricePerFloor: '每层价格+', xpWild: '野怪伙伴经验', xpElite: '精英伙伴经验', xpBoss: '塔主伙伴经验', xpLose: '失败伙伴经验',
-  levelPct: '伙伴每级效果+%', poolKeep: '卖伙伴留进经验池比例', poolPerFight: '每场从经验池分出的经验', joinLvBehind: '新伙伴入队比平均低几级', boardRaceWeight: '商店已有种族权重', maxLevel: '伙伴最高等级', pressFrom: '威压起始层', pressLinear: '威压线性', pressQuad: '威压平方', hpGrowth: '敌人血量每层倍率', hpFrom: '血量增长起始层',
-  goldQualBase: '传说基础率', goldQualPer: '传说每层+', goldQualMax: '传说上限', purpleQualBase: '史诗基础率', purpleQualPer: '史诗每层+', purpleQualMax: '史诗上限', blueQualBase: '精良基础率', blueQualPer: '精良每层+', blueQualMax: '精良上限',
-  hpScale: '主角生命倍率', shopPartners: '商店伙伴数', shopOwnedChance: '商店出已有伙伴几率', 1: '1', 2: '2', 3: '3', s: '小', m: '中', l: '大', 0: '个数',
-};
-
-const labelOf = (path: string) => path.split('.').slice(1).map((k) => LABEL[k] ?? k).join(' · ');
+const norm = (t: string) => t.toLowerCase().replace(/\s+/g, '');
 
 function field(path: string) {
   const v = getPath(path) as number;
   const d = defaultPath(path) as number;
-  return `<label class="tn-f${v !== d ? ' changed' : ''}"><span>${esc(labelOf(path))}</span><input type="number" step="any" inputmode="decimal" data-path="${path}" value="${v}"><small>${v !== d ? `默认 ${d}` : ''}</small></label>`;
+  const info = describePath(path);
+  return `<label class="tn-f${v !== d ? ' changed' : ''}" data-s="${esc(norm(info.label + info.help + path))}"><span>${esc(info.label)}</span><input type="number" step="any" inputmode="decimal" data-path="${path}" value="${v}">${info.help ? `<em>${esc(info.help)}</em>` : ''}<small>${v !== d ? `默认 ${d}` : ''}</small></label>`;
 }
+
+/** 把一堆路径按说明里的分组拆成多个可折叠小节 */
+function groups(paths: string[]) {
+  const m = new Map<string, string[]>();
+  for (const p of paths) {
+    const g = describePath(p).group;
+    if (!m.has(g)) m.set(g, []);
+    m.get(g)!.push(p);
+  }
+  return [...m].map(([g, ps]) => {
+    const n = ps.filter((p) => getPath(p) !== defaultPath(p)).length;
+    return `<details class="tn-grp"><summary>${esc(g)} <small class="muted">${ps.length} 项${n ? ` · <b class="gold">已改 ${n}</b>` : ''}</small></summary><div class="tn-grid">${ps.map(field).join('')}</div></details>`;
+  }).join('');
+}
+
+const TIER_NAME = ['', '普通', '稀有', '史诗'];
+const SIZE_NAME: Record<string, string> = { s: '小', m: '中', l: '大' };
 
 export function mountTuner(root: HTMLElement, onBack: () => void) {
   let tune = loadTune();
-  let partnerId = PARTNERS.find((p) => !p.token)!.id;
+  const pool = () => PARTNERS.filter((x) => !x.token && !(x as { retired?: boolean }).retired);
+  let partnerId = pool()[0].id;
   let out = '';
+  let q = '';
+  const flt = { race: '', tier: 0, kind: '' };
+
+  const mainKind = (id: string) => PARTNER_MAP[id]?.actions[0]?.kind ?? '';
+  const pmatch = (x: (typeof PARTNERS)[number]) =>
+    (!flt.race || x.race === flt.race) && (!flt.tier || x.tier === flt.tier) && (!flt.kind || (flt.kind === '-' ? !mainKind(x.id) : x.actions.some((a) => a.kind === flt.kind)));
+  const psearch = (x: (typeof PARTNERS)[number]) => norm(x.name + RACE_INFO[x.race].name + x.id);
+
+  const chips = (key: 'race' | 'tier' | 'kind', opts: [string | number, string][]) =>
+    `<div class="tn-chips">${opts.map(([v, l]) => `<button class="chip-opt${flt[key] === v ? ' on' : ''}" data-tn="flt" data-k="${key}" data-v="${v}">${esc(l)}</button>`).join('')}</div>`;
+
+  const partnerList = () => {
+    const races = [...new Set(pool().map((x) => x.race))];
+    const kinds = [...new Set(pool().flatMap((x) => x.actions.map((a) => a.kind)))];
+    const list = pool().filter(pmatch);
+    return `${chips('race', [['', '全部种族'], ...races.map((r) => [r, RACE_INFO[r].name] as [string, string])])}
+      ${chips('tier', [[0, '全部品质'], [1, '普通'], [2, '稀有'], [3, '史诗']])}
+      ${chips('kind', [['', '全部效果'], ...kinds.map((k) => [k, KIND_NAME[k as keyof typeof KIND_NAME] ?? k] as [string, string]), ['-', '纯触发 / 被动']])}
+      <div class="tn-plist">${list.map((x) => `<button class="tn-pc${x.id === partnerId ? ' on' : ''}${tune.partners?.[x.id] ? ' mod' : ''}" data-tn="pick" data-id="${x.id}" data-s="${esc(psearch(x))}">${artOrIcon(x.id, x.art, 'tn-pimg', x.icon)}<b>${esc(x.name)}</b><small>${RACE_INFO[x.race].name} · ${TIER_NAME[x.tier]} · ${SIZE_NAME[x.size]}</small></button>`).join('') || '<p class="muted small">没有符合筛选的伙伴</p>'}</div>`;
+  };
 
   const partnerForm = () => {
     const p = PARTNER_MAP[partnerId];
     const base = partnerBase(partnerId)!;
     const bc = budgetCheck(partnerId);
-    const num = (key: string, label: string, v: number | undefined, d: number | undefined) =>
-      v === undefined && d === undefined ? '' : `<label class="tn-f${v !== d ? ' changed' : ''}"><span>${label}</span><input type="number" step="any" data-pt="${key}" value="${v ?? ''}"><small>${v !== d ? `默认 ${d ?? '无'}` : ''}</small></label>`;
+    const num = (key: string, label: string, help: string, v: number | undefined, d: number | undefined) =>
+      v === undefined && d === undefined ? '' : `<label class="tn-f${v !== d ? ' changed' : ''}"><span>${label}</span><input type="number" step="any" data-pt="${key}" value="${v ?? ''}"><em>${esc(help)}</em><small>${v !== d ? `默认 ${d ?? '无'}` : ''}</small></label>`;
+    const actHelp = (kind: string, hits?: number) =>
+      `每次出手的${KIND_NAME_ZH[kind] ?? kind}数值${hits ? `（分 ${hits} 段，每段都是这个数）` : ''}`;
     return `<div class="tn-partner">
-      <select data-pick>${PARTNERS.filter((x) => !x.token).map((x) => `<option value="${x.id}"${x.id === partnerId ? ' selected' : ''}>${esc(x.name)}（${RACE_INFO[x.race].name} T${x.tier} ${x.size}）${tune.partners?.[x.id] ? ' *' : ''}</option>`).join('')}</select>
+      <div class="tn-cur">${artOrIcon(p.id, p.art, 'tn-pimg', p.icon)}<div><b>${esc(p.name)}</b><small>${RACE_INFO[p.race].name} · ${TIER_NAME[p.tier]} · ${SIZE_NAME[p.size]}型${tune.partners?.[p.id] ? ' · <b class="gold">已修改</b>' : ''}</small></div><button class="btn sm" data-tn="partner-reset">恢复默认</button></div>
       <div class="tn-grid">
-        ${num('cd', '冷却(秒)', p.cd, base.cd)}
-        ${p.actions.map((a, i) => num('v' + i, `${KIND_NAME[a.kind as keyof typeof KIND_NAME] ?? a.kind}${a.hits ? ` ×${a.hits}段` : ''}`, a.value, base.values[i])).join('')}
-        ${num('durability', '耐久', p.durability, base.durability)}
-        ${num('crit', '暴击率%', p.crit, base.crit)}
+        ${num('cd', '冷却（秒）', PARTNER_HELP.cd, p.cd, base.cd)}
+        ${p.actions.map((a, i) => num('v' + i, `${KIND_NAME[a.kind as keyof typeof KIND_NAME] ?? a.kind}${a.hits ? ` ×${a.hits}段` : ''}`, actHelp(a.kind, a.hits), a.value, base.values[i])).join('')}
+        ${num('durability', '耐久（次）', PARTNER_HELP.durability, p.durability, base.durability)}
+        ${num('crit', '暴击率（%）', PARTNER_HELP.crit, p.crit, base.crit)}
       </div>
-      <p class="muted small">${bc.ratio !== null ? `主动效果每秒价值 ${bc.perSec} / 预算 ${bc.budget}（比值 ${bc.ratio}，1 左右为标准）` : '触发 / 被动型伙伴：用下面的"强度榜"实战评估'}。触发效果的数值暂不支持在这里改。</p>
-      <button class="btn sm" data-tn="partner-reset">恢复这个伙伴</button>
+      <p class="muted small">${bc.ratio !== null ? `强度：标准的 <b class="${bc.ratio > 1.25 ? 'bad' : bc.ratio < 0.8 ? 'bad' : 'good'}">${bc.ratio} 倍</b>（主动效果每秒价值 ${bc.perSec} ÷ 同品质同体型预算 ${bc.budget}；1 左右为平衡）` : '这是触发 / 被动型伙伴：用下面的“伙伴强度榜”实战评估'}。触发效果的数值暂不支持在这里改。</p>
     </div>`;
+  };
+
+  /** 搜索：只隐藏不重绘，输入框不丢焦点 */
+  const applySearch = () => {
+    const t = norm(q);
+    root.querySelectorAll<HTMLElement>('.tuner [data-s]').forEach((el) => (el.hidden = !!t && !el.dataset.s!.includes(t)));
+    root.querySelectorAll<HTMLDetailsElement>('.tuner .tn-grp').forEach((d) => {
+      const any = !!d.querySelector('.tn-f:not([hidden])');
+      d.hidden = !!t && !any;
+      if (t && any) d.open = true;
+    });
+    root.querySelectorAll<HTMLDetailsElement>('.tuner .tn-sec').forEach((d) => {
+      const any = !!d.querySelector('[data-s]:not([hidden])');
+      d.hidden = !!t && !any;
+      if (t && any) d.open = true;
+    });
   };
 
   const render = () => {
@@ -68,11 +112,12 @@ export function mountTuner(root: HTMLElement, onBack: () => void) {
     const prevScroll = root.querySelector('.tuner')?.scrollTop ?? 0;
     root.innerHTML = `<div class="tuner">
       <div class="tn-head"><b>数值调整</b><span><button class="btn sm pri" data-tn="maker">📷 制作卡牌</button> <button class="btn sm" data-tn="reset">全部重置</button> <button class="btn sm pri" data-tn="back">完成</button></span></div>
-      <p class="muted small">改动立即生效并保存在本机，新开一局即可体验。已改过的数值会高亮。</p>
-      <details open><summary>伙伴</summary>${partnerForm()}</details>
-      <details><summary>经济与奖励</summary><div class="tn-grid">${econ.map(field).join('')}</div></details>
-      <details><summary>难度</summary><div class="tn-grid">${diff.map(field).join('')}</div></details>
-      <details><summary>附魔</summary><div class="tn-grid">${ench.map(field).join('')}</div></details>
+      <p class="muted small">改动立即生效并保存在本机，新开一局即可体验。改过的数值会高亮并显示默认值。</p>
+      <input class="tn-search" type="search" placeholder="🔍 搜索伙伴名字或数值项（如：狼、金币、冷却）" data-q value="${esc(q)}">
+      <details class="tn-sec" open><summary>伙伴</summary>${partnerList()}${partnerForm()}</details>
+      <details class="tn-sec"><summary>经济、商店与奖励</summary>${groups(econ)}</details>
+      <details class="tn-sec"><summary>难度</summary>${groups(diff)}</details>
+      <details class="tn-sec"><summary>附魔</summary>${groups(ench)}</details>
       <details open><summary>测试工具</summary>
         <div class="tn-tools">
           <button class="btn" data-tn="scores">伙伴强度榜</button>
@@ -86,8 +131,16 @@ export function mountTuner(root: HTMLElement, onBack: () => void) {
       </details>
     </div>`;
     if (prevOpen.length) root.querySelectorAll('.tuner details').forEach((d, i) => ((d as HTMLDetailsElement).open = prevOpen[i] ?? false));
+    applySearch();
     const tn = root.querySelector('.tuner');
     if (tn) tn.scrollTop = prevScroll;
+  };
+
+  root.oninput = (e) => {
+    const t = e.target as HTMLInputElement;
+    if (!t.matches('[data-q]')) return;
+    q = t.value;
+    applySearch();
   };
 
   const commit = () => {
@@ -106,10 +159,6 @@ export function mountTuner(root: HTMLElement, onBack: () => void) {
 
   root.onchange = (e) => {
     const t = e.target as HTMLInputElement | HTMLSelectElement;
-    if (t.matches('[data-pick]')) {
-      partnerId = t.value;
-      return void setTimeout(render);
-    }
     if (t.matches('[data-path]')) {
       const v = Number(t.value);
       if (!Number.isFinite(v)) return;
@@ -137,11 +186,23 @@ export function mountTuner(root: HTMLElement, onBack: () => void) {
     const b = (e.target as HTMLElement).closest('[data-tn]') as HTMLElement | null;
     if (!b) return;
     switch (b.dataset.tn) {
+      case 'pick':
+        partnerId = b.dataset.id!;
+        render();
+        return void root.querySelector('.tn-cur')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      case 'flt': {
+        const k = b.dataset.k as 'race' | 'tier' | 'kind';
+        const v = k === 'tier' ? Number(b.dataset.v) : b.dataset.v!;
+        (flt as Record<string, string | number>)[k] = flt[k] === v ? (k === 'tier' ? 0 : '') : v;
+        return render();
+      }
       case 'back':
+        root.oninput = null;
         root.onchange = null;
         root.onclick = null;
         return onBack();
       case 'maker':
+        root.oninput = null;
         root.onchange = null;
         root.onclick = null;
         return void import('./cardMaker').then(({ mountCardMaker }) => mountCardMaker(root, () => mountTuner(root, onBack)));

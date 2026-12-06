@@ -11,13 +11,17 @@ export function fitApp(app: HTMLElement) {
   const w = window.innerWidth, h = window.innerHeight;
   const phone = matchMedia('(pointer: coarse)').matches && w < 620;
   // 横屏（平板横放 / 手机横屏 / 电脑宽窗口）：局内改成左右两栏，左边地图 / 商店，右边棋盘
-  const land = w / h >= 1.3 && w >= 640 && h <= 1100;
+  // 1.15：折叠屏展开横放（约 1104×884）也算横屏
+  const land = w / h >= 1.15 && w >= 640 && h <= 1100;
   app.classList.toggle('land', land);
   let nk = 1;
   if (land) {
     nk = Math.max(0.5, Math.min(1.6, Math.min(h / 600, w / 980)));
     if (Math.abs(nk - 1) < 0.04) nk = 1;
-  } else if (!phone) {
+  } else if (phone) {
+    // 折叠屏外屏等特别窄的手机（< 360）：按 360 宽排版再整体缩小，避免地图节点挤在一起
+    if (w < MIN_W) nk = w / MIN_W;
+  } else {
     nk = Math.min(h / BASE_H, w / MIN_W);
     nk = Math.max(0.5, Math.min(1.6, nk));
     if (Math.abs(nk - 1) < 0.04) nk = 1;

@@ -2544,8 +2544,9 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .swipe-hint { text-align: center; font-size: 11px; color: #bba98a; opacity: .8; margin: -4px 0 4px; letter-spacing: 1px; }
 /* v1.13.2：选主角页不允许横向偏移；缩略图条不被压扁；状态图标不换行 */
 .hero-select { overflow-x: hidden; }
-.hero-select > * { flex-shrink: 0; max-width: 100%; }
-.hero-select > .hs-stage { flex-shrink: 1; }
+.hero-select > *, .hero-select .hs-col > * { flex-shrink: 0; max-width: 100%; }
+.hero-select .hs-stage { flex-shrink: 1; }
+.hs-col { display: contents; }
 .hs-thumbs { flex: none; min-height: 50px; }
 .hs-cont { box-sizing: border-box; width: auto; align-self: stretch; margin: 4px 0 0 !important; white-space: normal; }
 .h-status { flex-wrap: wrap; row-gap: 3px; }
@@ -3194,3 +3195,50 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .title-screen.home.v3 .hm-logo { margin-top: calc(var(--vh, 1vh) * 16.5); width: min(calc(var(--vw, 1vw) * 66), 290px); margin-bottom: 2px; }
 .ht-ic.hmx { width: 31px; height: 31px; }
 .title-screen.home.v3 .hm-tile b { font-size: 11.5px; }
+
+/* v2.8：战斗冷却只留扫光线，去掉底部金条（信息重复）；准备出手时整张卡边框发亮 */
+.in-battle .tile .cdbar, .in-battle .tile .cdtrack { display: none !important; }
+.in-battle .tile.ready { box-shadow: 0 0 0 2px rgba(255, 228, 140, .95), 0 0 12px 2px rgba(255, 214, 110, .75) !important; }
+
+/* v2.8：数值调整页 —— 搜索、筛选、伙伴卡片列表、字段说明 */
+.tuner .tn-search { width: 100%; box-sizing: border-box; margin: 4px 0 6px; padding: 9px 12px; border-radius: 10px; border: 1px solid #5a4a7a; background: #0f0b16; color: #fff; font-size: 14px; }
+.tuner .tn-chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
+.tuner .tn-chips .chip-opt { padding: 3px 9px; font-size: 11.5px; }
+.tuner .tn-plist { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 5px; max-height: 236px; overflow-y: auto; padding: 4px; margin: 4px 0 8px; background: rgba(0,0,0,.25); border-radius: 8px; }
+.tuner .tn-pc { display: grid; grid-template-columns: 30px 1fr; grid-template-rows: auto auto; column-gap: 6px; align-items: center; text-align: left; padding: 4px 6px; border-radius: 8px; border: 1px solid #3a2f52; background: #1d1629; color: #eee; cursor: pointer; }
+.tuner .tn-pc .tn-pimg { grid-row: 1 / 3; width: 30px; height: 30px; object-fit: contain; font-size: 22px; }
+.tuner .tn-pc b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tuner .tn-pc small { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.tuner .tn-pc.on { border-color: var(--gold); background: #2e2412; box-shadow: 0 0 6px rgba(240,181,77,.5); }
+.tuner .tn-pc.mod b::after { content: ' *'; color: var(--gold); }
+.tuner .tn-cur { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 8px; background: rgba(240,181,77,.08); }
+.tuner .tn-cur .tn-pimg { width: 40px; height: 40px; object-fit: contain; font-size: 30px; }
+.tuner .tn-cur > div { flex: 1; display: flex; flex-direction: column; }
+.tuner .tn-cur small { color: var(--muted); font-size: 11px; }
+.tuner .tn-f em { font-style: normal; font-size: 10px; color: #9a8fb0; line-height: 1.3; }
+.tuner .tn-f span { color: #e8dcf5; font-weight: 700; }
+.tuner .tn-grp { background: rgba(255,255,255,.03); margin: 6px 0; }
+.tuner .tn-grp summary { font-size: 13px; }
+.tuner [hidden] { display: none !important; }
+
+/* ───── v2.8 电脑 / 平板 / 折叠屏展开横放：首页、选主角铺满宽屏 ───── */
+#app.land > .title-screen.home { max-width: none; }
+#app.land .title-screen.home.v3 .home-menu, #app.land .title-screen.home.v3 .home-foot { max-width: min(980px, 96%); }
+#app.land .title-screen.home.v3 .home-menu { display: grid; grid-template-columns: 3fr 7fr; gap: 10px; align-items: stretch; }
+#app.land .title-screen.home.v3 .hm-main { grid-column: 1 / -1; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+#app.land .title-screen.home.v3 .hm-sec { grid-template-columns: 1fr; gap: 5px; }
+#app.land .title-screen.home.v3 .hm-secbtn { flex-direction: row; justify-content: flex-start; gap: 6px; text-align: left; }
+#app.land .title-screen.home.v3 .hm-secbtn .mi-ic.hmx { width: 32px; height: 32px; }
+#app.land .title-screen.home.v3 .hm-tiles { grid-template-columns: repeat(4, 1fr); align-content: stretch; }
+#app.land .title-screen.home.v3 .hm-logo { margin-top: calc(var(--vh, 1vh) * 13); width: min(calc(var(--vh, 1vh) * 46), 340px); }
+#app.land .title-screen.home.v3 .lamp-hit { width: calc(var(--vh, 1vh) * 16); }
+#app.land .title-screen.home.v3 .home-foot { max-width: 520px; }
+#app.land > .hero-select { max-width: 1180px; flex-direction: row; flex-wrap: wrap; align-content: flex-start; column-gap: 14px; }
+#app.land .hero-select > .hs-top { flex: 1 0 100%; }
+#app.land .hero-select .hs-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+#app.land .hero-select .hs-col.l { flex: 1.1 1 0; height: calc(100% - 56px); }
+#app.land .hero-select .hs-col.r { flex: 1 1 0; }
+#app.land .hero-select .hs-col.r .hs-go { margin-top: auto; }
+#app.land .hero-select .hs-stage { min-height: 0; flex: 1 1 auto; }
+/* 其他菜单页（设置、成就、图鉴、说明……）横屏时放宽到 760 */
+#app.land > :not(.game):not(.title-screen):not(.hero-select) { max-width: 760px; }

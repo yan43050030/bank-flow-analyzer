@@ -7,6 +7,8 @@ import type { ActionKind, PartnerDef, Race, Size, Tier } from '../core/types';
 import { detailHTML, esc, tileHTML } from './components';
 import { loadMod, loadTune, saveMod } from './contentStore';
 import { audio } from './audio';
+import { budgetCheck } from '../core/balance';
+import { KIND_NAME } from './describe';
 
 type SoundKind = 'open' | 'deploy';
 const SOUND_NAME: Record<SoundKind, string> = { open: '点开卡牌时', deploy: '上场时' };
@@ -48,7 +50,7 @@ export const CARD_TEMPO: [string, string, number, number][] = [['fast', '⚡ 快
 export const CARD_GROWTH: [number, string, number, number][] = [[0, '固定等级', 0, 1], [3, '成长 3 级（每级 +10%）', 10, 0.9], [5, '成长 5 级（每级 +8%）', 8, 0.85], [10, '成长 10 级（每级 +6%）', 6, 0.8]];
 /** 特技：多一个能力，主效果数值相应打折 */
 export const CARD_PERKS: [string, string, number][] = [['none', '无', 1], ['crit', '💥 暴击 +20%', 0.85], ['combo', '🗡 连击（次数 ×2，每下减半）', 0.5], ['lifesteal', '🩸 吸血 15%', 0.88], ['grievous', '✂️ 重伤 30%', 0.92], ['resist', '🧿 抗毒 / 抗火 / 抗控 +30', 0.9]];
-export interface MakerOpts { kind: ActionKind; size: Size; tier: Tier; seed: number; race?: Race; frame?: string; tempo?: string; growth?: number; perk?: string; line?: string }
+export interface MakerOpts { kind: ActionKind; kinds?: ActionKind[]; custom?: { cd?: number; vals?: number[] }; size: Size; tier: Tier; seed: number; race?: Race; frame?: string; tempo?: string; growth?: number; perk?: string; line?: string }
 
 /** 能当模板的内置伙伴：主动型、没有自毁 / 亡语 / 孵化这些特殊机制 */
 function templates(kind: ActionKind): PartnerDef[] {
@@ -86,6 +88,23 @@ export function buildCard(o: { id: string; name: string; flavor?: string } & Par
   const growth = CARD_GROWTH.find((x) => x[0] === (o.growth ?? 0)) ?? CARD_GROWTH[0];
   const perk = CARD_PERKS.find((x) => x[0] === o.perk) ?? CARD_PERKS[0];
   if (card.cd) card.cd = Math.round(card.cd * tempo[2] * 10) / 10;
+  // 多个效果：每个效果分到 1/n 的预算（按"每秒价值"折算到这张卡的冷却），合起来和单效果卡一样强
+  const kinds = [...new Set([o.kind, ...(o.kinds ?? [])])].slice(0, 3);
+  if (kinds.length > 1 && card.cd) {
+    const n = kinds.length;
+    // 模板自带的次要效果去掉，换成玩家选的附加效果（最多 4 个效果）
+    const main = card.actions.filter((a) => a.kind === o.kind);
+    card.actions = (main.length ? main : card.actions.slice(0, 1)).map((a) => ({ ...a, value: a.value / n }));
+    for (const k of kinds.slice(1)) {
+      const ts = templates(k);
+      const tp = ts.find((p) => p.size === t.size && p.tier === t.tier) ?? ts.find((p) => p.tier === t.tier) ?? ts[0];
+      const a0 = tp?.actions[0];
+      if (!tp?.cd || !a0) continue;
+      // 体型不同按格子数换算（模板是小型、这张是中型就 ×2）
+      const cellsK = ({ s: 1, m: 2, l: 4 } as Record<Size, number>)[t.size] / ({ s: 1, m: 2, l: 4 } as Record<Size, number>)[tp.size];
+      card.actions.push({ ...JSON.parse(JSON.stringify(a0)), value: (a0.value / tp.cd) * card.cd * cellsK / n });
+    }
+  }
   const f = tempo[3] * growth[3] * perk[2];
   card.actions = card.actions.map((a, i) => ({ ...a, value: Math.max(1, Math.round(a.value * f)), ...(perk[0] === 'combo' && i === 0 ? { hits: (a.hits ?? 1) * 2 } : {}) }));
   if (growth[0]) card.levelUp = { max: growth[0], pct: growth[2] };
@@ -93,7 +112,11 @@ export function buildCard(o: { id: string; name: string; flavor?: string } & Par
   if (perk[0] === 'lifesteal') card.lifesteal = (card.lifesteal ?? 0) + 15;
   if (perk[0] === 'grievous') card.grievous = 30;
   if (perk[0] === 'resist') Object.assign(card, { resPoison: 30, resBurn: 30, controlResist: 30 });
-  (card as PartnerDef & { mk?: MakerOpts }).mk = { kind: o.kind, size: o.size, tier: o.tier, seed: o.seed ?? 0, race: card.race, frame: o.frame, tempo: tempo[0], growth: growth[0], perk: perk[0], line: card.line };
+  // 手动改过的数值（冷却 / 每个效果）最后覆盖上去
+  const cu = o.custom;
+  if (cu?.cd && card.cd) card.cd = Math.max(0.5, Math.min(30, Math.round(cu.cd * 10) / 10));
+  cu?.vals?.forEach((v, i) => { if (card.actions[i] && Number.isFinite(v) && v > 0) card.actions[i].value = Math.round(v); });
+  (card as PartnerDef & { mk?: MakerOpts }).mk = { kind: o.kind, kinds: kinds.length > 1 ? kinds : undefined, custom: cu && (cu.cd || cu.vals?.some((v) => v > 0)) ? cu : undefined, size: o.size, tier: o.tier, seed: o.seed ?? 0, race: card.race, frame: o.frame, tempo: tempo[0], growth: growth[0], perk: perk[0], line: card.line };
   return sanitizePartner(card);
 }
 
@@ -128,7 +151,7 @@ function deleteGmCard(id: string) {
 }
 
 export function mountCardMaker(root: HTMLElement, onBack: () => void) {
-  const blank = () => ({ name: '', kind: 'attack' as ActionKind, size: 's' as Size, tier: 1 as Tier, flavor: '', line: '', photo: '', full: '', seed: 0, race: 'neutral' as Race, frame: '', tempo: 'std', growth: 0, perk: 'none', editing: '' });
+  const blank = () => ({ name: '', kind: 'attack' as ActionKind, kinds: [] as ActionKind[], custom: {} as { cd?: number; vals?: number[] }, size: 's' as Size, tier: 1 as Tier, flavor: '', line: '', photo: '', full: '', seed: 0, race: 'neutral' as Race, frame: '', tempo: 'std', growth: 0, perk: 'none', editing: '' });
   const st = { ...blank(), msg: '', sounds: {} as Partial<Record<SoundKind, string>>, recording: '' as '' | SoundKind, recLeft: 0 };
   const fix = () => {
     const o = options(st.kind);
@@ -136,7 +159,7 @@ export function mountCardMaker(root: HTMLElement, onBack: () => void) {
     if (!o.has(st.size, st.tier)) st.tier = o.tiers.find((r) => o.has(st.size, r)) ?? o.tiers[0];
   };
   const PREVIEW_ID = 'mod_preview_card';
-  const opts = () => ({ name: st.name || '我的伙伴', kind: st.kind, size: st.size, tier: st.tier, flavor: st.flavor, seed: st.seed, race: st.race, frame: st.frame || undefined, tempo: st.tempo, growth: st.growth, perk: st.perk, line: st.line });
+  const opts = () => ({ name: st.name || '我的伙伴', kind: st.kind, kinds: [st.kind, ...st.kinds.filter((k) => k !== st.kind)], custom: st.custom, size: st.size, tier: st.tier, flavor: st.flavor, seed: st.seed, race: st.race, frame: st.frame || undefined, tempo: st.tempo, growth: st.growth, perk: st.perk, line: st.line });
   const reapply = (mod = loadMod()) => { applyMods(mod); refreshTuneBase(); applyTuning(loadTune()); };
 
   const previewHTML = (mod = loadMod()) => {
@@ -147,9 +170,29 @@ export function mountCardMaker(root: HTMLElement, onBack: () => void) {
     if (st.photo) imgs[PREVIEW_ID] = st.photo;
     if (st.full) imgs[PREVIEW_ID + '_full'] = st.full;
     applyMods({ partners: [...mod.partners, card], relics: mod.relics, images: imgs, v: 1 as const });
-    const html = `<div class="cm-tilebox">${tileHTML({ uid: -1, defId: PREVIEW_ID, star: 1 })}</div>` + detailHTML(PREVIEW_ID, 1);
+    const bc = budgetCheck(PREVIEW_ID);
+    const html = `<div class="cm-tilebox">${tileHTML({ uid: -1, defId: PREVIEW_ID, star: 1 })}</div>` + strengthHTML(bc.ratio) + detailHTML(PREVIEW_ID, 1);
     reapply(mod);
     return { card, html };
+  };
+  const strengthHTML = (r: number | null) => {
+    if (r === null) return '';
+    const tag = r > 1.3 ? '<b class="bad">偏强</b>' : r < 0.75 ? '<b class="muted">偏弱</b>' : '<b class="good">平衡</b>';
+    return `<p class="cm-power small">强度：标准的 <b>${r}</b> 倍 ${tag}<span class="muted">（1.0 = 和同品质同体型的自带伙伴一样强；0.8～1.2 都正常）</span></p>`;
+  };
+  /** 手动改数值：冷却 + 每个效果 */
+  const customHTML = (card: PartnerDef | null) => {
+    if (!card) return '';
+    const UNIT: Partial<Record<ActionKind, string>> = { attack: '点伤害', heal: '点治疗', shield: '点护甲', poison: '层剧毒', burn: '层燃烧', regen: '层恢复', haste: '秒加速', slow: '秒减速', freeze: '秒冰冻' };
+    const changed = !!(st.custom.cd || st.custom.vals?.some((v) => v > 0));
+    return `<details class="cm-custom"${changed ? ' open' : ''}><summary>✏️ 手动改数值${changed ? '（已改）' : ''}</summary>
+      <p class="muted small">上面的选项会自动算出平衡的数值；想自己定就在这里改，下面的强度会实时提示是否超标。</p>
+      <div class="tn-grid">
+        ${card.cd ? `<label class="tn-f${st.custom.cd ? ' changed' : ''}"><span>冷却（秒，越小出手越快）</span><input type="number" step="0.1" min="0.5" max="30" data-cm-cu="cd" value="${card.cd}"></label>` : ''}
+        ${card.actions.map((a, i) => `<label class="tn-f${st.custom.vals?.[i] ? ' changed' : ''}"><span>${KIND_NAME[a.kind] ?? a.kind}${a.hits && a.hits > 1 ? `（×${a.hits} 下）` : ''}（每次几${UNIT[a.kind] ?? '点'}）</span><input type="number" step="1" min="1" max="999" data-cm-cu="${i}" value="${a.value}"></label>`).join('')}
+      </div>
+      ${changed ? '<button class="chip" data-cm="uncustom">↺ 恢复自动数值</button>' : ''}
+    </details>`;
   };
   const render = () => {
     fix();
@@ -158,6 +201,9 @@ export function mountCardMaker(root: HTMLElement, onBack: () => void) {
     const mine = mod.partners.filter((p) => p.id.startsWith('mod_'));
     const gm = loadGmCards();
     const { card, html: preview } = previewHTML(mod);
+    // 重画时保留滚动位置和展开状态（否则每点一下都跳回顶部）
+    const prevScroll = root.querySelector('.tuner')?.scrollTop ?? 0;
+    const prevOpen = [...root.querySelectorAll('.tuner details')].map((d) => (d as HTMLDetailsElement).open);
     const chip = (k: string, v: string, on: boolean, label: string, dis = false, pre = '') => `<button class="chip${on ? ' on' : ''}" data-cm="${k}" data-v="${v}"${dis ? ' disabled' : ''}>${pre}${esc(label)}</button>`;
     const ava = (id: string, icon: string, imgs: Record<string, string>) => (imgs[id] ? `<img class="pimg me-ava" src="${imgs[id]}" alt="">` : `<span class="me-ava">${esc(icon)}</span>`);
     root.innerHTML = `<div class="tuner card-maker">
@@ -174,7 +220,9 @@ export function mountCardMaker(root: HTMLElement, onBack: () => void) {
           <label class="tn-f"><span>台词（点开 / 上场时朗读）</span><input type="text" maxlength="30" data-cm-line value="${esc(st.line)}" placeholder="例如：看我的厉害！"></label>
         </div>
       </div>
-      <div class="hs-row"><span>流派</span>${CARD_STYLES.map(([k, n, ic]) => chip('kind', k, st.kind === k, `${ic} ${n}`)).join('')}</div>
+      <div class="hs-row"><span>主效果</span>${CARD_STYLES.map(([k, n, ic]) => chip('kind', k, st.kind === k, `${ic} ${n}`)).join('')}</div>
+      <div class="hs-row"><span>附加效果</span>${CARD_STYLES.filter(([k]) => k !== st.kind).map(([k, n, ic]) => chip('kind2', k, st.kinds.includes(k), `${ic} ${n}`, !st.kinds.includes(k) && st.kinds.filter((x) => x !== st.kind).length >= 2)).join('')}</div>
+      <p class="muted small">附加效果最多选 2 个（例如攻击 + 治疗 + 燃烧）。每次出手会把几个效果都放一遍，效果越多、每个越弱，总强度不变。</p>
       <div class="hs-row"><span>体型</span>${(['s', 'm', 'l'] as Size[]).map((x) => chip('size', x, st.size === x, SIZE_NAME[x], !o.sizes.includes(x))).join('')}</div>
       <div class="hs-row"><span>稀有</span>${([1, 2, 3] as Tier[]).map((r) => chip('tier', String(r), st.tier === r, TIER_NAME[r], !o.has(st.size, r))).join('')}<button class="chip" data-cm="reroll">🎲 换一套数值</button></div>
       <div class="hs-row"><span>种族</span>${CARD_RACES.map(([k, n]) => chip('race', k, st.race === k, n)).join('')}</div>
@@ -183,6 +231,7 @@ export function mountCardMaker(root: HTMLElement, onBack: () => void) {
       <div class="hs-row"><span>特技</span>${CARD_PERKS.map(([k, n]) => chip('perk', k, st.perk === k, n)).join('')}</div>
       <div class="hs-row"><span>边框</span>${chip('frame', '', !st.frame, '按稀有度')}${CARD_FRAMES.map(([k, n]) => chip('frame', k, st.frame === k, n, false, `<i class="fr-swatch fr-${k}"></i>`)).join('')}</div>
       <p class="muted small">节奏：快攻冷却 ×0.7、数值 ×0.72；蓄力重击冷却 ×1.5、数值 ×1.55。成长卡开局数值打 9 / 8.5 / 8 折，在阵上每打赢一场升 1 级，满级比固定卡强。特技会让主效果打折。</p>
+      ${customHTML(card)}
       <div class="cm-preview">${preview}</div>
       <div class="cm-sounds"><b>🔊 声音（可不填）</b><small class="muted">点开卡牌、上场（开战亮相）时播放。可以自己录（最长 4 秒），也可以上传一段音频（200KB 以内）。没有录音时会用系统语音朗读上面的台词。</small>
         ${(['open', 'deploy'] as SoundKind[]).map((k) => `<div class="hs-row"><span>${SOUND_NAME[k]}</span>${st.recording === k ? `<button class="chip on" disabled>🔴 录音中… ${Math.ceil(st.recLeft / 1000)}</button>` : `<button class="chip" data-cm="rec" data-v="${k}"${st.recording ? ' disabled' : ''}>🎙 录音</button>`}<label class="chip">📁 上传<input type="file" accept="audio/*" data-cm-sound="${k}" hidden></label>${st.sounds[k] ? `<button class="chip" data-cm="play" data-v="${k}">▶ 试听</button><button class="chip" data-cm="unsound" data-v="${k}">✕</button>` : '<small class="muted">未设置</small>'}</div>`).join('')}
@@ -199,6 +248,9 @@ export function mountCardMaker(root: HTMLElement, onBack: () => void) {
         <p class="muted small">灯灵在局里定制的卡只在那一局有效，这里记着是为了回放和冠军阵容能认出来；删掉后，用到它的旧回放会显示成未知伙伴。</p>
       </details>` : ''}
     </div>`;
+    const tn = root.querySelector('.tuner');
+    if (prevOpen.length) root.querySelectorAll('.tuner details').forEach((d, i) => { if (prevOpen[i] !== undefined) (d as HTMLDetailsElement).open = prevOpen[i]; });
+    if (tn) tn.scrollTop = prevScroll;
   };
 
   root.onclick = (e) => {
@@ -209,25 +261,27 @@ export function mountCardMaker(root: HTMLElement, onBack: () => void) {
       case 'back':
         root.onclick = root.onchange = root.oninput = null;
         return onBack();
-      case 'kind': st.kind = v as ActionKind; st.seed = 0; break;
-      case 'size': st.size = v as Size; st.seed = 0; break;
-      case 'tier': st.tier = Number(v) as Tier; st.seed = 0; break;
+      case 'kind': st.kind = v as ActionKind; st.kinds = st.kinds.filter((k) => k !== st.kind); st.seed = 0; st.custom = {}; break;
+      case 'kind2': st.kinds = st.kinds.includes(v as ActionKind) ? st.kinds.filter((k) => k !== v) : [...st.kinds, v as ActionKind].slice(0, 2); st.custom = {}; break;
+      case 'uncustom': st.custom = {}; break;
+      case 'size': st.size = v as Size; st.seed = 0; st.custom = {}; break;
+      case 'tier': st.tier = Number(v) as Tier; st.seed = 0; st.custom = {}; break;
       case 'race': st.race = v as Race; break;
       case 'tempo': st.tempo = v; break;
       case 'growth': st.growth = Number(v); break;
       case 'perk': st.perk = v; break;
       case 'frame': st.frame = v; break;
-      case 'reroll': st.seed++; break;
+      case 'reroll': st.seed++; st.custom = {}; break;
       case 'unphoto': if (v === 'full') st.full = ''; else st.photo = ''; break;
       case 'cancel': Object.assign(st, blank(), { sounds: {}, msg: '' }); break;
       case 'edit': {
         const mod = loadMod();
         const p = mod.partners.find((x) => x.id === v) as (PartnerDef & { mk?: MakerOpts }) | undefined;
         if (!p?.mk) return;
-        Object.assign(st, blank(), { name: p.name, flavor: p.flavor?.startsWith('自制卡牌 · ') ? '' : p.flavor ?? '', line: p.line ?? '', photo: mod.images[p.id] ?? '', full: mod.images[p.id + '_full'] ?? '', kind: p.mk.kind, size: p.mk.size, tier: p.mk.tier, seed: p.mk.seed, race: p.mk.race ?? 'neutral', frame: p.mk.frame ?? '', tempo: p.mk.tempo ?? 'std', growth: p.mk.growth ?? 0, perk: p.mk.perk ?? 'none', editing: p.id });
+        Object.assign(st, blank(), { name: p.name, flavor: p.flavor?.startsWith('自制卡牌 · ') ? '' : p.flavor ?? '', line: p.line ?? '', photo: mod.images[p.id] ?? '', full: mod.images[p.id + '_full'] ?? '', kind: p.mk.kind, kinds: (p.mk.kinds ?? []).filter((k) => k !== p.mk!.kind), custom: p.mk.custom ?? {}, size: p.mk.size, tier: p.mk.tier, seed: p.mk.seed, race: p.mk.race ?? 'neutral', frame: p.mk.frame ?? '', tempo: p.mk.tempo ?? 'std', growth: p.mk.growth ?? 0, perk: p.mk.perk ?? 'none', editing: p.id });
         st.sounds = { ...(mod.sounds?.[p.id] ?? {}) };
         st.msg = `正在修改「${p.name}」`;
-        root.scrollTop = 0;
+        requestAnimationFrame(() => { const tn = root.querySelector('.tuner'); if (tn) tn.scrollTop = 0; });
         break;
       }
       case 'play': if (st.sounds[v as SoundKind]) new Audio(st.sounds[v as SoundKind]!).play().catch(() => undefined); return;
@@ -291,6 +345,14 @@ export function mountCardMaker(root: HTMLElement, onBack: () => void) {
   root.onchange = (e) => {
     const t = e.target as HTMLInputElement;
     // 文字框改完只刷新预览，不重画整页（否则正在点的下一个输入框会被清掉）
+    if (t.matches('[data-cm-cu]')) {
+      const k = t.dataset.cmCu!;
+      const v = Number(t.value);
+      if (k === 'cd') st.custom.cd = Number.isFinite(v) && v > 0 ? v : undefined;
+      else { st.custom.vals = [...(st.custom.vals ?? [])]; st.custom.vals[Number(k)] = Number.isFinite(v) && v > 0 ? v : 0; }
+      render();
+      return;
+    }
     if (t.matches('[data-cm-name],[data-cm-flavor],[data-cm-line]')) { const box = root.querySelector('.cm-preview'); if (box) box.innerHTML = previewHTML().html; return; }
     if (t.matches('[data-cm-sound]')) {
       const k = t.dataset.cmSound as SoundKind;

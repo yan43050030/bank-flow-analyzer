@@ -375,6 +375,7 @@ export class App {
     const conts = slots.map((sl) => [sl, this.slotSummary(sl)] as [RunSlot, string | null]).filter((x): x is [RunSlot, string] => !!x[1]);
     this.root.innerHTML = `<div class="hero-select"${bgStyle(st.mode === 'story' ? 'ch1' : 'title')}>
       <div class="hs-top"><button class="btn ghost sm" data-act="to-title">‹ 返回</button><b>${st.mode === 'story' ? '故事模式' : st.mode === 'versus' ? '对战模式' : st.mode === 'tower' ? '高塔远征' : '经典模式'} · 选择主角</b><span></span></div>
+      <div class="hs-col l">
       <div class="hs-stage" data-swipe="hero">
         ${full ? `<img class="hs-art" src="${full}" alt="${esc(h.name)}" draggable="false">` : `<div class="hs-art-ava">${avatarHTML(h.art, h.icon, 'hero-big', 'hero_' + h.id)}</div>`}
         <button class="hs-nav prev" data-act="hero-nav" data-d="-1" aria-label="上一个">‹</button>
@@ -387,6 +388,8 @@ export class App {
         </div>
       </div>
       <div class="hs-thumbs">${HEROES.map((x) => `<button class="hs-thumb${x.id === h.id ? ' on' : ''}" data-act="pick-hero" data-hero="${x.id}" aria-label="${esc(x.name)}">${avatarHTML(x.art, x.icon, '', 'hero_' + x.id)}</button>`).join('')}</div>
+      </div>
+      <div class="hs-col r">
       <div class="hs-opts">
         ${st.mode === 'versus' ? `<div class="hs-row"><span>玩法</span>${chip('vskind', 'arena', (st.vsKind ?? 'arena') === 'arena', '灯火对决')}${chip('vskind', 'race', st.vsKind === 'race', '竞速对决')}${chip('vskind', 'rival', st.vsKind === 'rival', '本周擂主')}</div>
         <div class="hs-row"><span></span><small class="muted">${st.vsKind === 'rival' ? this.rivalInfoHTML() : (st.vsKind ?? 'arena') === 'arena' ? `每回合 ${VS_PREP_SECONDS} 秒备战（买伙伴、布阵，金币每回合重发），然后和对手对战；输的一方扣灯火，先扣完 ${VS_LAMP} 点灯火的输。` : `双方各自走经典模式的路线，每到一次奖杯擂台后和对手对决一场，输的扣灯火；先拿到奖杯的一方多 3 金。灯火扣完、或信心耗尽就输。`}</small></div>
@@ -406,6 +409,7 @@ export class App {
       </div>
       ${conts.map(([slot, sum]) => `<button class="btn big wide hs-cont" data-act="continue" data-slot="${slot}">继续${RUN_SLOT_NAME[slot]}存档 <small>${esc(sum)}</small></button>`).join('')}
       <button class="btn pri big hs-go" data-act="start-run">${conts.length ? '新开一局：' : ''}以 ${esc(h.name)} 出发</button>
+      </div>
       <div class="toast${this.ui.toast ? ' show' : ''}">${esc(this.ui.toast)}</div>
       <div class="modal" hidden></div>
     </div>`;

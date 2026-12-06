@@ -1,6 +1,6 @@
 // 荒灯棋匣 电脑版（Electron）：把打包好的网页版装进一个窗口，存档保存在本机用户目录
 // 联网增量升级：和安卓版共用 ota 分支的 latest.json，按 SHA-256 只下载变化的文件，存到用户目录，下次直接用新版本
-const { app, BrowserWindow, protocol, net, shell, dialog, Menu, ipcMain } = require('electron');
+const { app, BrowserWindow, protocol, net, shell, dialog, Menu, ipcMain, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -9,7 +9,7 @@ const { pathToFileURL } = require('url');
 const BUILTIN = path.join(__dirname, 'game');
 const REPO = 'yan43050030/bank-flow-analyzer';
 /** 电脑版外壳版本：只有 main.cjs / preload 需要大改时才加 1，latest.json 里 minDesktop 高于它才提示重装 */
-const SHELL_VERSION = 2;
+const SHELL_VERSION = 3;
 const MIRRORS = ['gcore.jsdelivr.net', 'testingcf.jsdelivr.net', 'quantil.jsdelivr.net', 'fastly.jsdelivr.net', 'cdn.jsdelivr.net'];
 /** GitHub 加速代理（国内 jsDelivr 不通时用） */
 const GH_PROXIES = ['ghfast.top', 'gh-proxy.com'];
@@ -35,11 +35,26 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 
 let mainWin = null;
 function createWindow() {
+  // v3 外壳：按屏幕大小开宽窗口（游戏自己会切到横屏两栏布局），并记住上次的位置 / 大小 / 是否最大化
+  const wa = screen.getPrimaryDisplay().workArea;
+  let b = { width: Math.round(Math.min(1600, wa.width * 0.86)), height: Math.round(Math.min(1000, wa.height * 0.9)) };
+  let maximized = false;
+  const BOUNDS = path.join(app.getPath('userData'), 'window.json');
+  try {
+    const sv = JSON.parse(fs.readFileSync(BOUNDS, 'utf8'));
+    const onScreen = screen.getAllDisplays().some((d) => sv.x + 80 > d.workArea.x && sv.x < d.workArea.x + d.workArea.width - 80 && sv.y >= d.workArea.y - 20 && sv.y < d.workArea.y + d.workArea.height - 80);
+    if (sv.width >= 380 && sv.height >= 560 && onScreen) b = { x: sv.x, y: sv.y, width: sv.width, height: sv.height };
+    maximized = !!sv.maximized;
+  } catch { /* 第一次打开 */ }
   const win = new BrowserWindow({
-    width: 560, height: 980, minWidth: 380, minHeight: 640,
+    ...b, minWidth: 380, minHeight: 560, show: false,
     backgroundColor: '#16121c', title: '荒灯棋匣', autoHideMenuBar: true,
     icon: path.join(__dirname, 'icon.png'),
     webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.cjs') },
+  });
+  win.once('ready-to-show', () => { if (maximized) win.maximize(); win.show(); });
+  win.on('close', () => {
+    try { fs.writeFileSync(BOUNDS, JSON.stringify({ ...win.getNormalBounds(), maximized: win.isMaximized() })); } catch { /* 写不了就算了 */ }
   });
   win.loadURL('app://game/index.html');
   // 外部链接用系统浏览器打开
