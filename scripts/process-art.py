@@ -28,7 +28,7 @@ def square(im, size):
 
 
 # 需要抠绿幕的界面素材
-KEYED = ('ui_frame', 'ui_btn', 'ui_ribbon', 'ui_divider', 'ui_node_frame', 'map_scroll')
+KEYED = ('ui_frame', 'ui_btn', 'ui_ribbon', 'ui_divider', 'ui_node_frame', 'map_scroll', 'home_')
 
 
 def chroma_key(im):
