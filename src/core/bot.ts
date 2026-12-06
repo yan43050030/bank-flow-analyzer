@@ -229,6 +229,13 @@ function botBuySkill(g: Game) {
       default: return 2;
     }
   };
+  // 战后三选一：挑分最高、栏位还空的那个
+  if (s.skillPick) {
+    const free = s.skillPick.offers.filter((id) => { const d = SKILL_MAP[id]; return d && (d.kind === 'active' ? (s.learnA?.length ?? 0) < 1 : (s.learnP?.length ?? 0) < 2); }).sort((a, b) => score(b) - score(a));
+    if (free[0] && score(free[0]) >= 3) g.pickSkill(free[0]);
+    else g.skipSkillPick();
+    return;
+  }
   const bought = s.skillShop?.bought ?? [];
   const offers = g.skillOffers().filter((id) => !bought.includes(id)).sort((a, b) => score(b) - score(a));
   for (const id of offers) {
@@ -323,6 +330,7 @@ export function botStep(g: Game, skill: BotSkill, prefer?: BotPrefer) {
     const b = new Battle(g.playerLoadout(), ph.enemy, ph.seed);
     g.finishBattle(b.runToEnd() === 0);
   } else if (ph.kind === 'reward') {
+    if (g.s.skillPick) botBuySkill(g);
     botTakeRelic(g, ph.relics);
     if (ph.capture.length) {
       const best = [...ph.capture].sort((a, b) => partnerDef(b).tier - partnerDef(a).tier)[0];

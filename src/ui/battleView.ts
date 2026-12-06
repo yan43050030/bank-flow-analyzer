@@ -150,6 +150,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     ${gridHTML(o.enemy.board, enemyUnlocked, { battle: true, side: 1, id: 'g1', live: liveOf(1) })}
     <div class="bmid">
       <span class="b-title">${esc(o.title)}</span>
+      <span class="mid-hp" aria-hidden="true"><span class="mh p"><i></i><b></b></span><em>VS</em><span class="mh e"><i></i><b></b></span></span>
       <span class="b-time">0.0s</span>
       <span class="b-ctrl">${SPEEDS.map((s) => `<button class="spd${s === o.speed ? ' on' : ''}" data-spd="${s}">×${SPD_LABEL[s] ?? s}</button>`).join('')}<button class="skip">跳过</button></span>
     </div>
@@ -319,6 +320,11 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     return { x: (a.left - r.left + a.width / 2) / k, y: (a.top - r.top + a.height / 2) / k };
   };
   const heroAva = (side: Side) => bars[side].querySelector('.h-ava')!;
+  // 分隔线中间的双方血条（我方在左、敌方在右）
+  const midHp = ([0, 1] as Side[]).map((sd) => {
+    const box = el.querySelector(`.mid-hp .mh.${sd === 0 ? 'p' : 'e'}`) as HTMLElement | null;
+    return box ? { box, i: box.querySelector('i') as HTMLElement, b: box.querySelector('b') as HTMLElement } : null;
+  });
 
   function floatText(target: Element, text: string, cls: string) {
     if (fx.childElementCount > FX_MAX) return;
@@ -1002,7 +1008,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       case 'damage': {
         const target = heroAva(ev.side);
         const txt = (ev.crit ? '暴击 ' : '') + '-' + ev.amount + (ev.blocked ? ` (挡${ev.blocked})` : '');
-        const cls = (ev.kind === 'attack' ? (ev.crit ? 'f-crit' : 'f-dmg') : ev.kind === 'poison' ? 'f-poison' : ev.kind === 'burn' ? 'f-burn' : ev.kind === 'detonate' ? 'f-burn f-det' : 'f-fatigue') + numTier(ev.amount, ev.side);
+        const cls = (ev.amount >= b.heroes[ev.side].maxHp * 0.04 ? 'f-hero ' : '') + (ev.kind === 'attack' ? (ev.crit ? 'f-crit' : 'f-dmg') : ev.kind === 'poison' ? 'f-poison' : ev.kind === 'burn' ? 'f-burn' : ev.kind === 'detonate' ? 'f-burn f-det' : 'f-fatigue') + numTier(ev.amount, ev.side);
         if (ev.side === 1 && ev.kind === 'attack' && ev.amount > 0) comboHit();
         const src = ev.from !== undefined ? tiles[(1 - ev.side) as Side].get(ev.from) : undefined;
         const big = ev.amount >= b.heroes[ev.side].maxHp * 0.08;
@@ -1131,6 +1137,8 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       (bar.querySelector('.hp-fill') as HTMLElement).style.width = pct * 100 + '%';
       (bar.querySelector('.hp-chip') as HTMLElement).style.width = pct * 100 + '%';
       (bar.querySelector('.hp-txt') as HTMLElement).textContent = `${Math.max(0, h.hp)} / ${h.maxHp}`;
+      const mh = midHp[side];
+      if (mh) { mh.i.style.width = pct * 100 + '%'; setText(mh.b, String(Math.max(0, h.hp))); mh.box.classList.toggle('low', pct < 0.3); }
       const st = statusHTML(side);
       if (st !== lastStatus[side]) {
         (bar.querySelector('.h-status') as HTMLElement).innerHTML = st;
@@ -1146,7 +1154,9 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
           tileParts.set(t, parts);
         }
         const bar2 = parts.bar;
-        if (bar2) bar2.style.width = `calc((100% - 12px) * ${u.baseCd === undefined ? 0 : Math.max(0, Math.min(1, u.prog / cd)).toFixed(3)})`;
+        const pr = u.baseCd === undefined ? 0 : Math.max(0, Math.min(1, u.prog / cd));
+        if (bar2) bar2.style.width = `calc((100% - 12px) * ${pr.toFixed(3)})`;
+        if (u.baseCd !== undefined) t.style.setProperty('--cdp', pr.toFixed(3));
         t.classList.toggle('frozen', u.frozen > 0);
         t.classList.toggle('slowed', u.slowedFx > 0);
         t.classList.toggle('hasted', u.hastedFx > 0);

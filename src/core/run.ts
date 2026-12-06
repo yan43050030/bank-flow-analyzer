@@ -392,6 +392,8 @@ export interface RunState {
   learnP?: string[];
   /** 技能商店本段的货（每段换一批） */
   skillShop?: { seg: number; offers: string[]; bought: string[] };
+  /** 打赢精英 / 首领后的三选一技能卡（免费学一个；可免费刷新一次，也可跳过） */
+  skillPick?: { offers: string[]; refresh: number };
   /** 界面设置：战斗技能手动施放（机器人 / 模拟不设，自动施放） */
   manualSkill?: boolean;
   /** 训练场选了「稍后再来」：之后的地图上会一直留着 */
@@ -781,6 +783,49 @@ export class Game {
     const offers = [act[0], pas[0], rng.chance(0.5) ? act[1] : pas[1]].filter(Boolean).map((x) => x!.id);
     s.skillShop = { seg: this.skillBatch, offers, bought: [] };
     return offers;
+  }
+
+  /** 三选一技能卡的候选：没学过的，尽量主动、被动都有 */
+  private rollSkillPick(exclude: string[] = []): string[] {
+    const s = this.s;
+    const known = new Set([...(s.learnA ?? []), ...(s.learnP ?? []), ...exclude]);
+    const pool = SHOP_SKILLS.filter((x) => !known.has(x.id));
+    const rng = this.rng;
+    const act = rng.shuffle(pool.filter((x) => x.kind === 'active'));
+    const pas = rng.shuffle(pool.filter((x) => x.kind === 'passive'));
+    const out = [act[0], pas[0], rng.chance(0.5) ? act[1] ?? pas[1] : pas[1] ?? act[1]].filter(Boolean).map((x) => x!.id);
+    return [...new Set(out)];
+  }
+  /** 三选一：刷新（免费次数用完就不能刷） */
+  refreshSkillPick(): string | null {
+    const p = this.s.skillPick;
+    if (!p) return '没有可选的技能';
+    if (p.refresh <= 0) return '刷新次数用完了';
+    const offers = this.rollSkillPick(p.offers);
+    if (!offers.length) return '没有别的技能了';
+    p.offers = offers;
+    p.refresh--;
+    return null;
+  }
+  skipSkillPick() {
+    this.s.skillPick = undefined;
+  }
+  /** 三选一：免费学会；栏位满了要指定替换哪个 */
+  pickSkill(id: string, replace?: string): string | null {
+    const s = this.s;
+    const p = s.skillPick;
+    const d = SKILL_MAP[id];
+    if (!p || !d || !p.offers.includes(id)) return '选不了';
+    const list = d.kind === 'active' ? (s.learnA ??= []) : (s.learnP ??= []);
+    const max = d.kind === 'active' ? LEARN_ACTIVE_MAX : LEARN_PASSIVE_MAX;
+    if (list.includes(id)) return '已经学会了';
+    if (list.length >= max) {
+      if (!replace || !list.includes(replace)) return d.kind === 'active' ? '主动技能栏已满（最多学 1 个），选一个替换' : '被动技能栏已满（最多 2 个），选一个替换';
+      list.splice(list.indexOf(replace), 1);
+    }
+    list.push(id);
+    s.skillPick = undefined;
+    return null;
   }
 
   /** 学技能；栏位满了要指定替换哪个（replace） */
@@ -1338,6 +1383,8 @@ export class Game {
 
   /** 结束当前节点，前进一步 */
   advance() {
+    // 三选一技能卡没选就离开 = 跳过
+    if (this.s.phase.kind === 'reward') this.s.skillPick = undefined;
     if (this.isTower) return this.towerAdvance();
     if (this.newFlow) return this.flowAdvance();
     const vs = this.s.vs;
@@ -2250,6 +2297,12 @@ export class Game {
         shard = this.rollShard();
         if (shard) this.gainShard(shard);
       }
+    }
+    // 三选一技能卡：精英 / 首领 / 擂台胜利后（有技能商店的模式）
+    this.s.skillPick = undefined;
+    if (won && this.hasSkillShop && !this.s.vs && (node === 'elite' || node === 'boss' || node === 'arena')) {
+      const offers = this.rollSkillPick();
+      if (offers.length) this.s.skillPick = { offers, refresh: 1 };
     }
     this.s.phase = { kind: 'reward', node, won, gold, exp, capture, relics, trophy, confLost, levelUps, unitUps, unitXp, partialPct: partial?.pct, stones: stones || undefined, gear: gearFound, sand: sand || undefined, shard, lampXp: lampXp || undefined, lampUp: lampUp || undefined };
   }

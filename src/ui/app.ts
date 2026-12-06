@@ -896,6 +896,40 @@ export class App {
     return `先打完${w ? ` 野怪×${w}` : ''}${w && e ? '、' : ''}${e ? ` 精英×${e}` : ''}，再挑战${goalName.replace(/^首领/, '')}${s.extras ? ` · 可去别处 ${s.extras} 次` : ''}`;
   }
 
+  /** 打赢精英 / 首领后的三选一技能卡（拱门卡面、圆形图标、名字绶带、红色「选择」） */
+  private skillPickHTML(replaceFor?: string): string {
+    const g = this.game!;
+    const s = g.s;
+    const p = s.skillPick;
+    if (!p) return '';
+    const lv = s.level;
+    if (replaceFor) {
+      const d = SKILL_MAP[replaceFor];
+      const list = d.kind === 'active' ? s.learnA ?? [] : s.learnP ?? [];
+      return `<div class="skpick"><div class="skp-box"><h3 class="skp-title">学「${esc(d.name)}」要忘掉哪一个？</h3>
+        <div class="skp-cards">${list.map((id) => this.skpCard(id, lv, `<button class="skp-btn" data-act="skpick" data-id="${replaceFor}" data-replace="${id}">替换</button>`)).join('')}</div>
+        <div class="skp-foot"><button class="btn ghost" data-act="skpick-back">算了</button></div></div></div>`;
+    }
+    return `<div class="skpick"><div class="skp-box">
+      <h3 class="skp-title"><span>✦</span> 选择一个技能 <span>✦</span></h3>
+      <p class="skp-sub">打赢${NODE_INFO[(s.phase as { node: NodeType }).node]?.name ?? '强敌'}的奖励 · 免费学会 · 主动最多 1 个，被动最多 2 个</p>
+      <div class="skp-cards">${p.offers.map((id, i) => this.skpCard(id, lv, `<button class="skp-btn" data-act="skpick" data-id="${id}">选择</button>`, i)).join('')}</div>
+      <div class="skp-foot">
+        <button class="btn ghost sm" data-act="skpick-refresh"${p.refresh > 0 ? '' : ' disabled'}>⟳ 刷新 <small>${p.refresh > 0 ? '免费' : '已用'}</small></button>
+        <button class="btn ghost sm" data-act="skpick-skip">跳过</button>
+      </div></div></div>`;
+  }
+  private skpCard(id: string, lv: number, btn: string, i = 0) {
+    const d = SKILL_MAP[id];
+    return `<div class="skp-card ${d.kind}" style="--skc:${d.color};--i:${i}">
+      <div class="skp-arch"><span class="skp-ic">${skillIconHTML(d, IMAGES)}</span></div>
+      <div class="skp-name"><b>${esc(d.name)}</b></div>
+      <small class="skp-kind">${d.kind === 'active' ? '主动技能' : '被动技能'}</small>
+      <p class="skp-desc">${esc(d.desc(lv))}</p>
+      ${btn}
+    </div>`;
+  }
+
   /** 技能页：我的战斗技能 + 技能商店（新流程的地图上） */
   private showSkills(replaceFor?: string) {
     const g = this.game!;
@@ -993,8 +1027,22 @@ export class App {
           if (t === 'training') return s.trainHeld ? '留着的训练场，随时可以来' : '免费升星一个伙伴；也可以稍后再来';
           return undefined;
         };
+        // 战斗节点：难度星 + 奖励图标；已经交过手的敌人 / 首领直接显示头像
+        const FIGHT: Partial<Record<NodeType, number>> = { wild: 1, elite: 2, arena: 3, boss: 3 };
+        const nodeMeta = (t: NodeType) => {
+          const st = FIGHT[t];
+          if (!st) return '';
+          const rw = ['🪙', t !== 'wild' ? '💎' : '', t !== 'wild' && g.hasSkillShop && !s.vs ? '📜' : '', (t === 'arena' || t === 'boss') && flow ? '💠' : '', t === 'arena' && !g.isStory && !g.isTower ? '🏆' : ''].filter(Boolean);
+          return `<span class="mn-meta"><i class="mn-stars">${'★'.repeat(st)}<s>${'★'.repeat(3 - st)}</s></i><i class="mn-rw" title="奖励：金币${t !== 'wild' ? ' · 秘宝' : ''}${rw.includes('📜') ? ' · 三选一技能' : ''}">${rw.join('')}</i></span>`;
+        };
+        const nodeIc = (t: NodeType) => {
+          const known = flow && (t === 'wild' || t === 'elite') ? roster.find((f) => f.node === t)?.enemy : undefined;
+          if (known) return `<span class="mn-ic foe">${avatarHTML(known.art, known.icon, '', known.img)}</span>`;
+          if (t === 'boss' && g.isStory && IMAGES[bossImg(g.chapter.boss)]) return `<span class="mn-ic foe boss"><img src="${IMAGES[bossImg(g.chapter.boss)]}" alt="" draggable="false"></span>`;
+          return `<span class="mn-ic">${artOrIcon('node_' + t, UI_ICON[t], 'node-ic')}</span>`;
+        };
         const node = (t: NodeType, x: number, y: number, cls = '') =>
-          `<button class="map-node n-${t}${cls}${cls.includes('goal') ? '' : packed}${flow && (t === 'wild' || t === 'elite') && roster.find((f) => f.node === t)?.lost ? ' rematch' : ''}" data-act="node" data-node="${t}" style="left:${x}%;top:${y}%"><span class="mn-ic">${artOrIcon('node_' + t, UI_ICON[t], 'node-ic')}</span><b>${t === 'arena' && g.championSlot ? (g.championSlot === 'gauntlet' ? '冠军车轮战' : '冠军擂台') : NODE_INFO[t].name}</b><small>${t === 'arena' && g.championSlot ? (g.championSlot === 'gauntlet' ? '连打两支冠军阵容' : g.championSlot === 'weak' ? '一支冠军阵容拦路' : '最终的冠军阵容') : flowDesc(t) ?? NODE_INFO[t].desc}</small></button>`;
+          `<button class="map-node n-${t}${cls}${cls.includes('goal') ? '' : packed}${flow && (t === 'wild' || t === 'elite') && roster.find((f) => f.node === t)?.lost ? ' rematch' : ''}" data-act="node" data-node="${t}" style="left:${x}%;top:${y}%">${nodeIc(t)}${nodeMeta(t)}<b>${t === 'arena' && g.championSlot ? (g.championSlot === 'gauntlet' ? '冠军车轮战' : '冠军擂台') : NODE_INFO[t].name}</b><small>${t === 'arena' && g.championSlot ? (g.championSlot === 'gauntlet' ? '连打两支冠军阵容' : g.championSlot === 'weak' ? '一支冠军阵容拦路' : '最终的冠军阵容') : flowDesc(t) ?? NODE_INFO[t].desc}</small></button>`;
         const goalHtml = atGoal
           ? node(g.goal, 50, goalY, ' goal big')
           : `<div class="map-node goal n-${g.goal}" style="left:${goalX}%;top:${goalY}%"><span class="mn-ic">${artOrIcon('node_' + g.goal, UI_ICON[g.goal], 'node-ic')}</span><b>${isBoss ? g.chapter.boss.name : g.isTower ? '守层者' : '奖杯擂台'}</b></div>`;
@@ -1078,6 +1126,7 @@ export class App {
           ${ph.stones ? `<p class="good">${svgIcon(UI_ICON.stone, 'ui-ic')} 获得升华石 ×${ph.stones}（现有 ${s.stones ?? 0} 块）</p>` : ''}
           ${ph.relics.length ? `<h3>选择一个秘宝</h3><div class="mcards">${ph.relics.map((id) => miniRelicHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">${g.s.relics.includes(id) ? `升到 Lv${g.relicLevel(id) + 1}` : '拿取'}</button>`)).join('')}</div>` : ''}
           <button class="btn pri wide" data-act="leave">${ph.capture.length || ph.relics.length ? '放弃剩余奖励，继续' : '继续'}</button>
+          ${s.skillPick ? this.skillPickHTML() : ''}
         </div>`;
       }
       case 'event': {
@@ -3317,6 +3366,30 @@ export class App {
       }
       case 'open-skills':
         return this.showSkills();
+      case 'skpick': {
+        const id = el.dataset.id!;
+        const err = g.pickSkill(id, el.dataset.replace);
+        if (err && /已满/.test(err)) {
+          const box = this.root.querySelector('.skpick');
+          if (box) box.outerHTML = this.skillPickHTML(id);
+          return;
+        }
+        if (err) return this.toast(err, true);
+        this.sfx('levelup');
+        this.toast(`学会了「${SKILL_MAP[id].name}」`);
+        return this.render();
+      }
+      case 'skpick-back':
+        return this.render();
+      case 'skpick-refresh': {
+        const err = g.refreshSkillPick();
+        if (err) return this.toast(err, true);
+        this.sfx('coin');
+        return this.render();
+      }
+      case 'skpick-skip':
+        g.skipSkillPick();
+        return this.render();
       case 'buy-skill': {
         const err = g.buySkill(el.dataset.id!, el.dataset.replace);
         if (err && /已满/.test(err)) return this.showSkills(el.dataset.id);
