@@ -1576,6 +1576,7 @@ export class App {
     this.modal(`<div class="lamp-head"><span class="lamp-ava">${artOrIcon('guide_lamp', 'lantern-flame', '', '🏮')}</span><div><h3>灯灵</h3><p class="muted small">这一局有什么事都可以找我：出主意、调难度、定制卡牌、做道具、改金币和生命……想怎么改都行（每次消耗一点 DeepSeek 额度${this.meta.deepseekKey ? '' : '，<b>还没填 API Key</b>，只能用秘籍'}）。</p></div></div>
       ${g.s.gm?.gifts ? `<p class="lamp-note small">🏮 灯灵已帮忙 ${g.s.gm.gifts} 次：这一局的阵容不会上传、不进排行。</p>` : ''}
       <div class="adv-log">${log.items.map((x) => `<div class="adv-q">${esc(x.q)}</div><div class="adv-a">${fmt(x.a)}${(x.results ?? []).map((r) => `<div class="lamp-res ${r.ok ? 'ok' : 'bad'}">${r.ok ? '✅' : '⚠️'} ${esc(r.text)}</div>`).join('')}</div>`).join('') || '<p class="muted small">还没有说过话。点下面的快捷按钮，或者直接打字。</p>'}${log.busy ? '<div class="adv-a busy">灯灵正在想……</div>' : ''}</div>
+      ${(() => { const mine = PARTNERS.filter((p) => p.id.startsWith('mod_') && !p.token && !p.retired); return mine.length && !g.s.vs ? `<div class="lamp-mine"><b>🃏 我的自制卡</b><small class="muted">点一下，灯灵直接送到阵上 / 仓库（不用 API Key）</small><div class="lamp-mine-row">${mine.map((p) => `<button class="lamp-mine-card" data-act="lamp-mycard" data-id="${p.id}" title="${esc(p.name)}">${artHTML(p.id)}<span>${esc(p.name)}</span></button>`).join('')}</div></div>` : ''; })()}
       <div class="lamp-quick">${quick.map(([l, q]) => `<button class="chip-opt" data-act="advisor-ask" data-q="${esc(q)}"${log.busy ? ' disabled' : ''}>${l}</button>`).join('')}</div>
       <div class="adv-ask"><textarea id="adv-q" rows="2" placeholder="例如：给我做一张会喷火的龙，冷却短一点 / 把敌人血量调高 30% / 这个首领怎么打？"></textarea>
       <button class="btn pri wide" data-act="advisor-ask"${log.busy ? ' disabled' : ''}>告诉灯灵</button></div>`);
@@ -3363,6 +3364,14 @@ export class App {
         this.toast(`召唤出了「${partnerDef(el.dataset.id!).name}」，放在仓库里`);
         this.ui.wsTag = undefined;
         break;
+      }
+      case 'lamp-mycard': {
+        const r = applyGmOp(g, { op: 'give', partner: el.dataset.id!, star: 1 });
+        if (this.advisorLog.game !== g) this.advisorLog = { game: g, items: [], busy: false };
+        this.advisorLog.items.push({ q: `把我的自制卡「${partnerDef(el.dataset.id!).name}」给我`, a: r.ok ? '好嘞，送到你手上啦！' : '哎呀，没送成。', results: [r] });
+        if (r.ok) this.sfx('buy');
+        this.render();
+        return this.showAdvisor();
       }
       case 'open-skills':
         return this.showSkills();

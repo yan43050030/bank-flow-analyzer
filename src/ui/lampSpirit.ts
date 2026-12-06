@@ -68,7 +68,8 @@ function catalog(): string {
   const ps = PARTNERS.filter((p) => !p.token && !p.retired).map((p) => `${p.id}:${p.name}(${RACE_INFO[p.race].name}T${p.tier}${tag(p) ? ' ' + tag(p) : ''})`).join(' ');
   const rs = RELICS.map((r) => `${r.id}:${r.name}(${['', '普通', '稀有', '传说'][r.tier]}：${r.desc.slice(0, 40)})`).join(' ');
   const sk = SKILLS.filter((d) => !d.hero).map((d) => `${d.id}:${d.name}(${d.kind === 'active' ? '主动' : '被动'}：${d.desc(5).slice(0, 40)})`).join(' ');
-  return `伙伴 id：${ps}\n秘宝 id：${rs}\n技能 id：${sk}`;
+  const mine = PARTNERS.filter((p) => p.id.startsWith('mod_') && !p.token && !p.retired).map((p) => `${p.id}:${p.name}`).join(' ');
+  return `伙伴 id：${ps}\n秘宝 id：${rs}\n技能 id：${sk}${mine ? `\n玩家自己做的卡（玩家说"把我做的卡 / 自制卡给我"时，用 give 送这些 id）：${mine}` : ''}`;
 }
 
 export function lampState(g: Game): string {

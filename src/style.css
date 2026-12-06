@@ -2989,3 +2989,12 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .mn-ic.foe .avatar, .mn-ic.foe img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; border: 0; border-radius: 0; }
 .map-node.rematch .mn-ic.foe { animation: foeGlow 1.4s ease-in-out infinite alternate; }
 @keyframes foeGlow { to { box-shadow: 0 0 0 2px #3a1e08, 0 0 20px rgba(255, 70, 40, .9); } }
+
+/* 灯灵：我的自制卡一键领取 */
+.lamp-mine { margin: 8px 0; padding: 8px; border-radius: 10px; background: rgba(255, 200, 100, .08); border: 1px solid rgba(255, 200, 100, .25); }
+.lamp-mine > b { display: block; font-size: 13px; color: #ffd98a; }
+.lamp-mine-row { display: flex; gap: 6px; overflow-x: auto; padding-top: 6px; }
+.lamp-mine-card { flex: none; width: 64px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; border-radius: 8px; border: 1px solid rgba(255, 210, 140, .4); background: rgba(0, 0, 0, .35); color: inherit; cursor: pointer; }
+.lamp-mine-card .art, .lamp-mine-card img { width: 52px; height: 52px; border-radius: 6px; object-fit: cover; }
+.lamp-mine-card span { font-size: 10px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lamp-mine-card:active { transform: scale(.95); }
