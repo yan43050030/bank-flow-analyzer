@@ -9181,5 +9181,6 @@
    "size": 194477,
    "download_url": "https://gcore.jsdelivr.net/gh/yan43050030/bank-flow-analyzer@54663569825f24d5e1bb696b552395e61e78d425/www/ota-manifest.json"
   }
- ]
+ ],
+ "minDesktop": 3
 }
