@@ -24,12 +24,12 @@ function write(key: string, v: unknown) {
 }
 
 /** 存档按模式分开：经典 / 故事 / 爬塔 / 对战 / AI 挑战 / AI 故事 各一份 */
-export type RunSlot = 'classic' | 'story' | 'story2' | 'tower' | 'versus' | 'ai' | 'aistory' | 'weekly' | 'daily';
-export const RUN_SLOTS: RunSlot[] = ['classic', 'story', 'story2', 'tower', 'versus', 'ai', 'aistory', 'weekly', 'daily'];
-export const RUN_SLOT_NAME: Record<RunSlot, string> = { classic: '经典模式', story: '故事模式第一部', story2: '故事模式第二部', tower: '高塔远征', versus: '对战模式', ai: 'AI 挑战', aistory: 'AI 故事', weekly: '每周挑战', daily: '每日挑战' };
+export type RunSlot = 'classic' | 'story' | 'story2' | 'tower' | 'versus' | 'ai' | 'aistory' | 'weekly' | 'aiweekly' | 'daily';
+export const RUN_SLOTS: RunSlot[] = ['classic', 'story', 'story2', 'tower', 'versus', 'ai', 'aistory', 'weekly', 'aiweekly', 'daily'];
+export const RUN_SLOT_NAME: Record<RunSlot, string> = { classic: '经典模式', story: '故事模式第一部', story2: '故事模式第二部', tower: '高塔远征', versus: '对战模式', ai: 'AI 挑战', aistory: 'AI 故事', weekly: '每周挑战', aiweekly: 'AI 本周挑战', daily: '每日挑战' };
 export function slotOf(s: RunState): RunSlot {
   if (s.vs) return 'versus';
-  if (s.weekly && s.mode === 'classic') return 'weekly';
+  if (s.weekly && s.mode === 'classic') return s.weekly.endsWith('-ai') ? 'aiweekly' : 'weekly';
   if (s.daily) return 'daily';
   if (s.custom) return 'ai';
   if (s.mode === 'story') return s.story?.length ? 'aistory' : (s.book ?? 1) > 1 ? 'story2' : 'story';
@@ -122,6 +122,8 @@ export interface Meta {
   puzzleShop?: { date: string; solved: boolean; tries: number; streak: number; last?: string; total?: number; hints?: number };
   /** 每周挑战记录 */
   weekly?: { week: string; trophies: number; won: boolean; tries: number };
+  /** AI 本周挑战（DeepSeek 生成，只在本机） */
+  aiWeekly?: import('./aiWeekly').AiWeekly;
   /** 本周擂主战绩 */
   rival?: { week: string; id: string; tries: number; beat: boolean };
   /** 灯油（天赋货币）和已学天赋等级 */

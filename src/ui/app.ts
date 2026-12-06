@@ -37,7 +37,8 @@ import { GEAR_MAX_LV, GEAR_QUALITY_NAME, gearName, gearRerollCost, gearSalvage, 
 import { AFFIX_KINDS as GEAR_AFFIX_KINDS, rollAffixValue as gearAffixValue } from '../core/affix';
 import { zoneOf } from '../data/towerZones';
 import { Rng as GearRng } from '../core/rng';
-import { weeklyInfo, weeklyRival, weeklyTower } from '../data/weekly';
+import { genAiWeekly } from './aiWeekly';
+import { applyFx, fxRaces, fxText, weeklyInfo, weeklyRival, weeklyTower } from '../data/weekly';
 import { remember } from './aiMemory';
 import { askAdjust } from './aiAdjust';
 import type { AiChallenge } from '../core/aiChallenge';
@@ -2573,20 +2574,62 @@ export class App {
       case 'weekly': {
         const w = weeklyInfo();
         const r = this.meta.weekly?.week === w.week ? this.meta.weekly : { week: w.week, trophies: 0, won: false, tries: 0 };
+        const ai = this.meta.aiWeekly?.week === w.week ? this.meta.aiWeekly : undefined;
+        const aiTag = w.week + '-ai';
+        const aiCont = this.contOk('aiweekly', (g) => g.s.weekly === aiTag);
         return this.modal(`<h3>每周挑战 · ${w.week}</h3>
-          <p>这一周所有人用同一个随机种子和同一条特殊规则。</p>
+          <div class="wk-box"><h4>🌐 本周公共挑战</h4>
+          <p class="muted small">这一周所有人用同一个随机种子和同一条规则，可以和朋友比成绩。</p>
           <ul class="rw-lines"><li>规则：<b>${esc(w.mod.name)}</b>——${esc(w.mod.desc)}</li><li>主角：${HERO_MAP[w.heroId].name} · 经典模式 · 普通难度</li>
           <li>本周记录：${r.won ? '已通关 🏆' : `最佳 ${r.trophies} 杯`}（尝试 ${r.tries} 次）</li></ul>
           ${this.contBtn('weekly', (g) => g.s.weekly === w.week)}
-          <button class="btn ${this.contOk('weekly', (g) => g.s.weekly === w.week) ? '' : 'pri '}wide big" data-act="weekly-start">${this.contOk('weekly', (g) => g.s.weekly === w.week) ? '重新开始（放弃上面的进度）' : '开始挑战'}</button>`);
+          <button class="btn ${this.contOk('weekly', (g) => g.s.weekly === w.week) ? '' : 'pri '}wide big" data-act="weekly-start">${this.contOk('weekly', (g) => g.s.weekly === w.week) ? '重新开始（放弃上面的进度）' : '开始挑战'}</button></div>
+          <div class="wk-box ai"><h4>🤖 AI 本周挑战</h4>
+          ${ai ? `<p><b>「${esc(ai.name)}」</b>${ai.story ? `<br><span class="muted small">${esc(ai.story)}</span>` : ''}</p>
+            <ul class="rw-lines"><li>规则：${esc(fxText(ai.fx))}</li><li>主角：${HERO_MAP[ai.heroId]?.name ?? ''} · 经典模式 · 普通难度</li><li>记录：${ai.won ? '已通关 🏆' : `最佳 ${ai.trophies} 杯`}（尝试 ${ai.tries} 次）</li></ul>
+            ${this.contBtn('aiweekly', (g) => g.s.weekly === aiTag)}
+            <div class="row-btns"><button class="btn ${aiCont ? '' : 'pri '}" data-act="aiweekly-start">${aiCont ? '重新开始' : '开始 AI 挑战'}</button><button class="btn" data-act="aiweekly-gen">换一条规则</button></div>`
+          : `<p class="muted small">用你的 DeepSeek 每周设计一条新规则（只在你这台设备上，和别人的不一样）。规则只能从游戏已有的效果里组合，数值有上限，不会做出玩不了的关卡。</p>
+            ${this.meta.deepseekKey ? '<button class="btn pri wide" data-act="aiweekly-gen">生成本周 AI 挑战</button>' : '<button class="btn wide" data-act="deepseek">先设置 DeepSeek API Key</button>'}`}
+          </div>`);
+      }
+      case 'aiweekly-gen': {
+        const key = this.meta.deepseekKey;
+        if (!key) return this.act('deepseek', el);
+        const w = weeklyInfo();
+        const avoid = this.meta.aiWeekly?.week === w.week ? this.meta.aiWeekly.name : w.mod.name;
+        if (this.meta.aiWeekly?.week === w.week && this.contOk('aiweekly', (g) => g.s.weekly === w.week + '-ai') && !gameConfirm('换规则会放弃 AI 挑战里没打完的进度，继续吗？')) return;
+        this.modal('<h3>AI 本周挑战</h3><p class="muted">DeepSeek 正在设计本周规则…（约 10～30 秒）</p>');
+        void genAiWeekly(key, w.week, avoid).then((a) => {
+          this.meta.aiWeekly = a;
+          saveMeta(this.meta);
+          saveRun('aiweekly', null);
+          this.act('weekly', el);
+        }).catch((e) => this.modal(`<h3>AI 本周挑战</h3><p class="bad">生成失败：${esc(String((e as Error)?.message ?? e))}</p><button class="btn pri wide" data-act="aiweekly-gen">再试一次</button><button class="btn wide" data-act="weekly">‹ 返回</button>`));
+        return;
+      }
+      case 'aiweekly-start': {
+        const w = weeklyInfo();
+        const a = this.meta.aiWeekly;
+        if (!a || a.week !== w.week) return this.act('weekly', el);
+        const races = fxRaces(a.fx, a.seed, HERO_MAP[a.heroId]?.race);
+        this.game = Game.newRun(a.heroId, a.seed, { mode: 'classic', difficulty: 'normal', championFight: true, races });
+        this.game.s.weekly = w.week + '-ai';
+        applyFx(this.game, a.fx, 'AI 本周挑战');
+        a.tries++;
+        this.meta.runs++;
+        saveMeta(this.meta);
+        this.ui = { mode: 'normal', toast: '', benchOpen: false };
+        this.save();
+        return this.render();
       }
       case 'weekly-start': {
         const w = weeklyInfo();
         const heroRace = HERO_MAP[w.heroId].race;
-        const races = w.mod.races ? (w.mod.id === 'mono' ? [heroRace ?? ALL_RACES[w.seed % ALL_RACES.length]] : w.mod.races(w.seed)) : undefined;
+        const races = fxRaces(w.mod.fx, w.seed, heroRace);
         this.game = Game.newRun(w.heroId, w.seed, { mode: 'classic', difficulty: 'normal', championFight: true, races });
         this.game.s.weekly = w.week;
-        w.mod.apply(this.game);
+        applyFx(this.game, w.mod.fx);
         const r = this.meta.weekly?.week === w.week ? this.meta.weekly : { week: w.week, trophies: 0, won: false, tries: 0 };
         r.tries++;
         this.meta.weekly = r;
@@ -3887,6 +3930,10 @@ export class App {
     if (g.s.weekly && this.meta.weekly?.week === g.s.weekly) {
       this.meta.weekly.trophies = Math.max(this.meta.weekly.trophies, g.s.trophies);
       this.meta.weekly.won ||= won;
+    }
+    if (g.s.weekly && this.meta.aiWeekly && this.meta.aiWeekly.week + '-ai' === g.s.weekly) {
+      this.meta.aiWeekly.trophies = Math.max(this.meta.aiWeekly.trophies, g.s.trophies);
+      this.meta.aiWeekly.won ||= won;
     }
     // 灯油：对战不给
     this.ui.oilGain = g.isVersus ? 0 : lampOilFor(g, won);

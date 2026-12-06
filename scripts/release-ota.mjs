@@ -49,6 +49,8 @@ try {
     version: pkg.version,
     notes: notes.length ? notes : ['优化与修复'],
     minNative: nativeVersion,
+    // 电脑版外壳最低版本：MIN_DESKTOP=3 npm run ota 设置，之后沿用上一次的值（旧外壳会提示重装新安装包）
+    ...((Number(process.env.MIN_DESKTOP) || latestPrev?.minDesktop) ? { minDesktop: Number(process.env.MIN_DESKTOP) || latestPrev.minDesktop } : {}),
     apkUrl: `https://github.com/${REPO}/releases`,
     date: new Date().toISOString().slice(0, 10),
     manifest: all.map((f) => ({ ...f, download_url: `https://gcore.jsdelivr.net/gh/${REPO}@${sha}/www/${f.file_name}` })),

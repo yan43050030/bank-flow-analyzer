@@ -3334,3 +3334,8 @@ img.bag-ic { object-fit: contain; border-radius: 6px; }
 .b-exit-card .btn { margin-top: 8px; }
 .event.prep .prep-foe { margin: 6px 0; }
 .event.prep .prep-foe .grid { grid-template-rows: repeat(3, 44px); }
+.wk-box { border: 1px solid rgba(240, 195, 90, .28); border-radius: 12px; padding: 8px 10px 10px; margin: 8px 0; background: rgba(40, 28, 18, .45); }
+.wk-box.ai { border-color: rgba(120, 180, 255, .35); background: rgba(20, 30, 50, .45); }
+.wk-box h4 { margin: 0 0 4px; }
+.wk-box .row-btns { display: flex; gap: 8px; }
+.wk-box .row-btns .btn { flex: 1; }
