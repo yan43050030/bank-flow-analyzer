@@ -31,7 +31,7 @@ def square(im, size):
 KEYED = ('ui_frame', 'ui_btn', 'ui_ribbon', 'ui_divider', 'ui_node_frame', 'map_scroll', 'home_')
 
 
-def chroma_key(im):
+def chroma_key(im, strong=False, glow_fix=False):
     """纯绿（#00FF00 附近）变透明；半绿的边缘像素降低绿色、按程度半透明"""
     import numpy as np
     a = np.asarray(im).astype(np.float32)
@@ -39,6 +39,19 @@ def chroma_key(im):
     greenness = g - np.maximum(r, b)          # 绿得越多越像背景
     # 绿幕不一定是纯 #00FF00（AI 常给偏暗 / 偏黄的绿）：明显偏绿就当背景
     alpha = np.clip(1 - (greenness - 25) / 40, 0, 1)
+    if strong:
+        # 首页素材：发光光晕和绿幕混成的亮黄绿也当背景（暗绿的藤蔓苔藓保留）
+        bright = np.clip((g - 120) / 60, 0, 1)
+        alpha = np.minimum(alpha, np.clip(1 - (greenness - 8) / 30, 0, 1) * bright + alpha * (1 - bright))
+        # 发光光晕叠在绿幕上会变成实心黄绿块：亮、偏黄、绿≥红的像素按程度变半透明
+        glow = (g > 150) & (b < g * 0.6)
+        if glow_fix:   # 图标 / 标题：暗一些的黄绿光晕也处理（卡框有苔藓藤蔓，不用）
+            glow = glow | ((b < g * 0.55) & (greenness > -25) & (g > 60))
+        alpha = np.where(glow, np.minimum(alpha, np.clip((r - g + 25) / 45, 0, 1)), alpha)
+        edge = (alpha < 1) & (greenness > -30)
+        g = np.where(edge, np.maximum(r, b), g)
+        if glow_fix:   # 剩下的半透明光晕偏橄榄色：往金橙色拉
+            g = np.where(glow & (alpha < 1), np.minimum(g, r * 0.78), g)
     # 去绿边：绿色通道压到不超过红蓝的较大值
     g2 = np.where(greenness > 0, np.maximum(r, b) + greenness * alpha * 0.3, g)
     out = np.dstack([r, np.minimum(g, g2), b, alpha * 255]).astype(np.uint8)
@@ -65,18 +78,25 @@ for path in sorted(glob.glob(f'{SRC}/*')):
             w0, h0 = src.size
             band = int(h0 * 0.14)
             src.paste(src.crop((0, 0, w0, band)).transpose(Image.FLIP_TOP_BOTTOM), (0, h0 - band))
-        else:
+        elif name == 'home_logo':
+            # 背景图上已经挂着一盏会开关的提灯：标题上方的小提灯涂成绿幕去掉，免得两盏灯
+            from PIL import ImageDraw
+            w0, h0 = src.size
+            ImageDraw.Draw(src).rectangle((int(w0 * .43), 0, int(w0 * .56), int(h0 * .335)), fill=(0, 255, 0))
+        elif not name.startswith('home_'):   # 3.0 首页素材没有水印，不裁
             src = no_watermark(src, 0.06)
-        rgba = chroma_key(src)
+        rgba = chroma_key(src, name.startswith('home_'), name.startswith(('home_ic', 'home_logo')))
         bbox = rgba.getchannel('A').getbbox()
         if bbox:
             rgba = rgba.crop(bbox)
-        w = 900 if name == 'map_scroll' else 600
+        w = 900 if name == 'map_scroll' else 256 if name.startswith('home_ic') else 720 if name == 'home_logo' else 600
         if rgba.size[0] > w:
             rgba = rgba.resize((w, round(rgba.size[1] * w / rgba.size[0])), Image.LANCZOS)
         rgba.save(f'{DST}/{name}.webp', 'WEBP', quality=90, method=6)
         done += 1
         continue
+    elif name == 'bg_home':
+        out, img = name, fit_width(im, 720)
     elif name.endswith('_full') or name.startswith(('bg_', 'ui_')):
         out, img = name, fit_width(no_watermark(im), 720)
     elif name.startswith('event_'):

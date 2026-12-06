@@ -3113,3 +3113,84 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 .danger .gdlg-ok { color: #fff; background: linear-gradient(180deg, #e0473a, #a32118); box-shadow: 0 3px 0 #5e0f0a, 0 0 12px rgba(230, 70, 50, .45); }
 .gdlg-btns button:active { transform: translateY(2px); }
 @media (prefers-reduced-motion: reduce) { .gdlg, .gdlg-panel, .toast { animation: none; transition: opacity .15s; } }
+
+/* ───────── v3.0 首页（素材版，第 4 张效果图）───────── */
+.title-screen.home.v3 { --px: 0; --py: 0; gap: 6px; background-color: #0b0814;
+  /* 背景图比画面大一圈（不加滚动高度），倾斜时移动背景位置做视差 */
+  /* 上层：按高度对齐（提灯位置固定，便于点它开关灯）；宽屏两侧露出的部分用压暗的同一张图铺满 */
+  transition: background-position .4s ease-out; }
+.title-screen.home.v3[data-bg] { background-repeat: no-repeat !important;
+  background-image: linear-gradient(rgba(10, 8, 18, .08), rgba(10, 8, 18, .1) 40%, rgba(10, 8, 18, .45)), var(--bg-img), linear-gradient(rgba(8, 6, 16, .72), rgba(8, 6, 16, .72)), var(--bg-img) !important;
+  background-size: 100% 100%, auto calc(100% + 20px), 100% 100%, cover !important;
+  background-position: 0 0, calc(50% + var(--px) * -6px) calc(-10px + var(--py) * -8px), 0 0, center !important; }
+.title-screen.home.v3 .home-menu, .title-screen.home.v3 .home-foot { max-width: 400px; }
+.title-screen.home.v3 .home-fx { transform: translate3d(calc(var(--px) * 8px), calc(var(--py) * 6px), 0); transition: transform .4s ease-out; }
+/* 提灯在背景上方约 13% 处：开关灯热区和光晕对准它 */
+.title-screen.home.v3 .lamp-hit { top: calc(var(--vh, 1vh) * 5); height: calc(var(--vh, 1vh) * 13); width: calc(var(--vw, 1vw) * 22); }
+.title-screen.home.v3::before { top: calc(var(--vh, 1vh) * 1); width: calc(var(--vw, 1vw) * 46); }
+.title-screen.home.v3 .lamp-dark { background: radial-gradient(circle at 50% 14%, rgba(255, 190, 90, .14) 0, rgba(6, 4, 12, .55) 9%, rgba(4, 2, 8, .93) 34%); }
+.hm-logo { position: relative; margin-top: calc(var(--vh, 1vh) * 15); width: min(calc(var(--vw, 1vw) * 80), 360px); animation: logoIn 1s ease-out both; }
+.hm-logo .logo-img.v3 { display: block; width: 100%; max-height: none; margin: 0; mix-blend-mode: normal; border-radius: 0; animation: none;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .9)); }
+.title-screen.home.lit .hm-logo .logo-img.v3 { filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .9)) drop-shadow(0 0 18px rgba(255, 170, 70, .45)); }
+/* 标题扫光：只在金字上走（用透明 logo 做遮罩） */
+.logo-shine { position: absolute; inset: 0; pointer-events: none; -webkit-mask: var(--m) center / 100% 100% no-repeat; mask: var(--m) center / 100% 100% no-repeat;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 250, 220, .75) 48%, transparent 60%) -150% 0 / 250% 100% no-repeat; mix-blend-mode: overlay; }
+.title-screen.home.lit .logo-shine { animation: logoShine 5.5s ease-in-out 1.2s infinite; }
+@keyframes logoShine { 0% { background-position: -150% 0; } 45%, 100% { background-position: 250% 0; } }
+.title-screen.home.v3 .sub { font-size: 12px; opacity: .85; margin-top: -2px; }
+.title-screen.home.v3 .home-menu { margin-top: auto; gap: 8px; }
+.title-screen.home.v3 .hm-main { gap: 8px; }
+/* 模式卡：画好的卡框，文字放在下半截的暗条里 */
+.hm-card.hmx { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; aspect-ratio: 4 / 3; display: block; width: 100%; overflow: visible; }
+.hm-card.hmx::after { display: none; }
+.hm-card.hmx .hmc-frame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .7)); transition: filter .2s; pointer-events: none; }
+.hm-card.hmx:hover { transform: translateY(-3px); box-shadow: none; }
+.hm-card.hmx:hover .hmc-frame { filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .8)) drop-shadow(0 0 10px rgba(255, 180, 80, .5)); }
+.hmc-txt { position: absolute; left: 10%; right: 10%; top: 55%; bottom: 13%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.hm-card.hmx b { font-family: var(--title-font); font-size: clamp(16px, calc(var(--vw, 1vw) * 5), 21px); letter-spacing: 2px; color: #fff0c8; margin: 0;
+  text-shadow: 0 2px 3px #000, 0 0 10px rgba(240, 181, 77, .45); }
+.hm-card.hmx small { font-size: 11px; color: #e0d0b0; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+.m-tower.hmx b { color: #e4fbff; text-shadow: 0 2px 3px #000, 0 0 10px rgba(110, 220, 255, .5); }
+.m-story.hmx b { color: #ffe0ea; text-shadow: 0 2px 3px #000, 0 0 10px rgba(255, 90, 140, .45); }
+/* 卡面扫光：每张错开一点时间 */
+.hmc-shine { position: absolute; inset: 6% 5%; border-radius: 8px; overflow: hidden; pointer-events: none; }
+.hmc-shine::before { content: ''; position: absolute; top: -20%; bottom: -20%; width: 30%; left: -40%; transform: skewX(-18deg);
+  background: linear-gradient(90deg, transparent, rgba(255, 240, 200, .16), transparent); }
+.title-screen.home.lit .hmc-shine::before { animation: cardShine 7s ease-in-out infinite; animation-delay: calc(2s + var(--i) * .9s); }
+@keyframes cardShine { 0% { left: -40%; } 22%, 100% { left: 120%; } }
+/* 中间一排：大圆图标 */
+.title-screen.home.v3 .hm-sec { gap: 6px; }
+.hm-secbtn { background: linear-gradient(180deg, rgba(30, 20, 32, .82), rgba(14, 9, 14, .9)) !important; border: 1px solid rgba(232, 182, 100, .45) !important; border-radius: 12px !important; padding: 6px 4px 7px !important; }
+.hm-secbtn .mi-ic.hmx { width: 46px; height: 46px; object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .8)); }
+.title-screen.home.lit .hm-secbtn .mi-ic.hmx { animation: icFloat 3.6s ease-in-out infinite; }
+.hm-secbtn:nth-child(2) .mi-ic.hmx { animation-delay: -1.2s !important; } .hm-secbtn:nth-child(3) .mi-ic.hmx { animation-delay: -2.4s !important; }
+@keyframes icFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+.hm-secbtn small { font-size: 10px !important; }
+/* 小方格：图标大一点，按顺序弹入 */
+.title-screen.home.v3 .hm-tiles { animation: none; gap: 5px; }
+.title-screen.home.v3 .hm-tile { padding: 4px 2px 5px; background: linear-gradient(180deg, rgba(26, 18, 26, .8), rgba(12, 8, 12, .88)); animation: hmIn .45s cubic-bezier(.34, 1.56, .64, 1) both; animation-delay: calc(.6s + var(--i) * .05s); }
+.ht-ic.hmx { width: 40px; height: 40px; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .8)); transition: transform .2s; }
+.hm-tile:hover .ht-ic.hmx { transform: scale(1.1) rotate(-4deg); }
+.title-screen.home.v3 .home-foot { margin-top: 6px; }
+@media (max-height: 720px) { .hm-logo { margin-top: calc(var(--vh, 1vh) * 12); width: min(calc(var(--vw, 1vw) * 66), 300px); } .ht-ic.hmx { width: 32px; height: 32px; } .hm-secbtn .mi-ic.hmx { width: 36px; height: 36px; } }
+@media (prefers-reduced-motion: reduce) { .logo-shine, .hmc-shine, .hm-secbtn .mi-ic.hmx, .title-screen.home.v3 .hm-tile { animation: none !important; } .title-screen.home.v3 { transition: none; } }
+/* 内容超高时不要压扁卡片，改成整页滚动；各区收紧让常见手机一屏放下 */
+.title-screen.home.v3 > * { flex-shrink: 0; }
+.title-screen.home.v3 .hm-logo { margin-top: calc(var(--vh, 1vh) * 13.5); width: min(calc(var(--vw, 1vw) * 74), 320px); }
+.title-screen.home.v3 .home-menu { gap: 7px; }
+.hm-secbtn .mi-ic.hmx { width: 40px; height: 40px; }
+.hm-secbtn { padding: 4px 4px 5px !important; }
+.ht-ic.hmx { width: 34px; height: 34px; }
+.title-screen.home.v3 .hm-tile { padding: 3px 2px 4px; }
+.title-screen.home.v3 .foot-btn { flex-direction: row; justify-content: center; gap: 6px; padding: 7px 0; }
+.title-screen.home.v3 .foot-ic { width: 22px; height: 22px; }
+.title-screen.home.v3 .foot-btn span { font-size: 15px; }
+.title-screen.home.v3 .home-stat { margin-top: 2px; }
+.title-screen.home.v3 .sub { display: none; }
+.title-screen.home.v3 .hm-logo { margin-bottom: 4px; }
+.title-screen.home.v3 { padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+/* 标题让出背景里的提灯（点它开关灯） */
+.title-screen.home.v3 .hm-logo { margin-top: calc(var(--vh, 1vh) * 16.5); width: min(calc(var(--vw, 1vw) * 66), 290px); margin-bottom: 2px; }
+.ht-ic.hmx { width: 31px; height: 31px; }
+.title-screen.home.v3 .hm-tile b { font-size: 11.5px; }

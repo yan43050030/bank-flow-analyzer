@@ -288,17 +288,24 @@ export class App {
     const dr = this.meta.daily?.date === d.date ? this.meta.daily : undefined;
     const wk = weeklyInfo();
     const wr = this.meta.weekly?.week === wk.week ? this.meta.weekly : undefined;
-    const item = (act: string, icon: string, label: string, sub: string, extra = '') =>
-      `<button class="menu-item" data-act="${act}"${extra}>${svgIcon(icon, 'mi-ic')}<span><b>${label}</b><small>${sub}</small></span></button>`;
-    const big = (mode: string, icon: string, label: string, sub: string, i: number) =>
-      `<button class="hm-card m-${mode}" data-act="pick-mode" data-mode="${mode}" style="--i:${i}"><span class="hm-arch">${svgIcon(icon, 'hm-ic')}</span><b>${label}</b><small>${sub}</small></button>`;
-    const tile = (act: string, icon: string, label: string, sub: string) =>
-      `<button class="hm-tile" data-act="${act}">${svgIcon(icon, 'ht-ic')}<b>${label}</b><small>${sub}</small></button>`;
+    // 3.0 首页：有素材就用画好的卡框 / 图标，文字由代码叠上去；缺图时退回旧样式
+    const big = (mode: string, icon: string, label: string, sub: string, i: number) => {
+      const art = IMAGES['home_card_' + mode];
+      return art
+        ? `<button class="hm-card hmx m-${mode}" data-act="pick-mode" data-mode="${mode}" style="--i:${i}"><img class="hmc-frame" src="${art}" alt="" draggable="false"><i class="hmc-shine"></i><span class="hmc-txt"><b>${label}</b><small>${sub}</small></span></button>`
+        : `<button class="hm-card m-${mode}" data-act="pick-mode" data-mode="${mode}" style="--i:${i}"><span class="hm-arch">${svgIcon(icon, 'hm-ic')}</span><b>${label}</b><small>${sub}</small></button>`;
+    };
+    const ic = (key: string, icon: string, cls: string) => (IMAGES['home_ic_' + key] ? `<img class="${cls} hmx" src="${IMAGES['home_ic_' + key]}" alt="" draggable="false">` : svgIcon(icon, cls));
+    const tile = (act: string, icon: string, label: string, sub: string, key = act, i = 0) =>
+      `<button class="hm-tile" data-act="${act}" style="--i:${i}">${ic(key, icon, 'ht-ic')}<b>${label}</b><small>${sub}</small></button>`;
+    const sec = (act: string, key: string, icon: string, label: string, sub: string, extra = '') =>
+      `<button class="menu-item hm-secbtn" data-act="${act}"${extra}>${ic(key, icon, 'mi-ic')}<span><b>${label}</b><small>${sub}</small></span></button>`;
     const lit = this.ui.lightsOff ? '' : ' lit';
-    this.root.innerHTML = `<div class="title-screen home${lit}${this.ui.lampIntro ? ' intro' : ''}"${bgStyle('title')}>
+    const v3 = IMAGES.bg_home ? ' v3' : '';
+    this.root.innerHTML = `<div class="title-screen home${lit}${v3}${this.ui.lampIntro ? ' intro' : ''}"${bgStyle(v3 ? 'home' : 'title')}>
       <div class="lamp-dark"></div>
       <button class="lamp-hit" data-act="lamp" aria-label="开灯 / 关灯"></button>
-      ${IMAGES.ui_logo ? `<img class="logo-img" src="${IMAGES.ui_logo}" alt="荒灯棋匣">` : '<div class="logo"><span>荒灯</span><span>棋匣</span></div>'}
+      ${IMAGES.home_logo ? `<div class="hm-logo"><img class="logo-img v3" src="${IMAGES.home_logo}" alt="荒灯棋匣"><i class="logo-shine" style="--m:url('${new URL(IMAGES.home_logo, location.href).href}')"></i></div>` : IMAGES.ui_logo ? `<img class="logo-img" src="${IMAGES.ui_logo}" alt="荒灯棋匣">` : '<div class="logo"><span>荒灯</span><span>棋匣</span></div>'}
       <p class="sub">点亮荒原的灯 · 格子编队 · 自动对决</p>
       <div class="home-fx" aria-hidden="true"><i class="fog f1"></i><i class="fog f2"></i>${Array.from({ length: 16 }, (_, i) => `<i class="ember" style="--x:${(i * 61) % 100}%;--d:${(6 + ((i * 37) % 7)).toFixed(1)}s;--dl:${((i * 13) % 9) * 0.7}s;--s:${0.6 + ((i * 17) % 5) * 0.15}"></i>`).join('')}</div>
       <nav class="home-menu v26">
@@ -309,18 +316,18 @@ export class App {
           ${big('versus', UI_ICON.duel, '对战模式', '灯火对决 / 竞速', 3)}
         </div>
         <div class="hm-sec">
-          ${item('ai-studio', UI_ICON.enchant, 'AI 挑战', 'DeepSeek 设计关卡')}
-          ${item('ai-studio', UI_ICON.boss, 'AI 故事', '现写一个新故事', ' data-tab="story"')}
-          ${item('tales', UI_ICON.moon, '睡前故事', '慢慢讲 · 助眠')}
+          ${sec('ai-studio', 'ai', UI_ICON.enchant, 'AI 挑战', 'DeepSeek 设计关卡')}
+          ${sec('ai-studio', 'aistory', UI_ICON.boss, 'AI 故事', '现写一个新故事', ' data-tab="story"')}
+          ${sec('tales', 'tales', UI_ICON.moon, '睡前故事', '慢慢讲 · 助眠')}
         </div>
         <div class="hm-tiles">
-          ${tile('daily', UI_ICON.treasure, '每日挑战', dr ? (dr.won ? '已通关' : `最佳 ${dr.trophies} 杯`) : HERO_MAP[d.heroId].name)}
-          ${tile('puzzle', UI_ICON.book, '每日灯谜', (() => { const pm = this.meta.puzzle; const today = dailyInfo().date; return pm?.date === today && pm.solved ? `连续 ${pm.streak} 天` : '摆对就赢'; })())}
-          ${tile('weekly', UI_ICON.boss, '每周挑战', wr ? (wr.won ? '已通关' : `最佳 ${wr.trophies} 杯`) : wk.mod.name)}
-          ${tile('talents', UI_ICON.relic, '灯油天赋', `灯油 ${this.meta.lampOil ?? 0}`)}
-          ${tile('champions', UI_ICON.elite, '冠军阵容', `${loadChampions().length + BUILTIN_CHAMPIONS.length} 支`)}
-          ${tile('achievements', UI_ICON.relic, '成就', `${(this.meta.ach ?? []).length}/${ACHIEVEMENTS.length}`)}
-          ${tile('gallery', UI_ICON.book, '图鉴', `${(this.meta.seen ?? []).length}/${PARTNERS.filter((p) => !p.token).length}`)}
+          ${tile('daily', UI_ICON.treasure, '每日挑战', dr ? (dr.won ? '已通关' : `最佳 ${dr.trophies} 杯`) : HERO_MAP[d.heroId].name, 'daily', 0)}
+          ${tile('puzzle', UI_ICON.book, '每日灯谜', (() => { const pm = this.meta.puzzle; const today = dailyInfo().date; return pm?.date === today && pm.solved ? `连续 ${pm.streak} 天` : '摆对就赢'; })(), 'puzzle', 1)}
+          ${tile('weekly', UI_ICON.boss, '每周挑战', wr ? (wr.won ? '已通关' : `最佳 ${wr.trophies} 杯`) : wk.mod.name, 'weekly', 2)}
+          ${tile('talents', UI_ICON.relic, '灯油天赋', `灯油 ${this.meta.lampOil ?? 0}`, 'talents', 3)}
+          ${tile('champions', UI_ICON.elite, '冠军阵容', `${loadChampions().length + BUILTIN_CHAMPIONS.length} 支`, 'champions', 4)}
+          ${tile('achievements', UI_ICON.relic, '成就', `${(this.meta.ach ?? []).length}/${ACHIEVEMENTS.length}`, 'ach', 5)}
+          ${tile('gallery', UI_ICON.book, '图鉴', `${(this.meta.seen ?? []).length}/${PARTNERS.filter((p) => !p.token).length}`, 'gallery', 6)}
         </div>
       </nav>
       <div class="home-foot">
@@ -332,6 +339,26 @@ export class App {
       <div class="modal" hidden></div>
     </div>`;
     this.ui.lampIntro = false;
+    this.homeParallax();
+  }
+
+  /** 首页视差：手机倾斜 / 鼠标移动时背景和雾气轻微反向移动（减少动态效果时不做） */
+  private parallaxOn = false;
+  private homeParallax() {
+    if (this.parallaxOn || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    this.parallaxOn = true;
+    let raf = 0;
+    const set = (x: number, y: number) => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const el = this.root.querySelector('.title-screen.home.v3') as HTMLElement | null;
+        if (!el) return;
+        el.style.setProperty('--px', Math.max(-1, Math.min(1, x)).toFixed(3));
+        el.style.setProperty('--py', Math.max(-1, Math.min(1, y)).toFixed(3));
+      });
+    };
+    addEventListener('deviceorientation', (e) => { if (e.gamma != null && e.beta != null) set(e.gamma / 30, (e.beta - 45) / 30); });
+    addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') set(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); });
   }
 
   /** 选主角页：大立绘轮播 + 难度 / 种族设置 */
@@ -2326,7 +2353,7 @@ export class App {
         return this.stepHero(Number(el.dataset.d));
       case 'lamp':
         this.ui.lightsOff = !this.ui.lightsOff;
-        this.root.querySelector('.title-screen')?.classList.toggle('lit', !this.ui.lightsOff);
+        { const ts = this.root.querySelector('.title-screen'); ts?.classList.remove('intro'); ts?.classList.toggle('lit', !this.ui.lightsOff); }   // 开场动画的结束状态会锁住遮罩，先去掉
         this.sfx(this.ui.lightsOff ? 'click' : 'levelup');
         return;
       case 'setup': {
