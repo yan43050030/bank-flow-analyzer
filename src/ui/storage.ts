@@ -111,6 +111,7 @@ export interface Meta {
   daily?: { date: string; trophies: number; won: boolean; tries: number };
   /** 每日灯谜 */
   puzzle?: { date: string; solved: boolean; tries: number; streak: number; last?: string; total?: number; hints?: number };
+  puzzleShop?: { date: string; solved: boolean; tries: number; streak: number; last?: string; total?: number; hints?: number };
   /** 每周挑战记录 */
   weekly?: { week: string; trophies: number; won: boolean; tries: number };
   /** 本周擂主战绩 */

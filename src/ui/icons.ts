@@ -74,6 +74,8 @@ export const UI_ICON = {
 
 /** 生成内联 SVG；cls 控制颜色和尺寸（填充用 CSS 渐变） */
 export function svgIcon(name: string | undefined, cls = '', fallback = '') {
+  const img = name ? IMAGES['icon_' + name] : undefined;
+  if (img) return `<img class="gi gi-img ${cls}" src="${img}" alt="" draggable="false" loading="lazy">`;
   const body = name ? ART[name] : undefined;
   if (!body) return `<span class="emoji ${cls}">${fallback}</span>`;
   return `<svg class="gi ${cls}" viewBox="0 0 512 512" aria-hidden="true">${body}</svg>`;

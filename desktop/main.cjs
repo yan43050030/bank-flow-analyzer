@@ -75,14 +75,18 @@ async function fetchT(url, ms = 15000, opts = {}) {
 async function fetchLatest() {
   const urls = [];
   try {
-    const r = await fetchT(`https://api.github.com/repos/${REPO}/commits/ota`, 8000, { headers: { 'User-Agent': 'hdqx-desktop', Accept: 'application/vnd.github+json' } });
+    const r = await fetchT(`https://api.github.com/repos/${REPO}/commits/ota`, 4000, { headers: { 'User-Agent': 'hdqx-desktop', Accept: 'application/vnd.github+json' } });
     if (r.ok) { const sha = (await r.json()).sha; if (sha) urls.push(...MIRRORS.slice(0, 3).map((h) => `https://${h}/gh/${REPO}@${sha}/latest.json`), ...viaProxies(`https://raw.githubusercontent.com/${REPO}/${sha}/latest.json`), `https://raw.githubusercontent.com/${REPO}/${sha}/latest.json`); }
   } catch { /* 用下面的 */ }
   urls.push(...MIRRORS.map((h) => `https://${h}/gh/${REPO}@ota/latest.json`), ...viaProxies(`https://raw.githubusercontent.com/${REPO}/ota/latest.json`), `https://raw.githubusercontent.com/${REPO}/ota/latest.json`);
-  for (const u of urls) {
-    try { const r = await fetchT(u + '?t=' + Date.now(), 8000); if (r.ok) { const j = await r.json(); if (j && j.version && Array.isArray(j.manifest)) return j; } } catch { /* 下一个 */ }
-  }
-  return null;
+  // 所有线路同时问，谁先给出完整的清单就用谁（以前一条条试，最慢要等一两分钟）
+  const one = async (u) => { const r = await fetchT(u + '?t=' + Date.now(), 12000); if (!r.ok) throw new Error(String(r.status)); const j = await r.json(); if (j && j.version && Array.isArray(j.manifest)) return j; throw new Error('bad'); };
+  // CDN 可能缓存旧清单：第一份到手后再等 1.5 秒，取版本最高的那份
+  const got = [];
+  const all = urls.map((u) => one(u).then((j) => { got.push(j); return j; }));
+  try { await Promise.any(all); } catch { return null; }
+  await Promise.race([Promise.allSettled(all), new Promise((r) => setTimeout(r, 1500))]);
+  return got.reduce((a, b) => (cmp(b.version, a.version) > 0 ? b : a));
 }
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 /** 一个文件的几个下载地址：清单里的 + 其他镜像 + GitHub 原始地址 */

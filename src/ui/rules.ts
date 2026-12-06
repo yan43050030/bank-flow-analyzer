@@ -5,6 +5,7 @@ export const RULES_HTML = `<div class="rules-wrap"><h3 class="rules-h"><span>✦
 <nav class="rt-nav"><label for="rtab-start" class="rt-start"><i>🌱</i>入门</label><label for="rtab-battle" class="rt-battle"><i>⚔️</i>战斗</label><label for="rtab-journey" class="rt-journey"><i>🗺️</i>旅程</label><label for="rtab-modes" class="rt-modes"><i>🏰</i>模式</label><label for="rtab-races" class="rt-races"><i>🐾</i>种族</label><label for="rtab-terms" class="rt-terms"><i>📖</i>名词</label></nav>
 <div class="rt-panels">
 <section class="rt-p rt-start">
+<div class="r-steps"><div><i>🛒</i><b>买伙伴</b><small>商店 / 奖励里挑</small></div><div><i>🧩</i><b>摆格子</b><small>拖到 3×5 棋盘</small></div><div><i>⚔️</i><b>自动战斗</b><small>按冷却轮流出手</small></div><div><i>⭐</i><b>合成升级</b><small>同名合成更强</small></div></div>
 <p><b>开局</b>3 个初始伙伴；绑定种族的主角（驯兽人、炼毒师、龙裔、时序法师、机关师）在困难及以下保证有 1 个本族伙伴，噩梦 / 地狱改为开局多 6 金自己去买。</p>
 <p><b>操作</b>按住伙伴拖动到格子里摆放，拖到仓库收起，拖到顶部栏出售；点一下伙伴查看大图详情和升星属性。</p>
 <p><b>编队</b>伙伴放在 3×5 的格子里。小型占 1 格，中型占 2 格，大型占 3 格，横竖朝向印在卡上。开局解锁 3 格，每升 1 级多解锁 1 格。点选伙伴后点格子即可移动，点另一个伙伴可交换位置。</p>
@@ -129,3 +130,40 @@ export const CREDITS_HTML = `<h3>素材致谢</h3>
 <p><b>背景音乐</b>（OpenGameArt，均为 CC0）：${TRACKS.map((t) => t.author).join('、')}。</p>
 <p><b>音效</b>（OpenGameArt，均为 CC0）：artisticdude《RPG Sound Pack》、rubberduck《80 CC0 RPG SFX》《100 CC0 SFX》《25 CC0 bang SFX》《40 CC0 water / splash / slime SFX》、Kenney《50 RPG sound effects》、Kenney《UI SFX Set》；部分音效为游戏内实时合成。</p>
 </div>`;
+
+
+const R_ICON: [RegExp, string][] = [
+  [/开局/, '🌱'], [/操作/, '👆'], [/编队/, '🧩'], [/角标|图标/, '🏷️'], [/相邻/, '↔️'], [/买东西|商店/, '🛒'], [/品质|合成/, '⭐'], [/成长/, '📈'],
+  [/难度/, '🎚️'], [/信心/, '❤️'], [/自动战斗/, '⚔️'], [/技能/, '✨'], [/羁绊/, '🤝'], [/克制/, '🎯'], [/秘宝/, '💎'], [/附魔/, '🔮'], [/药剂/, '🧪'],
+  [/首领/, '👑'], [/奇遇/, '❓'], [/种族/, '🐾'], [/模式|远征|故事|对战|冠军|挑战/, '🏰'], [/金币/, '🪙'], [/灯/, '🏮'], [/卡牌/, '📷'],
+];
+
+/** 玩法说明排版：每段变成「图标 + 标题」卡片，长段落按分号拆成分条要点，数字高亮 */
+export function enhanceRules(root: ParentNode) {
+  root.querySelectorAll<HTMLParagraphElement>('.rtabs .rt-p > p').forEach((p) => {
+    if (p.dataset.done) return;
+    p.dataset.done = '1';
+    const b = p.querySelector(':scope > b:first-child');
+    if (!b) return;
+    const title = b.textContent ?? '';
+    const hasEmoji = /^\p{Extended_Pictographic}/u.test(title);
+    const icon = hasEmoji ? '' : R_ICON.find(([re]) => re.test(title))?.[1] ?? '✦';
+    b.remove();
+    const body = p.innerHTML.trim().replace(/^[：:]/, '');
+    const sep = body.replace(/<[^>]*>/g, '').length > 80 ? /[；;。](?![^<]*>)(?![）)])/ : /[；;](?![^<]*>)/;
+    const parts = body.split(sep).map((x) => x.trim()).filter(Boolean);
+    const card = document.createElement('div');
+    card.className = 'r-card';
+    card.innerHTML = `<div class="rc-h">${icon ? `<i>${icon}</i>` : ''}<b>${title}</b></div>${parts.length > 1 ? `<ul class="rc-list">${parts.map((x) => `<li>${x}</li>`).join('')}</ul>` : `<div class="rc-b">${body}</div>`}`;
+    p.replaceWith(card);
+  });
+  // 数字高亮（只改文字，不动标签）
+  const w = document.createTreeWalker(root.querySelector('.rtabs') ?? root, NodeFilter.SHOW_TEXT);
+  const hits: Text[] = [];
+  while (w.nextNode()) { const t = w.currentNode as Text; if (/\d/.test(t.data) && !t.parentElement?.closest('b, .rt-nav, em.rn')) hits.push(t); }
+  for (const t of hits) {
+    const span = document.createElement('span');
+    span.innerHTML = t.data.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/(\d+(?:\.\d+)?\s*[%％]?)/g, '<em class="rn">$1</em>');
+    t.replaceWith(...span.childNodes);
+  }
+}

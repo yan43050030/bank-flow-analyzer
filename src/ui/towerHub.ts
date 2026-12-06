@@ -9,7 +9,7 @@ import { TOWER_TALENTS, BASE_PACK, masteryLevel, MASTERY_PCT } from '../data/tow
 import { TOWER_ZONES, ZONE_SIZE, TOWER_FLOORS } from '../data/towerZones';
 import { partnerDef } from '../data/partners';
 import { Rng } from '../core/rng';
-import { svgIcon } from './icons';
+import { artOrIcon, svgIcon } from './icons';
 import { esc } from './components';
 import { weeklyTower } from '../data/weekly';
 
@@ -67,7 +67,7 @@ export function sweep(tm: TowerMeta): { sand: number; gear: Gear } | null {
 }
 
 export function gearIcon(g: Gear) {
-  return `<span class="gear-ic q${g.q}" style="--q:${QUALITY_COLOR[g.q]}">${svgIcon(GEAR_BASES[g.base].art, '', '◆')}</span>`;
+  return `<span class="gear-ic q${g.q}" style="--q:${QUALITY_COLOR[g.q]}">${artOrIcon('equip_' + g.base, GEAR_BASES[g.base].art, '', '◆')}</span>`;
 }
 
 export function gearCardHTML(g: Gear, buttons = '', extra = '') {

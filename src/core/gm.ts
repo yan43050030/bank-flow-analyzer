@@ -109,6 +109,14 @@ export function cheatHope(g: Game): GmResult[] {
 export function applyGmOp(g: Game, op: GmOp): GmResult {
   const s = g.s;
   try {
+    /** 找伙伴：#编号、编号，也接受伙伴 id 或名字（灯灵同一批刚送的伙伴还不知道编号时会写 id），同名取最新的那个 */
+    const find = (ref: unknown): { unit: Placed } | undefined => {
+      const str = String(ref ?? '').trim().replace(/^#/, '');
+      if (/^\d+$/.test(str)) { const f = g.findUnit(Number(str)); if (f) return { unit: f.unit }; }
+      const all = [...s.board, ...s.bench].filter((u) => u.defId === str || partnerDef(u.defId).name === str);
+      const u = all.sort((a, b) => b.uid - a.uid)[0];
+      return u ? { unit: u } : undefined;
+    };
     switch (op.op) {
       case 'difficulty': {
         const hp = clamp(op.hp ?? s.adjust?.hp ?? 0, -90, 1000), atk = clamp(op.atk ?? s.adjust?.atk ?? 0, -90, 1000);
@@ -150,7 +158,7 @@ export function applyGmOp(g: Game, op: GmOp): GmResult {
         return { ok: true, text: `获得道具「${name}」：${auto}（放进背包了）` };
       }
       case 'upgrade': {
-        const f = g.findUnit(Number(op.unit));
+        const f = find(op.unit);
         if (!f) return { ok: false, text: `提升品质失败：找不到 #${op.unit}` };
         const u = f.unit, name = partnerDef(u.defId).name;
         if (g.isTower) {
@@ -219,7 +227,7 @@ export function applyGmOp(g: Game, op: GmOp): GmResult {
           .map((a) => ({ k: a.k as AffixKind, v: clamp(a.v, 1, a.k === 'vigor' || a.k === 'guard' || a.k === 'critDmg' ? 999 : 200) }));
         const n = (s.gm?.gifts ?? 0) + 1;
         const gear: Gear = { id: `gmg_${Date.now().toString(36)}_${n}`, base, q: clamp(op.q ?? 2, 0, 3) as Quality, lv: clamp(op.lv ?? 0, 0, 5), affixes, ...(op.name ? { name: String(op.name).slice(0, 10) } : {}) };
-        const u = op.unit !== undefined ? g.findUnit(Number(op.unit))?.unit : undefined;
+        const u = op.unit !== undefined ? find(op.unit)?.unit : undefined;
         if (op.unit !== undefined && !u) return { ok: false, text: `做器物失败：找不到 #${op.unit}` };
         if (u) (u.gear ??= []).push(gear);
         else (s.gearBag ??= []).push(gear);
@@ -234,7 +242,7 @@ export function applyGmOp(g: Game, op: GmOp): GmResult {
         return { ok: true, text: `准备好附魔「${ENCHANT_BASE[kind].name}」，点一个伙伴施加` };
       }
       case 'star': {
-        const u = g.findUnit(Number(op.unit))?.unit;
+        const u = find(op.unit)?.unit;
         if (!u) return { ok: false, text: `改品质失败：找不到 #${op.unit}` };
         if (g.isTower) return { ok: false, text: '高塔里用 upgrade 提升品质' };
         u.star = clamp(op.star, 1, 3) as Star;
@@ -242,7 +250,7 @@ export function applyGmOp(g: Game, op: GmOp): GmResult {
         return { ok: true, text: `${partnerDef(u.defId).name} 现在是${['', '普通', '精良', '史诗'][u.star]}` };
       }
       case 'trait': {
-        const units = op.unit === 'all' ? [...s.board, ...s.bench] : [g.findUnit(Number(op.unit))?.unit].filter((u): u is NonNullable<typeof u> => !!u);
+        const units = op.unit === 'all' ? [...s.board, ...s.bench] : [find(op.unit)?.unit].filter((u): u is NonNullable<typeof u> => !!u);
         if (!units.length) return { ok: false, text: `加特性失败：找不到 #${op.unit}` };
         const add: string[] = [];
         for (const k of TRAIT_KEYS) {
@@ -267,7 +275,7 @@ export function applyGmOp(g: Game, op: GmOp): GmResult {
       }
       case 'boost': {
         const pct = clamp(op.pct, 1, 10000);
-        const units = op.unit === 'all' ? [...s.board, ...s.bench] : [g.findUnit(Number(op.unit))?.unit].filter((u): u is NonNullable<typeof u> => !!u);
+        const units = op.unit === 'all' ? [...s.board, ...s.bench] : [find(op.unit)?.unit].filter((u): u is NonNullable<typeof u> => !!u);
         if (!units.length) return { ok: false, text: `增强失败：找不到 #${op.unit}` };
         for (const u of units) boostUnit(u, pct);
         gift(g, `增强 ${units.length} 个伙伴 +${pct}%`);

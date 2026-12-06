@@ -57,13 +57,13 @@ function dailyInfo() {
 }
 import { EVOS, evoChoices, type EvoId } from '../core/evolve';
 import { bindSwipe } from './swipe';
-import { makePuzzle, puzzleLoadout, type Puzzle } from '../core/puzzle';
+import { makePuzzle, makeShopPuzzle, puzzleLoadout, type Puzzle } from '../core/puzzle';
 import { artHTML, shapeHTML, affixLinesHTML, avatarHTML, enchantLinesHTML, richText, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, setOwnedRelicLv, RELIC_TIER_NAME, RARITY_NAME, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
 import { mountBattle } from './battleView';
 import { AFFIX_CFG, QUALITY_COLOR, QUALITY_NAME } from '../core/affix';
 import { TRAITS, isTrait } from '../data/bossTraits';
 import { uiK } from './scale';
-import { RULES_HTML, CREDITS_HTML } from './rules';
+import { RULES_HTML, CREDITS_HTML, enhanceRules } from './rules';
 import { artOrIcon, svgIcon, UI_ICON } from './icons';
 import { audio, TRACKS, type Sfx } from './audio';
 import { cardSay } from './cardVoice';
@@ -1222,17 +1222,27 @@ export class App {
 
   // ───────── 弹窗 ─────────
   // ───────── 每日灯谜 ─────────
-  private pz?: { p: Puzzle; board: Placed[]; sel?: number; hints: number };
-  private puzzleMeta() {
+  private pz?: { p: Puzzle; board: Placed[]; sel?: number; hints: number; bought?: Set<number> };
+  private pzAll: { place?: NonNullable<App['pz']>; shop?: NonNullable<App['pz']> } = {};
+  private puzzleMeta(shop = !!this.pz?.p.gold) {
     const date = dailyInfo().date;
-    if (this.meta.puzzle?.date !== date) this.meta.puzzle = { date, solved: false, tries: 0, streak: this.meta.puzzle?.streak ?? 0, last: this.meta.puzzle?.last, total: this.meta.puzzle?.total };
-    return this.meta.puzzle;
+    const key = shop ? 'puzzleShop' : 'puzzle';
+    const old = this.meta[key];
+    if (old?.date !== date) this.meta[key] = { date, solved: false, tries: 0, streak: old?.streak ?? 0, last: old?.last, total: old?.total };
+    return this.meta[key]!;
   }
-  private showPuzzle() {
+  private showPuzzle(kind: 'place' | 'shop' = this.pz?.p.gold ? 'shop' : 'place') {
     const date = dailyInfo().date;
-    if (this.pz?.p.date !== date) {
-      try { this.pz = { p: makePuzzle(date), board: [], hints: 0 }; } catch { return this.toast('今天的灯谜出题失败了，明天再来', true); }
+    const cur = this.pzAll[kind];
+    if (cur?.p.date !== date) {
+      if (kind === 'shop' && !cur) {
+        // 采购谜出题要试几百场，先显示一下再算
+        this.toast('正在出今天的采购谜…');
+        return void setTimeout(() => { try { this.pzAll.shop = { p: makeShopPuzzle(date), board: [], hints: 0, bought: new Set() }; } catch { return this.toast('今天的采购谜出题失败了，明天再来', true); } this.showPuzzle('shop'); }, 60);
+      }
+      try { this.pzAll[kind] = kind === 'shop' ? { p: makeShopPuzzle(date), board: [], hints: 0, bought: new Set() } : { p: makePuzzle(date), board: [], hints: 0 }; } catch { return this.toast('今天的灯谜出题失败了，明天再来', true); }
     }
+    this.pz = this.pzAll[kind];
     this.closeModal();
     this.renderPuzzle();
   }
@@ -1241,10 +1251,19 @@ export class App {
     const pm = this.puzzleMeta();
     audio.music('town');
     const placed = new Set(pz.board.map((b) => b.uid));
-    const tray = pz.p.pieces.filter((x) => !placed.has(x.uid)).map((x) => {
+    const shop = !!pz.p.gold;
+    const spent = shop ? pz.p.pieces.filter((x) => pz.bought!.has(x.uid)).reduce((a, x) => a + (x.price ?? 0), 0) : 0;
+    const info = (id: string) => `<i class="pz-info" data-pz-info="${id}" title="详情">i</i>`;
+    const tray = pz.p.pieces.filter((x) => !placed.has(x.uid) && (!shop || pz.bought!.has(x.uid))).map((x) => {
       const d = partnerDef(x.defId);
-      return `<button class="pz-piece${pz.sel === x.uid ? ' on' : ''}" data-pz-piece="${x.uid}">${artOrIcon(d.id, d.art, 'pz-ava', d.icon)}<b>${esc(d.name)}</b>${shapeHTML(d, 8)}</button>`;
+      return `<button class="pz-piece${pz.sel === x.uid ? ' on' : ''}" data-pz-piece="${x.uid}">${info(d.id)}${artOrIcon(d.id, d.art, 'pz-ava', d.icon)}<b>${esc(d.name)}</b>${shapeHTML(d, 8)}</button>`;
     }).join('');
+    const offer = shop ? pz.p.pieces.map((x) => {
+      const d = partnerDef(x.defId);
+      const own = pz.bought!.has(x.uid);
+      const poor = !own && spent + (x.price ?? 0) > pz.p.gold!;
+      return `<button class="pz-piece pz-offer${own ? ' own' : ''}${poor ? ' poor' : ''}" data-pz-buy="${x.uid}">${info(d.id)}${artOrIcon(d.id, d.art, 'pz-ava', d.icon)}<b>${esc(d.name)}</b><span class="pz-price">${own ? '已买 ✓' : `🪙 ${x.price}`}</span></button>`;
+    }).join('') : '';
     const hintCells = new Set<number>();
     if (pz.sel !== undefined) {
       const pc = pz.p.pieces.find((x) => x.uid === pz.sel)!;
@@ -1252,10 +1271,12 @@ export class App {
     }
     this.root.innerHTML = `<div class="puzzle-screen"${bgStyle('title')}>
       <header class="pz-head"><button class="btn sm ghost" data-act="to-title">‹ 返回</button><div><h2>每日灯谜 · ${esc(pz.p.theme)}</h2><small>${pz.p.date} · ${pm.solved ? `已解开 ✅ · 连续 ${pm.streak} 天` : `尝试 ${pm.tries} 次`}${pm.total ? ` · 共解开 ${pm.total} 题` : ''}</small></div></header>
+      <div class="pz-tabs"><button class="${shop ? '' : 'on'}" data-act="pz-kind" data-k="place">🧩 摆位谜${this.puzzleMeta(false).solved ? ' ✅' : ''}</button><button class="${shop ? 'on' : ''}" data-act="pz-kind" data-k="shop">🪙 采购谜${this.puzzleMeta(true).solved ? ' ✅' : ''}</button></div>
       <section class="pz-foe"><div class="pz-label">对面：${esc(pz.p.enemy.name)} · 生命 ${pz.p.enemy.maxHp}<small>点伙伴看详情</small></div>${gridHTML(pz.p.enemy.board, unlockedSet(15), { battle: true, side: 1, id: 'pzfoe' })}</section>
-      <p class="pz-goal">${msg ? `<b>${msg}</b>` : `把下面 ${pz.p.pieces.length} 个伙伴摆进你的棋盘（生命 ${pz.p.hp}），一场打赢对面。<br>点伙伴、再点格子放下；点棋盘上的伙伴收回。同一种摆法结果永远一样。`}</p>
+      <p class="pz-goal">${msg ? `<b>${msg}</b>` : shop ? `你有 <b>${pz.p.gold} 金币</b>：从下面 ${pz.p.pieces.length} 个精良伙伴里挑着买，再摆进棋盘（生命 ${pz.p.hp}），一场打赢对面。<br>点卡买下 / 退回（全额退款），右上角 i 看详情。钱不够全买，挑对组合是关键。` : `把下面 ${pz.p.pieces.length} 个伙伴摆进你的棋盘（生命 ${pz.p.hp}），一场打赢对面。<br>点伙伴、再点格子放下；点棋盘上的伙伴收回；右上角 i 看详情。同一种摆法结果永远一样。`}</p>
+      ${shop ? `<section class="pz-shop"><div class="pz-label"><span>商店 · 剩 <b class="gold">${pz.p.gold! - spent}</b> / ${pz.p.gold} 金币</span><small>点卡买下 / 再点退回</small></div><div class="pz-tray">${offer}</div></section>` : ''}
       <section class="pz-me"><div class="pz-label">你的棋盘 · ${pz.p.cells.length} 格</div>${gridHTML(pz.board, new Set(pz.p.cells), { selected: pz.sel, hints: hintCells, id: 'pzboard' })}</section>
-      <div class="pz-tray">${tray || '<span class="muted small">全部摆好了，开战吧！</span>'}</div>
+      <div class="pz-tray">${tray || `<span class="muted small">${shop && !pz.bought!.size ? '先在上面的商店买伙伴' : '全部摆好了，开战吧！'}</span>`}</div>
       <div class="pz-btns"><button class="btn" data-act="pz-reset">清空</button><button class="btn" data-act="pz-hint">提示${pz.hints ? ` (${pz.hints})` : ''}</button><button class="btn pri big" data-act="pz-fight">开战</button></div>
       <div class="modal" hidden></div>
     </div>`;
@@ -1263,6 +1284,24 @@ export class App {
   /** 灯谜里的点击：选伙伴、放到格子、收回、看敌方详情 */
   private pzTap(t: HTMLElement) {
     const pz = this.pz!;
+    const inf = t.closest('[data-pz-info]') as HTMLElement | null;
+    if (inf) return void this.modal(detailHTML(inf.dataset.pzInfo!, 2));
+    const buy = t.closest('[data-pz-buy]') as HTMLElement | null;
+    if (buy && pz.bought) {
+      const uid = Number(buy.dataset.pzBuy);
+      if (pz.bought.has(uid)) {
+        pz.bought.delete(uid);
+        pz.board = pz.board.filter((b) => b.uid !== uid);
+        if (pz.sel === uid) pz.sel = undefined;
+      } else {
+        const spent = pz.p.pieces.filter((x) => pz.bought!.has(x.uid)).reduce((a, x) => a + (x.price ?? 0), 0);
+        const pc = pz.p.pieces.find((x) => x.uid === uid)!;
+        if (spent + (pc.price ?? 0) > pz.p.gold!) return this.toast('金币不够，先退掉一个', true);
+        pz.bought.add(uid);
+        pz.sel = uid;
+      }
+      return this.renderPuzzle();
+    }
     const piece = t.closest('[data-pz-piece]') as HTMLElement | null;
     if (piece) {
       const uid = Number(piece.dataset.pzPiece);
@@ -1331,6 +1370,8 @@ export class App {
     // 首页上打开的功能（设置、成就、冠军阵容等）做成全屏页面，顶部有返回
     const sheet = !!this.root.querySelector('.title-screen.home');
     m.classList.toggle('sheet', sheet);
+    // 弹窗已经开着时只换内容（切开关、翻页）：不再播放弹出动画，否则每点一下都会闪一下
+    m.classList.toggle('no-anim', !m.hidden && !!m.firstElementChild);
     m.hidden = false;
     // 首页滚动过时，功能页会跟着错位：打开时先回到顶部并锁住首页滚动
     const ts = this.root.querySelector('.title-screen.home') as HTMLElement | null;
@@ -1618,8 +1659,9 @@ export class App {
     ];
     this.modal(`<div class="lamp-head"><span class="lamp-ava">${artOrIcon('guide_lamp', 'lantern-flame', '', '🏮')}</span><div><h3>灯灵</h3><p class="muted small">这一局有什么事都可以找我：出主意、调难度、定制卡牌、做道具、改金币和生命……想怎么改都行（每次消耗一点 DeepSeek 额度${this.meta.deepseekKey ? '' : '，<b>还没填 API Key</b>，只能用秘籍'}）。</p></div></div>
       ${g.s.gm?.gifts ? `<p class="lamp-note small">🏮 灯灵已帮忙 ${g.s.gm.gifts} 次：这一局的阵容不会上传、不进排行。</p>` : ''}
-      <div class="adv-log">${log.items.map((x) => `<div class="adv-q">${esc(x.q)}</div><div class="adv-a">${fmt(x.a)}${(x.results ?? []).map((r) => `<div class="lamp-res ${r.ok ? 'ok' : 'bad'}">${r.ok ? '✅' : '⚠️'} ${esc(r.text)}</div>`).join('')}</div>`).join('') || '<p class="muted small">还没有说过话。点下面的快捷按钮，或者直接打字。</p>'}${log.busy ? '<div class="adv-a busy">灯灵正在想……</div>' : ''}</div>
-      ${(() => { const mine = PARTNERS.filter((p) => p.id.startsWith('mod_') && !p.token && !p.retired); return mine.length && !g.s.vs ? `<div class="lamp-mine"><b>🃏 我的自制卡</b><small class="muted">点一下，灯灵直接送到阵上 / 仓库（不用 API Key）</small><div class="lamp-mine-row">${mine.map((p) => `<button class="lamp-mine-card" data-act="lamp-mycard" data-id="${p.id}" title="${esc(p.name)}">${artHTML(p.id)}<span>${esc(p.name)}</span></button>`).join('')}</div></div>` : ''; })()}
+      ${log.items.length ? `<div class="adv-tools"><button class="btn sm ghost" data-act="adv-clear">🗑 清空对话</button></div>` : ''}
+      <div class="adv-log">${log.items.map((x, i) => `<div class="adv-q"><button class="adv-del" data-act="adv-del" data-i="${i}" title="删除这条对话" aria-label="删除这条对话">✕</button>${esc(x.q)}</div><div class="adv-a">${fmt(x.a)}${(x.results ?? []).map((r) => `<div class="lamp-res ${r.ok ? 'ok' : 'bad'}">${r.ok ? '✅' : '⚠️'} ${esc(r.text)}</div>`).join('')}</div>`).join('') || '<p class="muted small">还没有说过话。点下面的快捷按钮，或者直接打字。</p>'}${log.busy ? '<div class="adv-a busy">灯灵正在想……</div>' : ''}</div>
+      ${(() => { const mine = PARTNERS.filter((p) => p.id.startsWith('mod_') && !p.token && !p.retired); return mine.length && !g.s.vs ? `<button class="lamp-mine-open" data-act="lamp-mine-pick">${artHTML(mine[mine.length - 1].id)}<span><b>🃏 送我的自制卡</b><small class="muted">共 ${mine.length} 张 · 点开挑一张，直接送到阵上 / 仓库（不用 API Key）</small></span><i class="set-arrow">›</i></button>` : ''; })()}
       <div class="lamp-quick">${quick.map(([l, q]) => `<button class="chip-opt" data-act="advisor-ask" data-q="${esc(q)}"${log.busy ? ' disabled' : ''}>${l}</button>`).join('')}</div>
       <div class="adv-ask"><textarea id="adv-q" rows="2" placeholder="例如：给我做一张会喷火的龙，冷却短一点 / 把敌人血量调高 30% / 这个首领怎么打？"></textarea>
       <button class="btn pri wide" data-act="advisor-ask"${log.busy ? ' disabled' : ''}>告诉灯灵</button></div>`);
@@ -1795,7 +1837,7 @@ export class App {
       g.newFlow ? `<button class="chip" data-act="open-workshop-bag">🪔 引魂灯 ×${g.s.lanterns ?? 0}</button><button class="chip" data-act="open-workshop-bag">⬆️ 免费升级 ×${g.s.freeUps ?? 0}</button><button class="chip" data-act="open-workshop-bag">💠 传说碎片 ×${Object.values(g.s.shards ?? {}).reduce((a, b) => a + b, 0)}</button>` : '',
     ].join('');
     this.modal(`<h3>背包 ${items.length} / ${BAG_SIZE}</h3>${res ? `<div class="hs-row bag-res">${res}</div><p class="muted small">升华石：两个同名精良 + 1 块 → 史诗。引魂灯 / 免费升级 / 传说碎片在地图上的「工坊」里用。</p>` : ''}
-      ${items.length ? `<ul class="bag-list">${items.map((id, i) => { const d = itemDef(id); const block = g.itemBlock(id); return `<li>${isGmItem(id) ? `<span class="bag-ic gm-ic">${esc(GM_ITEMS[id]?.emoji ?? '🏮')}</span>` : svgIcon(UI_ICON[('item_' + id) as keyof typeof UI_ICON], 'bag-ic')}<span><b>${esc(d.name)}</b><small>${esc(d.desc)}</small>${block ? `<small class="bad">${esc(block)}</small>` : ''}</span><span class="bag-btns"><button class="btn sm ${block ? '' : 'pri'}" data-act="use-item" data-i="${i}"${block ? ' disabled' : ''}>使用</button><button class="btn sm warn" data-act="sell-item" data-i="${i}">出售 +${g.itemSellPrice(id)}</button></span></li>`; }).join('')}</ul>` : '<p class="muted">背包是空的。商店里有时会卖道具（强化石、护盾卷轴、烟雾弹、招募令、秘宝精炼石、探路罗盘）。</p>'}
+      ${items.length ? `<ul class="bag-list">${items.map((id, i) => { const d = itemDef(id); const block = g.itemBlock(id); return `<li>${isGmItem(id) ? `<span class="bag-ic gm-ic">${esc(GM_ITEMS[id]?.emoji ?? '🏮')}</span>` : artOrIcon('item_' + id, UI_ICON[('item_' + id) as keyof typeof UI_ICON], 'bag-ic')}<span><b>${esc(d.name)}</b><small>${esc(d.desc)}</small>${block ? `<small class="bad">${esc(block)}</small>` : ''}</span><span class="bag-btns"><button class="btn sm ${block ? '' : 'pri'}" data-act="use-item" data-i="${i}"${block ? ' disabled' : ''}>使用</button><button class="btn sm warn" data-act="sell-item" data-i="${i}">出售 +${g.itemSellPrice(id)}</button></span></li>`; }).join('')}</ul>` : '<p class="muted">背包是空的。商店里有时会卖道具（强化石、护盾卷轴、烟雾弹、招募令、秘宝精炼石、探路罗盘）。</p>'}
       ${g.s.skipNext ? '<p class="good small">烟雾弹已准备：下一场野怪 / 精英会被跳过。</p>' : ''}`);
   }
 
@@ -2445,7 +2487,7 @@ export class App {
         this.ui = { mode: 'normal', toast: '', benchOpen: false };
         this.save();
         this.render();
-        if (this.meta.runs === 1) this.modal(RULES_HTML);
+        if (this.meta.runs === 1) { this.modal(RULES_HTML); enhanceRules(this.root); }
         return;
       }
       case 'continue': {
@@ -2545,11 +2587,24 @@ export class App {
         return this.render();
       }
       case 'pz-reset':
-        if (this.pz) { this.pz.board = []; this.pz.sel = undefined; this.renderPuzzle(); }
+        if (this.pz) { this.pz.board = []; this.pz.sel = undefined; this.pz.bought?.clear(); this.renderPuzzle(); }
         return;
+      case 'pz-kind':
+        return this.showPuzzle(el.dataset.k as 'place' | 'shop');
       case 'pz-hint': {
         const pz = this.pz;
         if (!pz) return;
+        if (pz.bought) {
+          const want = new Set(pz.p.solution.map((x) => x.uid));
+          if ([...want].some((u) => !pz.bought!.has(u)) || pz.bought.size !== want.size) {
+            pz.bought = want;
+            pz.board = pz.board.filter((b) => want.has(b.uid));
+            pz.sel = undefined;
+            pz.hints++;
+            this.toast(`提示：买这 ${want.size} 个（${[...want].map((u) => partnerDef(pz.p.pieces.find((x) => x.uid === u)!.defId).name).join('、')}）`);
+            return this.renderPuzzle();
+          }
+        }
         const done = pz.board.filter((b) => pz.p.solution.some((x) => x.uid === b.uid && x.r === b.r && x.c === b.c)).length;
         const h = pz.p.solution.find((x) => !pz.board.some((b) => b.uid === x.uid && b.r === x.r && b.c === x.c));
         if (!h) return this.toast('现在的摆法已经和答案一样了，开战吧！');
@@ -2564,11 +2619,12 @@ export class App {
       case 'pz-fight': {
         const pz = this.pz;
         if (!pz) return;
-        if (pz.board.length < pz.p.pieces.length) return this.toast('还有伙伴没摆上棋盘', true);
+        if (pz.bought && !pz.bought.size) return this.toast('先在商店买伙伴', true);
+        if (pz.board.length < (pz.bought ? pz.bought.size : pz.p.pieces.length)) return this.toast('还有伙伴没摆上棋盘', true);
         const pm = this.puzzleMeta();
         pm.tries++;
         saveMeta(this.meta);
-        const rec = { id: Date.now(), time: Date.now(), title: `每日灯谜 · ${pz.p.theme}`, player: puzzleLoadout(pz.p, pz.board), enemy: pz.p.enemy, playerCells: pz.p.cells, enemyLevel: 3, playerLevel: 3, seed: pz.p.seed };
+        const rec = { id: Date.now(), time: Date.now(), title: `每日${pz.bought ? '采购谜' : '灯谜'} · ${pz.p.theme}`, player: puzzleLoadout(pz.p, pz.board), enemy: pz.p.enemy, playerCells: pz.p.cells, enemyLevel: 3, playerLevel: 3, seed: pz.p.seed };
         return this.playBattle(rec, false, (won) => {
           if (won && !pm.solved) {
             pm.solved = true;
@@ -2724,7 +2780,8 @@ export class App {
         this.save();
         return this.render();
       case 'rules':
-        return this.modal(RULES_HTML);
+        this.modal(RULES_HTML);
+        return enhanceRules(this.root);
       case 'close-modal':
         return this.closeModal();
       case 'settings':
@@ -2740,29 +2797,35 @@ export class App {
             <div class="set-group"><div class="set-title">声音</div>
               ${row('music-menu', UI_ICON.music, '背景音乐', this.meta.music ? '内置音乐 · 点这里选曲' : '已关闭 · 可以边用音乐 App 听歌', `<span class="set-val">${this.meta.music ? '开' : '关'}</span><i class="set-arrow">›</i>`)}
               ${row('toggle-sfx', this.meta.sfx ? UI_ICON.speaker : UI_ICON.speakerOff, '音效', '攻击、合成、金币等声音', sw(this.meta.sfx))}
-              ${row('toggle-awake', UI_ICON.flame, '屏幕常亮', '玩游戏时手机不自动熄屏', sw(this.meta.awake !== false))}
-              ${row('toggle-tips', UI_ICON.book, '新手提示', '第一次遇到商店、合成、秘宝等系统时，小灯会讲一句怎么用（重新打开会从头再讲）', sw(!this.meta.tipsOff))}
-              ${row('toggle-upload', UI_ICON.duel, '收集我的阵容', '把通关 / 高难度擂台的阵容（匿名）收集起来，做成更强的真实对手', sw(this.meta.uploadLineups !== false))}
-              ${row('toggle-glfx', UI_ICON.flame, 'GPU 战斗特效', '用显卡（WebGL）画弹道和粒子；手机上反而卡时可以关掉', sw(fxGLOn()))}
+              ${row('toggle-voice', this.meta.voice !== false ? UI_ICON.speaker : UI_ICON.speakerOff, '语音', '剧情对白、主角战斗台词', sw(this.meta.voice !== false))}
+              ${row('toggle-card-voice', this.meta.cardVoice !== false ? UI_ICON.speaker : UI_ICON.speakerOff, '伙伴语音', '伙伴上阵、点开卡牌时说一句（自制卡播放你录的声音）', sw(this.meta.cardVoice !== false))}
+            </div>
+            <div class="set-group"><div class="set-title">战斗与画面</div>
               ${row('toggle-autoskill', UI_ICON.enchant, '战斗技能自动施放', '关闭时（默认）在战斗中点主角旁的技能按钮手动施放；打开后按情况自动施放。跳过战斗时剩下的技能点会自动施放', sw(!!this.meta.autoSkill))}
               ${row('toggle-cutin', UI_ICON.flame, '史诗登场演出', '史诗 / 塔内高品质伙伴第一次出手时，放大立绘亮相（每场最多 3 次，不是暴击）', sw(this.meta.cutIn !== false))}
-              ${row('toggle-card-voice', this.meta.cardVoice !== false ? UI_ICON.speaker : UI_ICON.speakerOff, '伙伴语音', '伙伴上阵、点开卡牌时说一句（自制卡播放你录的声音）', sw(this.meta.cardVoice !== false))}
-              ${row('toggle-voice', this.meta.voice !== false ? UI_ICON.speaker : UI_ICON.speakerOff, '语音', '剧情对白、主角战斗台词', sw(this.meta.voice !== false))}
+              ${row('toggle-glfx', UI_ICON.flame, 'GPU 战斗特效', '用显卡（WebGL）画弹道和粒子；手机上反而卡时可以关掉', sw(fxGLOn()))}
+              ${row('toggle-awake', UI_ICON.flame, '屏幕常亮', '玩游戏时手机不自动熄屏', sw(this.meta.awake !== false))}
+              ${deskWin() ? row('win-size', UI_ICON.expand, '窗口大小', '全屏、最大化或选一个分辨率（电脑版）') : (window as unknown as { hdqxDesktop?: unknown }).hdqxDesktop ? row('win-old', UI_ICON.expand, '窗口大小', '选分辨率需要新版电脑版安装包（v2.8.1 起）；现在可按 F11 全屏') : ''}
+              ${!deskWin() && !isNative() && 'requestFullscreen' in document.documentElement ? row('fullscreen', UI_ICON.expand, document.fullscreenElement ? '退出全屏' : '全屏模式', '隐藏浏览器地址栏') : ''}
+            </div>
+            <div class="set-group"><div class="set-title">AI 功能（DeepSeek）</div>
+              ${row('deepseek', UI_ICON.duel, 'DeepSeek API Key', this.meta.deepseekKey ? '已设置 ✓ · 灯灵聊天、AI 挑战、AI 故事、大模型对手都能用' : '<b class="gold">未设置</b> · 填了才能用灯灵聊天、AI 挑战、AI 故事、大模型对手', `<span class="set-val">${this.meta.deepseekKey ? '已设置' : '去设置'}</span><i class="set-arrow">›</i>`)}
+              ${inRun && !g!.s.vs ? row('advisor', UI_ICON.duel, '灯灵（DeepSeek）', this.meta.deepseekKey ? '有事找灯灵：出主意、调难度、定制卡牌、做道具、改金币生命，想怎么改都行' : '聊天需要 DeepSeek API Key；秘籍不需要') : ''}
             </div>
             <div class="set-group"><div class="set-title">游戏</div>
-              ${inRun && !g!.s.vs ? row('advisor', UI_ICON.duel, '灯灵（DeepSeek）', this.meta.deepseekKey ? '有事找灯灵：出主意、调难度、定制卡牌、做道具、改金币生命，想怎么改都行' : '聊天需要 DeepSeek API Key；秘籍不需要') : ''}
               ${inRun && !g!.s.vs ? row('adjust', UI_ICON.boss, '难度微调', g!.s.adjust && (g!.s.adjust.hp || g!.s.adjust.atk) ? `之后的敌人：生命 ${g!.s.adjust.hp >= 0 ? '+' : ''}${g!.s.adjust.hp}%、效果 ${g!.s.adjust.atk >= 0 ? '+' : ''}${g!.s.adjust.atk}%` : '觉得太简单 / 太难？直接调整剩下关卡的敌人，或问 DeepSeek') : ''}
               ${row('rules', UI_ICON.rules, '玩法说明', '规则、种族、附魔、模式')}
               ${row('replays', UI_ICON.replay, '战斗回放', '重看最近 10 场战斗')}
-              ${row('cardmaker', UI_ICON.tuner, '制作卡牌', '上传照片定制自己的伙伴卡，加入游戏')}
-              ${row('tuner', UI_ICON.tuner, '数值调整', '改伙伴 / 经济 / 难度，跑模拟测试平衡')}
-              ${row('deepseek', UI_ICON.duel, 'DeepSeek 对手', this.meta.deepseekKey ? '已设置 API Key · 对战模式可选大模型对手' : '填写 API Key 后，对战模式可以和大模型对战')}
-              ${row('mods', UI_ICON.book, '内容编辑器', '新增 / 修改伙伴和秘宝、换图片，导入导出模组')}
+              ${row('toggle-tips', UI_ICON.book, '新手提示', '第一次遇到商店、合成、秘宝等系统时，小灯会讲一句怎么用（重新打开会从头再讲）', sw(!this.meta.tipsOff))}
+              ${row('toggle-upload', UI_ICON.duel, '收集我的阵容', '把通关 / 高难度擂台的阵容（匿名）收集起来，做成更强的真实对手', sw(this.meta.uploadLineups !== false))}
             </div>
-            <div class="set-group"><div class="set-title">关于</div>
+            <div class="set-group"><div class="set-title">创作工具</div>
+              ${row('cardmaker', UI_ICON.tuner, '制作卡牌', '上传照片定制自己的伙伴卡，加入游戏')}
+              ${row('mods', UI_ICON.book, '内容编辑器', '新增 / 修改伙伴和秘宝、换图片，导入导出模组')}
+              ${row('tuner', UI_ICON.tuner, '数值调整', '改伙伴 / 经济 / 难度，跑模拟测试平衡')}
+            </div>
+            <div class="set-group"><div class="set-title">更新与存档</div>
               ${row('check-update', UI_ICON.update, '检查更新', `当前版本 v${APP_VERSION}`)}
-              ${deskWin() ? row('win-size', UI_ICON.expand, '窗口大小', '全屏、最大化或选一个分辨率（电脑版）') : ''}
-              ${!deskWin() && !isNative() && 'requestFullscreen' in document.documentElement ? row('fullscreen', UI_ICON.expand, document.fullscreenElement ? '退出全屏' : '全屏模式', '隐藏浏览器地址栏') : ''}
               ${row('save-io', UI_ICON.treasure, '存档管理', '备份 / 恢复存档，删除回放、冠军阵容等数据')}
               ${row('credits', UI_ICON.credits, '素材致谢', '图标、音乐、美术来源')}
             </div>
@@ -2866,8 +2929,8 @@ export class App {
       }
       case 'deepseek': {
         const k = this.meta.deepseekKey ?? '';
-        return this.modal(`<h3>DeepSeek 对手</h3>
-          <p class="small">在对战模式（灯火对决）里选「DeepSeek」对手，每回合会把局面发给 DeepSeek 大模型，由它决定怎么备战。游戏内置了一份玩法说明作为提示词，模型能看懂规则。</p>
+        return this.modal(`<h3>DeepSeek API Key</h3>
+          <p class="small">游戏里的 AI 功能都用 DeepSeek 大模型：<b>灯灵</b>（局内出主意、定制卡牌、调难度）、<b>AI 挑战</b>（设计关卡）、<b>AI 故事</b>（现写剧情）、对战模式的<b>大模型对手</b>。不填也能正常玩，只是这些功能用不了（灯灵的秘籍和送自制卡不需要 Key）。</p>
           <p class="muted small">需要你自己的 API Key：到 platform.deepseek.com 注册、充值后创建。Key 只保存在这台设备上，只发给 DeepSeek。每局大约花几分钱。</p>
           <input id="ds-key" class="ds-key" type="password" autocomplete="off" placeholder="sk-..." value="${esc(k)}">
           <div class="sv-btns"><button class="btn pri" data-act="deepseek-save">保存</button><button class="btn" data-act="deepseek-test">测试连接</button>${k ? '<button class="btn warn" data-act="deepseek-clear">清除</button>' : ''}</div>
@@ -2997,6 +3060,8 @@ export class App {
         const fromTitle = !!this.root.querySelector('.title-screen') || !this.game;
         return this.playBattle(r, true, () => (fromTitle ? this.title() : this.render()));
       }
+      case 'win-old':
+        return this.modal(`<h3>窗口大小</h3><p>选分辨率、默认最大化是电脑版「外壳」的新功能，联网升级带不过去，需要到发布页下载新的电脑版安装包（pc-v2.8.1 或更新）覆盖安装，存档不会丢。</p><p class="muted small">现在可以：按 F11 全屏，或拖动 / 双击标题栏最大化。游戏画面会按窗口大小自动排版。</p><a class="btn pri wide" href="${RELEASES_URL}" target="_blank" rel="noopener">打开发布页</a>`);
       case 'win-size':
       case 'win-set': {
         const dw = deskWin();
@@ -3419,6 +3484,24 @@ export class App {
         this.ui.wsTag = undefined;
         break;
       }
+      case 'adv-del':
+      case 'adv-clear': {
+        if (this.advisorLog.game === g) {
+          if (act === 'adv-clear') this.advisorLog.items = [];
+          else this.advisorLog.items.splice(Number(el.dataset.i), 1);
+        }
+        return this.showAdvisor();
+      }
+      case 'lamp-mine-pick': {
+        const mine = PARTNERS.filter((p) => p.id.startsWith('mod_') && !p.token && !p.retired);
+        this.modal(`<h3>🃏 选一张自制卡</h3><p class="muted small">点一下，灯灵直接送到阵上（满了放仓库）。共 ${mine.length} 张。</p>
+          ${mine.length > 8 ? `<input class="tn-search lamp-mine-search" type="search" placeholder="🔍 搜索卡名">` : ''}
+          <div class="lamp-mine-grid">${mine.map((p) => `<button class="lamp-mine-card" data-act="lamp-mycard" data-id="${p.id}" data-n="${esc(p.name)}" title="${esc(p.name)}">${artHTML(p.id)}<span>${esc(p.name)}</span><small>${['', '普通', '稀有', '史诗'][p.tier] ?? ''}</small></button>`).join('')}</div>
+          <button class="btn wide" data-act="advisor">‹ 返回灯灵</button>`);
+        const inp = this.root.querySelector<HTMLInputElement>('.lamp-mine-search');
+        if (inp) inp.oninput = () => this.root.querySelectorAll<HTMLElement>('.lamp-mine-card').forEach((c) => (c.hidden = !!inp.value.trim() && !(c.dataset.n ?? '').includes(inp.value.trim())));
+        return;
+      }
       case 'lamp-mycard': {
         const r = applyGmOp(g, { op: 'give', partner: el.dataset.id!, star: 1 });
         if (this.advisorLog.game !== g) this.advisorLog = { game: g, items: [], busy: false };
@@ -3568,10 +3651,16 @@ export class App {
 
   private async checkForUpdate(manual: boolean) {
     // 电脑版：交给外壳自己的增量升级（弹窗由电脑版负责）
-    const desk = (window as unknown as { hdqxDesktop?: { checkUpdate(): Promise<unknown> } }).hdqxDesktop;
+    const desk = (window as unknown as { hdqxDesktop?: { checkUpdate(): Promise<{ status?: string; version?: string } | undefined> } }).hdqxDesktop;
     if (desk) {
-      if (manual) void desk.checkUpdate();
-      return;
+      if (!manual) return;
+      // 电脑版：外壳会自动换多条线路；这里先给个提示，免得以为点了没反应
+      this.modal(`<h3>检查更新</h3><p class="center">正在连接更新服务器…</p><p class="muted small center">会自动尝试 jsDelivr 各镜像、GitHub 加速和 GitHub 原站多条线路。找到新版本后会弹出窗口询问，下载进度显示在窗口标题和任务栏上。</p>`, '');
+      const r = await desk.checkUpdate().catch(() => undefined);
+      const st = r?.status;
+      if (st === 'offline') return this.modal(`<h3>检查更新</h3><p>所有线路都连不上（当前 v${APP_VERSION}）。请检查网络，或稍后再试；也可以到发布页下载新版安装包。</p><a class="btn pri wide" href="${RELEASES_URL}" target="_blank" rel="noopener">打开发布页</a>`);
+      if (st === 'error') return this.modal(`<h3>检查更新</h3><p>这次更新没成功（已经自动换过线路）。游戏照常能玩，稍后再试即可。</p>`);
+      return this.closeModal();
     }
     if (!isNative()) {
       if (!manual) return;
