@@ -555,17 +555,20 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     const u = b.unitByUid(side, uid);
     if (!t || !u) return;
     if (reduced || speed >= 4) return pulse(t);
-    const fwd = side === 0 ? -1 : 1; // 我方在下，向上冲
+    // 竖屏：我方在下，向上冲；横屏（电脑 / 平板）：我方在左向右冲，敌方在右向左冲
+    const sideways = !!el.closest('.land');
+    const fwd = sideways ? (side === 0 ? 1 : -1) : side === 0 ? -1 : 1;
+    const ax = sideways ? 'X' : 'Y';
     const kind = u.def.actions[0]?.kind ?? u.def.triggers?.find((x) => x.actions?.length)?.actions?.[0]?.kind;
     const dur = Math.max(140, 320 / speed);
     let frames: Keyframe[];
     if (u.def.size === 'l' && (kind === 'attack' || kind === 'detonate')) {
-      frames = [{ transform: 'none' }, { transform: `translateY(${-fwd * 6}px) scale(.96)`, offset: 0.25 }, { transform: `translateY(${fwd * 20}px) scale(1.08)`, filter: 'brightness(1.5)', offset: 0.55 }, { transform: 'none' }];
+      frames = [{ transform: 'none' }, { transform: `translate${ax}(${-fwd * 6}px) scale(.96)`, offset: 0.25 }, { transform: `translate${ax}(${fwd * 20}px) scale(1.08)`, filter: 'brightness(1.5)', offset: 0.55 }, { transform: 'none' }];
       setTimeout(shake, dur * 0.55);
     } else if (kind === 'attack' && (u.def.race === 'beast' || u.def.race === 'neutral' || u.def.size === 'm')) {
-      frames = [{ transform: 'none' }, { transform: `translateY(${fwd * 14}px) rotate(${fwd * 3}deg) scale(1.08)`, filter: 'brightness(1.4)', offset: 0.4 }, { transform: 'none' }];
+      frames = [{ transform: 'none' }, { transform: `translate${ax}(${fwd * 14}px) rotate(${fwd * 3}deg) scale(1.08)`, filter: 'brightness(1.4)', offset: 0.4 }, { transform: 'none' }];
     } else if (kind === 'attack') {
-      frames = [{ transform: 'none' }, { transform: `translateY(${-fwd * 5}px) scale(1.05)`, filter: 'brightness(1.5)', offset: 0.3 }, { transform: 'none' }];
+      frames = [{ transform: 'none' }, { transform: `translate${ax}(${-fwd * 5}px) scale(1.05)`, filter: 'brightness(1.5)', offset: 0.3 }, { transform: 'none' }];
     } else if (kind === 'poison' || kind === 'burn' || kind === 'slow' || kind === 'freeze' || kind === 'detonate') {
       const c = { poison: '#5fd35f', burn: '#ff8a3d', slow: '#b07dff', freeze: '#9be7ff', detonate: '#ff5030' }[kind];
       frames = [{ transform: 'none', filter: 'none' }, { transform: 'scale(1.1)', filter: `drop-shadow(0 0 10px ${c}) brightness(1.3)`, offset: 0.4 }, { transform: 'none', filter: 'none' }];

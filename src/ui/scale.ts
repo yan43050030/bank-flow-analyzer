@@ -28,11 +28,13 @@ export function fitApp(app: HTMLElement) {
   }
   k = nk;
   const H = h / k;
-  const W = land ? Math.min(1280, w / k) : Math.min(MAX_W, w / k);
+  // v2.8.1：竖屏也铺满整个宽度（折叠屏内屏、平板竖放不再是中间一条），内容在里面居中
+  const W = land ? Math.min(1280, w / k) : w / k;
+  app.classList.toggle('wide', !land && W > MAX_W + 8);
   const root = document.documentElement.style;
   root.setProperty('--vh', H / 100 + 'px');
-  // 横屏时各种按宽度算的尺寸（棋盘格子等）按右栏宽度算
-  root.setProperty('--vw', (land ? Math.min(MAX_W, W * 0.44) : W) / 100 + 'px');
+  // 按宽度算的尺寸（棋盘格子等）最多按 560 宽算；横屏时按右栏宽度算
+  root.setProperty('--vw', (land ? Math.min(600, W * 0.48) : Math.min(MAX_W, W)) / 100 + 'px');
   root.setProperty('--ui-k', String(k));
   if (k === 1 && !land) {
     app.classList.remove('scaled');

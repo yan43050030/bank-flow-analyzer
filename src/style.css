@@ -3241,4 +3241,32 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 #app.land .hero-select .hs-col.r .hs-go { margin-top: auto; }
 #app.land .hero-select .hs-stage { min-height: 0; flex: 1 1 auto; }
 /* 其他菜单页（设置、成就、图鉴、说明……）横屏时放宽到 760 */
-#app.land > :not(.game):not(.title-screen):not(.hero-select) { max-width: 760px; }
+
+/* v2.8.1：宽竖屏（折叠屏内屏 / 平板竖放）铺满整屏，菜单类页面内容居中、棋盘等按 560 宽算 */
+#app.wide { max-width: none; }
+#app.wide .title-screen.home.v3 .home-menu, #app.wide .title-screen.home.v3 .home-foot { max-width: 520px; }
+#app.wide .game > .board-panel > * { width: 100%; max-width: 600px; align-self: center; }
+#app.wide .map.scroll-map { width: calc(100% - 4px); max-width: 600px; margin-left: auto; margin-right: auto; }
+/* 路线图节点按百分比摆放：可用高度太小时（有"前方擂台"条）保底高度，宁可地图区滚动也不让节点叠在一起 */
+.scroll-map .sm-field { min-height: 196px; }
+
+/* v2.8.1 横屏战斗：我方棋盘在左、敌方在右并排，格子保持比例（不再一上一下挤扁） */
+#app.land > .battle-root { max-width: none; }
+#app.land .battle { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; column-gap: 24px; row-gap: 8px; padding: 10px 16px 12px; align-items: center; }
+#app.land .battle > .hbar.side0 { grid-column: 1; grid-row: 1; }
+#app.land .battle > .hbar.side1 { grid-column: 2; grid-row: 1; }
+#app.land .battle > .bmid { grid-column: 1 / -1; grid-row: 2; }
+#app.land .battle > .grid.in-battle { grid-row: 3; flex: none; max-height: none; justify-self: center; align-self: center;
+  width: min(100%, calc((var(--vh, 6px) * 100 - 230px) * 1.6)); aspect-ratio: 5 / 3.1; height: auto; grid-template-rows: repeat(3, minmax(0, 1fr)); }
+#app.land .battle > #g0 { grid-column: 1; }
+#app.land .battle > #g1 { grid-column: 2; }
+#app.land .battle > .sk-bar { grid-column: 1; grid-row: 4; justify-self: center; }
+#app.land > :not(.game):not(.title-screen):not(.hero-select):not(.battle-root) { max-width: 760px; }
+
+/* v2.8.1 横屏局内：右栏（棋盘）加宽到 48%，格子按高度算成接近方形；右栏铺上背景图 */
+#app.land .game > .board-panel { width: 48%; max-width: 640px; justify-content: center;
+  background: linear-gradient(rgba(14, 10, 22, .62), rgba(14, 10, 22, .82)), var(--page-bg, none) center / cover; }
+#app.land .game > .sell-zone { width: calc(100% - min(48%, 640px)); }
+#app.land > * { --cell-w: calc((min(calc(var(--vw, 1vw) * 100), 600px) - 40px) / 5); --cell-h: min(calc(var(--cell-w) * 1.05), calc((var(--vh, 6px) * 100 - 210px) / 3)); }
+#app.land .board-panel > * { width: 100%; max-width: calc(var(--cell-w) * 5 + 60px); align-self: center; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 10px 0; }

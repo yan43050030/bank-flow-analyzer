@@ -38,7 +38,7 @@ function createWindow() {
   // v3 外壳：按屏幕大小开宽窗口（游戏自己会切到横屏两栏布局），并记住上次的位置 / 大小 / 是否最大化
   const wa = screen.getPrimaryDisplay().workArea;
   let b = { width: Math.round(Math.min(1600, wa.width * 0.86)), height: Math.round(Math.min(1000, wa.height * 0.9)) };
-  let maximized = false;
+  let maximized = true; // 第一次打开直接最大化
   const BOUNDS = path.join(app.getPath('userData'), 'window.json');
   try {
     const sv = JSON.parse(fs.readFileSync(BOUNDS, 'utf8'));
@@ -54,7 +54,7 @@ function createWindow() {
   });
   win.once('ready-to-show', () => { if (maximized) win.maximize(); win.show(); });
   win.on('close', () => {
-    try { fs.writeFileSync(BOUNDS, JSON.stringify({ ...win.getNormalBounds(), maximized: win.isMaximized() })); } catch { /* 写不了就算了 */ }
+    try { fs.writeFileSync(BOUNDS, JSON.stringify({ ...win.getNormalBounds(), maximized: win.isMaximized() || win.isFullScreen() })); } catch { /* 写不了就算了 */ }
   });
   win.loadURL('app://game/index.html');
   // 外部链接用系统浏览器打开
@@ -168,6 +168,21 @@ app.whenReady().then(() => {
     return net.fetch(pathToFileURL(file).toString());
   });
   ipcMain.handle('hdqx-update', () => checkUpdate(true));
+  // 设置里的「窗口大小」：全屏 / 最大化 / 指定分辨率（超出屏幕时按屏幕缩小）
+  ipcMain.handle('hdqx-window', (_e, mode) => {
+    const w = mainWin;
+    if (!w) return null;
+    if (mode === 'full') { w.setFullScreen(true); return 'full'; }
+    if (w.isFullScreen()) w.setFullScreen(false);
+    if (mode === 'max') { w.maximize(); return 'max'; }
+    const m = /^(\d{3,4})x(\d{3,4})$/.exec(String(mode));
+    if (!m) return w.isFullScreen() ? 'full' : w.isMaximized() ? 'max' : `${w.getContentSize()[0]}x${w.getContentSize()[1]}`;
+    if (w.isMaximized()) w.unmaximize();
+    const area = screen.getDisplayMatching(w.getBounds()).workArea;
+    w.setContentSize(Math.min(+m[1], area.width), Math.min(+m[2], area.height - 40));
+    w.center();
+    return mode;
+  });
   ipcMain.handle('hdqx-version', () => ({ game: rootVersion, shell: SHELL_VERSION, app: app.getVersion() }));
   const win = createWindow();
   win.webContents.once('did-finish-load', () => setTimeout(() => checkUpdate(false), 3000));

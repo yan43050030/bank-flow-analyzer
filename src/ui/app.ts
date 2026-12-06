@@ -130,6 +130,9 @@ interface DragState {
   grabC: number;
 }
 
+/** 电脑版外壳（v3 起）提供的窗口大小接口 */
+const deskWin = () => (window as unknown as { hdqxDesktop?: { setWindow?: (m: string) => Promise<string | null> } }).hdqxDesktop?.setWindow ? (window as unknown as { hdqxDesktop: { setWindow: (m: string) => Promise<string | null> } }).hdqxDesktop : null;
+
 export class App {
   game: Game | null = null;
   ui: UiState = { mode: 'normal', toast: '', benchOpen: false };
@@ -2758,7 +2761,8 @@ export class App {
             </div>
             <div class="set-group"><div class="set-title">关于</div>
               ${row('check-update', UI_ICON.update, '检查更新', `当前版本 v${APP_VERSION}`)}
-              ${!isNative() && 'requestFullscreen' in document.documentElement ? row('fullscreen', UI_ICON.expand, document.fullscreenElement ? '退出全屏' : '全屏模式', '隐藏浏览器地址栏') : ''}
+              ${deskWin() ? row('win-size', UI_ICON.expand, '窗口大小', '全屏、最大化或选一个分辨率（电脑版）') : ''}
+              ${!deskWin() && !isNative() && 'requestFullscreen' in document.documentElement ? row('fullscreen', UI_ICON.expand, document.fullscreenElement ? '退出全屏' : '全屏模式', '隐藏浏览器地址栏') : ''}
               ${row('save-io', UI_ICON.treasure, '存档管理', '备份 / 恢复存档，删除回放、冠军阵容等数据')}
               ${row('credits', UI_ICON.credits, '素材致谢', '图标、音乐、美术来源')}
             </div>
@@ -2992,6 +2996,16 @@ export class App {
         // 从标题页打开就回标题页，否则回到当前冒险
         const fromTitle = !!this.root.querySelector('.title-screen') || !this.game;
         return this.playBattle(r, true, () => (fromTitle ? this.title() : this.render()));
+      }
+      case 'win-size':
+      case 'win-set': {
+        const dw = deskWin();
+        if (!dw) return;
+        const done = el.dataset.v ? dw.setWindow(el.dataset.v) : dw.setWindow('');
+        return void done.then((cur) => {
+          const opts: [string, string][] = [['full', '全屏'], ['max', '最大化'], ['1280x720', '1280×720'], ['1366x768', '1366×768'], ['1600x900', '1600×900'], ['1920x1080', '1920×1080'], ['2560x1440', '2560×1440']];
+          this.modal(`<h3>窗口大小</h3><p class="muted small">游戏画面会按窗口自动排版：宽窗口是左右两栏，窄窗口是竖屏。按 F11 也能切换全屏。</p><div class="chips">${opts.map(([v, l]) => `<button class="chip-opt${cur === v ? ' on' : ''}" data-act="win-set" data-v="${v}">${l}</button>`).join('')}</div>`);
+        });
       }
       case 'fullscreen':
         this.closeModal();
