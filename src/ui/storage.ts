@@ -24,13 +24,13 @@ function write(key: string, v: unknown) {
 }
 
 /** 存档按模式分开：经典 / 故事 / 爬塔 / 对战 / AI 挑战 / AI 故事 各一份 */
-export type RunSlot = 'classic' | 'story' | 'tower' | 'versus' | 'ai' | 'aistory';
-export const RUN_SLOTS: RunSlot[] = ['classic', 'story', 'tower', 'versus', 'ai', 'aistory'];
-export const RUN_SLOT_NAME: Record<RunSlot, string> = { classic: '经典模式', story: '故事模式', tower: '高塔远征', versus: '对战模式', ai: 'AI 挑战', aistory: 'AI 故事' };
+export type RunSlot = 'classic' | 'story' | 'story2' | 'tower' | 'versus' | 'ai' | 'aistory';
+export const RUN_SLOTS: RunSlot[] = ['classic', 'story', 'story2', 'tower', 'versus', 'ai', 'aistory'];
+export const RUN_SLOT_NAME: Record<RunSlot, string> = { classic: '经典模式', story: '故事模式第一部', story2: '故事模式第二部', tower: '高塔远征', versus: '对战模式', ai: 'AI 挑战', aistory: 'AI 故事' };
 export function slotOf(s: RunState): RunSlot {
   if (s.vs) return 'versus';
   if (s.custom) return 'ai';
-  if (s.mode === 'story') return s.story?.length ? 'aistory' : 'story';
+  if (s.mode === 'story') return s.story?.length ? 'aistory' : (s.book ?? 1) > 1 ? 'story2' : 'story';
   if (s.mode === 'tower') return 'tower';
   return 'classic';
 }
@@ -44,6 +44,14 @@ function migrateRun() {
 }
 export function loadRun(slot: RunSlot): RunState | null {
   migrateRun();
+  // 旧版第二部的存档和第一部共用 story 槽：读到时搬到 story2，两部可以同时存
+  if (slot === 'story' || slot === 'story2') {
+    const old = read<RunState>(slotKey('story'));
+    if (old && old.mode === 'story' && !old.story?.length && (old.book ?? 1) > 1) {
+      if (!read<RunState>(slotKey('story2'))) write(slotKey('story2'), old);
+      write(slotKey('story'), null);
+    }
+  }
   return read<RunState>(slotKey(slot));
 }
 export const saveRun = (slot: RunSlot, s: RunState | null) => write(slotKey(slot), s);

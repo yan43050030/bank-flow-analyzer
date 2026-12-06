@@ -335,7 +335,7 @@ export class App {
     const chip = (k: string, v: string, on: boolean, label: string) => `<button class="chip-opt${on ? ' on' : ''}" data-act="setup" data-k="${k}" data-v="${v}">${label}</button>`;
     const full = IMAGES['hero_' + h.id + '_full'];
     // 本模式的存档（经典模式同时列出 AI 挑战，故事模式同时列出 AI 故事）
-    const slots: RunSlot[] = st.mode === 'classic' ? ['classic', 'ai'] : st.mode === 'story' ? ['story', 'aistory'] : st.mode === 'tower' ? ['tower'] : ['versus'];
+    const slots: RunSlot[] = st.mode === 'classic' ? ['classic', 'ai'] : st.mode === 'story' ? ['story', 'story2', 'aistory'] : st.mode === 'tower' ? ['tower'] : ['versus'];
     const conts = slots.map((sl) => [sl, this.slotSummary(sl)] as [RunSlot, string | null]).filter((x): x is [RunSlot, string] => !!x[1]);
     this.root.innerHTML = `<div class="hero-select"${bgStyle(st.mode === 'story' ? 'ch1' : 'title')}>
       <div class="hs-top"><button class="btn ghost sm" data-act="to-title">‹ 返回</button><b>${st.mode === 'story' ? '故事模式' : st.mode === 'versus' ? '对战模式' : st.mode === 'tower' ? '高塔远征' : '经典模式'} · 选择主角</b><span></span></div>
@@ -2298,7 +2298,7 @@ export class App {
       }
       case 'start-run': {
         const st = this.meta.setup!;
-        const newSlot: RunSlot = st.mode === 'versus' ? 'versus' : st.mode === 'story' ? 'story' : st.mode === 'tower' ? 'tower' : 'classic';
+        const newSlot: RunSlot = st.mode === 'versus' ? 'versus' : st.mode === 'story' ? ((this.meta.storyBook ?? 1) > 1 ? 'story2' : 'story') : st.mode === 'tower' ? 'tower' : 'classic';
         if (this.slotSummary(newSlot) && !confirm(`${RUN_SLOT_NAME[newSlot]}已有一局没打完的存档，新开一局会覆盖它。继续吗？`)) return;
         const rm = st.raceMode ?? (st.races.length >= ALL_RACES.length ? 'all' : 'custom');
         const races: Race[] = rm === 'all' ? [...ALL_RACES]
