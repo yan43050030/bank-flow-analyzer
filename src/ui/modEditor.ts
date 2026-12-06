@@ -1,4 +1,5 @@
 // 内容编辑器（修改器）：新增 / 修改伙伴和秘宝，换图片，导入导出模组码。保存在本机，立即生效
+import { gameConfirm } from './dialog';
 import { applyMods, decodeMod, emptyMod, encodeMod, isBuiltin, originalPartner, originalRelic, sanitizePartner, sanitizeRelic, type ModPack } from '../core/mods';
 import { applyTuning, refreshTuneBase } from '../core/tuning';
 import { PARTNERS, PARTNER_MAP, RACE_INFO } from '../data/partners';
@@ -256,7 +257,7 @@ export function mountModEditor(root: HTMLElement, onBack: () => void) {
     if (d.editRelic) return editRelic(mod.relics.find((r) => r.id === d.editRelic)!);
     if (d.delPartner) {
       const name = mod.partners.find((p) => p.id === d.delPartner)?.name ?? '';
-      if (!confirm(isBuiltin(d.delPartner) ? `把「${name}」恢复成游戏自带的样子？` : `删除新伙伴「${name}」？（正在进行的冒险里如果有它，读档会失败）`)) return;
+      if (!gameConfirm(isBuiltin(d.delPartner) ? `把「${name}」恢复成游戏自带的样子？` : `删除新伙伴「${name}」？（正在进行的冒险里如果有它，读档会失败）`)) return;
       mod.partners = mod.partners.filter((p) => p.id !== d.delPartner);
       delete mod.images[d.delPartner];
       delete mod.sounds?.[d.delPartner];
@@ -264,7 +265,7 @@ export function mountModEditor(root: HTMLElement, onBack: () => void) {
     }
     if (d.delRelic) {
       const name = mod.relics.find((r) => r.id === d.delRelic)?.name ?? '';
-      if (!confirm(isBuiltin(d.delRelic) ? `把「${name}」恢复成游戏自带的样子？` : `删除新秘宝「${name}」？`)) return;
+      if (!gameConfirm(isBuiltin(d.delRelic) ? `把「${name}」恢复成游戏自带的样子？` : `删除新秘宝「${name}」？`)) return;
       mod.relics = mod.relics.filter((r) => r.id !== d.delRelic);
       delete mod.images[d.delRelic];
       return commit(isBuiltin(d.delRelic) ? `已恢复「${originalRelic(d.delRelic)?.name ?? name}」` : `已删除「${name}」`);
@@ -350,7 +351,7 @@ export function mountModEditor(root: HTMLElement, onBack: () => void) {
       return commit(`已导入：${m.partners.length} 个伙伴、${m.relics.length} 个秘宝`);
     }
     if (d.clear !== undefined) {
-      if (!confirm('清空全部模组内容，恢复游戏原样？')) return;
+      if (!gameConfirm('清空全部模组内容，恢复游戏原样？')) return;
       mod = emptyMod();
       return commit('已清空，游戏恢复原样');
     }

@@ -1,4 +1,5 @@
 // 数值调整工具页：改经济 / 难度 / 附魔 / 伙伴数值，跑强度榜和整局模拟，导入导出
+import { gameConfirm } from './dialog';
 import { CONFIG } from '../core/config';
 import { ENCHANT_CFG } from '../core/enchant';
 import { applyTuning, defaultPath, getPath, numericLeaves, partnerBase, setPath, type Tuning } from '../core/tuning';
@@ -145,7 +146,7 @@ export function mountTuner(root: HTMLElement, onBack: () => void) {
         root.onclick = null;
         return void import('./cardMaker').then(({ mountCardMaker }) => mountCardMaker(root, () => mountTuner(root, onBack)));
       case 'reset':
-        if (!confirm('把所有数值恢复成默认？')) return;
+        if (!gameConfirm('把所有数值恢复成默认？')) return;
         tune = {};
         applyTuning(tune);
         commit();

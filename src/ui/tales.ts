@@ -1,4 +1,5 @@
 // 助眠故事：图片缓慢推拉 + 慢速朗读 + 合成背景音 + 定时关闭
+import { gameConfirm } from './dialog';
 import { TALES } from '../data/tales';
 import DURATIONS from '../data/tales/durations.json';
 import { paraKey, paras, type AmbientMix, type Tale } from '../data/tales/types';
@@ -174,7 +175,7 @@ export function mountTales(root: HTMLElement, opts: TalesOpts) {
     } else if (a === 'ai-new') {
       if (!busy) void writeTale();
     } else if (a === 'ai-del') {
-      if (!confirm('删除这篇 AI 故事？')) return;
+      if (!gameConfirm('删除这篇 AI 故事？')) return;
       ai = ai.filter((x) => x.id !== el.dataset.id);
       saveAiTales(ai);
       list();

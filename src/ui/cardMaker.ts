@@ -1,4 +1,5 @@
 // 制作卡牌（2.0）：上传一张照片，选流派 / 体型 / 品质，自动配上平衡的数值，存成自制中立伙伴
+import { gameConfirm } from './dialog';
 import { applyMods, CARD_FRAMES, sanitizePartner } from '../core/mods';
 import { applyTuning, refreshTuneBase } from '../core/tuning';
 import { PARTNERS } from '../data/partners';
@@ -244,7 +245,7 @@ export function mountCardMaker(root: HTMLElement, onBack: () => void) {
         break;
       }
       case 'del': {
-        if (!confirm('删除这张卡？')) return;
+        if (!gameConfirm('删除这张卡？')) return;
         const mod = loadMod();
         mod.partners = mod.partners.filter((p) => p.id !== v);
         delete mod.images[v];
@@ -257,7 +258,7 @@ export function mountCardMaker(root: HTMLElement, onBack: () => void) {
         break;
       }
       case 'delgm': {
-        if (!confirm('删除这张灯灵定制的卡？')) return;
+        if (!gameConfirm('删除这张灯灵定制的卡？')) return;
         deleteGmCard(v);
         st.msg = '已删除';
         break;

@@ -1,3 +1,4 @@
+import { gameConfirm } from './dialog';
 import { LAMP_TOOL_MAP, LAMP_TOOL_MAX_LV } from '../data/lampTools';
 import { Capacitor } from '@capacitor/core';
 import { TRAIT_NAME } from '../core/types';
@@ -219,6 +220,9 @@ export class App {
     const t = this.root.querySelector('.toast') as HTMLElement | null;
     if (t) {
       t.textContent = msg;
+      t.classList.toggle('bad', bad);
+      t.classList.remove('show');
+      void t.offsetWidth; // 重新播一次弹出动画
       t.classList.add('show');
     }
     clearTimeout(this.toastTimer);
@@ -286,32 +290,37 @@ export class App {
     const wr = this.meta.weekly?.week === wk.week ? this.meta.weekly : undefined;
     const item = (act: string, icon: string, label: string, sub: string, extra = '') =>
       `<button class="menu-item" data-act="${act}"${extra}>${svgIcon(icon, 'mi-ic')}<span><b>${label}</b><small>${sub}</small></span></button>`;
+    const big = (mode: string, icon: string, label: string, sub: string, i: number) =>
+      `<button class="hm-card m-${mode}" data-act="pick-mode" data-mode="${mode}" style="--i:${i}"><span class="hm-arch">${svgIcon(icon, 'hm-ic')}</span><b>${label}</b><small>${sub}</small></button>`;
+    const tile = (act: string, icon: string, label: string, sub: string) =>
+      `<button class="hm-tile" data-act="${act}">${svgIcon(icon, 'ht-ic')}<b>${label}</b><small>${sub}</small></button>`;
     const lit = this.ui.lightsOff ? '' : ' lit';
     this.root.innerHTML = `<div class="title-screen home${lit}${this.ui.lampIntro ? ' intro' : ''}"${bgStyle('title')}>
       <div class="lamp-dark"></div>
       <button class="lamp-hit" data-act="lamp" aria-label="开灯 / 关灯"></button>
       ${IMAGES.ui_logo ? `<img class="logo-img" src="${IMAGES.ui_logo}" alt="荒灯棋匣">` : '<div class="logo"><span>荒灯</span><span>棋匣</span></div>'}
       <p class="sub">点亮荒原的灯 · 格子编队 · 自动对决</p>
-      <nav class="home-menu">
-        ${item('pick-mode', UI_ICON.arena, '经典模式', '每段旅程尽头是擂台，集齐 7 座奖杯', ' data-mode="classic"')}
-        ${item('pick-mode', UI_ICON.boss, '故事模式', `两部剧情，各 5 章，章末挑战首领${this.meta.storyWins ? ` · 已通关 ${this.meta.storyWins} 次` : ''}`, ' data-mode="story"')}
-        ${item('pick-mode', UI_ICON.tower, '高塔远征', `60 层 · 器物养成 · 营地存档${this.meta.towerBest ? ` · 最高第 ${this.meta.towerBest} 层` : ''}${this.meta.tower?.summits ? ` · 登顶 ${this.meta.tower.summits} 次` : ''}`, ' data-mode="tower"')}
-        ${item('pick-mode', UI_ICON.duel, '对战模式', '灯火对决 / 竞速对决 · 和电脑一决高下', ' data-mode="versus"')}
-        ${item('ai-studio', UI_ICON.enchant, 'AI 挑战 · 工坊', 'DeepSeek 设计关卡、按你的反馈调难度，还能对话修改伙伴和秘宝')}
-        ${item('ai-studio', UI_ICON.boss, 'AI 故事', 'DeepSeek 写一个全新的故事来玩：章节、对话、首领和首领技能', ' data-tab="story"')}
-        ${item('tales', UI_ICON.moon, '睡前故事', '荒灯世界的背景故事 · 图片和语音慢慢讲 · 雨声风声助眠')}
-        <div class="menu-row">
-          ${item('weekly', UI_ICON.boss, '每周挑战', `${wk.mod.name} · ${HERO_MAP[wk.heroId].name}${wr ? (wr.won ? ' · 已通关' : ` · 最佳 ${wr.trophies} 杯`) : ''}`)}
-          ${item('talents', UI_ICON.relic, '灯油天赋', `灯油 ${this.meta.lampOil ?? 0}`)}
+      <div class="home-fx" aria-hidden="true"><i class="fog f1"></i><i class="fog f2"></i>${Array.from({ length: 16 }, (_, i) => `<i class="ember" style="--x:${(i * 61) % 100}%;--d:${(6 + ((i * 37) % 7)).toFixed(1)}s;--dl:${((i * 13) % 9) * 0.7}s;--s:${0.6 + ((i * 17) % 5) * 0.15}"></i>`).join('')}</div>
+      <nav class="home-menu v26">
+        <div class="hm-main">
+          ${big('classic', UI_ICON.arena, '经典模式', '集齐 7 座奖杯', 0)}
+          ${big('story', UI_ICON.boss, '故事模式', this.meta.storyWins ? `已通关 ${this.meta.storyWins} 次` : '两部剧情 · 各 5 章', 1)}
+          ${big('tower', UI_ICON.tower, '高塔远征', this.meta.towerBest ? `最高第 ${this.meta.towerBest} 层` : '60 层 · 器物养成', 2)}
+          ${big('versus', UI_ICON.duel, '对战模式', '灯火对决 / 竞速', 3)}
         </div>
-        <div class="menu-row">
-          ${item('daily', UI_ICON.treasure, '每日挑战', `今日主角 ${HERO_MAP[d.heroId].name}${dr ? (dr.won ? ' · 已通关' : ` · 最佳 ${dr.trophies} 杯`) : ''}`)}
-          ${item('puzzle', UI_ICON.book, '每日灯谜', (() => { const pm = this.meta.puzzle; const today = dailyInfo().date; return pm?.date === today && pm.solved ? `今天已解开 · 连续 ${pm.streak} 天` : `摆对位置一场打赢${pm?.streak && pm.last ? ` · 连续 ${pm.streak} 天` : ''}`; })())}
+        <div class="hm-sec">
+          ${item('ai-studio', UI_ICON.enchant, 'AI 挑战', 'DeepSeek 设计关卡')}
+          ${item('ai-studio', UI_ICON.boss, 'AI 故事', '现写一个新故事', ' data-tab="story"')}
+          ${item('tales', UI_ICON.moon, '睡前故事', '慢慢讲 · 助眠')}
         </div>
-        <div class="menu-row">
-          ${item('champions', UI_ICON.elite, '冠军阵容', `${loadChampions().length} 本机 · ${BUILTIN_CHAMPIONS.length} 内置`)}
-          ${item('achievements', UI_ICON.relic, '成就', `${(this.meta.ach ?? []).length} / ${ACHIEVEMENTS.length}`)}
-          ${item('gallery', UI_ICON.book, '图鉴', `${(this.meta.seen ?? []).length} / ${PARTNERS.filter((p) => !p.token).length}`)}
+        <div class="hm-tiles">
+          ${tile('daily', UI_ICON.treasure, '每日挑战', dr ? (dr.won ? '已通关' : `最佳 ${dr.trophies} 杯`) : HERO_MAP[d.heroId].name)}
+          ${tile('puzzle', UI_ICON.book, '每日灯谜', (() => { const pm = this.meta.puzzle; const today = dailyInfo().date; return pm?.date === today && pm.solved ? `连续 ${pm.streak} 天` : '摆对就赢'; })())}
+          ${tile('weekly', UI_ICON.boss, '每周挑战', wr ? (wr.won ? '已通关' : `最佳 ${wr.trophies} 杯`) : wk.mod.name)}
+          ${tile('talents', UI_ICON.relic, '灯油天赋', `灯油 ${this.meta.lampOil ?? 0}`)}
+          ${tile('champions', UI_ICON.elite, '冠军阵容', `${loadChampions().length + BUILTIN_CHAMPIONS.length} 支`)}
+          ${tile('achievements', UI_ICON.relic, '成就', `${(this.meta.ach ?? []).length}/${ACHIEVEMENTS.length}`)}
+          ${tile('gallery', UI_ICON.book, '图鉴', `${(this.meta.seen ?? []).length}/${PARTNERS.filter((p) => !p.token).length}`)}
         </div>
       </nav>
       <div class="home-foot">
@@ -2349,7 +2358,7 @@ export class App {
       case 'start-run': {
         const st = this.meta.setup!;
         const newSlot: RunSlot = st.mode === 'versus' ? 'versus' : st.mode === 'story' ? ((this.meta.storyBook ?? 1) > 1 ? 'story2' : 'story') : st.mode === 'tower' ? 'tower' : 'classic';
-        if (this.slotSummary(newSlot) && !confirm(`${RUN_SLOT_NAME[newSlot]}已有一局没打完的存档，新开一局会覆盖它。继续吗？`)) return;
+        if (this.slotSummary(newSlot) && !gameConfirm(`${RUN_SLOT_NAME[newSlot]}已有一局没打完的存档，新开一局会覆盖它。继续吗？`)) return;
         const rm = st.raceMode ?? (st.races.length >= ALL_RACES.length ? 'all' : 'custom');
         const races: Race[] = rm === 'all' ? [...ALL_RACES]
           : rm === 'custom' ? (st.races as Race[])
@@ -2888,7 +2897,7 @@ export class App {
         return this.showReplays();
       case 'replay-del': {
         const id = el.dataset.id === 'all' ? 'all' : Number(el.dataset.id);
-        if (id === 'all' && !confirm('清空全部战斗回放？')) return;
+        if (id === 'all' && !gameConfirm('清空全部战斗回放？')) return;
         deleteReplay(id);
         this.toast(id === 'all' ? '已清空回放' : '已删除这场回放');
         return this.showReplays();
@@ -2937,8 +2946,8 @@ export class App {
       case 'data-clear': {
         const k = el.dataset.k as DataKind;
         const info = DATA_KINDS.find((x) => x.k === k)!;
-        if (!confirm(`确定清除「${info.name}」？\n${info.desc}\n清除后无法恢复，建议先下载存档备份。`)) return;
-        if (k === 'all' && !confirm('再确认一次：清除全部数据，游戏会恢复成刚安装的样子。')) return;
+        if (!gameConfirm(`确定清除「${info.name}」？\n${info.desc}\n清除后无法恢复，建议先下载存档备份。`)) return;
+        if (k === 'all' && !gameConfirm('再确认一次：清除全部数据，游戏会恢复成刚安装的样子。')) return;
         clearData(k);
         if (k === 'replays' || k === 'champions') return this.toast(`已清除${info.name}`);
         this.frozen = true;
@@ -3047,7 +3056,7 @@ export class App {
         const i = bag.findIndex((x) => x.id === el.dataset.id);
         if (i < 0 || !g!.s.tower) return;
         const x = bag[i];
-        if (x.q >= 2 && !confirm(`拆解「${gearName(x)}」？${GEAR_QUALITY_NAME[x.q]}器物拆了就没了。`)) return;
+        if (x.q >= 2 && !gameConfirm(`拆解「${gearName(x)}」？${GEAR_QUALITY_NAME[x.q]}器物拆了就没了。`)) return;
         bag.splice(i, 1);
         g!.s.tower.sand += gearSalvage(x);
         this.toast(`拆解得到 ${gearSalvage(x)} 星砂`);
@@ -3123,7 +3132,7 @@ export class App {
           const k = rng.pick(GEAR_AFFIX_KINDS.filter((kk) => !used.includes(kk) || kk === x.affixes[i].k));
           x.affixes[i] = { k, v: gearAffixValue(rng, k, Math.max(1, x.q) as 1 | 2 | 3) };
         } else {
-          if (!confirm(`拆解「${gearName(x)}」得到 ${gearSalvage(x)} 星砂？`)) return;
+          if (!gameConfirm(`拆解「${gearName(x)}」得到 ${gearSalvage(x)} 星砂？`)) return;
           tm.sand += gearSalvage(x);
           tm.stash = tm.stash.filter((y) => y !== x);
           tm.pack = tm.pack.filter((y) => y !== x.id);

@@ -1,3 +1,4 @@
+import { gameConfirm } from './dialog';
 import { TRAITS, TRAIT_IDS } from '../data/bossTraits';
 import { absorbRemember, clearMemory, forget, memoryNotes, memoryOn, memoryPrompt, remember, setMemoryOn, MEMORY_MAX } from './aiMemory';
 // AI 工坊：DeepSeek 设计挑战关卡、对话修改游戏内容（伙伴 / 秘宝）
@@ -439,7 +440,7 @@ export function mountAiStudio(root: HTMLElement, h: StudioHooks, tab: 'challenge
     if (d.aiKey !== undefined) return h.onNeedKey();
     if (d.aiTab) { cur = d.aiTab as 'challenge' | 'chat' | 'story' | 'memory'; return render(); }
     if (d.aiMemon !== undefined) { setMemoryOn(!memoryOn()); return render(); }
-    if (d.aiMemclear !== undefined) { if (confirm('清除全部 AI 记忆？之后 DeepSeek 会像第一次见面一样。')) { clearMemory(); h.toast('记忆已清除'); } return render(); }
+    if (d.aiMemclear !== undefined) { if (gameConfirm('清除全部 AI 记忆？之后 DeepSeek 会像第一次见面一样。')) { clearMemory(); h.toast('记忆已清除'); } return render(); }
     if (d.aiMemdel) { forget(Number(d.aiMemdel)); return render(); }
     if (d.aiMemadd !== undefined) {
       const v = (root.querySelector('.ai-memadd') as HTMLInputElement).value.trim();
@@ -474,7 +475,7 @@ export function mountAiStudio(root: HTMLElement, h: StudioHooks, tab: 'challenge
     if (d.aiClear !== undefined) { chat = []; write(CHAT_KEY, chat); return render(); }
     if (d.aiReset) {
       const what = d.aiReset === 'tune' ? '所有数值调整' : d.aiReset === 'mods' ? '所有新增 / 修改的伙伴和秘宝' : '所有数值调整和伙伴 / 秘宝修改';
-      if (!confirm(`恢复默认：清除${what}？`)) return;
+      if (!gameConfirm(`恢复默认：清除${what}？`)) return;
       if (d.aiReset !== 'mods') clearData('tune');
       if (d.aiReset !== 'tune') clearData('mods');
       applyAllContent();
