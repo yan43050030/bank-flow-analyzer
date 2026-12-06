@@ -3329,3 +3329,8 @@ img.bag-ic { object-fit: contain; border-radius: 6px; }
 .pz-offer.own .pz-price { color: #9fe88f; }
 .pz-offer.poor { opacity: .5; }
 .pz-shop .pz-label b.gold { color: #ffd77a; font-size: 15px; }
+.b-ctrl button.b-exit { color: #ffb4a0; font-weight: 700; }
+.b-exit-card h3 { margin: 0 0 6px; }
+.b-exit-card .btn { margin-top: 8px; }
+.event.prep .prep-foe { margin: 6px 0; }
+.event.prep .prep-foe .grid { grid-template-rows: repeat(3, 44px); }

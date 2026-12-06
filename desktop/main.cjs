@@ -104,6 +104,39 @@ async function download(f) {
 }
 const safeJoin = (base, rel) => { const p = path.normalize(path.join(base, rel)); if (!p.startsWith(base + path.sep)) throw new Error('bad path'); return p; };
 
+/** 外壳自更新（Windows）：找到最新的 pc-v 发布里的安装包，下载到临时目录后打开它，然后退出游戏 */
+async function installShell(win) {
+  try {
+    const r = await fetchT(`https://api.github.com/repos/${REPO}/releases?per_page=30`, 8000);
+    if (!r.ok) throw new Error('查不到发布');
+    const rel = (await r.json()).filter((x) => /^pc-v/.test(x.tag_name)).sort((a, b) => cmp(b.tag_name.slice(4), a.tag_name.slice(4)))[0];
+    const asset = rel && rel.assets.find((a) => /win-x64\.exe$/i.test(a.name));
+    if (!asset) throw new Error('没找到安装包');
+    const url = asset.browser_download_url;
+    let buf = null;
+    for (const u of [url, ...viaProxies(url)]) {
+      try {
+        if (win && !win.isDestroyed()) win.setTitle('荒灯棋匣 · 正在下载新外壳…');
+        const d = await fetchT(u, 300000);
+        if (!d.ok) continue;
+        const b = Buffer.from(await d.arrayBuffer());
+        if (b.length > 1e6 && (!asset.size || b.length === asset.size)) { buf = b; break; }
+      } catch { /* 换一条线路 */ }
+    }
+    if (!buf) throw new Error('下载失败');
+    const out = path.join(app.getPath('temp'), asset.name);
+    fs.writeFileSync(out, buf);
+    const err = await shell.openPath(out);
+    if (err) throw new Error(err);
+    setTimeout(() => app.quit(), 1500);
+    return true;
+  } catch (e) {
+    if (win && !win.isDestroyed()) win.setTitle('荒灯棋匣');
+    await dialog.showMessageBox(win, { type: 'warning', title: '自动安装没成功', message: String(e && e.message || e), detail: '会打开发布页，手动下载 .exe 安装包覆盖安装即可。' });
+    return false;
+  }
+}
+
 let busy = false;
 let staged = null; // 已下载好、等重启生效的版本
 const restart = (win) => { pickRoot(); staged = null; if (win && !win.isDestroyed()) win.reload(); };
@@ -123,8 +156,10 @@ async function checkUpdate(manual) {
     if (cmp(l.version, rootVersion) <= 0) { if (manual) await dialog.showMessageBox(win, { type: 'info', title: '检查更新', message: `已经是最新版本 v${rootVersion}` }); return { status: 'latest', version: rootVersion }; }
     const notes = (l.notes || []).slice(0, 8).map((n) => '· ' + n).join('\n');
     if ((l.minDesktop || 0) > SHELL_VERSION) {
-      const r = await dialog.showMessageBox(win, { type: 'info', buttons: ['去下载', '以后再说'], defaultId: 0, title: '有新版本', message: `荒灯棋匣 v${l.version} 需要重新安装电脑版`, detail: notes + '\n\n下载新安装包覆盖安装，存档不会丢。' });
-      if (r.response === 0) shell.openExternal(`https://github.com/${REPO}/releases`);
+      const auto = process.platform === 'win32';
+      const r = await dialog.showMessageBox(win, { type: 'info', buttons: [auto ? '自动下载并安装' : '去下载', '以后再说'], defaultId: 0, cancelId: 1, title: '有新版本', message: `荒灯棋匣 v${l.version} 需要更新电脑版外壳`, detail: notes + (auto ? '\n\n会自动下载新安装包并打开，按提示点「安装」即可，存档不会丢。' : '\n\n下载新安装包覆盖安装，存档不会丢。') });
+      if (r.response !== 0) return { status: 'later', version: l.version };
+      if (!auto || !(await installShell(win))) shell.openExternal(`https://github.com/${REPO}/releases`);
       return { status: 'installer', version: l.version };
     }
     // 算出要下载的部分：本地已有且指纹相同的直接复制

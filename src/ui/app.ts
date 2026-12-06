@@ -77,6 +77,8 @@ import { APP_VERSION, applyUpdate, checkUpdate, isNewer, latestVersion, RELEASES
 
 interface UiState {
   mode: 'normal' | 'train' | 'item';
+  /** 战斗中退回整理阵容：阶段还是战斗，先显示棋盘和「开战」按钮 */
+  prep?: boolean;
   /** 正在使用的背包道具下标（选伙伴时） */
   itemIdx?: number;
   toast: string;
@@ -265,6 +267,15 @@ export class App {
     }
   }
 
+  /** 每周 / 每日挑战：本期有没打完的存档就给「继续」按钮 */
+  private contOk(slot: RunSlot, same: (g: Game) => boolean) {
+    const g = this.loadSlot(slot);
+    return !!g && g.s.phase.kind !== 'over' && same(g);
+  }
+  private contBtn(slot: RunSlot, same: (g: Game) => boolean) {
+    if (!this.contOk(slot, same)) return '';
+    return `<button class="btn pri wide big" data-act="continue" data-slot="${slot}">继续挑战 <small>${esc(this.slotSummary(slot) ?? '')}</small></button>`;
+  }
   /** 某个模式未打完的存档的简介（选模式页显示"继续"按钮用） */
   private slotSummary(slot: RunSlot): string | null {
     const g = this.loadSlot(slot);
@@ -488,7 +499,7 @@ export class App {
     setOwnedRelicLv((id) => (g && g.s.relics.includes(id) ? g.relicLevel(id) : 0));
     if (!g) return this.title();
     const s = g.s;
-    if (s.phase.kind === 'battle') return this.renderBattle();
+    if (s.phase.kind === 'battle' && !this.ui.prep) return this.renderBattle();
     if (s.phase.kind === 'over') return this.renderOver();
     if (s.phase.kind === 'story') return this.renderStory();
     this.noticeDeploy();
@@ -1215,6 +1226,12 @@ export class App {
           ${ph.stone && ph.relics.length ? `<button class="btn wide stone-take" data-act="treasure-stone">${svgIcon(UI_ICON.stone, 'ui-ic')} 不要秘宝，拿 1 块升华石（现有 ${s.stones ?? 0} 块）</button>` : ''}
           <button class="btn ${ph.relics.length ? 'ghost' : 'pri'} wide" data-act="leave">${ph.relics.length ? '都不要，跳过' : '继续'}</button></div>`;
       }
+      case 'battle':
+        return `<div class="event prep"><h2>${svgIcon(UI_ICON.duel, 'ui-ic gold')} 准备战斗</h2>
+          <p>对手：<b>${esc(ph.enemy.name)}</b> · ${ph.enemy.board.length} 个伙伴 · 生命 ${ph.enemy.maxHp}</p>
+          <div class="prep-foe">${gridHTML(ph.enemy.board, unlockedSet(15), { battle: true, side: 1, id: 'prepfoe' })}</div>
+          <p class="muted small">在下面的阵型里调整站位、换上仓库里的伙伴，准备好了点开战。点对面伙伴看详情。</p>
+          <button class="btn pri wide big" data-act="battle-go">开战</button></div>`;
       default:
         return '';
     }
@@ -1512,6 +1529,11 @@ export class App {
       this.track(() => g.finishBattle(won));
       this.save();
       this.render();
+    }, (to) => {
+      this.save();
+      if (to === 'home') return this.title();
+      this.ui.prep = true;
+      this.render();
     });
   }
 
@@ -1524,7 +1546,7 @@ export class App {
     audio.say([voiceKey('hero_' + heroId, t)]);
   }
 
-  private playBattle(rec: ReplayRecord, replay: boolean, onDone: (won: boolean) => void) {
+  private playBattle(rec: ReplayRecord, replay: boolean, onDone: (won: boolean) => void, onExit?: (to: 'home' | 'board') => void) {
     this.stopBattle?.();
     this.wx?.destroy();
     this.wx = null;
@@ -1561,6 +1583,13 @@ export class App {
         this.stopBattle = null;
         result = won;
         onDone(won);
+      },
+      onExit: (to) => {
+        this.stopBattle?.();
+        this.stopBattle = null;
+        if (replay) return onDone(result ?? false);
+        if (onExit) return onExit(to);
+        this.title();
       },
     });
   }
@@ -2317,6 +2346,8 @@ export class App {
     }
     if (target.classList.contains('modal')) this.closeModal();
     if (this.pz && target.closest('.puzzle-screen')) return this.pzTap(target);
+    const prepFoe = target.closest('#prepfoe .tile') as HTMLElement | null;
+    if (prepFoe) return void this.modal(detailHTML(prepFoe.dataset.def!, Number(prepFoe.className.match(/\bs(\d)\b/)?.[1] ?? 1) as Star));
     const cell = target.closest('#myboard .cell.lock') as HTMLElement | null;
     if (cell && this.game) {
       if (this.game.s.pendingUnlocks > 0 && this.game.unlockCell(Number(cell.dataset.r), Number(cell.dataset.c))) {
@@ -2494,7 +2525,7 @@ export class App {
         const g2 = this.loadSlot(el.dataset.slot as RunSlot);
         if (!g2) return this.toast('存档读取失败', true);
         this.game = g2;
-        this.ui = { mode: 'normal', toast: '', benchOpen: false };
+        this.ui = { mode: 'normal', toast: '', benchOpen: false, prep: g2.s.phase.kind === 'battle' };
         return this.render();
       }
       case 'tales':
@@ -2546,8 +2577,8 @@ export class App {
           <p>这一周所有人用同一个随机种子和同一条特殊规则。</p>
           <ul class="rw-lines"><li>规则：<b>${esc(w.mod.name)}</b>——${esc(w.mod.desc)}</li><li>主角：${HERO_MAP[w.heroId].name} · 经典模式 · 普通难度</li>
           <li>本周记录：${r.won ? '已通关 🏆' : `最佳 ${r.trophies} 杯`}（尝试 ${r.tries} 次）</li></ul>
-          ${this.slotSummary('classic') ? '<p class="bad small">开始挑战会覆盖经典模式里没打完的存档。</p>' : ''}
-          <button class="btn pri wide big" data-act="weekly-start">开始挑战</button>`);
+          ${this.contBtn('weekly', (g) => g.s.weekly === w.week)}
+          <button class="btn ${this.contOk('weekly', (g) => g.s.weekly === w.week) ? '' : 'pri '}wide big" data-act="weekly-start">${this.contOk('weekly', (g) => g.s.weekly === w.week) ? '重新开始（放弃上面的进度）' : '开始挑战'}</button>`);
       }
       case 'weekly-start': {
         const w = weeklyInfo();
@@ -2572,8 +2603,8 @@ export class App {
           <p>今天所有人都用同一个随机种子：同样的路线、商店和对手。</p>
           <ul class="rw-lines"><li>主角：${HERO_MAP[d.heroId].name}</li><li>经典模式 · 普通难度 · 全部种族 · 冠军擂台开启</li>
           <li>今日记录：${r.won ? '已通关 🏆' : `最佳 ${r.trophies} 杯`}（尝试 ${r.tries} 次）</li></ul>
-          ${this.game && this.game.s.phase.kind !== 'over' ? '<p class="bad small">开始挑战会覆盖当前未完成的冒险。</p>' : ''}
-          <button class="btn pri wide big" data-act="daily-start">开始挑战</button>`);
+          ${this.contBtn('daily', (g) => g.s.daily === d.date)}
+          <button class="btn ${this.contOk('daily', (g) => g.s.daily === d.date) ? '' : 'pri '}wide big" data-act="daily-start">${this.contOk('daily', (g) => g.s.daily === d.date) ? '重新开始（放弃上面的进度）' : '开始挑战'}</button>`);
       }
       case 'puzzle':
         return this.showPuzzle();
@@ -2637,7 +2668,7 @@ export class App {
             saveMeta(this.meta);
           }
           this.renderPuzzle(won ? `🎉 解开了！${pz.hints ? `（用了 ${pz.hints} 次提示）` : ''}第 ${pm.tries} 次尝试 · 连续 ${pm.streak} 天` : '没打过，换个摆法再试试（相邻、同行、同列的伙伴会互相联动）');
-        });
+        }, () => this.renderPuzzle());
       }
       case 'daily-start': {
         const d = dailyInfo();
@@ -2805,7 +2836,7 @@ export class App {
               ${row('toggle-cutin', UI_ICON.flame, '史诗登场演出', '史诗 / 塔内高品质伙伴第一次出手时，放大立绘亮相（每场最多 3 次，不是暴击）', sw(this.meta.cutIn !== false))}
               ${row('toggle-glfx', UI_ICON.flame, 'GPU 战斗特效', '用显卡（WebGL）画弹道和粒子；手机上反而卡时可以关掉', sw(fxGLOn()))}
               ${row('toggle-awake', UI_ICON.flame, '屏幕常亮', '玩游戏时手机不自动熄屏', sw(this.meta.awake !== false))}
-              ${deskWin() ? row('win-size', UI_ICON.expand, '窗口大小', '全屏、最大化或选一个分辨率（电脑版）') : (window as unknown as { hdqxDesktop?: unknown }).hdqxDesktop ? row('win-old', UI_ICON.expand, '窗口大小', '选分辨率需要新版电脑版安装包（v2.8.1 起）；现在可按 F11 全屏') : ''}
+              ${deskWin() ? row('win-size', UI_ICON.expand, '窗口大小', '全屏、最大化或选一个分辨率（电脑版）') : (window as unknown as { hdqxDesktop?: unknown }).hdqxDesktop ? row('win-old', UI_ICON.expand, '全屏 / 窗口大小', document.fullscreenElement ? '现在是全屏 · 点这里退出' : '点这里全屏（F11 也可以）；选分辨率需要新版外壳') : ''}
               ${!deskWin() && !isNative() && 'requestFullscreen' in document.documentElement ? row('fullscreen', UI_ICON.expand, document.fullscreenElement ? '退出全屏' : '全屏模式', '隐藏浏览器地址栏') : ''}
             </div>
             <div class="set-group"><div class="set-title">AI 功能（DeepSeek）</div>
@@ -3061,7 +3092,7 @@ export class App {
         return this.playBattle(r, true, () => (fromTitle ? this.title() : this.render()));
       }
       case 'win-old':
-        return this.modal(`<h3>窗口大小</h3><p>选分辨率、默认最大化是电脑版「外壳」的新功能，联网升级带不过去，需要到发布页下载新的电脑版安装包（pc-v2.8.1 或更新）覆盖安装，存档不会丢。</p><p class="muted small">现在可以：按 F11 全屏，或拖动 / 双击标题栏最大化。游戏画面会按窗口大小自动排版。</p><a class="btn pri wide" href="${RELEASES_URL}" target="_blank" rel="noopener">打开发布页</a>`);
+        return this.modal(`<h3>全屏 / 窗口大小</h3><button class="btn pri wide" data-act="fullscreen">${document.fullscreenElement ? '退出全屏' : '进入全屏'}</button><p class="muted small">也可以按 F11 切换全屏，或双击标题栏最大化；画面会按窗口大小自动排版。</p><p>选分辨率、默认最大化是新版电脑版「外壳」的功能。外壳是安装程序本身，联网升级只换游戏内容、换不了它，需要装一次新的安装包（pc-v2.9.0 起）。装上新外壳后，以后外壳再有更新会自动下载安装包，点一下就行。存档不会丢。</p><a class="btn wide" href="${RELEASES_URL}" target="_blank" rel="noopener">打开发布页下载</a>`);
       case 'win-size':
       case 'win-set': {
         const dw = deskWin();
@@ -3083,6 +3114,9 @@ export class App {
         return void this.doUpdate();
       case 'to-title':
         return this.title();
+      case 'battle-go':
+        this.ui.prep = false;
+        return this.render();
       case 'abandon':
         if (g) {
           g.s.phase = { kind: 'over', won: false };

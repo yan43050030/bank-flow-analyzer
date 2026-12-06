@@ -35,6 +35,8 @@ export interface BattleViewOpts {
   speed: number;
   onSpeed: (s: number) => void;
   onDone: (won: boolean) => void;
+  /** 战斗中点「退出」：exit 回首页（这场不结算，存档停在开战前），board 回到整理阵容 */
+  onExit?: (to: 'home' | 'board') => void;
   /** 主角台词：start 开战 / win / lose */
   /** 史诗伙伴大立绘演出，false 关闭 */
   cutIn?: boolean;
@@ -152,7 +154,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       <span class="b-title">${esc(o.title)}</span>
       <span class="mid-hp" aria-hidden="true"><span class="mh p"><i></i><b></b></span><em>VS</em><span class="mh e"><i></i><b></b></span></span>
       <span class="b-time">0.0s</span>
-      <span class="b-ctrl">${SPEEDS.map((s) => `<button class="spd${s === o.speed ? ' on' : ''}" data-spd="${s}">×${SPD_LABEL[s] ?? s}</button>`).join('')}<button class="skip">跳过</button></span>
+      <span class="b-ctrl">${SPEEDS.map((s) => `<button class="spd${s === o.speed ? ' on' : ''}" data-spd="${s}">×${SPD_LABEL[s] ?? s}</button>`).join('')}<button class="skip">跳过</button>${o.onExit ? '<button class="b-exit" aria-label="退出战斗">✕</button>' : ''}</span>
     </div>
     ${gridHTML(o.player.board, o.playerUnlocked, { battle: true, side: 0, id: 'g0', live: liveOf(0) })}
     ${skillBarHTML(o.player, !!o.replay)}
@@ -279,8 +281,24 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     inspect.hidden = false;
     inspect.innerHTML = `<div class="modal-card">${detailHTML(u.def.id, u.star, { enchant: live })}<button class="btn pri wide" data-close-inspect>继续战斗</button></div>`;
   });
+  el.querySelector('.b-exit')?.addEventListener('click', () => {
+    if (done) return;
+    paused = true;
+    inspect.hidden = false;
+    inspect.innerHTML = `<div class="modal-card b-exit-card"><h3>暂停</h3>
+      <p class="muted small">${o.replay ? '退出回放，不影响存档。' : '这场战斗还没结算，进度停在开战前，随时可以回来接着打。'}</p>
+      <button class="btn pri wide" data-close-inspect>继续战斗</button>
+      ${o.replay ? '' : '<button class="btn wide" data-exit="board">回到阵容界面（调整后重新开战）</button>'}
+      <button class="btn wide" data-exit="home">${o.replay ? '退出回放' : '回到首页（自动保存）'}</button></div>`;
+  });
   inspect.addEventListener('click', (e) => {
     const tgt = e.target as HTMLElement;
+    const ex = tgt.closest('[data-exit]') as HTMLElement | null;
+    if (ex && o.onExit) {
+      done = true;
+      o.onExit(ex.dataset.exit as 'home' | 'board');
+      return;
+    }
     if (tgt.closest('[data-close-inspect]') || tgt === inspect) {
       inspect.hidden = true;
       paused = false;
