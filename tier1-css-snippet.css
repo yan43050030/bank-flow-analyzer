@@ -1,0 +1,28 @@
+/* 一档 · CSS 动效示例：远古龙王卡面
+   用法：卡面 img 用 .dragon-breath，传说牌再加 .legend-shimmer 扫光层
+   不用新图，纯 CSS，0KB 额外文件 */
+.dragon-breath {
+  animation: dragon-breathe 4s ease-in-out infinite;
+  transform-origin: 50% 60%;
+}
+@keyframes dragon-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.03); }
+}
+.legend-shimmer {
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 215, 130, 0.18) 48%, transparent 62%);
+  background-size: 250% 100%;
+  animation: legend-shimmer 5s linear infinite;
+}
+@keyframes legend-shimmer {
+  0% { background-position: 120% 0; }
+  100% { background-position: -120% 0; }
+}
+/* 眼睛 / 火光闪烁：给眼睛或火光层加 .ember-flicker */
+.ember-flicker {
+  animation: ember-flicker 1.6s ease-in-out infinite;
+}
+@keyframes ember-flicker {
+  0%, 100% { opacity: 0.85; }
+  50% { opacity: 1; }
+}
