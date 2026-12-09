@@ -30,7 +30,7 @@ import { installPeek } from './peek';
 import { ParticleLayer, type Weather } from './particles';
 import { fxGLOn } from './fxGL';
 import { clearLineupQueue, exportLineups, flushLineups, lineupQueue, lineupSent, queueLineup, uploadEndpoint, testEndpoint, setLocalEndpoint } from './upload';
-import { TALENTS, applyTalents, lampOilFor } from '../data/talents';
+import { TALENTS, applyTalents, lampOilFor, BOONS, BOON_MAX, applyBoons } from '../data/talents';
 import { decodeHall, gearCardHTML, hallCode, hallHTML, newTowerMeta, packLimit, startFloors, sweep, todayKey, towerSetupHTML, towerStashHTML, towerTalentsHTML, type TowerMeta } from './towerHub';
 import { TOWER_TALENT_MAP } from '../data/towerTalents';
 import { GEAR_MAX_LV, GEAR_QUALITY_NAME, gearName, gearRerollCost, gearSalvage, gearUpgradeCost, type Gear } from '../core/gear';
@@ -399,7 +399,8 @@ export class App {
           <h2 class="hs-name">${esc(h.name)} <small>❤ ${h.hp}</small></h2>
           <p class="hs-line">${richText(h.desc)}${h.race ? `<br><small class="good">绑定种族：${RACE_INFO[h.race].name}（每局必定出现，商店里更常见）</small>` : ""}</p>
           <p class="hs-line lv5">${richText(h.lv5)}</p>
-          ${h.skill ? `<p class="hs-line skill"><b>技能「${esc(h.skill.name)}」</b>${richText(h.skill.desc)}（冷却 ${h.skill.cd}）</p>` : ''}
+          ${(() => { const sg = heroSignature(h.id); return sg ? `<p class="hs-line skill"><b>⚔ 战斗主动技能「${esc(sg.name)}」</b>${esc(sg.desc(1))}（1 级数值，随主角等级成长；战斗中点头像旁的按钮施放，开场 1 个技能点、第 6 秒再攒 1 个）</p>` : ''; })()}
+          ${h.skill ? `<p class="hs-line skill"><b>🗺 地图技能「${esc(h.skill.name)}」</b>${richText(h.skill.desc)}（在地图和商店里用，冷却 ${h.skill.cd}）</p>` : ''}
         </div>
       </div>
       <div class="hs-thumbs">${HEROES.map((x) => `<button class="hs-thumb${x.id === h.id ? ' on' : ''}" data-act="pick-hero" data-hero="${x.id}" aria-label="${esc(x.name)}">${avatarHTML(x.art, x.icon, '', 'hero_' + x.id)}</button>`).join('')}</div>
@@ -529,7 +530,7 @@ export class App {
               ${svgIcon(UI_ICON.enchant, 'orb-ic')}<b>${s.nextFx ? '✓' : g.s.skillCd > 0 ? g.s.skillCd : ''}</b></button>
           </div>
           <div class="hud-mid">
-            <div class="hud-name"><b>${esc(g.hero.name)}</b><span class="hs-hp" title="主角生命">❤ ${hp}</span><span class="hud-skillname">技能·${esc(g.skill.name)}${g.skill.where === 'battle' ? '（战斗中施放）' : s.nextFx ? '（下场生效）' : g.s.skillCd > 0 ? `（冷却 ${g.s.skillCd}）` : '（可用）'}</span>${s.pact ? `<span class="hud-pact" title="血之契约：敌人生命 +25%，金币翻倍">🩸×${s.pact}</span>` : ''}</div>
+            <div class="hud-name"><b>${esc(g.hero.name)}</b><span class="hs-hp" title="主角生命">❤ ${hp}</span><span class="hud-skillname">地图技能·${esc(g.skill.name)}${g.skill.where === 'battle' ? '（战斗中施放）' : s.nextFx ? '（下场生效）' : g.s.skillCd > 0 ? `（冷却 ${g.s.skillCd}）` : '（可用）'}</span>${s.pact ? `<span class="hud-pact" title="血之契约：敌人生命 +25%，金币翻倍">🩸×${s.pact}</span>` : ''}</div>
             <div class="hud-stats">
               <span class="hs-gold" title="金币">${svgIcon(UI_ICON.coin, 'ui-ic gold')}${s.gold}</span>
               ${g.needStone ? `<button class="hs-stone${(s.stones ?? 0) > 0 && g.ascendable().length ? ' ready' : ''}" data-act="stones" title="升华石：两个同名精良 + 1 块 → 史诗">${svgIcon(UI_ICON.stone, 'ui-ic')}${s.stones ?? 0}</button>` : ''}
@@ -967,7 +968,7 @@ export class App {
     }
     return `<div class="skpick"><div class="skp-box">
       <h3 class="skp-title"><span>✦</span> 选择一个技能 <span>✦</span></h3>
-      <p class="skp-sub">打赢${NODE_INFO[(s.phase as { node: NodeType }).node]?.name ?? '强敌'}的奖励 · 免费学会 · 主动最多 1 个，被动最多 2 个</p>
+      <p class="skp-sub">打赢${NODE_INFO[(s.phase as { node: NodeType }).node]?.name ?? '强敌'}的奖励 · 免费学会 · 主动最多 2 个，被动最多 2 个</p>
       <div class="skp-cards">${p.offers.map((id, i) => this.skpCard(id, lv, `<button class="skp-btn" data-act="skpick" data-id="${id}">选择</button>`, i)).join('')}</div>
       <div class="skp-foot">
         <button class="btn ghost sm" data-act="skpick-refresh"${p.refresh > 0 ? '' : ' disabled'}>⟳ 刷新 <small>${p.refresh > 0 ? '免费' : '已用'}</small></button>
@@ -1005,7 +1006,7 @@ export class App {
         const list = d.kind === 'active' ? s.learnA ?? [] : s.learnP ?? [];
         shop = `<h4>学「${esc(d.name)}」要替换哪一个？（被替换的技能会忘掉）</h4>${list.map((id) => card(id, `<button class="btn sm warn" data-act="buy-skill" data-id="${replaceFor}" data-replace="${id}">替换</button>`)).join('')}<button class="btn wide" data-act="open-skills">算了</button>`;
       } else {
-        shop = `<h4>📜 技能商店 <small class="muted">${g.isTower ? "每 5 层换一批" : "每段换一批"} · 主动最多学 1 个，被动最多 2 个</small></h4>${offers.map((id) => {
+        shop = `<h4>📜 技能商店 <small class="muted">${g.isTower ? "每 5 层换一批" : "每段换一批"} · 主动最多学 2 个，被动最多 2 个</small></h4>${offers.map((id) => {
           const sold = bought.includes(id);
           const price = g.skillPrice(id);
           return card(id, sold ? '<span class="skc-sold">已学</span>' : `<button class="btn sm pri" data-act="buy-skill" data-id="${id}"${s.gold < price ? ' disabled' : ''}>${price} 金</button>`);
@@ -1150,7 +1151,7 @@ export class App {
             if (it.type === 'item') { const d = ITEM_MAP[it.id as ItemId]; return tag(miniItemHTML(UI_ICON[('item_' + d.id) as keyof typeof UI_ICON], d.name, `${d.desc}。买下后放进背包，需要时使用（背包最多 ${BAG_SIZE} 个）。`, buy, 'item_' + d.id, 'bag-card')); }
             if (it.type === 'mystery') return tag(miniItemHTML(UI_ICON.mystery, '附魔', `随机效果（剧毒 / 烈焰 / 生命 / 坚盾 / 疾风 / 迟缓 / 寒霜）、随机品质。买下后揭晓，点一个伙伴施加，覆盖它原来的附魔。${it.repeat ? `不满意可以再买一次重新随机（每次 +2 金，本次还能 ${g.enchantBuysLeft()} 次，次数按难度：简单 4 / 普通 3 / 困难 2 / 噩梦 1）。` : ''}`, buy, 'item_mystery', 'ench-card mystery', '#d6a6ff'));
             if (it.type === 'stone') return tag(miniItemHTML(UI_ICON.stone, '升华石', `两个同名精良伙伴 + 1 块升华石 = 史诗。你有 ${s.stones ?? 0} 块。`, buy, '', 'stone-card'));
-            if (it.type === 'shard') { const have = s.shards?.[it.id] ?? 0; return tag(miniCardHTML(it.id, 3, `<small class="shard-n">💠 传说碎片 · 已有 ${have} / ${CONFIG.shard.need}</small>${buy}`)); }
+            if (it.type === 'shard') { const have = s.shards?.[it.id] ?? 0; return tag(miniCardHTML(it.id, 3, `<small class="shard-n" title="传说碎片：同名凑齐 ${CONFIG.shard.need} 片合成">💠 碎片 ${have}/${CONFIG.shard.need}</small>${buy}`, 0, undefined, plainShop)); }
             if (it.type === 'lantern') return tag(miniItemHTML(UI_ICON.lantern, '引魂灯', `在灯火工坊召唤一个商店刷不出来的伙伴（再付这张卡的买价）。最多存 ${CONFIG.workshop.lanternMax} 盏，你有 ${s.lanterns ?? 0} 盏。`, buy, 'item_lantern'));
             if (it.type === 'potion') return tag(miniItemHTML(UI_ICON.potion, '生命药剂', `最大生命永久 +${CONFIG.potionHp}（已喝 ${s.potions ?? 0} 瓶，每瓶涨价 ${CONFIG.potionStep} 金）`, buy, 'item_potion'));
             if (it.id === 'exp_service') return tag(miniItemHTML(UI_ICON.book, '修行', `主角获得 ${CONFIG.expItemAmount} 点经验（升级解锁格子、加生命）。可以反复买，每次 +${CONFIG.economy.trainStep} 金。`, buy, 'item_exp'));
@@ -1224,7 +1225,7 @@ export class App {
           <h2>${svgIcon(UI_ICON.treasure, 'ui-ic gold')} 宝箱</h2>
           ${ph.relics.length ? `<div class="mcards chest-cards">${ph.relics.map((id) => miniRelicHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">${g.s.relics.includes(id) ? `升到 Lv${g.relicLevel(id) + 1}` : '拿取'}</button>`)).join('')}</div>` : '<p>已拿取。</p>'}
           ${ph.shard && ph.relics.length ? `<button class="btn wide stone-take" data-act="treasure-shard">💠 不要秘宝，拿 1 片「${esc(partnerDef(ph.shard).name)}」传说碎片（现有 ${s.shards?.[ph.shard] ?? 0} / ${CONFIG.shard.need}）</button>` : ''}
-          ${ph.stone && ph.relics.length ? `<button class="btn wide stone-take" data-act="treasure-stone">${svgIcon(UI_ICON.stone, 'ui-ic')} 不要秘宝，拿 1 块升华石（现有 ${s.stones ?? 0} 块）</button>` : ''}
+          ${ph.stone && ph.relics.length ? `<button class="btn wide stone-take" data-act="treasure-stone">${svgIcon(UI_ICON.stone, 'ui-ic')} 不要秘宝，拿 ${CONFIG.treasureStones} 块升华石 + ${CONFIG.treasureStoneGold} 金（现有 ${s.stones ?? 0} 块）</button>` : ''}
           <button class="btn ${ph.relics.length ? 'ghost' : 'pri'} wide" data-act="leave">${ph.relics.length ? '都不要，跳过' : '继续'}</button></div>`;
       }
       case 'battle':
@@ -1839,11 +1840,12 @@ export class App {
       const owned = !pool.some((d) => d.id === id);
       const btns = n >= S.need && !owned
         ? `<button class="btn sm pri" data-act="ws-craft" data-id="${id}">💠 合成传说</button>`
-        : !owned && total - n >= S.trade ? `<button class="btn sm" data-act="ws-trade" data-id="${id}">用 ${S.trade} 片别的换 1 片</button>` : '';
-      return miniCardHTML(id, 3, `<small>碎片 <b>${n}</b> / ${S.need}${owned ? ' · 已拥有' : ''}</small>${btns}`);
+        : !owned && total - n >= S.trade ? `<button class="btn sm ws-trade" data-act="ws-trade" data-id="${id}" title="用 ${S.trade} 片别的碎片换 1 片这个">${S.trade}换1</button>` : '';
+      return miniCardHTML(id, 3, `<div class="shard-row"><small>💠 <b>${n}</b>/${S.need}${owned ? ' · 已有' : ''}</small>${btns}</div>`);
     };
     return `<section class="ws-sec"><h3>💠 传说碎片 <small>共 ${total} 片</small></h3>
-      <p class="muted small">同名碎片凑齐 ${S.need} 片合成这个传说。碎片来源：首领 / 擂台胜利必得 1 片，打赢精英有几率，宝箱可以不要秘宝换 1 片，特殊商人出售。不想要的碎片：${S.trade} 片任意别的碎片换 1 片指定的（从最多的那种扣）。</p>
+      ${g.legendCount() >= S.maxLegends ? `<p class="small bad">传说伙伴已经有 ${g.legendCount()} 个（每局最多 ${S.maxLegends} 个），不再掉落碎片；卖掉一个传说后才能再合成。</p>` : ''}
+      <p class="muted small">同名碎片凑齐 ${S.need} 片合成这个传说（每局最多 ${S.maxLegends} 个传说）。碎片来源：首领 / 擂台胜利必得 1 片，打赢精英有几率，宝箱可以不要秘宝换 1 片，特殊商人出售。不想要的碎片：${S.trade} 片任意别的碎片换 1 片指定的（从最多的那种扣）。</p>
       ${ids.length ? `<div class="mcards">${ids.sort((a, b) => (m[b] ?? 0) - (m[a] ?? 0)).map(row).join('')}</div>` : '<p class="muted small">这局能拿到的传说你都有了。</p>'}
     </section>`;
   }
@@ -2063,7 +2065,7 @@ export class App {
 
   // ───────── 拖动 ─────────
   /** 奖励页：拖动俘获的伙伴卡 */
-  private capDrag: { id: string; startX: number; startY: number; pointerId: number; started: boolean; ghost?: HTMLElement; /** 商店：拖动购买第几件 */ shop?: number } | null = null;
+  private capDrag: { id: string; startX: number; startY: number; pointerId: number; started: boolean; ghost?: HTMLElement; /** 商店：拖动购买第几件 */ shop?: number; /** 竖滑滚动商店货架时记录的基准 */ scroll?: number } | null = null;
 
   private onPointerDown(e: PointerEvent) {
     if (!this.game || this.game.s.phase.kind === 'battle' || this.game.s.phase.kind === 'over') return;
@@ -2139,6 +2141,18 @@ export class App {
     const cd = this.capDrag;
     if (cd && e.pointerId === cd.pointerId) {
       if (!cd.started) {
+        // 商店超过两排时：在卡上往上 / 竖着滑是滚动货架，不算拖动购买（购买是往下拖到阵上）
+        if (cd.shop !== undefined && cd.scroll === undefined) {
+          const grid = this.root.querySelector('.game .shop .mcards.plain') as HTMLElement | null;
+          const dy = e.clientY - cd.startY, dx = e.clientX - cd.startX;
+          if (grid && grid.scrollHeight > grid.clientHeight + 4 && Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx) * 1.3 && dy < 0) cd.scroll = grid.scrollTop + cd.startY;
+        }
+        if (cd.scroll !== undefined) {
+          const grid = this.root.querySelector('.game .shop .mcards.plain') as HTMLElement | null;
+          if (grid) grid.scrollTop = cd.scroll - e.clientY;
+          e.preventDefault();
+          return;
+        }
         if (Math.hypot(e.clientX - cd.startX, e.clientY - cd.startY) < 10) return;
         cd.started = true;
         const art = this.root.querySelector(cd.shop !== undefined ? `.mcard[data-shop="${cd.shop}"] .mc-art` : `.mcard[data-cap="${cd.id}"] .mc-art`) as HTMLElement | null;
@@ -2244,6 +2258,13 @@ export class App {
     const cd = this.capDrag;
     if (cd && e.pointerId === cd.pointerId) {
       this.capDrag = null;
+      if (cd.scroll !== undefined) {
+        // 刚才是在滑动货架：吞掉随后的点击，免得误开详情
+        const eat = (ev: Event) => { ev.stopPropagation(); ev.preventDefault(); };
+        window.addEventListener('click', eat, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener('click', eat, { capture: true }), 400);
+        return;
+      }
       if (!cd.started) return; // 单纯点一下：交给点击（看详情 / 按钮）
       cd.ghost?.remove();
       this.root.querySelector('.game')?.classList.remove('dragging');
@@ -2513,6 +2534,7 @@ export class App {
           this.game = Game.newRun(this.ui.newHero!, undefined, { tower, mode: 'tower', difficulty: st.difficulty, races, raceRandom: rm === 'rand3' || rm === 'rand4' });
         }
         if (!versus && !campSnap && this.meta.useTalents !== false && this.meta.talents) applyTalents(this.game, this.meta.talents);
+        if (!versus && !campSnap && this.meta.boons) { const used = applyBoons(this.game, this.meta.boons); if (used.length) setTimeout(() => this.toast('灯油补给：' + used.join('、')), 900); }
         if (rm === 'rand3' || rm === 'rand4') setTimeout(() => this.toast('本局种族：' + this.game!.s.races.map((r) => RACE_INFO[r].name).join('、')), 300);
         this.meta.runs++;
         saveMeta(this.meta);
@@ -2554,7 +2576,23 @@ export class App {
             const max = n >= t.cost.length;
             const price = t.cost[n];
             return `<li class="${n ? 'on' : ''}"><span class="tl-ic">${svgIcon(UI_ICON[t.icon as keyof typeof UI_ICON] ?? UI_ICON.relic, 'bag-ic')}</span><span><b>${esc(t.name)} <small>${n}/${t.cost.length}</small></b><small>${n ? esc(t.desc(n)) : '未学'}${!max ? ` → ${esc(t.desc(n + 1))}` : ''}</small></span>${max ? '<span class="muted small">已满</span>' : `<button class="btn sm ${oil >= price ? 'pri' : ''}" data-act="talent-buy" data-id="${t.id}"${oil >= price ? '' : ' disabled'}>${price} 灯油</button>`}</li>`;
+          }).join('')}</ul>
+          <h4>🏮 灯油补给 <small class="muted">一次性：花灯油存下，下一局开局用掉（每种最多存 ${BOON_MAX} 份）。天赋学满后多余的灯油可以花在这里。</small></h4>
+          <ul class="talent-list">${BOONS.map((b) => {
+            const n = this.meta.boons?.[b.id] ?? 0;
+            const full = n >= BOON_MAX;
+            return `<li class="${n ? 'on' : ''}"><span class="tl-ic">${svgIcon(UI_ICON[b.icon as keyof typeof UI_ICON] ?? UI_ICON.relic, 'bag-ic')}</span><span><b>${esc(b.name)} <small>已存 ${n}/${BOON_MAX}</small></b><small>${esc(b.desc)}</small></span>${full ? '<span class="muted small">已满</span>' : `<button class="btn sm ${oil >= b.cost ? 'pri' : ''}" data-act="boon-buy" data-id="${b.id}"${oil >= b.cost ? '' : ' disabled'}>${b.cost} 灯油</button>`}</li>`;
           }).join('')}</ul>`);
+      }
+      case 'boon-buy': {
+        const b = BOONS.find((x) => x.id === el.dataset.id);
+        const m = (this.meta.boons ??= {});
+        if (!b || (m[b.id] ?? 0) >= BOON_MAX || (this.meta.lampOil ?? 0) < b.cost) return;
+        this.meta.lampOil = (this.meta.lampOil ?? 0) - b.cost;
+        m[b.id] = (m[b.id] ?? 0) + 1;
+        saveMeta(this.meta);
+        this.sfx('coin');
+        return this.act('talents', el);
       }
       case 'talent-buy': {
         const t = TALENTS.find((x) => x.id === el.dataset.id);

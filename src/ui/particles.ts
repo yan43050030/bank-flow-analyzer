@@ -34,7 +34,8 @@ export class ParticleLayer {
 
   private resize() {
     const r = this.host.getBoundingClientRect();
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    // 粒子都是柔光点，不需要高清：分辨率封顶 1.25 倍，整屏画布每帧上传的像素少一半以上
+    const dpr = Math.min(1.25, window.devicePixelRatio || 1);
     this.w = r.width;
     this.h = r.height;
     this.cv.width = Math.round(r.width * dpr);
@@ -85,6 +86,7 @@ export class ParticleLayer {
     }
   }
 
+  private blank = false;
   private frame(t: number) {
     this.raf = requestAnimationFrame((tt) => this.frame(tt));
     const dt = Math.min(0.05, (t - (this.last || t)) / 1000);
@@ -92,6 +94,14 @@ export class ParticleLayer {
     if (document.hidden) return;
     this.spawnWeather(dt);
     const c = this.ctx;
+    // 没有粒子时不再每帧清空整张画布（全屏画布每帧上传一次也很费）
+    if (!this.ps.length) {
+      if (this.blank) return;
+      c.clearRect(0, 0, this.w, this.h);
+      this.blank = true;
+      return;
+    }
+    this.blank = false;
     c.clearRect(0, 0, this.w, this.h);
     let j = 0;
     for (const p of this.ps) {

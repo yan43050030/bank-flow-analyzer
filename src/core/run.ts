@@ -1904,7 +1904,7 @@ export class Game {
       if ((d === 'hell' && chIdx >= 2) || (d === 'nightmare' && chIdx >= 3) || (d === 'hard' && chIdx >= 3)) {
         const nm = d === 'hell';
         const p2 = genEnemy(this.rng, power + (nm ? 0.4 : 0.25), 'arena', this.diff, this.pool, {
-          bias, hpMul: b.hpMul * (nm ? 0.7 : 0.6), relicIds: [...b.relics, 'whetstone', 'hourglass'].filter((x, i, a) => a.indexOf(x) === i), look: { name: b.name + '·真身', icon: b.icon, art: b.art, img: bossImg(b) },
+          bias, hpMul: b.hpMul * (nm ? 0.9 : 0.85), relicIds: [...b.relics, 'whetstone', 'hourglass'].filter((x, i, a) => a.indexOf(x) === i), look: { name: b.name + '·真身', icon: b.icon, art: b.art, img: bossImg(b) },
         });
         spec.loadout.phase2 = this.asPhase2(p2.loadout);
       }
@@ -1939,7 +1939,7 @@ export class Game {
         const first = this.pickChampion(champions.filter((x) => x.id !== c.id), 'weak');
         const lead = championLoadout(first, this.diff);
         lead.name = `车轮战 · ${lead.name}`;
-        lead.phase2 = this.asPhase2(enemy);
+        lead.phase2 = this.asPhase2(enemy, false);
         this.s.phase = { kind: 'battle', node, enemy: lead, enemyLevel: Math.max(first.level, c.level), seed: this.rng.int(2 ** 31), champion: true };
         return;
       }
@@ -3084,7 +3084,9 @@ export class Game {
   takeTreasureStone(): boolean {
     const ph = this.s.phase;
     if (ph.kind !== 'treasure' || !ph.stone || !ph.relics.length) return false;
-    this.gainStones(1);
+    // v2.10：碎片（1/3 个传说）明显比 1 块升华石值钱，宝箱里的升华石改成 2 块 + 少量金币
+    this.gainStones(CONFIG.treasureStones);
+    this.s.gold += CONFIG.treasureStoneGold;
     ph.relics.length = 0;
     ph.stone = false;
     return true;
@@ -3102,7 +3104,13 @@ export class Game {
 
   // ───────── 传说碎片 ─────────
   /** 这局能拿到碎片的传说：本局种族 + 中立（自己已经有的不再掉） */
+  /** 阵上 + 仓库里的传说伙伴数（v2.10：每局最多 CONFIG.shard.maxLegends 个） */
+  legendCount(): number {
+    return this.allUnits().filter((u) => partnerDef(u.defId).legend).length;
+  }
   legendPool(): PartnerDef[] {
+    // 传说已经到上限：不再掉 / 卖碎片
+    if (this.legendCount() >= CONFIG.shard.maxLegends) return [];
     const races = new Set(this.s.races);
     const owned = new Set(this.allUnits().map((u) => u.defId));
     return LEGENDS.filter((d) => (races.has(d.race) || d.race === 'neutral') && !owned.has(d.id));
@@ -3125,6 +3133,7 @@ export class Game {
     if ((this.s.shards?.[id] ?? 0) < need) return `要 ${need} 片才能合成`;
     if (!LEGENDS.some((d) => d.id === id)) return '没有这个传说';
     if (this.allUnits().some((u) => u.defId === id)) return '已经有这个传说了';
+    if (this.legendCount() >= CONFIG.shard.maxLegends) return `传说伙伴最多 ${CONFIG.shard.maxLegends} 个（卖掉一个再合成）`;
     if (!this.acquire(id, 3)) return '阵上和仓库都满了';
     this.gainShard(id, -need);
     return null;
@@ -3731,8 +3740,22 @@ export class Game {
   }
 
   /** 第二形态的伙伴编号错开，免得和第一形态混在一起 */
-  private asPhase2(lo: Loadout): Loadout {
-    return { ...lo, board: lo.board.map((u) => ({ ...u, uid: u.uid + 500 })) };
+  /**
+   * 首领第二形态（真身）。v2.10：原来真身生命只有本体的 60~70%、伙伴也没明显变强，打起来像“残血小怪”。
+   * 现在真身的伙伴至少精良（爬塔：额外 +20% 强度词条），并在名字上标出“真身强化”；车轮战的第二支冠军不动（empower=false）。
+   */
+  private asPhase2(lo: Loadout, empower = true): Loadout {
+    return {
+      ...lo,
+      board: lo.board.map((u) => {
+        const x = { ...u, uid: u.uid + 500 };
+        if (empower) {
+          if (x.qual !== undefined) x.affixes = [...(x.affixes ?? []), { k: 'power', v: 20 }];
+          else if (!partnerDef(x.defId).legend) x.star = Math.min(3, Math.max(x.star, 2)) as Star;
+        }
+        return x;
+      }),
+    };
   }
 
   /** 输了也有金币：金币分成 5 份放在敌人 20% / 40% / 60% / 80% / 100% 生命处，打到哪就拿到哪 */

@@ -109,8 +109,15 @@ function skillBarHTML(l: Loadout, replay: boolean) {
   if (!l.skills?.length) return '';
   return `<div class="sk-bar${replay ? ' replay' : ''}"><span class="sk-pts" title="技能点：开场 1 个，第 6 秒再攒 1 个"><i></i><i></i><i></i></span>${l.skills
     .map(({ id, lv }) => { const d = SKILL_MAP[id]; return d ? `<button class="sk-btn" data-sk="${id}" style="--skc:${d.color}" title="${esc(d.name + '：' + d.desc(lv))}"><span>${skillIconHTML(d, IMAGES)}</span><b>${esc(d.name)}</b></button>` : ''; })
-    .join('')}${l.skillAuto !== undefined && !replay ? '<small class="sk-auto">自动</small>' : ''}</div>`;
+    .join('')}${l.skillAuto !== undefined && !replay ? '<small class="sk-auto">自动</small>' : ''}<button class="sk-info" aria-label="技能说明">?</button></div>`;
 }
+
+/** 技能说明列表（战斗中点 ? 或点主角头像时显示） */
+function skillListHTML(l: Loadout) {
+  if (!l.skills?.length) return '';
+  return `<ul class="fi-skills">${l.skills.map(({ id, lv }) => { const d = SKILL_MAP[id]; return d ? `<li style="--skc:${d.color}"><span class="fs-ic">${skillIconHTML(d, IMAGES)}</span><span><b>${esc(d.name)}</b> <small>${d.kind === 'active' ? '主动 · 消耗 1 技能点' : '被动 · 一直生效'}</small><br>${esc(d.desc(lv))}</span></li>` : ''; }).join('')}</ul>`;
+}
+const SKILL_RULES = '技能点：开场 1 个，第 6 秒再攒 1 个（秘宝「双芯灯」、被动「凝神」能多攒 / 攒得更快）。点技能按钮施放；设置里可改成自动施放。施放时有半秒演出，演出期间整场战斗暂停计时（不是技能效果）。';
 
 function heroBarHTML(l: Loadout, side: Side, level: number) {
   return `<div class="hbar side${side}" data-side="${side}">
@@ -129,6 +136,14 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   // 角标显示实际数值：开战时先算一次，战斗中随加成实时刷新
   const liveOf = (side: Side) => new Map(b.units[side].map((u) => [u.uid, { cd: u.baseCd === undefined ? undefined : b.cdOf(u), vals: u.actions.map((a) => b.valueOf(u, a)) }]));
   const liveShown = new Map<HTMLElement, string>();
+  // 重启 CSS 动画：先去掉 class，下一帧统一加回（代替 offsetWidth 强制排版）
+  const pulseQ: [Element, string[]][] = [];
+  let pulseRaf = 0;
+  const restartLater = (e: Element, list: string[]) => {
+    e.classList.remove(...list);
+    pulseQ.push([e, list]);
+    if (!pulseRaf) pulseRaf = requestAnimationFrame(() => { pulseRaf = 0; for (const [x, l] of pulseQ.splice(0)) x.classList.add(...l); });
+  };
   const setText = (el: HTMLElement, txt: string) => {
     if (liveShown.get(el) === txt) return;
     const prev = liveShown.get(el);
@@ -137,9 +152,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     el.textContent = txt;
     if (prev !== undefined) {
       const chip = el.closest('.chip-st, .t-gem') as HTMLElement | null;
-      chip?.classList.remove('bump');
-      void chip?.offsetWidth;
-      chip?.classList.add('bump');
+      if (chip) restartLater(chip, ['bump']);
     }
   };
   const enemyUnlocked = unlockedSet(2 + o.enemyLevel);
@@ -206,7 +219,15 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // 命中停顿：暴击 / 大伤害时画面停一下，打击感更强（快进时不停）
   let stopUntil = 0;
-  const hitStop = (ms: number) => { if (!reduced && speed <= 2) stopUntil = Math.max(stopUntil, performance.now() + ms); };
+  // 打击停顿：原来每次暴击 / 大伤害都停 0.09~0.2 秒，后期暴击一多就一顿一顿像卡住（开 4 倍速时不停，所以“不开倍数反而卡”）。
+  // 现在最多每 2 秒停一次、每次不超过 0.1 秒
+  let lastHitStop = -1e9;
+  const hitStop = (ms: number) => {
+    const now = performance.now();
+    if (reduced || speed > 2 || now - lastHitStop < 2000) return;
+    lastHitStop = now;
+    stopUntil = Math.max(stopUntil, now + Math.min(100, ms));
+  };
   // 连击：我方 1 秒内连续命中计数
   let comboN = 0, comboT = -9, comboShown = 0;
   const comboEl = () => el.querySelector('.combo') as HTMLElement;
@@ -218,9 +239,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     c.hidden = false;
     (c.querySelector('b') as HTMLElement).textContent = '×' + comboN;
     c.classList.toggle('hot', comboN >= 10);
-    c.classList.remove('pop');
-    void c.offsetWidth;
-    c.classList.add('pop');
+    restartLater(c, ['pop']);
     comboShown = comboN;
   }
   /** 伤害数字分档：占对方最大生命越多字越大 */
@@ -254,6 +273,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       inspect.innerHTML = `<div class="modal-card"><div class="foe-info">
         <div class="fi-head">${avatarHTML(l.art, l.icon, 'fi-ava', l.img)}<div><h2>${esc(l.name)}</h2><small>Lv${side === 0 ? o.playerLevel : o.enemyLevel} · 生命 ${Math.max(0, h.hp)} / ${h.maxHp}${h.shield ? ` · 护甲 ${h.shield}` : ''}${h.poison ? ` · 剧毒 ${h.poison}` : ''}${h.burn ? ` · 燃烧 ${h.burn}` : ''}</small></div></div>
         ${(l.traits ?? []).length ? `<h4>首领技能</h4><ul class="fi-traits">${(l.traits ?? []).filter(isTrait).map((id) => `<li><b>${TRAITS[id].icon} ${esc(TRAITS[id].name)}</b>：${esc(TRAITS[id].desc)}${b.heroes[side].trUsed.has(id) ? '（已发动）' : ''}</li>`).join('')}</ul>` : ''}
+        ${l.skills?.length ? `<h4>战斗技能</h4>${skillListHTML(l)}` : ''}
         <h4>秘宝（${l.relicIds.length}）</h4>
         ${l.relicIds.length ? `<ul class="fi-relics">${l.relicIds.map((id) => { const r = RELIC_MAP[id]; return r ? `<li>${relicSlotsHTML([id], 1, 'mini')}<span><b>${esc(r.name)}</b><small>${esc(relicDescAt(r, l.relicLv?.[id] ?? 1))}${(l.relicLv?.[id] ?? 1) > 1 ? ` <b>Lv${l.relicLv?.[id]}</b>` : ''}</small></span></li>` : ''; }).join('')}</ul>` : '<p class="muted small">没有秘宝</p>'}
         <h4>阵容（${units.length}）</h4>
@@ -308,6 +328,13 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
 
   // 战斗技能：手动施放
   el.querySelector('.sk-bar')?.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('.sk-info')) {
+      if (done) return;
+      paused = true;
+      inspect.hidden = false;
+      inspect.innerHTML = `<div class="modal-card foe-info"><h3>战斗技能</h3>${skillListHTML(o.player)}<p class="muted small">${SKILL_RULES}</p><button class="btn pri wide" data-close-inspect>继续战斗</button></div>`;
+      return;
+    }
     const btn = (e.target as HTMLElement).closest('.sk-btn') as HTMLElement | null;
     if (!btn || o.replay || done || b.over) return;
     if (!started) { started = true; }
@@ -331,9 +358,21 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   });
 
   // ───────── 特效 ─────────
+  // 位置缓存：每次特效都读 getBoundingClientRect 会强制浏览器重新排版（战斗卡顿的主要来源之一）。
+  // 卡位在战斗中基本不动，缓存起来；窗口变化、滚动、换阵（第二形态 / 召唤）时清掉
+  const rectCache = new Map<Element, DOMRect>();
+  const clearRects = () => rectCache.clear();
+  window.addEventListener('scroll', clearRects, true);
+  const rectOf = (e: Element) => {
+    let r = rectCache.get(e);
+    if (!r) { r = e.getBoundingClientRect(); rectCache.set(e, r); }
+    return r;
+  };
+  const rectRO = new ResizeObserver(() => rectCache.clear());
+  rectRO.observe(el);
   const rel = (e: Element) => {
-    const a = e.getBoundingClientRect();
-    const r = el.getBoundingClientRect();
+    const a = rectOf(e);
+    const r = rectOf(el);
     const k = uiK();
     return { x: (a.left - r.left + a.width / 2) / k, y: (a.top - r.top + a.height / 2) / k };
   };
@@ -616,7 +655,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     const ov = document.createElement('div');
     ov.className = 'sk-cast side' + side;
     ov.style.setProperty('--skc', d.color);
-    ov.innerHTML = `<i class="skx-ring"></i><i class="skx-ring r2"></i><div class="skx-ic">${skillIconHTML(d, IMAGES)}</div><div class="skx-name"><small>${side === 0 ? '我方' : '敌方'} · ${d.kind === 'active' ? '主动技能' : '技能'}</small><b>${esc(d.name)}</b></div>`;
+    ov.innerHTML = `<i class="skx-ring"></i><i class="skx-ring r2"></i><div class="skx-ic">${skillIconHTML(d, IMAGES)}</div><div class="skx-name"><small>${side === 0 ? '我方' : '敌方'} · ${d.kind === 'active' ? '主动技能' : '技能'}</small><b>${esc(d.name)}</b>${(() => { const lv = (side === 0 ? o.player : o.enemy).skills?.find((x) => x.id === id)?.lv; return lv !== undefined ? `<em class="skx-desc">${esc(d.desc(lv))}</em>` : ''; })()}</div>`;
     el.appendChild(ov);
     stopUntil = Math.max(stopUntil, performance.now() + 650);
     audio.play('levelup');
@@ -708,7 +747,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     const ov = document.createElement('div');
     ov.className = 'phase-cut';
     ov.innerHTML = `<svg class="pc-crack" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M50 0 L46 18 L55 30 L44 47 L53 60 L47 78 L52 100 M46 18 L30 25 L22 40 M55 30 L72 28 L84 16 M44 47 L28 58 L12 62 M53 60 L70 70 L90 74 M47 78 L34 90"/></svg>
-      <div class="pc-ava">${avatarHTML(p2.art, p2.icon, '', p2.img ?? o.enemy.img)}</div><div class="pc-name"><small>第二形态</small><b>${esc(p2.name)}</b></div>`;
+      <div class="pc-ava">${avatarHTML(p2.art, p2.icon, '', p2.img ?? o.enemy.img)}</div><div class="pc-name"><small>第二形态 · 生命回满 · 伙伴强化</small><b>${esc(p2.name)}</b></div>`;
     el.appendChild(ov);
     stopUntil = Math.max(stopUntil, performance.now() + 1700);
     audio.play('explode');
@@ -920,7 +959,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     d.className = 'tagfx ' + cls;
     d.textContent = text;
     d.style.left = p.x + 'px';
-    d.style.top = p.y - t.getBoundingClientRect().height / 2 / uiK() + 'px';
+    d.style.top = p.y - rectOf(t).height / 2 / uiK() + 'px';
     fx.appendChild(d);
     d.animate([
       { transform: 'translate(-50%, 0) scale(.6)', opacity: 0 },
@@ -936,9 +975,10 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     // 受击类动画：先清掉上一次的全部变体
     if (list[0] === 'hurt') e.classList.remove('hurt', 'big', 'poison', 'burn');
     e.classList.remove(...list);
-    void e.offsetWidth;
-    e.classList.add(...list);
+    // 不再用 offsetWidth 强制排版来重启动画（每次受击都会整页重排）：下一帧统一加回去
+    restartLater(e, list);
   }
+
 
   function handle(ev: BattleEvent) {
     switch (ev.type) {
@@ -974,6 +1014,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         tmp.innerHTML = gridHTML(p2.board, p2.cells ? new Set(p2.cells) : unlockedSet(2 + o.enemyLevel + 2), { battle: true, side: 1, id: 'g1', live: liveOf(1) });
         g1.replaceWith(tmp.firstElementChild as HTMLElement);
         tiles[1].clear();
+        rectCache.clear();
         el.querySelectorAll<HTMLElement>('#g1 .tile').forEach((t) => tiles[1].set(Number(t.dataset.uid), t));
         grids[1] = el.querySelector('#g1') as HTMLElement;
         (bars[1].querySelector('.h-name') as HTMLElement).innerHTML = `${esc(p2.name)} <small>第二形态</small>`;
@@ -1023,6 +1064,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         t.classList.add('spawning');
         grids[ev.side].appendChild(t);
         tiles[ev.side].set(ev.uid, t);
+        rectCache.clear();
         setTimeout(() => audio.play('spawn'), 200);
         break;
       }
@@ -1126,7 +1168,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   }
 
   const lastStatus = ['', ''];
-  const tileParts = new WeakMap<Element, { bar: HTMLElement | null; gem: HTMLElement | null; chips: { i: number; b: HTMLElement | null }[] }>();
+  const tileParts = new WeakMap<Element, { dim: HTMLElement | null; line: HTMLElement | null; gem: HTMLElement | null; chips: { i: number; b: HTMLElement | null }[]; cdp: number; flags: number }>();
   const skBar = el.querySelector('.sk-bar') as HTMLElement | null;
   let skShown = '';
   function updateSkills() {
@@ -1138,10 +1180,13 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     skBar.querySelectorAll('.sk-pts i').forEach((p, i) => { (p as HTMLElement).className = i < k.pts ? 'on' : ''; (p as HTMLElement).hidden = i >= Math.max(2, k.pts + k.gainsLeft + k.used) ; });
     skBar.querySelectorAll('.sk-btn').forEach((bt) => bt.classList.toggle('ready', k.pts >= 1 && !b.over && !o.replay));
   }
+  let timeShown = '';
+  const hpShown: string[] = ['', ''];
+  const hpEls = bars.map((bar) => ({ fill: bar.querySelector('.hp-fill') as HTMLElement, chip: bar.querySelector('.hp-chip') as HTMLElement, txt: bar.querySelector('.hp-txt') as HTMLElement }));
   function update() {
     updateSkills();
-    timeEl.textContent = b.t.toFixed(1) + 's' + (b.t >= FATIGUE_START ? ' · 疲劳' : '');
-    timeEl.classList.toggle('warn', b.t >= FATIGUE_START);
+    const tTxt = b.t.toFixed(1) + 's' + (b.t >= FATIGUE_START ? ' · 疲劳' : '');
+    if (tTxt !== timeShown) { timeShown = tTxt; timeEl.textContent = tTxt; timeEl.classList.toggle('warn', b.t >= FATIGUE_START); }
     for (const side of [0, 1] as Side[]) {
       const h = b.heroes[side];
       const bar = bars[side];
@@ -1155,11 +1200,18 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
           audio.play('coin');
         }
       }
-      (bar.querySelector('.hp-fill') as HTMLElement).style.width = pct * 100 + '%';
-      (bar.querySelector('.hp-chip') as HTMLElement).style.width = pct * 100 + '%';
-      (bar.querySelector('.hp-txt') as HTMLElement).textContent = `${Math.max(0, h.hp)} / ${h.maxHp}`;
-      const mh = midHp[side];
-      if (mh) { mh.i.style.width = pct * 100 + '%'; setText(mh.b, String(Math.max(0, h.hp))); mh.box.classList.toggle('low', pct < 0.3); }
+      const hpKey = h.hp + '/' + h.maxHp;
+      if (hpShown[side] !== hpKey) {
+        hpShown[side] = hpKey;
+        const hb = hpEls[side];
+        // 血条用 scaleX 缩放（原来改 width + 过渡动画，每帧都要整页重新排版）
+        const sx = `scaleX(${pct.toFixed(4)})`;
+        hb.fill.style.transform = sx;
+        hb.chip.style.transform = sx;
+        hb.txt.textContent = `${Math.max(0, h.hp)} / ${h.maxHp}`;
+        const mh = midHp[side];
+        if (mh) { mh.i.style.transform = sx; setText(mh.b, String(Math.max(0, h.hp))); mh.box.classList.toggle('low', pct < 0.3); }
+      }
       const st = statusHTML(side);
       if (st !== lastStatus[side]) {
         (bar.querySelector('.h-status') as HTMLElement).innerHTML = st;
@@ -1171,17 +1223,26 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         const cd = b.cdOf(u);
         let parts = tileParts.get(t);
         if (!parts) {
-          parts = { bar: t.querySelector('.cdbar'), gem: t.querySelector('.t-gem:not(.txt)'), chips: [...t.querySelectorAll<HTMLElement>('.chip-st[data-i]')].map((c) => ({ i: Number(c.dataset.i), b: c.querySelector('b') as HTMLElement | null })) };
+          parts = { dim: t.querySelector('.cds-dim'), line: t.querySelector('.cds-line'), gem: t.querySelector('.t-gem:not(.txt)'), chips: [...t.querySelectorAll<HTMLElement>('.chip-st[data-i]')].map((c) => ({ i: Number(c.dataset.i), b: c.querySelector('b') as HTMLElement | null })), cdp: -1, flags: -1 };
           tileParts.set(t, parts);
         }
-        const bar2 = parts.bar;
-        const pr = u.baseCd === undefined ? 0 : Math.max(0, Math.min(1, u.prog / cd));
-        if (bar2) bar2.style.width = `calc((100% - 12px) * ${pr.toFixed(3)})`;
-        if (u.baseCd !== undefined) t.style.setProperty('--cdp', pr.toFixed(3));
-        t.classList.toggle('frozen', u.frozen > 0);
-        t.classList.toggle('slowed', u.slowedFx > 0);
-        t.classList.toggle('hasted', u.hastedFx > 0);
-        t.classList.toggle('ready', u.baseCd !== undefined && !u.dead && u.frozen <= 0 && u.prog / cd >= 0.85);
+        // 只在数值真的变了才写 DOM：冷却进度按 0.5% 取整，写在扫描线自己身上（只触发合成，不重绘整张卡）
+        if (u.baseCd !== undefined && parts.dim && parts.line) {
+          const pr = Math.round(Math.max(0, Math.min(1, u.prog / cd)) * 200);
+          if (pr !== parts.cdp) {
+            parts.cdp = pr;
+            parts.dim.style.transform = `scaleY(${(1 - pr / 200).toFixed(3)})`;
+            parts.line.style.transform = `translateY(${(pr / 2).toFixed(1)}%)`;
+          }
+        }
+        const flags = (u.frozen > 0 ? 1 : 0) | (u.slowedFx > 0 ? 2 : 0) | (u.hastedFx > 0 ? 4 : 0) | (u.baseCd !== undefined && !u.dead && u.frozen <= 0 && u.prog / cd >= 0.85 ? 8 : 0);
+        if (flags !== parts.flags) {
+          parts.flags = flags;
+          t.classList.toggle('frozen', (flags & 1) > 0);
+          t.classList.toggle('slowed', (flags & 2) > 0);
+          t.classList.toggle('hasted', (flags & 4) > 0);
+          t.classList.toggle('ready', (flags & 8) > 0);
+        }
         // 实时数值：冷却、每个效果的数值
         if (parts.gem && u.baseCd !== undefined) setText(parts.gem, String(cd));
         for (const c of parts.chips) {
@@ -1509,6 +1570,8 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
 
   return () => {
     done = true;
+    rectRO.disconnect();
+    window.removeEventListener('scroll', clearRects, true);
     parts.destroy();
     gl.destroy();
     audio.stopVoice();

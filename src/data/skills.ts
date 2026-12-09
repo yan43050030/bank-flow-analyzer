@@ -4,7 +4,7 @@ import type { RelicEffect } from '../core/types';
  * 战斗技能（v1.17）
  * - 主动：战斗中点主角头像旁的按钮施放，消耗 1 个技能点（开场 1 点，第 6 秒再攒 1 点，只攒一次；秘宝可以多攒）。
  * - 被动：带进每场战斗，一直生效。
- * 每个主角自带一个招牌主动技能；技能商店还能学 1 个主动、2 个被动。
+ * 每个主角自带一个招牌主动技能；技能商店还能学 2 个主动、2 个被动。
  * 数值随主角等级成长（lv = 主角等级）。
  */
 export type SkillKind = 'active' | 'passive';
@@ -50,7 +50,7 @@ export const SKILLS: SkillDef[] = [
   { id: 'sig_tamer', hero: 'tamer', name: '猎手号令', icon: '📯', kind: 'active', tag: 'attack', color: '#ff9a4a', desc: (lv) => `${SK_SECS.tamer} 秒内我方伙伴行动速度 +${SK.tamerSpeed(lv)}%（野兽翻倍）` },
   { id: 'sig_alch', hero: 'alchemist', name: '毒雾瓶', icon: '🧪', kind: 'active', tag: 'poison', color: '#7ee06a', desc: (lv) => `给敌方施加 ${SK.alchPoison(lv)} 层剧毒` },
   { id: 'sig_dragon', hero: 'dragonborn', name: '龙息', icon: '🔥', kind: 'active', tag: 'burn', color: '#ff6a3a', desc: (lv) => `给敌方施加 ${SK.dragonBurn(lv)} 层燃烧` },
-  { id: 'sig_chrono', hero: 'chronomancer', name: '时停', icon: '⏳', kind: 'active', tag: 'control', color: '#9ad8ff', desc: (lv) => `冻结敌方全部伙伴 ${SK.chronoFreeze(lv)} 秒` },
+  { id: 'sig_chrono', hero: 'chronomancer', name: '时停', icon: '⏳', kind: 'active', tag: 'control', color: '#9ad8ff', desc: (lv) => `冻结敌方全部伙伴 ${SK.chronoFreeze(lv)} 秒：它们的冷却停走、不能出手（燃烧、剧毒、首领技能照常结算，我方不受影响）` },
   { id: 'sig_mach', hero: 'machinist', name: '超载', icon: '⚙️', kind: 'active', tag: 'tempo', color: '#c0c8d8', desc: (lv) => `我方所有伙伴的冷却立刻前进 ${SK.machProg(lv)}%` },
   // ── 技能商店：主动 ──
   { id: 'war', name: '战意', icon: '⚔️', kind: 'active', tag: 'attack', color: '#ff7a5a', desc: (lv) => `${SK_SECS.war} 秒内我方伙伴的所有效果 +${SK.warPct(lv)}%` },
@@ -73,6 +73,6 @@ export const skillIconHTML = (d: SkillDef, images: Record<string, string>) => im
 export const SKILL_MAP: Record<string, SkillDef> = Object.fromEntries(SKILLS.map((s) => [s.id, s]));
 export const SHOP_SKILLS = SKILLS.filter((s) => !s.hero);
 export const heroSignature = (heroId: string) => SKILLS.find((s) => s.hero === heroId);
-/** 技能商店栏位：学会的主动 1 个、被动 2 个 */
-export const LEARN_ACTIVE_MAX = 1;
+/** 技能商店栏位：学会的主动 2 个、被动 2 个 */
+export const LEARN_ACTIVE_MAX = 2;
 export const LEARN_PASSIVE_MAX = 2;

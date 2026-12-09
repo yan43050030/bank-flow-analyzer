@@ -3339,3 +3339,55 @@ img.bag-ic { object-fit: contain; border-radius: 6px; }
 .wk-box h4 { margin: 0 0 4px; }
 .wk-box .row-btns { display: flex; gap: 8px; }
 .wk-box .row-btns .btn { flex: 1; }
+
+/* ════════ v2.10 战斗性能：每帧都在重绘的效果改成只走合成（transform / opacity），或在战斗里关掉 ════════ */
+/* 冷却扫描线：原来用渐变 + CSS 变量，每帧重绘整张卡（含遮罩边框）；现在压暗层缩放、亮线平移，脚本直接写 transform，只走合成 */
+.in-battle .tile .cdscan { background: none; contain: strict; }
+.in-battle .tile .cdscan::after { content: none; }
+.cds-dim, .cds-line { position: absolute; inset: 0; will-change: transform; pointer-events: none; }
+.cds-dim { background: rgba(8, 6, 14, .38); transform-origin: 50% 100%; }
+.cds-line { top: -8px; bottom: 8px; transform: translateY(0);
+  background: linear-gradient(90deg, transparent, rgba(255, 236, 170, .95) 20%, #fff 50%, rgba(255, 236, 170, .95) 80%, transparent) 0 7px / 100% 3px no-repeat,
+    linear-gradient(to bottom, rgba(255, 224, 140, 0) 0, rgba(255, 224, 140, .45) 7px, rgba(255, 224, 140, .7) 8.5px, rgba(255, 224, 140, 0) 17px) 0 0 / 100% 17px no-repeat; }
+.in-battle .tile.ready .cds-dim, .in-battle .tile.ready .cds-line { opacity: 0; }
+.in-battle .tile.frozen .cds-line { background: linear-gradient(90deg, transparent, #bfe8ff, transparent) 0 7px / 100% 3px no-repeat,
+  linear-gradient(to bottom, rgba(143, 208, 255, 0) 0, rgba(143, 208, 255, .6) 8.5px, rgba(143, 208, 255, 0) 17px) 0 0 / 100% 17px no-repeat; }
+.in-battle .tile.charged .cds-line { animation: scanJump .5s ease-out; }
+@keyframes scanJump { 30% { filter: brightness(2.2); } }
+/* ★2 / ★3 边框流光、★3 卡面扫光、★3 外发光滤镜：每帧重绘带遮罩的边框，战斗里改成静态金边 */
+.in-battle .tile.s2 .t-frame, .in-battle .tile.s3 .t-frame { animation: none; background-image: var(--frame); background-size: 200% 200%; filter: none; }
+.in-battle .tile.s3 { filter: none; box-shadow: 0 3px 6px rgba(0, 0, 0, .55), 0 0 8px rgba(255, 200, 60, .7); }
+.in-battle .tile.s3:not(.ench)::after { animation: none; background: none; }
+/* 技能按钮就绪：外发光脉冲改成透明度 */
+.sk-btn.ready:not(.cast) { animation: none; box-shadow: 0 0 14px var(--skc); }
+/* 排版范围收窄：伤害数字、标签都放在特效层里，卡内数字变化只重排这张卡 */
+.in-battle .tile { contain: size layout style; }
+.battle .fx-layer { contain: strict; }
+/* 战斗血条：宽度过渡 → 缩放过渡（只走合成，不触发排版）；刻度线移到外框上，不跟着缩放变形 */
+.battle .hp-fill, .battle .hp-chip { width: 100%; transform-origin: 0 50%; transform: scaleX(1); transition: transform .12s; will-change: transform; }
+.battle .hp-chip { transition: transform .55s .35s ease-out; }
+.battle .hp-fill::after { content: none; }
+.battle .hp::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(90deg, transparent 0 18px, rgba(0,0,0,.18) 18px 19px); }
+.battle .hp-txt { z-index: 2; }
+.battle .mid-hp .mh i { width: 100%; transition: transform .25s ease-out; will-change: transform; }
+.battle .mid-hp .mh.p i { transform-origin: 100% 50%; }
+.battle .mid-hp .mh.e i { transform-origin: 0 50%; }
+/* 新手提示头像的外发光脉冲：每帧重绘，改成静态 */
+.coach-ava { animation: none; box-shadow: 0 0 12px rgba(255, 170, 60, .4); }
+/* v2.10 战斗技能说明 */
+.sk-info { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid rgba(255, 220, 150, .6); background: rgba(30, 22, 14, .85); color: #ffe6a8; font-weight: 900; font-size: 14px; line-height: 1; padding: 0; }
+.fi-skills { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 6px; }
+.fi-skills li { display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; border-radius: 10px; background: rgba(255, 255, 255, .05); border-left: 3px solid var(--skc); font-size: 13px; line-height: 1.45; }
+.fi-skills .fs-ic { flex: none; width: 34px; height: 34px; display: grid; place-items: center; font-size: 22px; }
+.fi-skills .fs-ic .sk-img { width: 34px; height: 34px; }
+.fi-skills small { color: #c8b898; }
+.skx-desc { display: block; margin-top: 4px; max-width: 280px; font-style: normal; font-size: 13px; line-height: 1.4; color: #fff4dc; text-shadow: 0 1px 3px #000; }
+/* v2.10 传说碎片：商人卡上碎片数做成角标；工坊里数量和「2换1」并排一行 */
+.mcard { position: relative; }
+.mcards.plain .shard-n { position: absolute; left: 4px; top: auto; bottom: 34px; z-index: 6; padding: 1px 6px; border-radius: 8px; background: rgba(20, 40, 70, .85); border: 1px solid #6fd6ff; color: #cfefff; font-size: 10.5px; font-weight: 700; white-space: nowrap; pointer-events: none; }
+.shard-n { white-space: nowrap; }
+.shard-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 2px 4px; white-space: nowrap; }
+.shard-row small { font-size: 11px; }
+.shard-row .btn.sm { padding: 2px 8px; min-height: 0; font-size: 11px; }
+/* v2.10 商店超过 2 排时不再把卡压小：每排固定半屏高，多出来的一排向下滑动查看 */
+.stage .shop .mcards.plain { grid-auto-rows: calc((100% - 6px) / 2); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }

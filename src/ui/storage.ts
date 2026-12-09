@@ -128,6 +128,8 @@ export interface Meta {
   rival?: { week: string; id: string; tries: number; beat: boolean };
   /** 灯油（天赋货币）和已学天赋等级 */
   lampOil?: number;
+  /** 灯油补给：存下的一次性开局加成（下一局用掉） */
+  boons?: Record<string, number>;
   talents?: Record<string, number>;
   /** 是否启用天赋加成（默认启用） */
   useTalents?: boolean;

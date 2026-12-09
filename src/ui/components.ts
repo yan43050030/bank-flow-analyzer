@@ -122,7 +122,7 @@ export function tileHTML(u: Unit, opts: { selected?: boolean; battle?: boolean; 
     <span class="t-kind ${k}"></span>
     ${cdGem(def, u.star, opts.live)}
     ${statChips(def, u.star, def.size === 's' ? 1 : 2, opts.live)}
-    ${opts.battle ? '<i class="cdscan"></i><i class="cdtrack"></i><i class="cdbar"></i><i class="frost"></i>' : ''}
+    ${opts.battle ? '<i class="cdscan"><b class="cds-dim"></b><b class="cds-line"></b></i><i class="cdtrack"></i><i class="cdbar"></i><i class="frost"></i>' : ''}
   </div>`;
 }
 

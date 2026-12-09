@@ -25,10 +25,13 @@ describe('战后三选一技能卡', () => {
     const g = mk();
     const gold = g.s.gold;
     const act = g.s.skillPick!.offers.find((id) => SKILL_MAP[id].kind === 'active')!;
-    g.s.learnA = ['war' === act ? 'frost' : 'war'];
+    const others = ['war', 'frost', 'mend'].filter((x) => x !== act).slice(0, 2);
+    g.s.learnA = [...others];
     expect(g.pickSkill(act)).toMatch(/已满/);
     expect(g.pickSkill(act, g.s.learnA[0])).toBeNull();
-    expect(g.s.learnA).toEqual([act]);
+    expect(g.s.learnA).toContain(act);
+    expect(g.s.learnA).not.toContain(others[0]);
+    expect(g.s.learnA.length).toBe(2);
     expect(g.s.gold).toBe(gold);
     expect(g.s.skillPick).toBeUndefined();
   });
