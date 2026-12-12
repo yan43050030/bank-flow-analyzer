@@ -1352,6 +1352,22 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       }
       return out.slice(0, 2);
     })();
+    // 败因：输了时列出对方谁打得最狠、发动了哪些首领技能、我方谁几乎没出力——下次知道改哪里
+    const lossWhy = (() => {
+      if (won) return [] as string[];
+      const out: string[] = [];
+      const foe = b.roster[1].filter((u) => u.dmg > 0).sort((x, y) => y.dmg - x.dmg);
+      const foeTot = foe.reduce((n, u) => n + u.dmg, 0) + b.heroDmg[1];
+      if (foe.length && foeTot > 0) out.push(`🗡 对方输出最高：${foe.slice(0, 2).map((u) => `${partnerDef(u.def.id).name}（${Math.round((u.dmg / foeTot) * 100)}%）`).join('、')}`);
+      const fired = [...new Set(b.events.filter((e) => e.type === 'trait' && e.side === 1).map((e) => (e as { id: string }).id))].filter(isTrait);
+      if (fired.length) out.push(`💢 首领技能发动了：${fired.map((id) => `${TRAITS[id].icon}${TRAITS[id].name}`).join('、')}`);
+      if (b.phase2Used) out.push('🔁 对方进入了第二形态，第一管血打空后又满血复活——要留足后劲');
+      const idle = b.roster[0].filter((u) => u.dmg + u.sup < 1 && u.activations <= 1);
+      if (idle.length) out.push(`💤 我方几乎没出力：${idle.slice(0, 3).map((u) => partnerDef(u.def.id).name).join('、')}${idle.length > 3 ? ` 等 ${idle.length} 个` : ''}（可能被冻结 / 冷却太长 / 联动没触发）`);
+      const hp1 = Math.max(0, b.heroes[1].hp) / b.heroes[1].maxHp;
+      if (hp1 > 0 && hp1 <= 0.15) out.push(`🩸 只差一点：对方只剩 ${Math.round(hp1 * 100)}% 生命，稍微强一点就能赢`);
+      return out.slice(0, 4);
+    })();
     // 战斗过程：大额伤害、形态变化、首领技能、伙伴毁灭，附带当时剩余血量
     const logHTML = () => {
       const nameOf = (sd: Side, uid?: number) => {
@@ -1465,6 +1481,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         ${won ? mvpHTML : ''}
         <p class="br-sub">用时 ${b.t.toFixed(1)} 秒${b.draw ? ' · 双方同归于尽，算作失败' : ''}</p>
         ${insights.length ? `<ul class="br-why">${insights.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+        ${lossWhy.length ? `<div class="br-loss"><b>败因</b><ul>${lossWhy.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
         <div class="br-vs">${side(o.player, b.heroes[0], 'me')}<span class="br-x">VS</span>${side(o.enemy, b.heroes[1], 'foe')}</div>
         ${curveHTML}
         <div class="stats"><div class="st-head"><span class="st-tabs"><button class="st-tab on" data-sd="0">我方</button><button class="st-tab" data-sd="1">敌方</button><button class="st-tab" data-sd="log">过程</button></span><small>造成伤害（含燃烧/剧毒跳伤）· 激活次数</small></div><div class="st-rows">${rowsOf(0)}</div></div>

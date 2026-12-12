@@ -1922,7 +1922,7 @@ export class Game {
       this.strengthenBoss(spec.loadout, chIdx);
       if (spec.loadout.phase2) this.strengthenBoss(spec.loadout.phase2, chIdx);
       return spec;
-      });
+      }, true);
       this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
       return;
     }
@@ -2005,7 +2005,7 @@ export class Game {
       }
     }
     return spec;
-    });
+    }, node === 'arena');
     this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
   }
 
@@ -2083,8 +2083,9 @@ export class Game {
    * 一次生成几个候选，让它们互相打一轮循环赛比强弱，按难度排队取偏难的那个（默认 5 个里第 2 强），
    * 不再抽到特别强或特别弱的。只和候选之间比，跟你的阵容无关：战前侦察看到的就是实际对手。
    */
-  typical<T extends { loadout: Loadout }>(make: () => T): T {
-    const { k, seeds, pick } = CONFIG.calibrate;
+  typical<T extends { loadout: Loadout }>(make: () => T, key = false): T {
+    const { k, pick } = CONFIG.calibrate;
+    const seeds = key ? CONFIG.calibrate.keySeeds : CONFIG.calibrate.seeds; // 首领 / 擂台 / 塔主这类关键战多打几场，排得更准
     if (k <= 1) return make();
     const cands = Array.from({ length: k }, make);
     // 候选 x 当敌人、候选 y 当「玩家」打：x 输了按 y 掉了多少血算 0~0.5，x 赢了按自己剩多少血算 0.5~1
@@ -2132,7 +2133,7 @@ export class Game {
     if (spec.loadout.phase2) spec.loadout.phase2.traits = [...spec.loadout.traits];
     this.applyZoneRule(spec.loadout);
     return spec;
-    });
+    }, true);
     // 每日试炼层：今天第一次到第 3 层以上的非首领层，塔主多一个技能，打赢奖励翻倍
     if (this.s.tower?.trial && !this.s.tower.trialDone && f >= 3 && !isZoneBoss(f) && this.s.tower.trialFloor === undefined) {
       this.s.tower.trialFloor = f;
@@ -2145,7 +2146,7 @@ export class Game {
   }
 
   /** 用当前阵容和本层塔主模拟几场，估算胜率（只是参考，实际战斗的随机数不同） */
-  towerOdds(n = 16): { win: number; avgLeftPct: number } {
+  towerOdds(n = 32): { win: number; avgLeftPct: number } {
     const boss = JSON.parse(JSON.stringify(this.towerBoss().loadout)) as Loadout;
     this.applyAdjust(boss);
     const me = this.playerLoadout();
@@ -2162,7 +2163,10 @@ export class Game {
 
   /** 生成塔里的敌人：带品质词条，高层有威压；塔主在高难度有第二形态 */
   private genTowerEnemy(node: NodeType, power: number, bias: Race | undefined): { loadout: Loadout; level: number } {
-    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias, noPower: true, hpMul: Math.pow(CONFIG.tower.hpGrowth, Math.max(0, this.s.segment - (CONFIG.tower.hpFrom - 1))) * (1 + (this.s.tower ? zoneIdxOf(this.floor) * CONFIG.tower.zoneHp : 0)) });
+    // 饱和换算：层数增长已由生命/威压负责，这里只把「比本层野怪强多少」换算进去，野怪/精英/塔主/区首领才拉得开
+    const p0 = this.segPower(this.s.segment) + CONFIG.tower.wildPower;
+    const over = p0 * this.diff.power >= CONFIG.saturate.at ? Math.max(0, power - p0) * this.diff.power : undefined;
+    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias, noPower: true, over, hpMul: Math.pow(CONFIG.tower.hpGrowth, Math.max(0, this.s.segment - (CONFIG.tower.hpFrom - 1))) * (1 + (this.s.tower ? zoneIdxOf(this.floor) * CONFIG.tower.zoneHp : 0)) });
     {
       // 塔里的敌人也带品质和词条，越往上越好；守层者额外加一档
       const boost = node === 'arena' ? Math.min(3, this.floor / 4) : node === 'elite' ? Math.min(1, this.floor / 8) : -2; // 前几层塔主别太早出史诗

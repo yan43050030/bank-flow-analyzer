@@ -57,6 +57,8 @@ export interface EnemyOpts {
   relicIds?: string[];
   /** 不加"敌人强化"词条（高塔敌人有自己的品质 / 词条体系） */
   noPower?: boolean;
+  /** 饱和溢出强度（不填按 power×难度 − saturate.at 算）；爬塔只传节点相对野怪的差值，层数增长另有生命/威压曲线 */
+  over?: number;
   /** 指定卡组主题（不指定则随机挑一个适合本局的） */
   deck?: EnemyDeck | null;
 }
@@ -115,7 +117,14 @@ export function genEnemy(
     used += sizeOf(def);
   }
   const deck = opts.deck === undefined ? pickDeck(rng, pool, opts.bias) : opts.deck;
-  const w = (d: PartnerDef) => (d.tier === 3 ? 0.5 : d.tier === 2 ? 1 : 1.4) * (opts.bias && d.race === opts.bias ? 2 : 1) * (deck ? Math.pow(deck.score(d), 1.7) : 1);
+  // 卡组主题浓度：主题卡（得分 ≥3）占格不超过 themeMax，不到 themeMin 时加重主题权重——避免协同拉满或散沙两种极端
+  let themed = 0;
+  const onTheme = (d: PartnerDef) => !!deck && deck.score(d) >= 3;
+  const w = (d: PartnerDef) => {
+    const share = themed / cells;
+    const k = !deck ? 0 : share >= CONFIG.enemyTheme.max ? 0 : share < CONFIG.enemyTheme.min ? 2.2 : 1.7;
+    return (d.tier === 3 ? 0.5 : d.tier === 2 ? 1 : 1.4) * (opts.bias && d.race === opts.bias ? 2 : 1) * (deck ? Math.pow(deck.score(d), k) : 1);
+  };
   // 尽量填满：剩 1 格时只挑小型
   while (attempts < 80 && used < cells) {
     attempts++;
@@ -131,12 +140,15 @@ export function genEnemy(
     if (rng.chance(starChance)) star = rng.chance(star3Chance) ? 3 : 2;
     board.push({ uid: uid++, defId: def.id, star, r: spot[0], c: spot[1] });
     used += sizeOf(def);
+    if (onTheme(def)) themed += sizeOf(def);
   }
   // 布阵：按联动重新摆（磨刀獾贴着攻击伙伴、号角放在伙伴多的一排……）
   const arranged = smartArrange(board, unlocked, new Rng(rng.int(1e9)));
   board.splice(0, board.length, ...arranged);
   // 敌人强化：相当于玩家的附魔 / 进化，等级越高越强（伤害、护甲、治疗都算）
-  const pw = opts.noPower ? 0 : Math.round(ENEMY_POWER[0] + ENEMY_POWER[1] * level);
+  // 强度饱和：等级、格子、秘宝都到顶后，多出来的强度换成效果加成 + 生命，曲线才不会走平
+  const over = Math.max(0, opts.over ?? p - CONFIG.saturate.at);
+  const pw = (opts.noPower ? 0 : Math.round(ENEMY_POWER[0] + ENEMY_POWER[1] * level)) + Math.round(over * CONFIG.saturate.power);
   if (pw > 0) for (const u of board) u.affixes = [...(u.affixes ?? []), { k: 'power', v: pw }];
   const relicCount = Math.max(0, Math.min(6, Math.floor(p / 2.5) + (kind === 'elite' ? 1 : 0) + (kind === 'arena' ? 1 : 0) + diff.relics));
   const fixedRelics = (opts.relicIds ?? []).map((id) => RELICS.find((r) => r.id === id)!).filter(Boolean);
@@ -155,7 +167,7 @@ export function genEnemy(
       art: foe.art,
       img: foe.img,
       // 血量随等级加速增长：后期伙伴伤害很高，敌人要扛得住几轮，才有来回拉锯
-      maxHp: Math.round((baseHp + 25 * (level - 1) + 3 * (level - 1) ** 2) * ENEMY_HP_K * diff.hp * (opts.hpMul ?? 1) * CONFIG.hpScale),
+      maxHp: Math.round((baseHp + 25 * (level - 1) + 3 * (level - 1) ** 2) * ENEMY_HP_K * diff.hp * (opts.hpMul ?? 1) * (1 + over * CONFIG.saturate.hp) * CONFIG.hpScale),
       board,
       cells: [...unlocked],
       effects: relics.map((r) => r.effect),

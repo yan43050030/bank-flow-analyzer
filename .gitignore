@@ -9,3 +9,4 @@ desktop/out/
 desktop/node_modules/
 desktop/package-lock.json
 desktop/icon.png
+sim-snapshots/

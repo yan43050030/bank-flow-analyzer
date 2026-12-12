@@ -7,7 +7,7 @@ for (const d of ['easy', 'normal', 'hard'] as const) {
   const floors: number[] = [];
   let q = 0, n = 0;
   for (let i = 0; i < runs; i++) {
-    const g = Game.newRun(heroes[i % 6], 9000 + i * 17, { mode: 'tower', difficulty: d });
+    const g = Game.newRun(heroes[i % 6], 9000 + i * 17, { mode: 'tower', difficulty: d, tower: { gear: [], talents: {}, mastery: {}, startFloor: 1, cycle: 0, trial: false } });
     for (let k = 0; k < 6000 && g.s.phase.kind !== 'over'; k++) botStep(g, 2);
     floors.push(g.floor);
     for (const u of g.s.board) { q += u.qual ?? 0; n++; }

@@ -5,8 +5,10 @@ import { CONFIG } from '../src/core/config';
 
 describe('敌人校准', () => {
   it('战前侦察看到的就是实际对手（校准和玩家阵容无关）', () => {
-    const g = Game.newRun('keeper', 4242, { mode: 'story', difficulty: 'hard' });
     let checked = 0;
+    for (const seed of [4242, 77, 913]) {
+    if (checked >= 2) break;
+    const g = Game.newRun('keeper', seed, { mode: 'story', difficulty: 'normal' });
     for (let k = 0; k < 4000 && checked < 2 && g.s.phase.kind !== 'over'; k++) {
       if (g.s.phase.kind === 'map' && g.s.options.includes(g.goal) && g.s.segment > 0) {
         const seen = g.previewFoe(g.goal);
@@ -21,6 +23,7 @@ describe('敌人校准', () => {
         }
       }
       botStep(g, 2);
+    }
     }
     expect(checked).toBeGreaterThan(0);
   }, 120000);

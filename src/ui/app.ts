@@ -812,7 +812,7 @@ export class App {
     const p2 = boss.phase2;
     return `<div class="th-bosspanel">
       <button class="tb-top" data-act="tower-boss">${avatarHTML(boss.art, boss.icon, 'tb-ava', boss.img)}<span><b>第 ${g.floor} 层塔主</b><small>生命 ${boss.maxHp} · ${boss.board.length} 个伙伴 · ${boss.relicIds.length} 个秘宝${p2 ? ' · <i class="tb-p2">有第二形态</i>' : ''}</small>${(boss.traits ?? []).length ? `<small class="tb-traits">${(boss.traits ?? []).filter(isTrait).map((id) => `${TRAITS[id].icon}${TRAITS[id].name}`).join(' · ')}</small>` : ''}<small class="tb-link">点这里查看塔主阵容 ›</small></span></button>
-      <div class="tb-odds ${tone}"><span>预估胜率 <b>${pct}%</b>${win > 0 ? `<small>（赢时平均剩 ${left}% 生命）</small>` : ''}</span><i style="--p:${pct}%"></i></div>
+      <div class="tb-odds ${tone}"><span>预估胜率 <b>约 ${pct}%</b>${win > 0 ? `<small>（赢时平均剩 ${left}% 生命）</small>` : ''}</span><i style="--p:${pct}%"></i></div>
       <button class="btn big wide ${tone === 'bad' ? 'warn' : 'pri'} tb-go" data-act="node" data-node="arena">${tone === 'bad' ? '硬闯塔主' : '挑战塔主'}</button>
     </div>`;
   }
@@ -1915,7 +1915,7 @@ export class App {
   private scoutStripHTML() {
     const sc = this.scoutInfo();
     if (!sc?.foe || !sc.tags.length) return '';
-    return `<button class="scout-strip" data-act="scout">${svgIcon(UI_ICON.scout, 'ui-ic gold')}<span>前方${this.game!.goal === 'boss' ? '首领' : '擂台'}：${sc.tags.map((t) => `<b>${t.icon}${esc(t.name)}</b>`).join(' ')}</span><small>应对 ›</small></button>`;
+    return `<button class="scout-strip" data-act="scout">${svgIcon(UI_ICON.scout, 'ui-ic gold')}<span>前方${this.game!.goal === 'boss' ? '首领' : '擂台'}：${sc.tags.map((t) => `<b>${t.icon}${esc(t.name)}</b>`).join(' ')}${(sc.foe.traits ?? []).filter(isTrait).length ? ` <i class="sc-tr">${(sc.foe.traits ?? []).filter(isTrait).map((id) => TRAITS[id].icon).join('')}</i>` : ''}${sc.foe.phase2 ? ' <i class="sc-tr">+第二形态</i>' : ''}</span><small>应对 ›</small></button>`;
   }
 
   private showScout() {
@@ -1930,6 +1930,7 @@ export class App {
       ${(foe.traits ?? []).length ? `<ul class="fi-traits">${(foe.traits ?? []).filter(isTrait).map((id) => `<li><b>${TRAITS[id].icon} ${esc(TRAITS[id].name)}</b>：${esc(TRAITS[id].desc)}</li>`).join('')}</ul>` : ''}
       <p class="small">主力：${top.map((u) => `${esc(partnerDef(u.defId).name)}${'★'.repeat(u.star ?? 1)}`).join('、')}</p>
       ${sc.tags.map((t) => `<div class="sc-tag"><h4>${t.icon} ${esc(t.name)}</h4><p class="small">${esc(t.tip)}</p>${t.counters.length ? `<div class="sc-ctrs">${t.counters.map(ctr).join('')}</div>` : '<p class="small muted">你这局的种族里没有专门克制它的伙伴，按上面的思路调整阵容。</p>'}</div>`).join('')}
+      ${foe.phase2 ? (() => { const p2 = foe.phase2!; const t2 = scoutFoe(p2, (id) => g.pool.some((p) => p.id === id)); const top2 = [...p2.board].sort((a, b) => (partnerDef(b.defId).tier ?? 1) * (b.star ?? 1) - (partnerDef(a.defId).tier ?? 1) * (a.star ?? 1)).slice(0, 4); return `<div class="sc-p2"><h4>第二形态（第一管血打空后满血复活）</h4><p class="small">生命 ${p2.maxHp} · 主力：${top2.map((u) => `${esc(partnerDef(u.defId).name)}${'★'.repeat(u.star ?? 1)}`).join('、')}</p>${t2.length ? `<p class="small">打法：${t2.map((t) => `<b>${t.icon}${esc(t.name)}</b>`).join(' ')}${t2.some((t) => !sc.tags.some((x) => x.id === t.id)) ? '（和第一形态不一样，阵容要两头兼顾）' : ''}</p>` : ''}</div>`; })() : ''}
       <p class="muted small">这一段旅程不管怎么走，${g.goal === 'boss' ? '首领' : '擂台'}都是这支队伍；路上再输一场，它会稍微变弱。</p></div>`);
   }
 
@@ -3716,7 +3717,7 @@ export class App {
             ${affixed.length ? `<div class="tb-affix">${affixed.map((u) => `<div><b>${esc(partnerDef(u.defId).name)} <small>${QUALITY_NAME[u.qual ?? 0]}</small></b> ${(u.affixes ?? []).map((a) => esc(AFFIX_CFG[a.k].fmt(a.v))).join(' · ')}</div>`).join('')}</div>` : ''}`;
         };
         const o = this.ui.odds;
-        return this.modal(`<div class="foe-info"><div class="fi-head">${avatarHTML(boss.art, boss.icon, 'fi-ava', boss.img)}<div><h2>${esc(boss.name)}</h2><small>${o ? `用你现在的阵容模拟 16 场，赢 ${Math.round(o.win * 16)} 场` : ''}</small></div></div>
+        return this.modal(`<div class="foe-info"><div class="fi-head">${avatarHTML(boss.art, boss.icon, 'fi-ava', boss.img)}<div><h2>${esc(boss.name)}</h2><small>${o ? `用你现在的阵容模拟 32 场，赢 ${Math.round(o.win * 32)} 场（模拟有误差，上下差十几个百分点很正常）` : ''}</small></div></div>
           ${(boss.traits ?? []).length ? `<h4>塔主技能</h4><ul class="fi-traits">${(boss.traits ?? []).filter(isTrait).map((id) => `<li><b>${TRAITS[id].icon} ${esc(TRAITS[id].name)}</b>：${esc(TRAITS[id].desc)}</li>`).join('')}</ul>` : ''}
           ${form(boss, '第一形态')}
           ${boss.phase2 ? form(boss.phase2, '第二形态（第一管血打空后满血复活）') : ''}
