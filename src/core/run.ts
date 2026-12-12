@@ -61,7 +61,7 @@ export const TRAVELER_PRICE = 4;
 /** 旅人特价折扣 */
 export const TRAVELER_DISCOUNT = 0.65;
 /** 塔主生成规则的版本：数值曲线改了就加 1，旧存档里预先生成的塔主会重新生成 */
-export const TOWER_BOSS_VER = 4;
+export const TOWER_BOSS_VER = 5;
 /** 升华石：精英掉落几率、商店价格、商店额外出现几率 */
 export const STONE = { eliteChance: 0.5, price: 10, shopChance: 0.15 };
 /** 每个等级最多带几件（普通不限） */
@@ -1863,8 +1863,9 @@ export class Game {
     // 强度按"在这段旅程走到哪了"递增：野怪 < 精英 < 擂台 < 首领
     const here = this.segPower(this.s.segment + this.s.step / (this.steps + 1));
     const end = this.segPower(this.s.segment + this.steps / (this.steps + 1));
-    let power = here - 0.7;
-    if (node === 'elite') power = here - 0.15;
+    const D = CONFIG.curve;
+    let power = here + D.wildOff;
+    if (node === 'elite') power = here + D.eliteOff;
     if (node === 'arena') power = end + 0.25;
     if (this.isTower) {
       // 爬塔：野怪 < 精英 < 塔主；本层打得越多，怪物越强
@@ -1873,7 +1874,7 @@ export class Game {
       power = node === 'arena' ? base + T.bossPower : (node === 'elite' ? base + T.elitePower : base + T.wildPower) + this.floorAlert.power;
       if (this.s.floorElite) power += 0.3;
     }
-    if (node === 'boss') power = end + 0.8 - 0.3 * Math.min(3, this.s.bossLosses ?? 0);
+    if (node === 'boss') power = end + D.bossOff - 0.3 * Math.min(3, this.s.bossLosses ?? 0);
     // 连败保护：连输时下一个对手变弱（最多两档）
     power -= 0.35 * Math.min(2, this.s.loseStreak ?? 0);
     if (this.isStory) power -= this.diff.storyEase ?? 0;
@@ -1893,6 +1894,7 @@ export class Game {
       // 首领品质高、带辅助和控制（strengthenBoss），所以人数 / 预算相应少一点：更精、不是更多
       power -= this.diff.bossEase ?? 0;
       const b = this.chapter.boss;
+      const spec = this.typical(() => {
       const spec = genEnemy(this.rng, power, 'arena', this.diff, this.pool, {
         bias, fixed: this.rng.pick([b.fixed, ...(b.alts ?? [])]), hpMul: flowHp * b.hpMul * (1 - 0.1 * Math.min(3, this.s.bossLosses ?? 0)), relicIds: b.relics, look: { name: b.name, icon: b.icon, art: b.art, img: bossImg(b) },
       });
@@ -1919,6 +1921,8 @@ export class Game {
       if (spec.loadout.phase2) spec.loadout.phase2.traits = [...tr];
       this.strengthenBoss(spec.loadout, chIdx);
       if (spec.loadout.phase2) this.strengthenBoss(spec.loadout.phase2, chIdx);
+      return spec;
+      });
       this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
       return;
     }
@@ -1983,10 +1987,11 @@ export class Game {
     }
     // 爬塔：塔主在进入本层时就定好了（可以提前查看），其他敌人现生成
     if (this.isTower) {
-      const spec = node === 'arena' ? this.towerBoss() : this.genTowerEnemy(node, power, bias);
+      const spec = node === 'arena' ? this.towerBoss() : this.typical(() => this.genTowerEnemy(node, power, bias));
       this.s.phase = { kind: 'battle', node, enemy: JSON.parse(JSON.stringify(spec.loadout)), enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
       return;
     }
+    const spec = this.typical(() => {
     const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias, hpMul: flowHp });
     // 经典模式后期擂台：对手带首领技能（第 5 座起 1 个，最后一座 2 个；困难以上提前一座）
     if (node === 'arena' && !this.isStory) {
@@ -1999,6 +2004,8 @@ export class Game {
         if (this.s.difficulty === 'hell') { const c = this.counterTrait(spec.loadout.traits); spec.loadout.traits.push(c ?? this.addTraits(spec.loadout.traits, 1).pop()!); }
       }
     }
+    return spec;
+    });
     this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
   }
 
@@ -2071,14 +2078,39 @@ export class Game {
     return list;
   }
 
+  /**
+   * 同一强度随机出来的敌人强弱差很多（实测同一场的胜率常在 0% 和 100% 之间跳）：
+   * 一次生成几个候选，让它们互相打一轮循环赛比强弱，按难度排队取偏难的那个（默认 5 个里第 2 强），
+   * 不再抽到特别强或特别弱的。只和候选之间比，跟你的阵容无关：战前侦察看到的就是实际对手。
+   */
+  typical<T extends { loadout: Loadout }>(make: () => T): T {
+    const { k, seeds, pick } = CONFIG.calibrate;
+    if (k <= 1) return make();
+    const cands = Array.from({ length: k }, make);
+    // 候选 x 当敌人、候选 y 当「玩家」打：x 输了按 y 掉了多少血算 0~0.5，x 赢了按自己剩多少血算 0.5~1
+    const pain = cands.map(() => 0);
+    for (let x = 0; x < k; x++) for (let y = 0; y < k; y++) {
+      if (x === y) continue;
+      const me = { ...cands[y].loadout, phase2: undefined };
+      for (let i = 0; i < seeds; i++) {
+        const b = new Battle(me, JSON.parse(JSON.stringify(cands[x].loadout)), 6007 * (i + 1) + x * 31 + y);
+        const [h0, h1] = b.heroes;
+        pain[x] += b.runToEnd() === 0 ? 0.5 * (1 - Math.max(0, h0.hp) / h0.maxHp) : 0.5 + 0.5 * Math.max(0, h1.hp) / h1.maxHp;
+      }
+    }
+    const order = cands.map((c, i) => ({ c, v: pain[i] })).sort((a, b) => a.v - b.v);
+    return order[Math.round(pick * (order.length - 1))].c;
+  }
+
   /** 本层塔主（进入本层时生成一次，打赢之前一直是同一个，方便提前查看） */
   towerBoss(): { loadout: Loadout; level: number } {
     const fb = this.s.floorBoss;
     // 旧版本生成的塔主（当时的数值曲线更陡）重新生成
     if (fb && fb.floor === this.floor && fb.v === TOWER_BOSS_VER) return { loadout: fb.enemy, level: fb.level };
+    const f = this.floor;
+    const spec = this.typical(() => {
     const spec = this.genTowerEnemy('arena', this.segPower(this.s.segment) + CONFIG.tower.bossPower + (this.s.tower && isZoneBoss(this.floor) ? 0.4 : 0), this.s.tower ? zoneOf(this.floor).race : undefined);
     // 塔主技能：3 层起 1 个，8 层起 2 个，18 层起 3 个
-    const f = this.floor;
     spec.loadout.traits = this.addTraits([], f >= 18 ? 3 : f >= 8 ? 2 : f >= 3 ? 1 : 0);
     // 区首领（10、20……60 层）：更强、多一个技能、一定有第二形态
     if (this.s.tower && isZoneBoss(f)) {
@@ -2095,16 +2127,19 @@ export class Game {
         spec.loadout.phase2 = this.asPhase2(p2.loadout);
       }
     }
-    // 每日试炼层：今天第一次到第 3 层以上的非首领层，塔主多一个技能，打赢奖励翻倍
-    if (this.s.tower?.trial && !this.s.tower.trialDone && f >= 3 && !isZoneBoss(f) && this.s.tower.trialFloor === undefined) {
-      this.s.tower.trialFloor = f;
-      spec.loadout.name = `试炼 · ${spec.loadout.name}`;
-      spec.loadout.traits = this.addTraits(spec.loadout.traits, 1);
-    }
     // 10 层起，塔主额外带一个克制你主力打法的技能
     if (f >= 10) { const c = this.counterTrait(spec.loadout.traits); if (c) spec.loadout.traits.push(c); }
     if (spec.loadout.phase2) spec.loadout.phase2.traits = [...spec.loadout.traits];
     this.applyZoneRule(spec.loadout);
+    return spec;
+    });
+    // 每日试炼层：今天第一次到第 3 层以上的非首领层，塔主多一个技能，打赢奖励翻倍
+    if (this.s.tower?.trial && !this.s.tower.trialDone && f >= 3 && !isZoneBoss(f) && this.s.tower.trialFloor === undefined) {
+      this.s.tower.trialFloor = f;
+      spec.loadout.name = `试炼 · ${spec.loadout.name}`;
+      spec.loadout.traits = this.addTraits(spec.loadout.traits ?? [], 1);
+      if (spec.loadout.phase2) spec.loadout.phase2.traits = [...spec.loadout.traits];
+    }
     this.s.floorBoss = { floor: this.floor, enemy: spec.loadout, level: spec.level, v: TOWER_BOSS_VER };
     return spec;
   }

@@ -64,6 +64,13 @@ const FIXED: Record<string, Info> = {
   'curve.storyBase': ['故事曲线·起点', '同上，故事模式'],
   'curve.storySlope': ['故事曲线·斜率', '每章敌人变强多少'],
   'curve.storyBend': ['故事曲线·弯曲', '越大后期涨得越慢'],
+  'curve.wildOff': ['野怪强度偏移', '野怪比本段基准弱多少（负数 = 更弱）'],
+  'curve.eliteOff': ['精英强度偏移', '精英比本段基准弱多少'],
+  'curve.bossOff': ['首领强度偏移', '首领比段末基准强多少；和野怪差得越多，打完首领后越显得轻松'],
+  'calibrate.k': ['敌人校准·候选数', '每场生成几个候选敌人互相比强弱（1 = 不校准，完全随机）'],
+  'calibrate.seeds': ['敌人校准·每对场数', '候选之间每对打几场'],
+  'calibrate.pick': ['敌人校准·取哪档', '0 取最弱的候选、1 取最强的；0.75 = 偏难但去掉最极端的'],
+
   'skills.activePrice': ['主动技能价格', '技能商店里主动技能卡的价格'],
   'skills.passivePrice': ['被动技能价格', '技能商店里被动技能卡的价格'],
   'skills.perSeg': ['技能每段涨价', '每往后一段，技能贵多少'],

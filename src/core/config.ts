@@ -170,7 +170,9 @@ export const DEFAULT_CONFIG = {
   shard: { maxLegends: 3, need: 3, eliteChance: 0.2, hardEliteMul: 0.5, price: 15, perSeg: 0.6, merchantMax: 2, trade: 2 },
   merchant: { epicMul: 0.95, relicMul: 1.25, relic3Mul: 1.5, stay: 3, fromSegment: 1, eliteMul: 2, bossMul: 3 },
   /** 敌人强度曲线：基础 + 斜率 × 段数 − 弯曲 × 段数²（弯曲让后期涨得慢一点） */
-  curve: { classicBase: 1.2, classicSlope: 1.3, classicBend: 0.03, storyBase: 1.3, storySlope: 1.0, storyBend: 0.008 },
+  /** 敌人校准：生成 k 个候选互相打循环赛（每对打 seeds 场），按强弱排好取第 pick 分位（0 最简单、1 最难；1 个候选 = 不校准） */
+  calibrate: { k: 5, seeds: 1, pick: 0.75 },
+  curve: { classicBase: 1.6, classicSlope: 1.3, classicBend: 0.03, storyBase: 1.7, storySlope: 1.0, storyBend: 0.008, wildOff: -0.5, eliteOff: -0.05, bossOff: 0.7 },
   difficulty: {
     easy: { merchant: 0.1, name: '简单', desc: '敌人较弱，适合熟悉玩法', power: 0.9, hp: 0.9, extraUnits: -1, star: -0.1, relics: -1, gold: 1.3, enchantBuys: 4, potions: 12, lives: 5, relicChoices: 3, nodes: { wild: 0.9, elite: 0.7, shop: 1.2, enchanter: 1.1, event: 1, training: 1.1, treasure: 1.2 } },
     normal: { merchant: 0.14, name: '普通', desc: '标准体验', power: 1, hp: 1, extraUnits: 0, star: 0, relics: 0, gold: 1.15, enchantBuys: 3, potions: 8, lives: 5, relicChoices: 3, nodes: { wild: 1, elite: 1, shop: 1, enchanter: 1, event: 1, training: 1, treasure: 1 } },
