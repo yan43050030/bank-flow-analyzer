@@ -348,6 +348,8 @@ export type BattleEvent =
   | { t: number; type: 'destroy'; side: Side; uid: number; reason: 'durability' | 'expire' }
   | { t: number; type: 'spawn'; side: Side; uid: number; defId: string; star: Star; r: number; c: number }
   | { t: number; type: 'phase'; side: Side; name: string }
+  /** 第二形态登场时我方的应对（迎击 / 固守，v2.14） */
+  | { t: number; type: 'stance'; side: Side; id: 'stance_atk' | 'stance_def'; auto?: boolean }
   /** 首领技能发动（界面飘字） */
   | { t: number; type: 'trait'; side: Side; id: string }
   /** 战斗技能施放 / 获得技能点 */

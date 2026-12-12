@@ -10,6 +10,7 @@ import { scaleAction, scaleTrigger } from './stats';
 import { CONFIG, type Difficulty } from './config';
 import { Rng, newSeed } from './rng';
 import { captureOptions, genEnemy } from './enemy';
+import { ENEMY_DECKS, type EnemyDeck } from '../data/enemyDecks';
 import { ENCHANT_BASE, ENCHANT_CFG, enchantDesc, enchantName, enchantSlots, enchantsOf, mergeEnchants, rollQuality, setEnchants, type EnchantLv } from './enchant';
 import { championLoadout, championScore, type Champion } from './champion';
 import { BAG_SIZE, ITEM_MAP, GM_ITEMS, itemDef, isGmItem, type GmItemDef, type ItemId } from '../data/items';
@@ -1249,9 +1250,11 @@ export class Game {
 
   /** 战前侦察：复制一份本局推演，看看走进这个关键战会遇到谁（不动本局的随机数） */
   previewFoe(t: NodeType, ghosts: Ghost[] = [], champions: Champion[] = []): Loadout | undefined {
-    if (!this.isGoalFight(t)) return;
+    const ri = this.newFlow && (t === 'wild' || t === 'elite') ? (this.s.roster ?? []).findIndex((f) => f.node === t) : -1;
+    if (!this.isGoalFight(t) && ri < 0) return;
+    if (ri >= 0 && this.s.roster![ri].enemy) return this.s.roster![ri].enemy;
     try {
-      const tmp = new Game(JSON.parse(JSON.stringify({ ...this.s, rng: this.rng.state })) as RunState);
+      const tmp = new Game(JSON.parse(JSON.stringify({ ...this.s, rng: this.rng.state, rosterIdx: ri >= 0 ? ri : this.s.rosterIdx })) as RunState);
       tmp.startBattle(t, t === 'boss' ? [] : ghosts, t === 'boss' ? [] : champions);
       const ph = tmp.s.phase;
       return ph.kind === 'battle' ? ph.enemy : undefined;
@@ -1807,10 +1810,18 @@ export class Game {
     return new Rng(h);
   }
 
+  /** 新流程清单里的野怪 / 精英：按「段 + 清单序号」固定随机数，排清单时就定了，可以提前侦察（v2.14） */
+  private rosterRng(i: number) {
+    let h = ((this.s.foeSeed ?? 1) ^ Math.imul(this.s.segment + 1, 0x27d4eb2d) ^ Math.imul(i + 7, 0x165667b1) ^ 0x5bd1e995) >>> 0;
+    h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0;
+    return new Rng(h);
+  }
+
   private startBattle(node: NodeType, ghosts: Ghost[], champions: Champion[] = []) {
-    if (this.isGoalFight(node)) {
+    const ri = this.newFlow && (node === 'wild' || node === 'elite') && this.s.rosterIdx !== undefined ? this.s.rosterIdx : -1;
+    if (this.isGoalFight(node) || ri >= 0) {
       const main = this.rng;
-      this.rng = this.goalRng();
+      this.rng = ri >= 0 ? this.rosterRng(ri) : this.goalRng();
       try { this.startBattleRaw(node, ghosts, champions); } finally { this.rng = main; }
       this.rng.next(); // 主随机数照常往前走一步
     } else this.startBattleRaw(node, ghosts, champions);
@@ -1928,7 +1939,7 @@ export class Game {
       this.strengthenBoss(spec.loadout, chIdx);
       if (spec.loadout.phase2) this.strengthenBoss(spec.loadout.phase2, chIdx);
       return spec;
-      }, true, true);
+      }, true, true, (rng, deck) => genEnemy(rng, power, 'arena', this.diff, this.pool, { deck, hpMul: flowHp }).loadout);
       this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
       return;
     }
@@ -2012,7 +2023,7 @@ export class Game {
       }
     }
     return spec;
-    }, node === 'arena', node === 'arena');
+    }, node === 'arena', node === 'arena', node === 'arena' ? (rng, deck) => genEnemy(rng, power, 'arena', this.diff, this.pool, { deck, hpMul: flowHp }).loadout : undefined);
     this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
   }
 
@@ -2102,7 +2113,26 @@ export class Game {
    * 一次生成几个候选，让它们互相打一轮循环赛比强弱，按难度排队取偏难的那个（默认 5 个里第 2 强），
    * 不再抽到特别强或特别弱的。只和候选之间比，跟你的阵容无关：战前侦察看到的就是实际对手。
    */
-  typical<T extends { loadout: Loadout }>(make: () => T, key = false, tpl = false): T {
+  /** 临时换一个随机数跑 fn（不动本局的随机数） */
+  private withRng<R>(rng: Rng, fn: () => R): R {
+    const main = this.rng;
+    this.rng = rng;
+    try { return fn(); } finally { this.rng = main; }
+  }
+
+  /** 克制离群否决用的流派参照队：同强度、各一种主力打法（固定随机数，和本局无关） */
+  private refTeams(ref: (rng: Rng, deck: EnemyDeck) => Loadout): Loadout[] {
+    const ids = CONFIG.calibrate.vetoDecks;
+    const out: Loadout[] = [];
+    ids.forEach((id, i) => {
+      const d = ENEMY_DECKS.find((x) => x.id === id);
+      if (!d || (d.races && !d.races.some((r) => this.pool.some((p) => p.race === r))) || this.pool.filter((p) => d.score(p) >= 2).length < 4) return;
+      try { out.push({ ...ref(new Rng(97001 + i * 7919 + this.s.segment * 131), d), phase2: undefined }); } catch { /* 组不起来就跳过 */ }
+    });
+    return out;
+  }
+
+  typical<T extends { loadout: Loadout }>(make: () => T, key = false, tpl = false, ref?: (rng: Rng, deck: EnemyDeck) => Loadout): T {
     const { k } = CONFIG.calibrate;
     // 首领模板已经对齐过强度：候选里取中间那个，不再偏向最强的模板
     const pick = tpl ? CONFIG.calibrate.tplPick : CONFIG.calibrate.pick;
@@ -2121,7 +2151,30 @@ export class Game {
       }
     }
     const order = cands.map((c, i) => ({ c, v: pain[i] })).sort((a, b) => a.v - b.v);
-    return order[Math.round(pick * (order.length - 1))].c;
+    const at = Math.round(pick * (order.length - 1));
+    // 克制离群否决（v2.14）：选中的候选再和几支流派参照队各打几场；
+    // 对某一流派明显比其他候选更狠（专克）或明显更软（白给），就换排名相邻的候选，最多换 2 次
+    const T = CONFIG.calibrate.vetoT;
+    if (!ref || !(T > 0)) return order[at].c;
+    const refs = this.refTeams(ref);
+    if (refs.length < 2) return order[at].c;
+    const vs = order.map(({ c }, x) => refs.map((r, j) => {
+      let v = 0;
+      for (let i = 0; i < 2; i++) {
+        const b = new Battle(r, JSON.parse(JSON.stringify({ ...c.loadout, phase2: undefined })), 7103 * (i + 1) + x * 17 + j);
+        const [h0, h1] = b.heroes;
+        v += b.runToEnd() === 0 ? 0.5 * (1 - Math.max(0, h0.hp) / h0.maxHp) : 0.5 + 0.5 * Math.max(0, h1.hp) / h1.maxHp;
+      }
+      return v / 2;
+    }));
+    const avg = refs.map((_, j) => vs.reduce((n, row) => n + row[j], 0) / vs.length);
+    const dev = (x: number) => Math.max(...vs[x].map((v, j) => Math.abs(v - avg[j])));
+    if (dev(at) <= T) return order[at].c;
+    // 两侧相邻候选对称地比较，避免总往更强（或更弱）一侧偏
+    const near = [at - 1, at + 1].filter((x) => x >= 0 && x < order.length);
+    const best = (xs: number[]) => xs.reduce((a, b) => (dev(b) < dev(a) ? b : a));
+    const ok = near.filter((x) => dev(x) <= T);
+    return order[ok.length ? best(ok) : best([at, ...near])].c;
   }
 
   /** 本层塔主（进入本层时生成一次，打赢之前一直是同一个，方便提前查看） */
@@ -2156,7 +2209,7 @@ export class Game {
     if (spec.loadout.phase2) spec.loadout.phase2.traits = [...spec.loadout.traits];
     this.applyZoneRule(spec.loadout);
     return spec;
-    }, true, true);
+    }, true, true, (rng, deck) => this.withRng(rng, () => this.genTowerEnemy('arena', this.segPower(this.s.segment) + CONFIG.tower.bossPower, undefined, undefined, deck).loadout));
     // 每日试炼层：今天第一次到第 3 层以上的非首领层，塔主多一个技能，打赢奖励翻倍
     if (this.s.tower?.trial && !this.s.tower.trialDone && f >= 3 && !isZoneBoss(f) && this.s.tower.trialFloor === undefined) {
       this.s.tower.trialFloor = f;
@@ -2185,13 +2238,13 @@ export class Game {
   }
 
   /** 生成塔里的敌人：带品质词条，高层有威压；塔主在高难度有第二形态 */
-  private genTowerEnemy(node: NodeType, power: number, bias: Race | undefined, tpl?: BossTemplate): { loadout: Loadout; level: number } {
+  private genTowerEnemy(node: NodeType, power: number, bias: Race | undefined, tpl?: BossTemplate, deck?: EnemyDeck): { loadout: Loadout; level: number } {
     // 饱和换算：层数增长已由生命/威压负责，这里只把「比本层野怪强多少」换算进去，野怪/精英/塔主/区首领才拉得开
     const p0 = this.segPower(this.s.segment) + CONFIG.tower.wildPower;
     // 上限 = 普通塔主比野怪强的那一截：区首领本来就有 +15% 效果、多一个技能和第二形态，不再叠加换算
     const over = p0 * this.diff.power >= CONFIG.saturate.at ? Math.min(CONFIG.tower.bossPower - CONFIG.tower.wildPower, Math.max(0, power - p0)) * this.diff.power : undefined;
     if (tpl) power += (tpl.adj ?? 0) + CONFIG.calibrate.tplTower; // 模板阵容配合更好，高塔塔主整体往回收一点
-    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias, noPower: true, over, template: tpl, hpMul: Math.pow(CONFIG.tower.hpGrowth, Math.max(0, this.s.segment - (CONFIG.tower.hpFrom - 1))) * (1 + (this.s.tower ? zoneIdxOf(this.floor) * CONFIG.tower.zoneHp : 0)) });
+    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias, noPower: true, over, template: tpl, deck, hpMul: Math.pow(CONFIG.tower.hpGrowth, Math.max(0, this.s.segment - (CONFIG.tower.hpFrom - 1))) * (1 + (this.s.tower ? zoneIdxOf(this.floor) * CONFIG.tower.zoneHp : 0)) });
     {
       // 塔里的敌人也带品质和词条，越往上越好；守层者额外加一档
       const boost = node === 'arena' ? Math.min(3, this.floor / 4) : node === 'elite' ? Math.min(1, this.floor / 8) : -2; // 前几层塔主别太早出史诗

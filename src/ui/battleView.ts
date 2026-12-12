@@ -1,5 +1,5 @@
 import { bindSwipe } from './swipe';
-import { Battle, TENACITY_GAIN, TENACITY_MAX, FATIGUE_START, TICK, type UnitState } from '../core/battle';
+import { Battle, TENACITY_GAIN, TENACITY_MAX, FATIGUE_START, TICK, STANCE, type UnitState } from '../core/battle';
 import type { BattleEvent, Loadout, Side } from '../core/types';
 import { unlockedSet } from '../core/grid';
 import { partnerDef } from '../data/partners';
@@ -358,8 +358,29 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     update();
   });
 
+  // 第二形态应对：迎击 / 固守
+  function askStance() {
+    paused = true;
+    inspect.hidden = false;
+    inspect.innerHTML = `<div class="modal-card stance-card"><h3>首领进入第二形态！</h3><p class="muted small">选一个应对（只能选一次）：</p>
+      <button class="btn wide stance-opt atk" data-stance="stance_atk"><b>⚔️ 迎击</b><small>${STANCE.atkSecs} 秒内我方全体效果 +${STANCE.atkPct}%，趁它立足未稳猛攻</small></button>
+      <button class="btn wide stance-opt def" data-stance="stance_def"><b>🛡️ 固守</b><small>立刻获得最大生命 ${STANCE.defShieldPct}% 的护甲，身上的剧毒 / 燃烧减半</small></button></div>`;
+  }
+  inspect.addEventListener('click', (e) => {
+    const bt = (e.target as HTMLElement).closest('[data-stance]') as HTMLElement | null;
+    if (!bt) return;
+    e.stopPropagation();
+    b.chooseStance(bt.dataset.stance as 'stance_atk' | 'stance_def');
+    inspect.hidden = true;
+    paused = false;
+    last = performance.now();
+    flush();
+    update();
+  }, true);
+
   el.querySelector('.skip')!.addEventListener('click', () => {
     if (done) return;
+    if (!inspect.hidden && inspect.querySelector('.stance-card')) { inspect.hidden = true; paused = false; }
     // 手动模式跳过：剩下的技能点自动施放（记下从哪一秒开始自动，结算重算一致）
     if (!o.replay && o.player.skills?.length && o.player.skillAuto === undefined) o.player.skillAuto = b.t;
     started = true;
@@ -1035,6 +1056,9 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         (bars[1].querySelector('.h-name') as HTMLElement).innerHTML = `${esc(p2.name)} <small>第二形态</small>`;
         // 第二形态还没有专属立绘：头像换成暗红滤镜 + 光环，和本体区分开
         bars[1].classList.add('p2');
+        // 有第二形态专属图（<首领图>_p2）就换上，没有就只用滤镜区分
+        const p2k = p2.img === 'boss_tower_z6' ? 'boss_extinguisher_p2' : p2.img ? `${p2.img}_p2` : '';
+        if (p2k && IMAGES[p2k]) { (heroAva(1) as HTMLElement).innerHTML = avatarHTML(p2.art, p2.icon, '', p2k); bars[1].classList.add('p2art'); }
         const bn = document.createElement('div');
         bn.className = 'banner phase2';
         bn.textContent = '第二形态！';
@@ -1042,6 +1066,18 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         setTimeout(() => bn.remove(), 1800);
         audio.play('levelup');
         if (!reduced) el.animate([{ transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'none' }], { duration: 300, iterations: 2 });
+        // 第二形态应对：迎击 / 固守二选一（选之前战斗暂停；跳过 / 回放时自动选）
+        if (!o.replay && !done && b.canStance()) askStance();
+        break;
+      }
+      case 'stance': {
+        const atk = ev.id === 'stance_atk';
+        const bn = document.createElement('div');
+        bn.className = 'banner trait';
+        bn.innerHTML = `${atk ? '⚔️ 迎击！' : '🛡️ 固守！'}<small>${atk ? `${STANCE.atkSecs} 秒内全体效果 +${STANCE.atkPct}%` : `获得最大生命 ${STANCE.defShieldPct}% 护甲，剧毒 / 燃烧减半`}${ev.auto ? '（自动）' : ''}</small>`;
+        el.appendChild(bn);
+        setTimeout(() => bn.remove(), 1800);
+        pulse(heroAva(0) as HTMLElement, 'buffed');
         break;
       }
       case 'activate':
@@ -1424,6 +1460,9 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
           maxHp[ev.side] = o.enemy.phase2?.maxHp ?? maxHp[ev.side];
           hp[ev.side] = maxHp[ev.side];
           lines.push(`<li class="lg-key">${at(ev.t)}<b>${esc(ev.name)}</b> 第一形态被击倒，满血进入第二形态（${maxHp[ev.side]} 血）</li>`);
+        } else if (ev.type === 'stance') {
+          merge = null;
+          lines.push(`<li class="lg-key">${at(ev.t)}我方选择 <b>${ev.id === 'stance_atk' ? '⚔️迎击' : '🛡️固守'}</b>${ev.auto ? '（自动）' : ''}</li>`);
         } else if (ev.type === 'trait') {
           merge = null;
           const T = isTrait(ev.id) ? TRAITS[ev.id] : null;

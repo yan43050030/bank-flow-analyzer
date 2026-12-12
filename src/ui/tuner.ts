@@ -4,7 +4,7 @@ import { CONFIG } from '../core/config';
 import { ENCHANT_CFG } from '../core/enchant';
 import { applyTuning, defaultPath, getPath, numericLeaves, partnerBase, setPath, type Tuning } from '../core/tuning';
 import { PARTNERS, PARTNER_MAP, RACE_INFO } from '../data/partners';
-import { budgetCheck, simulate } from '../core/balance';
+import { budgetCheck, simulate, simulateTowerRun } from '../core/balance';
 import { rateAll, TYPE_INFO } from '../core/rating';
 import { KIND_NAME } from './describe';
 import { esc } from './components';
@@ -122,8 +122,8 @@ export function mountTuner(root: HTMLElement, onBack: () => void) {
         <div class="tn-tools">
           <button class="btn" data-tn="scores">伙伴强度榜</button>
           <select data-simdiff><option value="easy">简单</option><option value="normal" selected>普通</option><option value="hard">困难</option><option value="nightmare">噩梦</option><option value="hell">地狱</option></select>
-          <select data-simmode><option value="classic">经典</option><option value="story">故事</option></select>
-          <button class="btn" data-tn="sim">模拟 30 局</button>
+          <select data-simmode><option value="classic">经典</option><option value="story">故事</option><option value="tower">高塔</option></select>
+          <button class="btn" data-tn="sim">模拟整局</button>
           <button class="btn" data-tn="export">导出</button>
           <button class="btn" data-tn="import">导入</button>
         </div>
@@ -225,7 +225,33 @@ export function mountTuner(root: HTMLElement, onBack: () => void) {
         });
       case 'sim': {
         const d = (root.querySelector('[data-simdiff]') as HTMLSelectElement).value as 'easy' | 'normal' | 'hard' | 'nightmare' | 'hell';
-        const m = (root.querySelector('[data-simmode]') as HTMLSelectElement).value as 'classic' | 'story';
+        const m = (root.querySelector('[data-simmode]') as HTMLSelectElement).value as 'classic' | 'story' | 'tower';
+        if (m === 'tower') {
+          // 高塔一局很长：一局一局跑，边跑边显示进度，不卡住页面
+          const runs = 10, heroes = ['keeper', 'tamer', 'alchemist', 'dragonborn', 'chronomancer', 'machinist'];
+          const floors: number[] = [];
+          let q = 0;
+          const step = () => {
+            if (!root.isConnected) return;
+            const i = floors.length;
+            const r = simulateTowerRun(9000 + i * 17, heroes[i % 6], d);
+            floors.push(r.floor);
+            q += r.qual;
+            if (floors.length < runs) {
+              out = `<p class="muted">机器人正在爬塔……${floors.length} / ${runs} 局（已到层数：${floors.join('、')}）</p>`;
+              render();
+              setTimeout(step, 20);
+              return;
+            }
+            const sorted = [...floors].sort((a, b) => a - b);
+            out = `<ul class="rw-lines"><li>平均到第 ${(floors.reduce((a, b) => a + b, 0) / runs).toFixed(1)} 层 · 中位 ${sorted[runs >> 1]} · 最高 ${sorted[runs - 1]}</li><li>每局：${floors.join('、')}</li><li>阵上平均品质 ${(q / runs).toFixed(2)}（0 普通 / 1 精良 / 2 史诗 / 3 传说）</li></ul><p class="muted small">空白远征（没有天赋、器物），机器人比真人笨，真人一般更高。只有 ${runs} 局，上下差三五层是正常的；要更准用命令行 <code>scripts/sim-tower.ts</code>。v2.13 普通难度基准约 38 层。</p>`;
+            render();
+          };
+          out = '<p class="muted">机器人正在爬塔……0 / 10 局（一局要几秒到十几秒）</p>';
+          render();
+          setTimeout(step, 30);
+          return;
+        }
         return later('机器人正在打 30 局……', () => {
           const r = simulate(30, d, undefined, 1, m);
           const loss = Object.entries(r.lossBy).map(([k, v]) => `${k} ${v}`).join('，');

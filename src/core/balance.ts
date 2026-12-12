@@ -6,6 +6,7 @@ import { cellsAt, findSpot, unlockedSet } from './grid';
 import { CONFIG, type Difficulty } from './config';
 import { Game, basePrice, type GameMode } from './run';
 import { BUILTIN_CHAMPIONS } from '../data/champions';
+import { botStep } from './bot';
 
 const SECONDS = 29.5; // 疲劳之前
 
@@ -181,4 +182,12 @@ export function budgetCheck(id: string) {
     return n + a.value * (a.hits ?? 1) * targets * (BUDGET.value[a.kind] ?? 1);
   }, 0) / def.cd;
   return { id, name: def.name, budget: +budget.toFixed(2), perSec: +per.toFixed(2), ratio: +(per / budget).toFixed(2) };
+}
+
+/** 高塔模拟（数值调整工具用）：机器人带空白远征（无天赋 / 器物）爬塔，返回到达层数 */
+export function simulateTowerRun(seed: number, heroId: string, difficulty: Difficulty): { floor: number; qual: number } {
+  const g = Game.newRun(heroId, seed, { mode: 'tower', difficulty, tower: { gear: [], talents: {}, mastery: {}, startFloor: 1, cycle: 0, trial: false } });
+  for (let k = 0; k < 6000 && g.s.phase.kind !== 'over'; k++) botStep(g, 2);
+  const b = g.s.board;
+  return { floor: g.floor, qual: b.length ? b.reduce((n, u) => n + (u.qual ?? 0), 0) / b.length : 0 };
 }

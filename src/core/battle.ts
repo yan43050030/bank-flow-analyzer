@@ -8,6 +8,10 @@ import { Rng } from './rng';
 import { isDamageDef, isTimeKind, round1, scaleAction, scaledCd, scaleTrigger } from './stats';
 import { QUALITY_CD, QUALITY_POWER, unitLevelPct } from './affix';
 import { SK, SK_SECS, SKILL_CHARGE_T } from '../data/skills';
+import { evoBattle } from './evolve';
+
+/** 第二形态应对：迎击 = 全体效果 +atkPct%（atkSecs 秒）；固守 = 最大生命 defShieldPct% 护甲 + 剧毒 / 燃烧减半 */
+export const STANCE = { waitSecs: 3, atkPct: 20, atkSecs: 12, defShieldPct: 15 };
 
 /** 战斗技能状态（每方一份） */
 export interface SkillState {
@@ -191,6 +195,44 @@ export class Battle {
     };
   }
 
+  // ───────── 第二形态应对：迎击 / 固守（v2.14） ─────────
+  /** 第二形态登场后，几秒内没选就自动选 */
+  stanceAt = Infinity;
+  stance?: 'stance_atk' | 'stance_def';
+  canStance() {
+    return !this.over && !this.stance && this.stanceAt < Infinity;
+  }
+  /** 界面选择：记进施放记录（重算 / 回放时在同一时刻生效） */
+  chooseStance(id: 'stance_atk' | 'stance_def'): boolean {
+    if (!this.canStance()) return false;
+    (this.lo[0].casts ??= []).push({ t: this.t, id });
+    this.applyStance(id);
+    return true;
+  }
+  private applyStance(id: 'stance_atk' | 'stance_def', auto = false) {
+    this.stance = id;
+    const h = this.heroes[0];
+    if (id === 'stance_atk') {
+      const k = this.sk[0];
+      k.warUntil = this.t + STANCE.atkSecs;
+      k.warPct = Math.max(k.warUntil > this.t ? k.warPct : 0, STANCE.atkPct);
+    } else {
+      this.addShield(0, Math.round((h.maxHp * STANCE.defShieldPct) / 100), -1);
+      h.poison = Math.floor(h.poison / 2);
+      h.burn = Math.floor(h.burn / 2);
+    }
+    this.emit({ t: this.t, type: 'stance', side: 0, id, auto: auto || undefined });
+  }
+  private tickStance() {
+    if (!this.canStance()) return;
+    const rec = (this.lo[0].casts ?? []).find((c) => (c.id === 'stance_atk' || c.id === 'stance_def') && c.t <= this.t + 1e-9);
+    if (rec) this.applyStance(rec.id as 'stance_atk' | 'stance_def');
+    else if (this.t + 1e-9 >= this.stanceAt) {
+      const h = this.heroes[0];
+      this.applyStance(h.hp / h.maxHp < 0.5 ? 'stance_def' : 'stance_atk', true);
+    }
+  }
+
   /** 界面手动施放：记进施放记录（重算 / 回放时在同一时刻施放） */
   cast(id: string, side: Side = 0): boolean {
     if (this.over || !this.canCast(side, id)) return false;
@@ -347,7 +389,11 @@ export class Battle {
       const fx = this.heroes[side].fx;
       const def0 = partnerDef(p.defId);
       // 灯灵加的特性：叠加到伙伴原有的暴击 / 重伤 / 吸血 / 抗性上
-      const def = p.tr ? { ...def0, ...Object.fromEntries(Object.entries(p.tr).map(([k, v]) => [k, ((def0 as unknown as Record<string, number>)[k] ?? 0) + (v as number)])) } : def0;
+      // 专属进化（★3）的特性同样叠加
+      const evo = evoBattle(p.evo);
+      const trAll: Record<string, number> = { ...(p.tr ?? {}) };
+      for (const [k, v] of Object.entries(evo?.tr ?? {})) trAll[k] = (trAll[k] ?? 0) + (v as number);
+      const def = Object.keys(trAll).length ? { ...def0, ...Object.fromEntries(Object.entries(trAll).map(([k, v]) => [k, ((def0 as unknown as Record<string, number>)[k] ?? 0) + v])) } : def0;
       const racePct: Partial<Record<Race, number>> = { dragon: fx.dragonPct, plant: fx.plantPct, spirit: fx.spiritPct, mech: fx.mechPct, beast: fx.beastPct };
       const affPower = (p.affixes ?? []).filter((a) => a.k === 'power').reduce((n, a) => n + a.v, 0) + unitLevelPct(p.lv) + QUALITY_POWER[p.qual ?? 0];
       const extra = (def.cd === undefined ? fx.triggerPct ?? 0 : 0) + (def.size === 'l' ? fx.bigValuePct ?? 0 : 0) + (racePct[def.race] ?? 0) + (fx.allPct ?? 0) + affPower + (def.levelUp ? Math.min(def.levelUp.max, p.forge ?? 0) * def.levelUp.pct : 0);
@@ -365,7 +411,7 @@ export class Battle {
         frozen: 0,
         slowedFx: 0,
         hastedFx: 0,
-        actions: [...def.actions.map((a) => scaleAction(a, p.star, extra, def.starMult)), ...(p.extraActions ?? []).map((a) => ({ ...a }))],
+        actions: [...def.actions.map((a) => scaleAction(a, p.star, extra, def.starMult)), ...(evo?.acts ?? []).map((a) => scaleAction(a, p.star, extra)), ...(p.extraActions ?? []).map((a) => ({ ...a }))],
         // 磨刀成长：加攻击的那条加成额外 +forge（磨刀本身就是成长，不再按等级放大）
         triggers: (def.triggers ?? []).map((t) => scaleTrigger(t, p.star, def.forge && t.on === 'selfActivate' ? 0 : extra)).map((t) => (p.forge && def.forge && (t.on === 'battleStart' || t.on === 'selfActivate') && t.buffs ? { ...t, buffs: t.buffs.map((x) => (x.stat === 'attack' ? { ...x, amount: x.amount + p.forge! } : x)) } : t)),
         bonus: this.initBonus(def, p, fx),
@@ -391,6 +437,7 @@ export class Battle {
   private initBonus(def: PartnerDef, p: Placed, fx: RelicEffect): Partial<Record<Stat, number>> {
     const b: Partial<Record<Stat, number>> = { crit: (def.crit ?? 0) + (def.race === 'beast' ? fx.beastCrit ?? 0 : 0), critDmg: def.critDmg ?? 0 };
     for (const [k, v] of Object.entries(p.perm ?? {})) b[k as Stat] = (b[k as Stat] ?? 0) + (v as number);
+    for (const [k, v] of Object.entries(evoBattle(p.evo)?.stats ?? {})) b[k as Stat] = (b[k as Stat] ?? 0) + (v as number);
     // 爬塔词条
     for (const a of p.affixes ?? []) {
       if (a.k === 'haste') b.cdPct = (b.cdPct ?? 0) + a.v;
@@ -587,6 +634,7 @@ export class Battle {
   // ───────── 主循环 ─────────
   step(dt = TICK) {
     if (this.over) return;
+    this.tickStance();
     this.tickSkills();
     if (this.over) return;
     this.t = Math.round((this.t + dt) * 1000) / 1000;
@@ -732,6 +780,7 @@ export class Battle {
     for (const u of this.units[1]) for (const tr of u.triggers) if (tr.on === 'battleStart' && tr.buffs && this.condOk(u, tr)) { this.applyBuffs(u, tr.buffs); if (tr.cond) this.emit({ t: this.t, type: 'note', side: u.side, uid: u.uid, text: COND_NOTE[tr.cond] }); }
     this.trTimer[1] = { regrowth: 0, frostAura: 0, purify: 0 };
     this.emit({ t: this.t, type: 'phase', side: 1, name: p2.name });
+    this.stanceAt = this.t + STANCE.waitSecs;
     this.traitStart(1);
   }
 

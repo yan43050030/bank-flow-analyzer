@@ -573,7 +573,7 @@ export class App {
       ['lose', '输了一场会扣一颗 ♥。别急：接下来会先给你<b>商店 / 训练</b>发育，再打关键战斗。', ph.kind === 'reward' && !(ph as { won?: boolean }).won],
       ['unlock', '升级了！点棋盘上一个<b>带锁的格子</b>解锁，就能多放伙伴。', s.pendingUnlocks > 0],
       ['map', g.isTower ? '这是高塔：每层打赢塔主就能上楼，营地会帮你存进度。' : g.isStory ? '选一条路线往前走。每段旅程的终点是<b>擂台或首领</b>，路上的商店、训练、奇遇都是为它做准备。' : `选一条路线往前走。终点的<b>擂台</b>赢了拿奖杯，集齐 ${TROPHIES_TO_WIN} 个就通关；路上的商店、训练、奇遇都是为它做准备。`, ph.kind === 'map'],
-      ['scout', '地图上方的<b>「前方擂台 / 首领」</b>是侦察：这段旅程终点的对手已经定了，点开看它的打法，提前在商店买<b>克制伙伴</b>。', ph.kind === 'map' && !!this.scoutCache?.tags.length],
+      ['scout', '地图上方的<b>「前方擂台 / 首领」</b>是侦察：这段旅程终点的对手已经定了（野怪 / 精英旁边的 🔍 也能看），点开看它的打法，提前在商店买<b>克制伙伴</b>。', ph.kind === 'map' && Object.values(this.scoutCache).some((c) => c.tags.length)],
       ['shop', '这是商店：<b>点卡片</b>看详情，把卡片<b>拖到棋盘</b>的空格上就买下了。拖到下方「出售」区可以卖掉。', ph.kind === 'shop' && (ph as { variant?: string }).variant !== 'enchanter'],
       ['merge', '商店里有你<b>已经拥有</b>的伙伴：再买一张同名的会<b>自动升星</b>，数值大幅提高。', ph.kind === 'shop' && ((ph as { items?: { type: string; id: string }[] }).items ?? []).some((it) => it && it.type === 'partner' && owned.has(it.id))],
       ['relic', '拿到<b>秘宝</b>了：它整局一直生效。点下方秘宝栏可以看效果，栏位满了要替换。', s.relics.length > 0],
@@ -1092,13 +1092,14 @@ export class App {
           return `<span class="mn-meta"><i class="mn-stars">${'★'.repeat(st)}<s>${'★'.repeat(3 - st)}</s></i><i class="mn-rw" title="奖励：金币${t !== 'wild' ? ' · 秘宝' : ''}${rw.includes('📜') ? ' · 三选一技能' : ''}">${rw.join('')}</i></span>`;
         };
         const nodeIc = (t: NodeType) => {
-          const known = flow && (t === 'wild' || t === 'elite') ? roster.find((f) => f.node === t)?.enemy : undefined;
+          const known = flow && (t === 'wild' || t === 'elite') ? roster.find((f) => f.node === t)?.enemy ?? this.scoutInfo(t)?.foe : undefined;
           if (known) return `<span class="mn-ic foe">${avatarHTML(known.art, known.icon, '', known.img)}</span>`;
           if (t === 'boss' && g.isStory && IMAGES[bossImg(g.chapter.boss)]) return `<span class="mn-ic foe boss"><img src="${IMAGES[bossImg(g.chapter.boss)]}" alt="" draggable="false"></span>`;
           return `<span class="mn-ic">${artOrIcon('node_' + t, UI_ICON[t], 'node-ic')}</span>`;
         };
         const node = (t: NodeType, x: number, y: number, cls = '') =>
           `<button class="map-node n-${t}${cls}${cls.includes('goal') ? '' : packed}${flow && (t === 'wild' || t === 'elite') && roster.find((f) => f.node === t)?.lost ? ' rematch' : ''}" data-act="node" data-node="${t}" style="left:${x}%;top:${y}%">${nodeIc(t)}${nodeMeta(t)}<b>${t === 'arena' && g.championSlot ? (g.championSlot === 'gauntlet' ? '冠军车轮战' : '冠军擂台') : NODE_INFO[t].name}</b><small>${t === 'arena' && g.championSlot ? (g.championSlot === 'gauntlet' ? '连打两支冠军阵容' : g.championSlot === 'weak' ? '一支冠军阵容拦路' : '最终的冠军阵容') : flowDesc(t) ?? NODE_INFO[t].desc}</small></button>`;
+        const scoutChip = (t: NodeType, x: number, y: number) => flow && (t === 'wild' || t === 'elite') && this.scoutInfo(t)?.foe ? `<button class="mn-scout" data-act="scout" data-node="${t}" style="left:${x}%;top:${y}%" title="侦察">🔍</button>` : '';
         const goalHtml = atGoal
           ? node(g.goal, 50, goalY, ' goal big')
           : `<div class="map-node goal n-${g.goal}" style="left:${goalX}%;top:${goalY}%"><span class="mn-ic">${artOrIcon('node_' + g.goal, UI_ICON[g.goal], 'node-ic')}</span><b>${isBoss ? g.chapter.boss.name : g.isTower ? '守层者' : '奖杯擂台'}</b></div>`;
@@ -1121,7 +1122,7 @@ export class App {
             <button class="map-poi poi-workshop" data-act="open-workshop"><span class="poi-ic">${IMAGES.node_workshop ? artOrIcon('node_workshop', '', 'node-ic') : '<span class="poi-emoji">🏮</span>'}</span><b>工坊</b><small>${(s.freeUps ?? 0) > 0 ? `免费升级 ×${s.freeUps}` : '升级·附魔·召唤'}</small></button>
             <button class="map-poi poi-skill" data-act="open-skills"><span class="poi-ic">${IMAGES.node_skill ? artOrIcon('node_skill', '', 'node-ic') : '<span class="poi-emoji">📜</span>'}</span><b>技能</b><small>${(s.learnA?.length ?? 0) + (s.learnP?.length ?? 0) ? `已学 ${(s.learnA?.length ?? 0) + (s.learnP?.length ?? 0)}` : '学技能'}</small></button>
             ${s.merchant ? `<button class="map-poi poi-merchant${atGoal ? ' at-goal' : ''}" data-act="open-merchant"><span class="poi-ic">${IMAGES.node_merchant ? artOrIcon('node_merchant', '', 'node-ic') : '<span class="poi-emoji">🧙</span>'}</span><b>特殊商人</b><small>还停留 ${s.merchant.left ?? 1} 场</small></button>` : ''}` : ''}
-            ${opts.map((t, i) => node(t, xs[i], ys[i], two ? ' compact' : '')).join('')}
+            ${opts.map((t, i) => node(t, xs[i], ys[i], two ? ' compact' : '') + scoutChip(t, xs[i], ys[i])).join('')}
             ${trail.map((t, i) => `<span class="sm-step" style="left:${tx(i)}%;top:${ty(i)}%" title="${NODE_INFO[t].name}">${artOrIcon('node_' + t, UI_ICON[t], 'node-ic')}</span>`).join('')}
             ${trail.length || flow ? '' : `<span class="sm-start" style="left:50%;top:92%">出发</span>`}
           </div>
@@ -1449,7 +1450,7 @@ export class App {
     const img = IMAGES[d.id + '_full'] ?? IMAGES[d.id];
     this.modal(`<div class="evo-pick"><div class="evo-hero">${img ? `<img src="${img}" alt="" draggable="false">` : artOrIcon(d.id, d.art, 'evo-ic', d.icon)}<div><small>史诗进化</small><h3>${esc(d.name)}</h3></div></div>
       <p class="muted small">升到史诗了！选一条进化路线（选了就不能改，效果整局有效）：</p>
-      <div class="evo-opts">${evoChoices(d).map((id) => `<button class="evo-opt" data-act="evo" data-uid="${uid}" data-id="${id}"><span class="evo-ic">${EVOS[id].icon}</span><b>${EVOS[id].name}</b><small>${EVOS[id].desc}</small></button>`).join('')}</div></div>`, '');
+      <div class="evo-opts">${evoChoices(d).map((id) => `<button class="evo-opt${EVOS[id].owner ? ' own' : ''}" data-act="evo" data-uid="${uid}" data-id="${id}"><span class="evo-ic">${EVOS[id].icon}</span><b>${EVOS[id].name}${EVOS[id].owner ? ' <em class="evo-own">专属</em>' : ''}</b><small>${EVOS[id].desc}</small></button>`).join('')}</div></div>`, '');
   }
 
   private showRelicReplace() {
@@ -1899,17 +1900,20 @@ export class App {
   }
 
   // ───────── 战前侦察 ─────────
-  private scoutCache?: { key: string; foe?: Loadout; tags: ScoutTag[] };
-  private scoutInfo() {
+  private scoutCache: Record<string, { key: string; foe?: Loadout; tags: ScoutTag[] }> = {};
+  /** 战前侦察：默认看这段的擂台 / 首领；node 传 wild / elite 看清单里下一场野怪 / 精英（v2.14） */
+  private scoutInfo(node?: NodeType) {
     const g = this.game;
     if (!g || g.s.phase.kind !== 'map' || g.isTower || g.s.vs) return undefined;
-    const key = `${g.s.segment}|${g.s.loseStreak ?? 0}|${g.s.bossLosses ?? 0}|${g.s.arenas}|${g.goal}`;
-    if (this.scoutCache?.key !== key) {
-      const foe = g.previewFoe(g.goal, loadGhosts(), this.allChampions());
+    const t = node ?? g.goal;
+    const ri = (g.s.roster ?? []).findIndex((f) => f.node === t);
+    const key = `${g.s.segment}|${g.s.loseStreak ?? 0}|${g.s.bossLosses ?? 0}|${g.s.arenas}|${g.goal}|${t}|${ri}|${(g.s.roster ?? []).length}|${JSON.stringify(g.s.adjust ?? {})}|${g.s.evNext?.foeHpPct ?? 0}`;
+    if (this.scoutCache[t]?.key !== key) {
+      const foe = g.previewFoe(t, loadGhosts(), this.allChampions());
       const pool = new Set(g.pool.map((p) => p.id));
-      this.scoutCache = { key, foe, tags: foe ? scoutFoe(foe, (id) => pool.has(id)) : [] };
+      this.scoutCache[t] = { key, foe, tags: foe ? scoutFoe(foe, (id) => pool.has(id)) : [] };
     }
-    return this.scoutCache;
+    return this.scoutCache[t];
   }
 
   private scoutStripHTML() {
@@ -1918,10 +1922,11 @@ export class App {
     return `<button class="scout-strip" data-act="scout">${svgIcon(UI_ICON.scout, 'ui-ic gold')}<span>前方${this.game!.goal === 'boss' ? '首领' : '擂台'}：${sc.tags.map((t) => `<b>${t.icon}${esc(t.name)}</b>`).join(' ')}${(sc.foe.traits ?? []).filter(isTrait).length ? ` <i class="sc-tr">${(sc.foe.traits ?? []).filter(isTrait).map((id) => TRAITS[id].icon).join('')}</i>` : ''}${sc.foe.phase2 ? ' <i class="sc-tr">+第二形态</i>' : ''}</span><small>应对 ›</small></button>`;
   }
 
-  private showScout() {
-    const sc = this.scoutInfo();
+  private showScout(node?: NodeType) {
+    const sc = this.scoutInfo(node);
     const g = this.game;
     if (!sc?.foe || !g) return;
+    const isGoal = !node || node === g.goal;
     const foe = sc.foe;
     const mine = new Set(g.allUnits().map((u) => u.defId));
     const ctr = (id: string) => { const p = PARTNER_MAP[id]; return p ? `<button class="sc-ctr r-${p.race}" data-act="detail" data-def="${id}" data-star="1">${artOrIcon(id, p.art, 'sc-art', p.icon)}<b>${esc(p.name)}</b>${mine.has(id) ? '<i>已有</i>' : ''}</button>` : ''; };
@@ -1931,7 +1936,8 @@ export class App {
       <p class="small">主力：${top.map((u) => `${esc(partnerDef(u.defId).name)}${'★'.repeat(u.star ?? 1)}`).join('、')}</p>
       ${sc.tags.map((t) => `<div class="sc-tag"><h4>${t.icon} ${esc(t.name)}</h4><p class="small">${esc(t.tip)}</p>${t.counters.length ? `<div class="sc-ctrs">${t.counters.map(ctr).join('')}</div>` : '<p class="small muted">你这局的种族里没有专门克制它的伙伴，按上面的思路调整阵容。</p>'}</div>`).join('')}
       ${foe.phase2 ? (() => { const p2 = foe.phase2!; const t2 = scoutFoe(p2, (id) => g.pool.some((p) => p.id === id)); const top2 = [...p2.board].sort((a, b) => (partnerDef(b.defId).tier ?? 1) * (b.star ?? 1) - (partnerDef(a.defId).tier ?? 1) * (a.star ?? 1)).slice(0, 4); return `<div class="sc-p2"><h4>第二形态（第一管血打空后满血复活）</h4><p class="small">生命 ${p2.maxHp} · 主力：${top2.map((u) => `${esc(partnerDef(u.defId).name)}${'★'.repeat(u.star ?? 1)}`).join('、')}</p>${t2.length ? `<p class="small">打法：${t2.map((t) => `<b>${t.icon}${esc(t.name)}</b>`).join(' ')}${t2.some((t) => !sc.tags.some((x) => x.id === t.id)) ? '（和第一形态不一样，阵容要两头兼顾）' : ''}</p>` : ''}</div>`; })() : ''}
-      <p class="muted small">这一段旅程不管怎么走，${g.goal === 'boss' ? '首领' : '擂台'}都是这支队伍；路上再输一场，它会稍微变弱。</p></div>`);
+      <p class="muted small">${isGoal ? `这一段旅程不管怎么走，${g.goal === 'boss' ? '首领' : '擂台'}都是这支队伍；路上再输一场，它会稍微变弱。` : `清单上的这场${node === 'elite' ? '精英' : '野怪'}已经定了，就是这支队伍；输了下次还是它。`}</p>
+      ${isGoal ? '' : `<button class="btn wide pri" data-act="node" data-node="${node}">去打它</button>`}</div>`);
   }
 
   private lineupBoxHTML() {
@@ -2803,7 +2809,7 @@ export class App {
         return;
       }
       case 'scout':
-        return this.showScout();
+        return this.showScout((el.dataset.node as NodeType | undefined) || undefined);
       case 'rival-view': {
         const pick = weeklyRival(this.allChampions(), championScore);
         if (!pick) return;
