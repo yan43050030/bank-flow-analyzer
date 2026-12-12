@@ -6,6 +6,7 @@ import { findSpot, unlockedSet } from './grid';
 import { Rng } from './rng';
 import { smartArrange } from './arrange';
 import { ENEMY_DECKS, type EnemyDeck } from '../data/enemyDecks';
+import type { BossTemplate } from '../data/bossTemplates';
 
 export interface EnemyLook {
   id: string;
@@ -61,6 +62,8 @@ export interface EnemyOpts {
   over?: number;
   /** 指定卡组主题（不指定则随机挑一个适合本局的） */
   deck?: EnemyDeck | null;
+  /** 首领阵容模板：按模板顺序上阵、星级按强度统一决定、秘宝按模板顺序取（不再随机拼） */
+  template?: BossTemplate;
 }
 
 /** 挑一个本局能组起来的卡组主题（有本章种族时优先该种族的主题） */
@@ -108,7 +111,18 @@ export function genEnemy(
   const isDmg = (d: PartnerDef) => d.cd !== undefined && d.actions.some((a) => a.kind === 'attack' || a.kind === 'poison' || a.kind === 'burn');
   const damagePool = pool.filter(isDmg).length ? pool.filter(isDmg) : pool;
   const sizeOf = (d: PartnerDef) => (d.size === 's' ? 1 : d.size === 'm' ? 2 : 3);
-  for (const [id, st] of opts.fixed ?? []) {
+  // 模板：本局有的、等级够的伙伴按顺序排队；星级不掷骰子，按强度决定升星数量，排在前面的核心先升
+  let fixed = opts.fixed ?? [];
+  if (opts.template) {
+    const ok = new Set(pool.map((d) => d.id));
+    const ids = opts.template.units.filter((id) => ok.has(id) && !fixed.some(([f]) => f === id));
+    let n = 0, room = cells - fixed.reduce((a, [id]) => a + (partnerDef(id) ? sizeOf(partnerDef(id)) : 0), 0);
+    const take: string[] = [];
+    for (const id of ids) { const sz = sizeOf(partnerDef(id)); if (sz <= room) { take.push(id); room -= sz; n++; } }
+    const k2 = Math.round(n * starChance), k3 = Math.round(k2 * Math.min(1, star3Chance));
+    fixed = [...fixed, ...take.map((id, i): [string, Star] => [id, i < k3 ? 3 : i < k2 ? 2 : 1])];
+  }
+  for (const [id, st] of fixed) {
     const def = partnerDef(id);
     if (!def || used + sizeOf(def) > cells) continue;
     const spot = findSpot(board, unlocked, id);
@@ -116,7 +130,7 @@ export function genEnemy(
     board.push({ uid: uid++, defId: id, star: st, r: spot[0], c: spot[1] });
     used += sizeOf(def);
   }
-  const deck = opts.deck === undefined ? pickDeck(rng, pool, opts.bias) : opts.deck;
+  const deck = opts.template ? ENEMY_DECKS.find((d) => d.id === opts.template!.deck) ?? null : opts.deck === undefined ? pickDeck(rng, pool, opts.bias) : opts.deck;
   // 卡组主题浓度：主题卡（得分 ≥3）占格不超过 themeMax，不到 themeMin 时加重主题权重——避免协同拉满或散沙两种极端
   let themed = 0;
   const onTheme = (d: PartnerDef) => !!deck && deck.score(d) >= 3;
@@ -151,7 +165,8 @@ export function genEnemy(
   const pw = (opts.noPower ? 0 : Math.round(ENEMY_POWER[0] + ENEMY_POWER[1] * level)) + Math.round(over * CONFIG.saturate.power);
   if (pw > 0) for (const u of board) u.affixes = [...(u.affixes ?? []), { k: 'power', v: pw }];
   const relicCount = Math.max(0, Math.min(6, Math.floor(p / 2.5) + (kind === 'elite' ? 1 : 0) + (kind === 'arena' ? 1 : 0) + diff.relics));
-  const fixedRelics = (opts.relicIds ?? []).map((id) => RELICS.find((r) => r.id === id)!).filter(Boolean);
+  const tplRelics = opts.template ? opts.template.relics.filter((id) => !(opts.relicIds ?? []).includes(id) && (RELICS.find((r) => r.id === id)?.tier ?? 9) <= maxTier + 1) : [];
+  const fixedRelics = [...(opts.relicIds ?? []), ...tplRelics.slice(0, Math.max(0, relicCount - (opts.relicIds ?? []).length))].map((id) => RELICS.find((r) => r.id === id)!).filter(Boolean);
   // 秘宝：先放卡组主题偏好的，再随机补齐
   const deckRelics = deck ? rng.sample(RELICS.filter((r) => deck.relics.includes(r.id) && r.tier <= maxTier + 1 && !fixedRelics.includes(r)), Math.min(2, relicCount)) : [];
   const chosen = [...fixedRelics, ...deckRelics];
@@ -162,15 +177,15 @@ export function genEnemy(
   return {
     level,
     loadout: {
-      name: deck && !opts.look ? `${foe.name}·${deck.name}` : foe.name,
+      name: opts.look ? foe.name : opts.template ? `${foe.name}·${opts.template.icon}${opts.template.name}` : deck ? `${foe.name}·${deck.icon}${deck.name}` : foe.name,
       icon: foe.icon,
       art: foe.art,
       img: foe.img,
       // 血量随等级加速增长：后期伙伴伤害很高，敌人要扛得住几轮，才有来回拉锯
-      maxHp: Math.round((baseHp + 25 * (level - 1) + 3 * (level - 1) ** 2) * ENEMY_HP_K * diff.hp * (opts.hpMul ?? 1) * (1 + over * CONFIG.saturate.hp) * CONFIG.hpScale),
+      maxHp: Math.round((baseHp + 25 * (level - 1) + 3 * (level - 1) ** 2) * ENEMY_HP_K * diff.hp * (opts.hpMul ?? 1) * (opts.template?.hpK ?? 1) * (1 + over * CONFIG.saturate.hp) * CONFIG.hpScale),
       board,
       cells: [...unlocked],
-      effects: relics.map((r) => r.effect),
+      effects: [...relics.map((r) => r.effect), ...(opts.template?.pw ? [{ allPct: opts.template.pw }] : [])],
       relicIds: relics.map((r) => r.id),
     },
   };

@@ -18,6 +18,7 @@ import { CHAPTERS, SEGMENTS_PER_CHAPTER, bookOf, STORY_STEPS, bossImg, isBossSeg
 import { Battle } from './battle';
 import { BUILTIN_CHAMPIONS } from '../data/champions';
 import { botArrange, botShop, botStep, type BotSkill } from './bot';
+import { BOSS_TEMPLATES, type BossTemplate } from '../data/bossTemplates';
 import { RANDOM_TRAITS, type TraitId } from '../data/bossTraits';
 import { arenaLoadout, type AiChallenge } from './aiChallenge';
 import { gearEffects, gearName as GEAR_NAME, gearSlotsFor, rollGear, type Gear } from './gear';
@@ -26,7 +27,7 @@ import { LAMP_TOOLS, LAMP_TOOL_MAP, LAMP_TOOL_MAX_LV } from '../data/lampTools';
 import { TOWER_FLOORS, isZoneBoss, zoneOf, zoneIndex as zoneIdxOf } from '../data/towerZones';
 import { MASTERY_PCT, masteryLevel } from '../data/towerTalents';
 import { CHAPTER_RULES, CHAPTER_RULE_MAP, type ChapterRule } from '../data/chapterRules';
-import { AFFIX_KINDS, QUALITY_PRICE, unitMaxLv, unitXpNeed, affixScore, rollAffixValue, rollAffixes, rollQuality as rollQual, type Affix, type Quality } from './affix';
+import { AFFIX_KINDS, QUALITY_PRICE, unitMaxLv, unitXpNeed, affixScore, rollAffixValue, rollAffixes, rollQuality as rollQual, qualPlan, type Affix, type Quality } from './affix';
 
 export type NodeType = 'wild' | 'elite' | 'shop' | 'enchanter' | 'event' | 'training' | 'treasure' | 'arena' | 'boss' | 'duel' | 'forge';
 
@@ -61,7 +62,7 @@ export const TRAVELER_PRICE = 4;
 /** 旅人特价折扣 */
 export const TRAVELER_DISCOUNT = 0.65;
 /** 塔主生成规则的版本：数值曲线改了就加 1，旧存档里预先生成的塔主会重新生成 */
-export const TOWER_BOSS_VER = 5;
+export const TOWER_BOSS_VER = 6;
 /** 升华石：精英掉落几率、商店价格、商店额外出现几率 */
 export const STONE = { eliteChance: 0.5, price: 10, shopChance: 0.15 };
 /** 每个等级最多带几件（普通不限） */
@@ -218,7 +219,7 @@ export type Phase =
   | { kind: 'battle'; node: NodeType; enemy: Loadout; enemyLevel: number; seed: number; ghost?: boolean; champion?: boolean; /** 战斗技能：手动施放记录 / 从第几秒起自动施放 */ casts?: { t: number; id: string }[]; skillAuto?: number }
   | { kind: 'reward'; node: NodeType; won: boolean; gold: number; exp: number; capture: string[]; relics: string[]; trophy: boolean; confLost: boolean; levelUps: number; skipped?: boolean; unitUps?: string[]; unitXp?: number; partialPct?: number; stones?: number; gear?: Gear; sand?: number; shard?: string; lampXp?: number; lampUp?: number }
   | { kind: 'shop'; items: ShopItem[]; refreshes: number; variant?: 'enchanter' | 'store' | 'merchant' | 'workshop'; enchBought?: number }
-  | { kind: 'event'; eventId: string; result?: string; offer?: string[]; deals?: TravelerDeal[] }
+  | { kind: 'event'; eventId: string; result?: string; offer?: string[]; deals?: TravelerDeal[]; chainBonus?: boolean }
   | { kind: 'workshop' }
   | { kind: 'training'; done?: boolean; /** 新流程：之前选过「稍后再来」 */ held?: boolean }
   | { kind: 'forge'; uses: number; upgraded?: boolean }
@@ -1321,7 +1322,8 @@ export class Game {
         if (ch && this.s.segment > ch.seg && !this.isTower && !this.s.vs) eid = `${ch.id}_${ch.step}`;
         else if (!ch && fresh.length && (this.s.chainsDone?.length ?? 0) < 2 && !this.isTower && !this.s.vs && this.rng.chance(0.35)) eid = `${this.rng.pick(fresh)}_1`;
         else eid = this.rng.pick(EVENTS.filter((e) => !e.special)).id;
-        this.s.phase = { kind: 'event', eventId: eid };
+        // 事件链的续篇是「额外」的：讲完之后还有这次本来的奇遇，不占奇遇次数
+        this.s.phase = { kind: 'event', eventId: eid, chainBonus: !!EVENT_MAP[eid]?.chain && eid.endsWith('_1') === false };
         // 神秘旅人：先摆出两个稀有伙伴，看清楚再买
         if (this.s.phase.eventId === 'traveler') this.s.phase.deals = this.travelerDeals();
         break;
@@ -1385,6 +1387,8 @@ export class Game {
   advance() {
     // 三选一技能卡没选就离开 = 跳过
     if (this.s.phase.kind === 'reward') this.s.skillPick = undefined;
+    // 事件链续篇讲完：接着进这次本来的奇遇
+    { const ph = this.s.phase; if (ph.kind === 'event' && ph.chainBonus && ph.result) { this.s.phase = { kind: 'event', eventId: this.rng.pick(EVENTS.filter((e) => !e.special && !e.chain)).id }; if (this.s.phase.eventId === 'traveler') this.s.phase.deals = this.travelerDeals(); return; } }
     if (this.isTower) return this.towerAdvance();
     if (this.newFlow) return this.flowAdvance();
     const vs = this.s.vs;
@@ -1895,8 +1899,9 @@ export class Game {
       power -= this.diff.bossEase ?? 0;
       const b = this.chapter.boss;
       const spec = this.typical(() => {
-      const spec = genEnemy(this.rng, power, 'arena', this.diff, this.pool, {
-        bias, fixed: this.rng.pick([b.fixed, ...(b.alts ?? [])]), hpMul: flowHp * b.hpMul * (1 - 0.1 * Math.min(3, this.s.bossLosses ?? 0)), relicIds: b.relics, look: { name: b.name, icon: b.icon, art: b.art, img: bossImg(b) },
+      const tpl = this.pickTemplate(bias);
+      const spec = genEnemy(this.rng, power + (tpl?.adj ?? 0), 'arena', this.diff, this.pool, {
+        bias, template: tpl, fixed: this.rng.pick([b.fixed, ...(b.alts ?? [])]), hpMul: flowHp * b.hpMul * (1 - 0.1 * Math.min(3, this.s.bossLosses ?? 0)), relicIds: b.relics, look: { name: b.name, icon: b.icon, art: b.art, img: bossImg(b) },
       });
       // 第二形态：噩梦难度每章首领都有，困难难度只有最终首领
       const lastCh = this.chapters.indexOf(this.chapter) === this.chapters.length - 1;
@@ -1905,8 +1910,9 @@ export class Game {
       // 首领第二形态：困难、噩梦从第 4 章起，地狱从第 3 章起（地狱的真身更强）
       if ((d === 'hell' && chIdx >= 2) || (d === 'nightmare' && chIdx >= 3) || (d === 'hard' && chIdx >= 3)) {
         const nm = d === 'hell';
-        const p2 = genEnemy(this.rng, power + (nm ? 0.4 : 0.25), 'arena', this.diff, this.pool, {
-          bias, hpMul: b.hpMul * (nm ? 0.9 : 0.85), relicIds: [...b.relics, 'whetstone', 'hourglass'].filter((x, i, a) => a.indexOf(x) === i), look: { name: b.name + '·真身', icon: b.icon, art: b.art, img: bossImg(b) },
+        const t2 = this.pickTemplate(bias, tpl?.id);
+        const p2 = genEnemy(this.rng, power + (nm ? 0.4 : 0.25) + (t2?.adj ?? 0), 'arena', this.diff, this.pool, {
+          bias, template: t2, hpMul: b.hpMul * (nm ? 0.9 : 0.85), relicIds: [...b.relics, 'whetstone', 'hourglass'].filter((x, i, a) => a.indexOf(x) === i), look: { name: b.name + '·真身', icon: b.icon, art: b.art, img: bossImg(b) },
         });
         spec.loadout.phase2 = this.asPhase2(p2.loadout);
       }
@@ -1922,7 +1928,7 @@ export class Game {
       this.strengthenBoss(spec.loadout, chIdx);
       if (spec.loadout.phase2) this.strengthenBoss(spec.loadout.phase2, chIdx);
       return spec;
-      }, true);
+      }, true, true);
       this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
       return;
     }
@@ -1992,7 +1998,8 @@ export class Game {
       return;
     }
     const spec = this.typical(() => {
-    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias, hpMul: flowHp });
+    const tpl = node === 'arena' ? this.pickTemplate(bias) : undefined; // 擂台用首领阵容模板，野怪 / 精英仍随机
+    const spec = genEnemy(this.rng, power + (tpl?.adj ?? 0), node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias, hpMul: flowHp, template: tpl });
     // 经典模式后期擂台：对手带首领技能（第 5 座起 1 个，最后一座 2 个；困难以上提前一座）
     if (node === 'arena' && !this.isStory) {
       const hard = this.s.difficulty === 'hard' || this.s.difficulty === 'nightmare' || this.s.difficulty === 'hell';
@@ -2000,12 +2007,12 @@ export class Game {
       // 第 6 座起 1 个技能、第 7 座 2 个（困难以上提前一座），避免第 5 座突然变难
       const n = k >= 6 ? 2 : k >= 5 ? 1 : 0;
       if (n) {
-        spec.loadout.traits = this.addTraits([], n - (this.s.difficulty === 'hell' ? 1 : 0));
+        spec.loadout.traits = this.addTraits([], n - (this.s.difficulty === 'hell' ? 1 : 0), tpl?.traits);
         if (this.s.difficulty === 'hell') { const c = this.counterTrait(spec.loadout.traits); spec.loadout.traits.push(c ?? this.addTraits(spec.loadout.traits, 1).pop()!); }
       }
     }
     return spec;
-    }, node === 'arena');
+    }, node === 'arena', node === 'arena');
     this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
   }
 
@@ -2072,10 +2079,22 @@ export class Game {
   }
 
   /** 随机补充 n 个首领技能（不重复） */
-  addTraits(list: string[], n: number): string[] {
+  addTraits(list: string[], n: number, prefer: string[] = []): string[] {
+    // 首领模板有偏好的技能：先从偏好里挑（顺序随机），不够再随机补
+    const pref = this.rng.shuffle(RANDOM_TRAITS.filter((t) => prefer.includes(t) && !list.includes(t)));
+    const a = pref.slice(0, n);
+    list.push(...a);
     const left = RANDOM_TRAITS.filter((t) => !list.includes(t));
-    list.push(...this.rng.sample(left, Math.min(n, left.length)));
+    list.push(...this.rng.sample(left, Math.min(n - a.length, left.length)));
     return list;
+  }
+
+  /** 首领阵容模板：挑一套本局凑得起来的（本局有的伙伴 ≥6 个），本章 / 本区种族的优先 */
+  pickTemplate(bias?: Race, avoid?: string): BossTemplate | undefined {
+    const ids = new Set(this.pool.map((d) => d.id));
+    const ok = BOSS_TEMPLATES.filter((t) => t.id !== avoid && t.units.filter((u) => ids.has(u)).length >= 6);
+    if (!ok.length) return undefined;
+    return this.rng.weighted(ok, (t) => (bias && t.races.includes(bias) ? 3 : 1));
   }
 
   /**
@@ -2083,8 +2102,10 @@ export class Game {
    * 一次生成几个候选，让它们互相打一轮循环赛比强弱，按难度排队取偏难的那个（默认 5 个里第 2 强），
    * 不再抽到特别强或特别弱的。只和候选之间比，跟你的阵容无关：战前侦察看到的就是实际对手。
    */
-  typical<T extends { loadout: Loadout }>(make: () => T, key = false): T {
-    const { k, pick } = CONFIG.calibrate;
+  typical<T extends { loadout: Loadout }>(make: () => T, key = false, tpl = false): T {
+    const { k } = CONFIG.calibrate;
+    // 首领模板已经对齐过强度：候选里取中间那个，不再偏向最强的模板
+    const pick = tpl ? CONFIG.calibrate.tplPick : CONFIG.calibrate.pick;
     const seeds = key ? CONFIG.calibrate.keySeeds : CONFIG.calibrate.seeds; // 首领 / 擂台 / 塔主这类关键战多打几场，排得更准
     if (k <= 1) return make();
     const cands = Array.from({ length: k }, make);
@@ -2110,18 +2131,20 @@ export class Game {
     if (fb && fb.floor === this.floor && fb.v === TOWER_BOSS_VER) return { loadout: fb.enemy, level: fb.level };
     const f = this.floor;
     const spec = this.typical(() => {
-    const spec = this.genTowerEnemy('arena', this.segPower(this.s.segment) + CONFIG.tower.bossPower + (this.s.tower && isZoneBoss(this.floor) ? 0.4 : 0), this.s.tower ? zoneOf(this.floor).race : undefined);
-    // 塔主技能：3 层起 1 个，8 层起 2 个，18 层起 3 个
-    spec.loadout.traits = this.addTraits([], f >= 18 ? 3 : f >= 8 ? 2 : f >= 3 ? 1 : 0);
+    const zr = this.s.tower ? zoneOf(this.floor).race : undefined;
+    const tpl = this.pickTemplate(zr);
+    const spec = this.genTowerEnemy('arena', this.segPower(this.s.segment) + CONFIG.tower.bossPower + (this.s.tower && isZoneBoss(this.floor) ? 0.4 : 0), zr, tpl);
+    // 塔主技能：3 层起 1 个，8 层起 2 个，18 层起 3 个（优先模板偏好的技能）
+    spec.loadout.traits = this.addTraits([], f >= 18 ? 3 : f >= 8 ? 2 : f >= 3 ? 1 : 0, tpl?.traits);
     // 区首领（10、20……60 层）：更强、多一个技能、一定有第二形态
     if (this.s.tower && isZoneBoss(f)) {
       const z = zoneOf(f);
       spec.loadout.name = `${z.name}之主 · ${z.boss}`;
       spec.loadout.img = `boss_tower_z${zoneIdxOf(f) + 1}`;
-      spec.loadout.traits = this.addTraits(spec.loadout.traits, 1);
+      spec.loadout.traits = this.addTraits(spec.loadout.traits, 1, tpl?.traits);
       for (const u of spec.loadout.board) u.affixes = [...(u.affixes ?? []), { k: 'power', v: 15 }];
       if (!spec.loadout.phase2) {
-        const p2 = this.genTowerEnemy('arena', this.segPower(this.s.segment) + CONFIG.tower.bossPower + 0.4, z.race);
+        const p2 = this.genTowerEnemy('arena', this.segPower(this.s.segment) + CONFIG.tower.bossPower + 0.4, z.race, this.pickTemplate(z.race, tpl?.id));
         p2.loadout.name = `${z.boss}·真身`;
         p2.loadout.img = `boss_tower_z${zoneIdxOf(f) + 1}`;
         p2.loadout.phase2 = undefined;
@@ -2133,7 +2156,7 @@ export class Game {
     if (spec.loadout.phase2) spec.loadout.phase2.traits = [...spec.loadout.traits];
     this.applyZoneRule(spec.loadout);
     return spec;
-    }, true);
+    }, true, true);
     // 每日试炼层：今天第一次到第 3 层以上的非首领层，塔主多一个技能，打赢奖励翻倍
     if (this.s.tower?.trial && !this.s.tower.trialDone && f >= 3 && !isZoneBoss(f) && this.s.tower.trialFloor === undefined) {
       this.s.tower.trialFloor = f;
@@ -2162,21 +2185,29 @@ export class Game {
   }
 
   /** 生成塔里的敌人：带品质词条，高层有威压；塔主在高难度有第二形态 */
-  private genTowerEnemy(node: NodeType, power: number, bias: Race | undefined): { loadout: Loadout; level: number } {
+  private genTowerEnemy(node: NodeType, power: number, bias: Race | undefined, tpl?: BossTemplate): { loadout: Loadout; level: number } {
     // 饱和换算：层数增长已由生命/威压负责，这里只把「比本层野怪强多少」换算进去，野怪/精英/塔主/区首领才拉得开
     const p0 = this.segPower(this.s.segment) + CONFIG.tower.wildPower;
     // 上限 = 普通塔主比野怪强的那一截：区首领本来就有 +15% 效果、多一个技能和第二形态，不再叠加换算
     const over = p0 * this.diff.power >= CONFIG.saturate.at ? Math.min(CONFIG.tower.bossPower - CONFIG.tower.wildPower, Math.max(0, power - p0)) * this.diff.power : undefined;
-    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias, noPower: true, over, hpMul: Math.pow(CONFIG.tower.hpGrowth, Math.max(0, this.s.segment - (CONFIG.tower.hpFrom - 1))) * (1 + (this.s.tower ? zoneIdxOf(this.floor) * CONFIG.tower.zoneHp : 0)) });
+    if (tpl) power += (tpl.adj ?? 0) + CONFIG.calibrate.tplTower; // 模板阵容配合更好，高塔塔主整体往回收一点
+    const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias, noPower: true, over, template: tpl, hpMul: Math.pow(CONFIG.tower.hpGrowth, Math.max(0, this.s.segment - (CONFIG.tower.hpFrom - 1))) * (1 + (this.s.tower ? zoneIdxOf(this.floor) * CONFIG.tower.zoneHp : 0)) });
     {
       // 塔里的敌人也带品质和词条，越往上越好；守层者额外加一档
       const boost = node === 'arena' ? Math.min(3, this.floor / 4) : node === 'elite' ? Math.min(1, this.floor / 8) : -2; // 前几层塔主别太早出史诗
       // 高塔威压：第 8 层以上，敌人所有效果越来越强（越往上涨得越快）
       const over = Math.max(0, this.s.segment - (CONFIG.tower.pressFrom - 1));
       const press = Math.round(over * CONFIG.tower.pressLinear + over * over * CONFIG.tower.pressQuad + (this.s.tower ? zoneIdxOf(this.floor) * CONFIG.tower.zonePress : 0));
+      // 模板首领的品质不掷骰子：按概率算出金 / 紫 / 蓝各几个，排在前面的核心先拿
+      const tq = new Map<Placed, Quality>();
+      if (tpl) {
+        const rank = (u: Placed) => { const i = tpl.units.indexOf(u.defId); return i < 0 ? 99 : i; };
+        const plan = qualPlan(this.s.segment, boost, spec.loadout.board.length);
+        [...spec.loadout.board].sort((x, y) => rank(x) - rank(y)).forEach((u, i) => tq.set(u, plan[i]));
+      }
       for (const u of spec.loadout.board) {
         // 爬塔没有星级：敌人的星级换算成品质
-        const q = Math.min(3, rollQual(this.rng, this.s.segment, boost) + (u.star - 1)) as Quality;
+        const q = Math.min(3, (tq.get(u) ?? rollQual(this.rng, this.s.segment, boost)) + (u.star - 1)) as Quality;
         u.star = 1;
         if (q > 0) { u.qual = q; u.affixes = rollAffixes(this.rng, q); }
         if (press) u.affixes = [...(u.affixes ?? []), { k: 'power', v: press }];
@@ -2186,7 +2217,8 @@ export class Game {
         // 第二形态：噩梦难度每层塔主都有，困难难度第 10 层起每 5 层一次
         if (this.s.difficulty === 'hell' || (this.s.difficulty === 'nightmare' && this.floor % 3 === 0) || (this.s.difficulty === 'hard' && this.floor >= 10 && this.floor % 5 === 0)) {
           const nm = this.s.difficulty === 'nightmare' || this.s.difficulty === 'hell';
-          const p2 = genEnemy(this.rng, power + (nm ? 0.5 : 0.3), 'arena', this.diff, this.pool, { bias, noPower: true, hpMul: Math.pow(CONFIG.tower.hpGrowth, Math.max(0, this.s.segment - (CONFIG.tower.hpFrom - 1))) * (nm ? 0.75 : 0.6) });
+          const t2 = tpl ? this.pickTemplate(bias, tpl.id) : undefined;
+          const p2 = genEnemy(this.rng, power + (nm ? 0.5 : 0.3) + (t2?.adj ?? 0), 'arena', this.diff, this.pool, { bias, noPower: true, template: t2, hpMul: Math.pow(CONFIG.tower.hpGrowth, Math.max(0, this.s.segment - (CONFIG.tower.hpFrom - 1))) * (nm ? 0.75 : 0.6) });
           for (const u of p2.loadout.board) {
             const q = Math.min(3, rollQual(this.rng, this.s.segment, 5) + (u.star - 1)) as Quality;
             u.star = 1;

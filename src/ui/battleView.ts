@@ -167,7 +167,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       <span class="b-title">${esc(o.title)}</span>
       <span class="mid-hp" aria-hidden="true"><span class="mh p"><i></i><b></b></span><em>VS</em><span class="mh e"><i></i><b></b></span></span>
       <span class="b-time">0.0s</span>
-      <span class="b-ctrl">${SPEEDS.map((s) => `<button class="spd${s === o.speed ? ' on' : ''}" data-spd="${s}">×${SPD_LABEL[s] ?? s}</button>`).join('')}<button class="skip">跳过</button>${o.onExit ? '<button class="b-exit" aria-label="退出战斗">✕</button>' : ''}</span>
+      <span class="b-ctrl">${SPEEDS.map((s) => `<button class="spd${s === o.speed ? ' on' : ''}" data-spd="${s}">×${SPD_LABEL[s] ?? s}</button>`).join('')}<button class="b-pause" aria-label="暂停">⏸</button><button class="skip">跳过</button>${o.onExit ? '<button class="b-exit" aria-label="退出战斗">✕</button>' : ''}</span>
     </div>
     ${gridHTML(o.player.board, o.playerUnlocked, { battle: true, side: 0, id: 'g0', live: liveOf(0) })}
     ${skillBarHTML(o.player, !!o.replay)}
@@ -178,6 +178,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     <div class="combo" hidden><b></b><small>连击</small></div>
     <div class="bresult" hidden></div>
     <div class="modal binspect" hidden></div>
+    <button class="b-pause-tip">⏸ 已暂停 · 点这里继续（暂停时可以点伙伴看详情）</button>
   </div>`;
   const el = root.querySelector('.battle') as HTMLElement;
   const fx = el.querySelector('.fx-layer') as HTMLElement;
@@ -215,6 +216,8 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   let done = false;
   let started = false;
   let paused = false;
+  const traitSeen = new Set<string>(); // 本场已经弹过横幅的首领技能
+  let userPaused = false; // ⏸ 按钮：只暂停不弹窗，看清场面再继续
   let raf = 0;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // 命中停顿：暴击 / 大伤害时画面停一下，打击感更强（快进时不停）
@@ -301,6 +304,15 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
     inspect.hidden = false;
     inspect.innerHTML = `<div class="modal-card">${detailHTML(u.def.id, u.star, { enchant: live })}<button class="btn pri wide" data-close-inspect>继续战斗</button></div>`;
   });
+  const pauseBtn = el.querySelector('.b-pause') as HTMLButtonElement | null;
+  const setUserPause = (v: boolean) => {
+    userPaused = v;
+    el.classList.toggle('b-paused', v);
+    if (pauseBtn) { pauseBtn.textContent = v ? '▶' : '⏸'; pauseBtn.setAttribute('aria-label', v ? '继续' : '暂停'); }
+    if (!v) last = performance.now();
+  };
+  pauseBtn?.addEventListener('click', (e) => { e.stopPropagation(); if (!done) setUserPause(!userPaused); });
+  el.querySelector('.b-pause-tip')?.addEventListener('click', (e) => { e.stopPropagation(); setUserPause(false); });
   el.querySelector('.b-exit')?.addEventListener('click', () => {
     if (done) return;
     paused = true;
@@ -994,12 +1006,15 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         if (!isTrait(ev.id)) break;
         const T = TRAITS[ev.id];
         floatText(heroAva(ev.side), `${T.icon}${T.name}！`, 'f-trait');
-        if (ev.id === 'enrage' || ev.id === 'lastStand') {
+        // 每个首领技能第一次发动：横幅 + 一句说明，知道刚才发生了什么
+        const key = `${ev.side}:${ev.id}`;
+        if (!traitSeen.has(key)) {
+          traitSeen.add(key);
           const bn = document.createElement('div');
           bn.className = 'banner trait';
-          bn.textContent = `${T.icon} ${T.name}！`;
+          bn.innerHTML = `${T.icon} ${esc(T.name)}！<small>${esc(T.desc)}</small>`;
           el.appendChild(bn);
-          setTimeout(() => bn.remove(), 1400);
+          setTimeout(() => bn.remove(), 2000);
           audio.play('levelup');
         }
         break;
@@ -1018,6 +1033,8 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
         el.querySelectorAll<HTMLElement>('#g1 .tile').forEach((t) => tiles[1].set(Number(t.dataset.uid), t));
         grids[1] = el.querySelector('#g1') as HTMLElement;
         (bars[1].querySelector('.h-name') as HTMLElement).innerHTML = `${esc(p2.name)} <small>第二形态</small>`;
+        // 第二形态还没有专属立绘：头像换成暗红滤镜 + 光环，和本体区分开
+        bars[1].classList.add('p2');
         const bn = document.createElement('div');
         bn.className = 'banner phase2';
         bn.textContent = '第二形态！';
@@ -1267,7 +1284,7 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
       return;
     }
     if (comboShown && b.t - comboT > 1.2) { comboShown = 0; comboEl().hidden = true; }
-    if (started && !done && !paused) {
+    if (started && !done && !paused && !userPaused) {
       acc += dt * speed;
       let n = 0;
       while (acc >= TICK && !b.over && n < 200) {

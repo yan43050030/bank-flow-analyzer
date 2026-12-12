@@ -58,6 +58,17 @@ export function rollQuality(rng: Rng, floor: number, boost = 0): Quality {
   return x < gold ? 3 : x < gold + purple ? 2 : x < gold + purple + blue ? 1 : 0;
 }
 
+/** 按概率算出 n 个敌人里金 / 紫 / 蓝 / 白各几个（不掷骰子），按顺序返回品质（高的在前） */
+export function qualPlan(floor: number, boost: number, n: number): Quality[] {
+  const f = floor + boost;
+  const T = CONFIG.tower;
+  const gold = Math.min(T.goldQualMax, T.goldQualBase + T.goldQualPer * f);
+  const purple = Math.min(T.purpleQualMax, T.purpleQualBase + T.purpleQualPer * f);
+  const blue = Math.min(T.blueQualMax, T.blueQualBase + T.blueQualPer * f);
+  const g = Math.round(n * gold), pu = Math.round(n * (gold + purple)), b = Math.round(n * (gold + purple + blue));
+  return Array.from({ length: n }, (_, i) => (i < g ? 3 : i < pu ? 2 : i < b ? 1 : 0) as Quality);
+}
+
 export const affixesOf = (u: Unit): Affix[] => u.affixes ?? [];
 export const qualityOf = (u: Unit): Quality => (u.qual ?? 0) as Quality;
 

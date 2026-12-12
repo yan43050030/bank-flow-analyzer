@@ -2060,7 +2060,8 @@ button.map-node:nth-child(odd) .mn-ic { animation-delay: -1.2s; }
 /* 首领技能 */
 .h-trait { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 8px; font-size: 10px; line-height: 16px; font-weight: 700; color: #ffd9a8; background: rgba(120, 30, 20, .75); border: 1px solid rgba(255, 140, 80, .55); vertical-align: middle; white-space: nowrap; }
 .ftxt.f-trait { color: #ffb070; font-weight: 800; font-size: 15px; text-shadow: 0 0 6px #000, 0 0 10px rgba(255, 90, 30, .8); }
-.banner.trait { color: #ffb070; }
+.banner.trait { color: #ffb070; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.banner.trait small { font-size: 12px; font-weight: 400; color: #ffe2c4; max-width: 80vw; text-align: center; letter-spacing: 0; }
 .fi-traits { margin: 0 0 6px; padding-left: 1.1em; font-size: .88em; }
 .fi-traits li { margin: 2px 0; }
 .tb-traits { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
@@ -3398,3 +3399,18 @@ img.bag-ic { object-fit: contain; border-radius: 6px; }
 .br-loss b { color: #ffb4a8; }
 .br-loss ul { margin: 4px 0 0; padding-left: 4px; list-style: none; }
 .br-loss li { margin: 2px 0; }
+.b-pause-tip { display: none; position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); z-index: 30; padding: 10px 18px; border-radius: 999px; border: 1px solid rgba(255, 220, 150, .5); background: rgba(20, 14, 8, .82); color: #ffe6b0; font-size: 14px; box-shadow: 0 6px 24px rgba(0, 0, 0, .5); }
+.b-paused .b-pause-tip { display: block; }
+.b-paused .bfield, .b-paused canvas { filter: saturate(.6) brightness(.85); }
+.b-ctrl button.b-pause { min-width: 34px; }
+.fit-tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 999px; margin: 0 4px 4px 0; }
+.fit-tag.yes { background: rgba(90, 200, 120, .2); color: #9ff0b4; border: 1px solid rgba(110, 220, 140, .45); }
+.fit-tag.any { background: rgba(200, 200, 200, .12); color: #ddd; }
+.fit-tag.no { background: rgba(200, 160, 90, .12); color: #e7c690; }
+.hbar.p2 .h-ava { box-shadow: 0 0 0 2px #ff4d3d, 0 0 14px 3px rgba(255, 60, 40, .65); animation: p2Pulse 1.6s ease-in-out infinite; }
+.hbar.p2 .h-ava img, .hbar.p2 .h-ava svg { filter: hue-rotate(-25deg) saturate(1.7) contrast(1.15) brightness(.85) drop-shadow(0 0 4px rgba(255, 40, 20, .8)); }
+.hbar.p2 .h-name small { color: #ff8070; }
+@keyframes p2Pulse { 50% { box-shadow: 0 0 0 2px #ff4d3d, 0 0 22px 6px rgba(255, 60, 40, .8); } }
+@media (prefers-reduced-motion: reduce) { .hbar.p2 .h-ava { animation: none; } }
+.ev-chain { margin: 0 0 6px; font-size: 12px; color: #f3d38a; }
+.ev-chain { margin: 0 0 6px; font-size: 12px; color: #f3d38a; }

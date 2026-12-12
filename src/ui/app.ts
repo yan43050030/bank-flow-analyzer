@@ -1180,7 +1180,7 @@ export class App {
           ${g.s.lampOffer && ph.won && ph.node === 'arena' ? '<p class="good">✨ 塔主留下了一盏新灯器，去「灯火工坊」挑一盏</p>' : ''}
           ${ph.shard ? `<p class="good">💠 获得「${esc(partnerDef(ph.shard).name)}」传说碎片（${s.shards?.[ph.shard] ?? 0} / ${CONFIG.shard.need}）${(s.shards?.[ph.shard] ?? 0) >= CONFIG.shard.need ? ' · 可以去工坊合成了！' : ''}</p>` : ''}
           ${ph.stones ? `<p class="good">${svgIcon(UI_ICON.stone, 'ui-ic')} 获得升华石 ×${ph.stones}（现有 ${s.stones ?? 0} 块）</p>` : ''}
-          ${ph.relics.length ? `<h3>选择一个秘宝</h3><div class="mcards">${ph.relics.map((id) => miniRelicHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">${g.s.relics.includes(id) ? `升到 Lv${g.relicLevel(id) + 1}` : '拿取'}</button>`)).join('')}</div>` : ''}
+          ${ph.relics.length ? `<h3>选择一个秘宝</h3><div class="mcards">${ph.relics.map((id) => miniRelicHTML(id, `${relicFitHTML(id, g.s.board)}<button class="btn sm pri" data-act="relic" data-id="${id}">${g.s.relics.includes(id) ? `升到 Lv${g.relicLevel(id) + 1}` : '拿取'}</button>`)).join('')}</div>` : ''}
           <button class="btn pri wide" data-act="leave">${ph.capture.length || ph.relics.length ? '放弃剩余奖励，继续' : '继续'}</button>
           ${s.skillPick ? this.skillPickHTML() : ''}
         </div>`;
@@ -1202,7 +1202,7 @@ export class App {
             <div class="mcards">${ph.offer.map((id, i) => miniCardHTML(id, 1, `<button class="btn sm pri" data-act="event" data-id="buy${i}"${s.gold < TRAVELER_PRICE ? ' disabled' : ''}>${TRAVELER_PRICE} 金 <s class="muted">${starPrice(partnerDef(id), 1)}</s></button>`)).join('')}</div>
             <button class="btn ghost wide" data-act="event" data-id="leave">都不要，离开</button></div>`;
         }
-        return `<div class="event">${IMAGES['event_' + ev.id] ? `<img class="ev-pic" src="${IMAGES['event_' + ev.id]}" alt="" draggable="false">` : ''}<h2>${ev.icon} ${ev.title}</h2><p>${esc(ev.text)}</p>
+        return `<div class="event">${IMAGES['event_' + ev.id] ? `<img class="ev-pic" src="${IMAGES['event_' + ev.id]}" alt="" draggable="false">` : ''}<h2>${ev.icon} ${ev.title}</h2>${ph.chainBonus ? '<p class="ev-chain">📖 事件链续篇 · 讲完还有这次本来的奇遇，不占次数</p>' : ''}<p>${esc(ev.text)}</p>
           ${ph.result ? `<p class="ev-result">${esc(ph.result)}</p><button class="btn pri wide" data-act="leave">继续</button>` : `<div class="ev-opts">${ev.options.map((o) => `<button class="btn ev-opt" data-act="event" data-id="${o.id}"><b>${esc(g.eventHint(o.label))}</b><small>${esc(g.eventHint(o.hint))}</small></button>`).join('')}</div>`}
         </div>`;
       }
@@ -1223,7 +1223,7 @@ export class App {
         return `<div class="reward treasure${fresh ? ' opening' : ''}">
           ${fresh ? `<div class="chest-show"><div class="chest-beam"></div>${artOrIcon('node_treasure', UI_ICON.treasure, 'chest-img')}</div>` : ''}
           <h2>${svgIcon(UI_ICON.treasure, 'ui-ic gold')} 宝箱</h2>
-          ${ph.relics.length ? `<div class="mcards chest-cards">${ph.relics.map((id) => miniRelicHTML(id, `<button class="btn sm pri" data-act="relic" data-id="${id}">${g.s.relics.includes(id) ? `升到 Lv${g.relicLevel(id) + 1}` : '拿取'}</button>`)).join('')}</div>` : '<p>已拿取。</p>'}
+          ${ph.relics.length ? `<div class="mcards chest-cards">${ph.relics.map((id) => miniRelicHTML(id, `${relicFitHTML(id, g.s.board)}<button class="btn sm pri" data-act="relic" data-id="${id}">${g.s.relics.includes(id) ? `升到 Lv${g.relicLevel(id) + 1}` : '拿取'}</button>`)).join('')}</div>` : '<p>已拿取。</p>'}
           ${ph.shard && ph.relics.length ? `<button class="btn wide stone-take" data-act="treasure-shard">💠 不要秘宝，拿 1 片「${esc(partnerDef(ph.shard).name)}」传说碎片（现有 ${s.shards?.[ph.shard] ?? 0} / ${CONFIG.shard.need}）</button>` : ''}
           ${ph.stone && ph.relics.length ? `<button class="btn wide stone-take" data-act="treasure-stone">${svgIcon(UI_ICON.stone, 'ui-ic')} 不要秘宝，拿 ${CONFIG.treasureStones} 块升华石 + ${CONFIG.treasureStoneGold} 金（现有 ${s.stones ?? 0} 块）</button>` : ''}
           <button class="btn ${ph.relics.length ? 'ghost' : 'pri'} wide" data-act="leave">${ph.relics.length ? '都不要，跳过' : '继续'}</button></div>`;
@@ -3993,3 +3993,28 @@ export class App {
 }
 
 export type { Placed };
+
+/** 秘宝契合标签：秘宝强化的打法是否是你阵上的主力打法（三选一时一眼看出该拿哪个） */
+const STYLE_NAME: Record<string, string> = { attack: '攻击', burn: '燃烧', poison: '剧毒', regen: '护甲恢复', tempo: '节奏控制' };
+function relicStyles(id: string): string[] {
+  const r = RELIC_MAP[id];
+  if (!r) return [];
+  const keys = Object.keys(r.effect ?? {}).join(' ').toLowerCase();
+  const out = new Set<string>();
+  if (/burn|fire|ember/.test(keys)) out.add('burn');
+  if (/poison|venom|toxic/.test(keys)) out.add('poison');
+  if (/attack|crit|grievous|dmg|damage|pierce/.test(keys)) out.add('attack');
+  if (/heal|regen|shield|armor|hp|thorn/.test(keys)) out.add('regen');
+  if (/haste|freeze|slow|cd|ctrl|tempo/.test(keys)) out.add('tempo');
+  return [...out];
+}
+function relicFitHTML(id: string, board: { defId: string }[]): string {
+  const cnt: Record<string, number> = {};
+  for (const u of board) for (const st of partnerDef(u.defId)?.styles ?? []) if (STYLE_NAME[st]) cnt[st] = (cnt[st] ?? 0) + 1;
+  const main = Object.entries(cnt).filter(([, n]) => n >= Math.max(2, board.length * 0.25)).map(([k]) => k);
+  const rs = relicStyles(id);
+  const hit = rs.filter((x) => main.includes(x));
+  if (hit.length) return `<span class="fit-tag yes">✔ 契合：${hit.map((x) => STYLE_NAME[x]).join('、')}</span>`;
+  if (!rs.length) return '<span class="fit-tag any">通用</span>';
+  return `<span class="fit-tag no">偏${rs.map((x) => STYLE_NAME[x]).join('、')}</span>`;
+}
