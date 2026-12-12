@@ -172,7 +172,7 @@ export const DEFAULT_CONFIG = {
   /** 敌人强度曲线：基础 + 斜率 × 段数 − 弯曲 × 段数²（弯曲让后期涨得慢一点） */
   /** 敌人校准：生成 k 个候选互相打循环赛（每对打 seeds 场），按强弱排好取第 pick 分位（0 最简单、1 最难；1 个候选 = 不校准） */
   /** 敌人强度饱和换算：等级/格子/秘宝等封顶后，超出 at 的强度每 1 点 = 全体效果 +power% 与生命 ×(1+hp) */
-  saturate: { at: 13, power: 10, hp: 0.12 },
+  saturate: { at: 13, power: 7, hp: 0.08 },
   calibrate: { k: 5, seeds: 1, keySeeds: 3, pick: 0.75 },
   /** 敌人卡组主题浓度（主题卡占格比例）上下限 */
   enemyTheme: { min: 0.35, max: 0.75 },

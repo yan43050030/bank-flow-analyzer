@@ -2165,7 +2165,8 @@ export class Game {
   private genTowerEnemy(node: NodeType, power: number, bias: Race | undefined): { loadout: Loadout; level: number } {
     // 饱和换算：层数增长已由生命/威压负责，这里只把「比本层野怪强多少」换算进去，野怪/精英/塔主/区首领才拉得开
     const p0 = this.segPower(this.s.segment) + CONFIG.tower.wildPower;
-    const over = p0 * this.diff.power >= CONFIG.saturate.at ? Math.max(0, power - p0) * this.diff.power : undefined;
+    // 上限 = 普通塔主比野怪强的那一截：区首领本来就有 +15% 效果、多一个技能和第二形态，不再叠加换算
+    const over = p0 * this.diff.power >= CONFIG.saturate.at ? Math.min(CONFIG.tower.bossPower - CONFIG.tower.wildPower, Math.max(0, power - p0)) * this.diff.power : undefined;
     const spec = genEnemy(this.rng, power, node === 'arena' ? 'arena' : node === 'elite' ? 'elite' : 'wild', this.diff, this.pool, { bias, noPower: true, over, hpMul: Math.pow(CONFIG.tower.hpGrowth, Math.max(0, this.s.segment - (CONFIG.tower.hpFrom - 1))) * (1 + (this.s.tower ? zoneIdxOf(this.floor) * CONFIG.tower.zoneHp : 0)) });
     {
       // 塔里的敌人也带品质和词条，越往上越好；守层者额外加一档
