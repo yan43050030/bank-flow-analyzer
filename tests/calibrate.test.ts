@@ -13,8 +13,8 @@ describe('敌人校准', () => {
         // 侦察之后换一下阵容（卖掉一个伙伴），实际对手不应该变
         if (g.s.board.length > 2) g.s.board = g.s.board.slice(1);
         g.chooseNode(g.goal);
-        const ph = g.s.phase;
-        if (seen && ph.kind === 'battle') {
+        const ph = g.s.phase as { kind: string; enemy?: import('../src/core/types').Loadout };
+        if (seen && ph.kind === 'battle' && ph.enemy) {
           expect(ph.enemy.board.map((u) => u.defId)).toEqual(seen.board.map((u) => u.defId));
           expect(ph.enemy.maxHp).toBe(seen.maxHp);
           checked++;
@@ -30,7 +30,7 @@ describe('敌人校准', () => {
     const k = CONFIG.calibrate.k;
     CONFIG.calibrate.k = 1;
     let n = 0;
-    const r = g.typical(() => ({ loadout: { name: String(++n), icon: '', maxHp: 1, board: [], effects: [] } }));
+    const r = g.typical(() => ({ loadout: { name: String(++n), icon: '', maxHp: 1, board: [], effects: [], relicIds: [] } }));
     CONFIG.calibrate.k = k;
     expect(n).toBe(1);
     expect(r.loadout.name).toBe('1');
