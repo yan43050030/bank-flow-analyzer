@@ -9,7 +9,7 @@ const { pathToFileURL } = require('url');
 const BUILTIN = path.join(__dirname, 'game');
 const REPO = 'yan43050030/bank-flow-analyzer';
 /** 电脑版外壳版本：只有 main.cjs / preload 需要大改时才加 1，latest.json 里 minDesktop 高于它才提示重装 */
-const SHELL_VERSION = 3;
+const SHELL_VERSION = 4;
 const MIRRORS = ['gcore.jsdelivr.net', 'testingcf.jsdelivr.net', 'quantil.jsdelivr.net', 'fastly.jsdelivr.net', 'cdn.jsdelivr.net'];
 /** GitHub 加速代理（国内 jsDelivr 不通时用） */
 const GH_PROXIES = ['ghfast.top', 'gh-proxy.com'];
@@ -221,6 +221,24 @@ app.whenReady().then(() => {
     w.setContentSize(Math.min(+m[1], area.width), Math.min(+m[2], area.height - 40));
     w.center();
     return mode;
+  });
+  // 阵容收集的局域网中转（http 内网地址）：页面是安全来源，直接 fetch http 会被拦，由外壳代发。
+  // 只允许内网地址的 / 和 /submit，不做通用代理
+  ipcMain.handle('hdqx-lan', async (_e, req) => {
+    try {
+      const u = new URL(String(req && req.url));
+      const m = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(u.hostname);
+      const a = m ? +m[1] : -1, b = m ? +m[2] : -1;
+      const lan = a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+      if (u.protocol !== 'http:' || !lan || !['/', '/submit'].includes(u.pathname)) return { status: 0, text: 'blocked' };
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 15000);
+      const post = req.method === 'POST';
+      const r = await net.fetch(u.toString(), { method: post ? 'POST' : 'GET', headers: post ? { 'Content-Type': 'application/json' } : {}, body: post ? String(req.body ?? '') : undefined, signal: ctl.signal }).finally(() => clearTimeout(timer));
+      return { status: r.status, text: await r.text() };
+    } catch (e) {
+      return { status: 0, text: String(e && e.message || e) };
+    }
   });
   ipcMain.handle('hdqx-version', () => ({ game: rootVersion, shell: SHELL_VERSION, app: app.getVersion() }));
   const win = createWindow();

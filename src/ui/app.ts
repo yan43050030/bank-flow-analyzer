@@ -29,7 +29,7 @@ import { applyAllContent } from './contentStore';
 import { installPeek } from './peek';
 import { ParticleLayer, type Weather } from './particles';
 import { fxGLOn } from './fxGL';
-import { clearLineupQueue, exportLineups, flushLineups, lineupQueue, lineupSent, queueLineup, uploadEndpoint, testEndpoint, setLocalEndpoint } from './upload';
+import { clearLineupQueue, exportLineups, flushLineups, lineupQueue, lineupSent, queueLineup, uploadEndpoint, uploadEndpoints, testEndpoint, setLocalEndpoint, setBackupEndpoint, localEndpoint, backupEndpoint, resetEndpoints, LINEUP_ENDPOINT } from './upload';
 import { TALENTS, applyTalents, lampOilFor, BOONS, BOON_MAX, applyBoons } from '../data/talents';
 import { decodeHall, gearCardHTML, hallCode, hallHTML, newTowerMeta, packLimit, startFloors, sweep, todayKey, towerSetupHTML, towerStashHTML, towerTalentsHTML, type TowerMeta } from './towerHub';
 import { TOWER_TALENT_MAP } from '../data/towerTalents';
@@ -1948,10 +1948,15 @@ export class App {
       <p class="small">待${auto ? '上传' : '发送'}：<b>${n}</b> 条 · 已${auto ? '上传' : '发出'}：${sent} 条</p>
       ${n ? `<button class="btn wide pri" data-act="lineup-export">复制收集码（${n} 条）</button>` : ''}
       ${n && !auto ? `<button class="btn wide ghost" data-act="lineup-clear" data-n="${n}">已经发给开发者了，清空</button>` : ''}
-      <details class="lineup-url"><summary class="small">收集服务器地址${auto ? `：<code>${esc(uploadEndpoint())}</code>` : '（开发者用）'}</summary>
-        <p class="small muted">按 docs/lineup-upload.md 建好 Cloudflare 服务后，把地址粘贴在这里测试。测试通过后本机马上开始自动上传，再把地址发给 Claude，下个版本所有玩家都会用上。</p>
-        <input id="lineup-url" type="url" placeholder="https://hdqx-lineups.xxx.workers.dev" value="${esc(localStorage.getItem('hdqx-upload-url') ?? '')}">
-        <button class="btn wide" data-act="lineup-url-test">测试并保存</button></details></div>`;
+      <details class="lineup-url"><summary class="small">收集服务器地址${auto ? `：<code>${esc(uploadEndpoint())}</code>${uploadEndpoints().length > 1 ? ' + 备用' : ''}` : '（开发者用）'}</summary>
+        <p class="small muted">上传时先试默认地址，连不上（超时或出错）再试备用地址，任一成功就算传上了。在外面用默认的 Cloudflare，在家里局域网可以走中转服务。</p>
+        <label class="small">默认地址 <span class="muted">（留空 = 内置 <code>${esc(LINEUP_ENDPOINT)}</code>）</span></label>
+        <input id="lineup-url" type="url" placeholder="${esc(LINEUP_ENDPOINT)}" value="${esc(localEndpoint())}">
+        <button class="btn wide" data-act="lineup-url-test" data-slot="1">测试并保存默认地址</button>
+        <label class="small">备用收集地址 <span class="muted">（可填局域网中转，例如 http://192.168.1.10:8898）</span></label>
+        <input id="lineup-url2" type="url" placeholder="http://192.168.x.x:端口" value="${esc(backupEndpoint())}">
+        <button class="btn wide" data-act="lineup-url-test" data-slot="2">测试并保存备用地址</button>
+        <button class="btn wide ghost" data-act="lineup-url-reset">恢复默认（清掉本机填的两个地址）</button></details></div>`;
   }
 
   private showChampions() {
@@ -2842,19 +2847,26 @@ export class App {
         saveMeta(this.meta);
         return this.act(g && this.root.querySelector('.game') ? 'menu' : 'settings', el);
       case 'lineup-url-test': {
-        const inp = this.root.querySelector<HTMLInputElement>('#lineup-url');
+        const slot = el.dataset.slot === '2' ? 2 : 1;
+        const save = slot === 2 ? setBackupEndpoint : setLocalEndpoint;
+        const name = slot === 2 ? '备用地址' : '默认地址';
+        const inp = this.root.querySelector<HTMLInputElement>(slot === 2 ? '#lineup-url2' : '#lineup-url');
         const url = inp?.value.trim() ?? '';
-        if (!url) { setLocalEndpoint(''); this.toast('已清除本机地址'); return this.showChampions(); }
-        this.toast('正在测试…');
+        if (!url) { save(''); this.toast(slot === 2 ? '已清除备用地址' : '已清除本机默认地址，改用内置地址'); return this.showChampions(); }
+        this.toast(`正在测试${name}…`);
         void testEndpoint(url).then((err) => {
-          if (err) return this.modal(`<h3>没连上</h3><p>${esc(err)}</p>`);
-          setLocalEndpoint(url);
+          if (err) return this.modal(`<h3>${name}没连上</h3><p>${esc(err)}</p>`);
+          save(url);
           void flushLineups();
-          this.toast('连上了！本机开始自动上传。记得把地址发给 Claude');
+          this.toast(`${name}连上了，已保存`);
           this.showChampions();
         });
         return;
       }
+      case 'lineup-url-reset':
+        resetEndpoints();
+        this.toast('已恢复默认：只用内置地址');
+        return this.showChampions();
       case 'lineup-clear':
         clearLineupQueue(Number(el.dataset.n ?? 0));
         return this.showChampions();

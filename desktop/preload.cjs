@@ -4,4 +4,5 @@ contextBridge.exposeInMainWorld('hdqxDesktop', {
   checkUpdate: () => ipcRenderer.invoke('hdqx-update'),
   version: () => ipcRenderer.invoke('hdqx-version'),
   setWindow: (mode) => ipcRenderer.invoke('hdqx-window', mode),
+  lanRequest: (req) => ipcRenderer.invoke('hdqx-lan', req),
 });

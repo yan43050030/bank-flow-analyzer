@@ -3,7 +3,8 @@
   "appName": "荒灯棋匣",
   "webDir": "dist",
   "android": {
-    "backgroundColor": "#16121c"
+    "backgroundColor": "#16121c",
+    "allowMixedContent": true
   },
   "plugins": {
     "CapacitorUpdater": {
@@ -12,5 +13,8 @@
       "appReadyTimeout": 15000,
       "resetWhenUpdate": true
     }
+  },
+  "server": {
+    "cleartext": true
   }
 }
