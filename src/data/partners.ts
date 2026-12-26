@@ -351,7 +351,7 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'pyre_drake', name: '焚天龙', icon: '🌋', art: 'volcano', race: 'dragon', size: 'l', orient: 'h', tier: 3, cd: 11, styles: ['burn', 'attack'],
-    actions: [{ kind: 'burn', value: 8 }, { kind: 'attack', value: 14 }],
+    actions: [{ kind: 'burn', value: 9 }, { kind: 'attack', value: 36 }],
     triggers: [{ on: 'battleStart', buffs: [{ stat: 'burn', amount: 1, target: 'raceAllies', raceFilter: 'dragon' }] }],
     flavor: '天空被它点燃的那一夜，所有的龙都抬起了头。',
   },
@@ -404,7 +404,7 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'shield_rhino', name: '盾击犀牛', icon: '🦏', art: 'shield', race: 'beast', size: 'm', orient: 'h', tier: 2, cd: 7, styles: ['regen', 'attack'],
-    actions: [{ kind: 'shield', value: 17 }, { kind: 'shieldBash', value: 35 }],
+    actions: [{ kind: 'shield', value: 17 }, { kind: 'shieldBash', value: 45 }],
     flavor: '把主人的护甲当成撞角，护甲越厚撞得越狠。',
   },
   {
@@ -484,7 +484,7 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'maneater', name: '食人花', icon: '🌺', art: 'carnivorous-plant', race: 'plant', size: 'm', orient: 'h', tier: 2, cd: 7, styles: ['attack', 'regen'],
-    actions: [{ kind: 'attack', value: 66 }, { kind: 'regen', value: 8 }],
+    actions: [{ kind: 'attack', value: 52 }, { kind: 'regen', value: 6 }],
     flavor: '咬一口，消化一会儿，养分分给主人。',
   },
   {
@@ -604,7 +604,7 @@ export const PARTNERS: PartnerDef[] = [
   },
   {
     id: 'war_ape', name: '战鼓猩猩', icon: '🦍', art: 'drum', race: 'beast', size: 'm', orient: 'v', tier: 3, cd: 6, styles: ['attack'],
-    actions: [{ kind: 'attack', value: 30 }],
+    actions: [{ kind: 'attack', value: 38 }],
     triggers: [{ on: 'allyActivate', fromRace: 'beast', nth: 2, buffs: [{ stat: 'attack', amount: 1, target: 'raceAllies', raceFilter: 'beast' }] }],
     flavor: '鼓点越来越急，野兽们越打越凶。',
   },

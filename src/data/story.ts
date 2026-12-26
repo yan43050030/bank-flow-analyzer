@@ -88,7 +88,7 @@ export const CHAPTERS: Chapter[] = [
       id: 'flame_mother', name: '炎母赤焰', title: '炉心守护者', icon: '🐉', art: 'dragon-breath',
       desc: '盘踞在熔岩上的巨大母龙，鳞片赤红，翼膜燃烧着黑色火焰，身下护着一窝龙蛋',
       fixed: [['lava_drake', 1], ['pyro_drake', 1], ['red_whelp', 2], ['dragon_egg', 1]], alts: [[['pyro_drake', 1], ['lava_drake', 1], ['alchemy_lizard', 1], ['dragon_egg', 1]], [['phoenix', 1], ['red_whelp', 2], ['fire_fox', 1]]],
-      hpMul: 1.2, traits: ['emberHide', 'warcry'], relics: ['dragon_scale', 'oil'],
+      hpMul: 1.08, traits: ['emberHide', 'warcry'], relics: ['dragon_scale', 'oil'],
     },
   },
   {
@@ -136,7 +136,7 @@ export const CHAPTERS: Chapter[] = [
       id: 'rot_queen', name: '腐根女王', title: '枯萎花园之主', icon: '🥀', art: 'thorny-vine',
       desc: '由黑色藤蔓与枯萎玫瑰组成的女王，荆棘王冠，长裙化作扎进地里的根须，周围飘着紫色毒雾',
       fixed: [['ancient_tree', 1], ['miasma_bog', 1], ['maneater', 2]], alts: [[['ancient_tree', 1], ['thorn_poison', 2], ['mushroom', 1]], [['miasma_bog', 1], ['maneater', 1], ['dew_fairy', 2], ['thorn_crown', 1]]],
-      hpMul: 1.3, traits: ['regrowth', 'venomHide'], relics: ['fertile_soil', 'miasma'],
+      hpMul: 1.42, traits: ['regrowth', 'venomHide'], relics: ['fertile_soil', 'miasma'],
     },
   },
   {

@@ -172,3 +172,17 @@ describe('v1.16 新流程：怪物清单 + 常驻商店 + 特殊商人', () => {
     expect(g.s.stats.battles).toBeGreaterThan(15);
   });
 });
+
+describe('故事首领补辅助 / 控制时不换掉招牌伙伴', () => {
+  it('招牌伙伴都留在场上，只换其他伙伴', () => {
+    const g = Game.newRun('keeper', 5, { mode: 'story', difficulty: 'hard' });
+    const board = ['mantis', 'iron_wolf', 'hawk', 'gale_hare'].map((defId, i) => ({ uid: 900 + i, defId, star: 1 as const, r: 0, c: i }));
+    const lo = { name: '', icon: '', maxHp: 500, board, effects: [], relicIds: [] };
+    g.strengthenBoss(lo, 0, ['mantis', 'iron_wolf']);
+    const ids = lo.board.map((u) => u.defId);
+    expect(ids).toContain('mantis');
+    expect(ids).toContain('iron_wolf');
+    // 角色还是补上了：至少有一个伙伴被换掉
+    expect(ids.filter((id) => ['hawk', 'gale_hare'].includes(id)).length).toBeLessThan(2);
+  });
+});

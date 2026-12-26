@@ -70,6 +70,8 @@ const FIXED: Record<string, Info> = {
   'curve.wildOff': ['野怪强度偏移', '野怪比本段基准弱多少（负数 = 更弱）'],
   'curve.eliteOff': ['精英强度偏移', '精英比本段基准弱多少'],
   'curve.bossOff': ['首领强度偏移', '首领比段末基准强多少；和野怪差得越多，打完首领后越显得轻松'],
+  'poison.decayFrom': ['剧毒衰减·起始层数', '剧毒超过几层后，每次发作会衰减'],
+  'poison.decayPct': ['剧毒衰减·比例 %', '每次发作衰减百分之几（越大越难滚雪球）'],
   'saturate.at': ['饱和·起点', '敌人强度超过它（等级、格子、秘宝都到顶）才开始换算'],
   'saturate.power': ['饱和·效果加成', '每 1 点溢出强度换成全体效果 +%'],
   'saturate.hp': ['饱和·生命', '每 1 点溢出强度换成生命 ×(1+此值)'],
@@ -134,12 +136,20 @@ const TOWER: Record<string, Info> = {
   joinLvBehind: ['新伙伴落后等级', '新伙伴入队等级 = 阵上平均等级 − N'], boardRaceWeight: ['同种族出现权重', '阵上已有 2 个以上的种族在商店出现的权重'], maxLevel: ['伙伴最高等级', ''],
   cyclePower: ['轮回强度 +', '每多一轮轮回，敌人强度加多少'], zonePress: ['每区效果 +%', '每往上一个区，敌人效果多百分之几'], zoneHp: ['每区血量 +', '每往上一个区，敌人血量多几成'],
   sandPerFloor: ['星砂·每层', ''], sandFloorMul: ['星砂·层数系数', '每层星砂额外 + 层数 × 这个系数'], sandZoneBoss: ['星砂·区首领', ''], sandTrial: ['星砂·试炼层', ''],
+  zoneBossPower: ['区首领强度 +', '每 10 层的区首领比普通塔主多多少强度（负数 = 往回收）'], zoneBossEffect: ['区首领效果 ±%', '区首领额外效果百分比（负数 = 减弱）'], zoneBossP2Hp: ['区首领真身生命倍率', '区首领第二形态的生命 ×N'], p2Hp: ['困难塔主真身生命倍率', '困难难度塔主第二形态的生命 ×N'],
   gearWild: ['器物掉率·野怪', ''], gearElite: ['器物掉率·精英', ''], gearBoss: ['器物掉率·塔主', ''],
   pressFrom: ['威压起始层', '从第几层起敌人额外变强'], pressLinear: ['威压·线性', '效果加成 = 线性 × 超出层数 + 平方 × 超出层数²'], pressQuad: ['威压·平方', ''],
   hpGrowth: ['敌人血量每层倍率', ''], hpFrom: ['血量增长起始层', ''],
   goldQualBase: ['传说品质·基础率', ''], goldQualPer: ['传说品质·每层 +', ''], goldQualMax: ['传说品质·上限', ''],
   purpleQualBase: ['史诗品质·基础率', ''], purpleQualPer: ['史诗品质·每层 +', ''], purpleQualMax: ['史诗品质·上限', ''],
   blueQualBase: ['精良品质·基础率', ''], blueQualPer: ['精良品质·每层 +', ''], blueQualMax: ['精良品质·上限', ''],
+};
+
+/** 高塔各类敌人的额外加成 */
+const BOOST: Record<string, Info> = {
+  wildEff: ['野怪额外效果 +%', '第 1 层没有，到第 10 层加满'], wildHp: ['野怪额外生命倍率', '第 1 层没有，到第 10 层加满'],
+  eliteEff: ['精英额外效果 +%', '第 1 层没有，到第 10 层加满'], eliteHp: ['精英额外生命倍率', '第 1 层没有，到第 10 层加满'],
+  bossEff: ['塔主额外效果 +%', '普通塔主，区首领不算；到第 10 层加满'], bossHp: ['塔主额外生命倍率', '普通塔主，区首领不算；到第 10 层加满'],
 };
 
 /** 难度：每个难度下的键 */
@@ -181,7 +191,7 @@ export function describePath(path: string): FieldInfo {
     return { group: `难度 · ${d}`, label: f?.[0] ?? rest[2], help: f?.[1] ?? '' };
   }
   if (rest[0] === 'tower') {
-    const f = TOWER[rest[1]];
+    const f = rest[1] === 'boost' ? BOOST[rest[2]] : TOWER[rest[1]];
     return { group: '高塔远征', label: f?.[0] ?? rest[1], help: f?.[1] ?? '' };
   }
   if (rest[0] === 'partnerPrice') return { group: '商店与价格', label: `${TIER[Number(rest[1])]}伙伴价格`, help: '伙伴买价 = 这个价格 + 体型加价' };
