@@ -1929,8 +1929,9 @@ export class Game {
       const b = this.chapter.boss;
       const spec = this.typical(() => {
       const tpl = this.pickTemplate(bias);
+      const signature = this.rng.pick([b.fixed, ...(b.alts ?? [])]);
       const spec = genEnemy(this.rng, power + (tpl?.adj ?? 0), 'arena', this.diff, this.pool, {
-        bias, template: tpl, fixed: this.rng.pick([b.fixed, ...(b.alts ?? [])]), hpMul: flowHp * b.hpMul * (1 - 0.1 * Math.min(3, this.s.bossLosses ?? 0)), relicIds: b.relics, look: { name: b.name, icon: b.icon, art: b.art, img: bossImg(b) },
+        bias, template: tpl, fixed: signature, hpMul: flowHp * b.hpMul * (1 - 0.1 * Math.min(3, this.s.bossLosses ?? 0)), relicIds: b.relics, look: { name: b.name, icon: b.icon, art: b.art, img: bossImg(b) },
       });
       // 第二形态：噩梦难度每章首领都有，困难难度只有最终首领
       const lastCh = this.chapters.indexOf(this.chapter) === this.chapters.length - 1;
@@ -1954,7 +1955,7 @@ export class Game {
       else if (d === 'hard' || d === 'nightmare' || d === 'hell') this.addTraits(tr, 1);
       spec.loadout.traits = tr;
       if (spec.loadout.phase2) spec.loadout.phase2.traits = [...tr];
-      this.strengthenBoss(spec.loadout, chIdx);
+      this.strengthenBoss(spec.loadout, chIdx, signature.map(([id]) => id));
       if (spec.loadout.phase2) this.strengthenBoss(spec.loadout.phase2, chIdx);
       return spec;
       }, true, true, (rng, deck) => genEnemy(rng, power, 'arena', this.diff, this.pool, { deck, hpMul: flowHp }).loadout);
@@ -2048,8 +2049,9 @@ export class Game {
   /**
    * 故事首领加强：品质随章节和难度提高（后期首领和你一样是精良 / 史诗），
    * 并且保证有辅助（治疗 / 恢复 / 护甲）和控制（冰冻 / 减速）伙伴，不再是只会慢慢打的木桩。
+   * keep：剧情里的招牌伙伴，补角色时不换掉它们。
    */
-  strengthenBoss(lo: Loadout, chIdx: number) {
+  strengthenBoss(lo: Loadout, chIdx: number, keep: string[] = []) {
     const d = this.s.difficulty;
     // [最低品质（1 普通 / 2 精良），史诗比例]，按章节（0 起）
     const table: Record<string, (c: number) => [number, number]> = {
@@ -2070,7 +2072,7 @@ export class Game {
     for (const role of roles) {
       if (lo.board.some((u) => role(partnerDef(u.defId)))) continue;
       // 换掉最弱、且不承担任何角色的伙伴，换成同体型的辅助 / 控制伙伴
-      const cands = [...lo.board].filter((u) => !roles.some((r) => r(partnerDef(u.defId)))).sort((a, b) => partnerDef(a.defId).tier - partnerDef(b.defId).tier);
+      const cands = [...lo.board].filter((u) => !keep.includes(u.defId) && !roles.some((r) => r(partnerDef(u.defId)))).sort((a, b) => partnerDef(a.defId).tier - partnerDef(b.defId).tier);
       for (const u of cands) {
         const def = partnerDef(u.defId);
         const opts = pool.filter((p) => role(p) && p.size === def.size && (p.orient ?? 'h') === (def.orient ?? 'h') && p.tier >= def.tier);

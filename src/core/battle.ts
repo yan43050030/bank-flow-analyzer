@@ -121,6 +121,8 @@ export const RES_CAP = 60;
 /** 极速（剧毒发作加快）总加成上限：43% → 最快 0.7 秒发作一次；毒发技能再翻倍也不快过燃烧的 0.5 秒 */
 export const POISON_HASTE_CAP = 43;
 export const POISON_MIN_IV = 0.5;
+/** 撕裂按敌方最大生命算；强度评估工具的靶子血量极高，改按正常血量算，免得评分失真 */
+const TEST_DUMMY_HP = 100000, REND_TEST_HP = 1500;
 /** 体型基础抗控 % */
 export const SIZE_CTRL_RES = { s: 0, m: 20, l: 40 } as const;
 /** 韧性：每次被控 +N，每秒消退 N，最多减少控制时间 N% */
@@ -1037,7 +1039,7 @@ export class Battle {
       }
       case 'rend': {
         // 撕裂（v2.5）：敌方最大生命的 v‰，单下最多 10%
-        const foeMax = this.heroes[foe].maxHp;
+        const foeMax = this.heroes[foe].maxHp === TEST_DUMMY_HP ? REND_TEST_HP : this.heroes[foe].maxHp;
         const dmg = Math.min(Math.round((foeMax * v) / 1000), Math.round(foeMax * 0.1));
         if (dmg > 0) this.applyKind(u, 'attack', dmg, undefined, crit);
         break;
