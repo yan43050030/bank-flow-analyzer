@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Game } from '../src/core/run';
+import { CONFIG } from '../src/core/config';
 import { LEGENDS, partnerDef } from '../src/data/partners';
 import './fixtures';
 
@@ -48,6 +49,68 @@ describe('v1.16 新流程：怪物清单 + 常驻商店 + 特殊商人', () => {
     g.chooseNode('elite');
     lose(g);
     expect(g.s.confidence).toBe(conf - 1);
+  });
+
+  it('同一支精英只扣一次信心：重打再输不扣，也不再给引魂灯；换一支精英照常扣', () => {
+    const g = Game.newRun('keeper', 13, { difficulty: 'hard' });
+    g.s.segment = 1;
+    g.startSegment();
+    g.genOptions();
+    const conf = g.s.confidence;
+    const fight = () => { g.chooseNode('elite'); lose(g); return g.s.phase as { confLost: boolean }; };
+    expect(fight().confLost).toBe(true);
+    const lamps = g.s.lanterns ?? 0;
+    g.advance();
+    expect(fight().confLost).toBe(false);
+    expect(g.s.confidence).toBe(conf - 1);
+    expect(g.s.lanterns ?? 0).toBe(lamps);
+    g.advance();
+    g.chooseNode('elite');
+    win(g);
+    g.s.segment = 3;
+    g.startSegment();
+    g.s.phase = { kind: 'map' };
+    g.genOptions();
+    expect(fight().confLost).toBe(true);
+    expect(g.s.confidence).toBe(conf - 2);
+  });
+
+  it('同一场敌人输满两次后逐次变弱，有上限，侦察看到的一致', () => {
+    const g = Game.newRun('keeper', 12, { difficulty: 'hard' });
+    const hp: number[] = [];
+    for (let i = 0; i < 10; i++) {
+      const seen = i ? g.previewFoe('wild')!.maxHp : 0;
+      g.chooseNode('wild');
+      hp.push((g.s.phase as unknown as { enemy: { maxHp: number } }).enemy.maxHp);
+      if (i) expect(seen).toBe(hp[i]);
+      lose(g);
+      g.advance();
+    }
+    expect(hp[1]).toBe(hp[0]);
+    expect(hp[2]).toBe(Math.round(hp[0] * 0.92));
+    expect(hp[7]).toBe(Math.round(hp[0] * 0.52));
+    expect(hp[9]).toBe(hp[7]);
+  });
+
+  it('故事难度加成逐步加满：第 1 段的敌人不受满额加成，加满后恢复原强度', () => {
+    const level = (seg: number, ramp: number) => {
+      const old = CONFIG.flow.storyEaseRamp;
+      CONFIG.flow.storyEaseRamp = ramp;
+      let n = 0;
+      for (let seed = 1; seed <= 6; seed++) {
+        const g = Game.newRun('keeper', seed, { mode: 'story', difficulty: 'nightmare' });
+        g.s.segment = seg;
+        g.startSegment();
+        g.s.phase = { kind: 'map' };
+        g.genOptions();
+        g.chooseNode('wild');
+        n += (g.s.phase as unknown as { enemyLevel: number }).enemyLevel;
+      }
+      CONFIG.flow.storyEaseRamp = old;
+      return n;
+    };
+    expect(level(0, 6)).toBeLessThan(level(0, 0.5));
+    expect(level(6, 6)).toBe(level(6, 0.5));
   });
 
   it('常驻商店不占步数，打完一场换一批货', () => {

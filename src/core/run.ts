@@ -1252,7 +1252,7 @@ export class Game {
   previewFoe(t: NodeType, ghosts: Ghost[] = [], champions: Champion[] = []): Loadout | undefined {
     const ri = this.newFlow && (t === 'wild' || t === 'elite') ? (this.s.roster ?? []).findIndex((f) => f.node === t) : -1;
     if (!this.isGoalFight(t) && ri < 0) return;
-    if (ri >= 0 && this.s.roster![ri].enemy) return this.s.roster![ri].enemy;
+    if (ri >= 0 && this.s.roster![ri].enemy) return this.rematchFoe(this.s.roster![ri]);
     try {
       const tmp = new Game(JSON.parse(JSON.stringify({ ...this.s, rng: this.rng.state, rosterIdx: ri >= 0 ? ri : this.s.rosterIdx })) as RunState);
       tmp.startBattle(t, t === 'boss' ? [] : ghosts, t === 'boss' ? [] : champions);
@@ -1261,6 +1261,23 @@ export class Game {
     } catch {
       return undefined;
     }
+  }
+
+  /** 清单里输过的敌人已削弱几档：第 2 次输起每次 1 档，避免卡死在同一场 */
+  rematchEase(f: RosterFight): number {
+    return Math.max(0, Math.min(CONFIG.flow.rematchMax, (f.lost ?? 0) - 1));
+  }
+
+  /** 再战时的敌人：同一套阵容，按削弱档数减生命和效果 */
+  private rematchFoe(f: RosterFight): Loadout | undefined {
+    if (!f.enemy) return undefined;
+    const lo = JSON.parse(JSON.stringify(f.enemy)) as Loadout;
+    const pct = this.rematchEase(f) * CONFIG.flow.rematchEase;
+    if (pct > 0) {
+      lo.maxHp = Math.max(1, Math.round(lo.maxHp * (1 - pct / 100)));
+      for (const u of lo.board) u.affixes = [...(u.affixes ?? []), { k: 'power', v: -pct }];
+    }
+    return lo;
   }
 
   chooseNode(t: NodeType, ghosts: Ghost[] = [], champions: Champion[] = []) {
@@ -1272,8 +1289,8 @@ export class Game {
         this.s.rosterIdx = i;
         const f = this.s.roster![i];
         if (f.enemy) {
-          // 之前输给过它：还是同一批敌人
-          this.s.phase = { kind: 'battle', node: t, enemy: JSON.parse(JSON.stringify(f.enemy)), enemyLevel: f.level ?? 1, seed: this.rng.int(2 ** 31) };
+          // 之前输给过它：还是同一批敌人（连输两次起逐次削弱）
+          this.s.phase = { kind: 'battle', node: t, enemy: this.rematchFoe(f)!, enemyLevel: f.level ?? 1, seed: this.rng.int(2 ** 31) };
           return;
         }
       } else if (t !== 'training' && t !== 'arena' && t !== 'boss') this.s.extras = Math.max(0, (this.s.extras ?? 0) - 1);
@@ -1892,7 +1909,8 @@ export class Game {
     if (node === 'boss') power = end + D.bossOff - 0.3 * Math.min(3, this.s.bossLosses ?? 0);
     // 连败保护：连输时下一个对手变弱（最多两档）
     power -= 0.35 * Math.min(2, this.s.loseStreak ?? 0);
-    if (this.isStory) power -= this.diff.storyEase ?? 0;
+    // 故事难度加成在前几段逐步加满（开局阵容还没成型，一上来就给满会卡死在第 2 段）
+    if (this.isStory) power -= !this.newFlow ? this.diff.storyEase ?? 0 : ((this.diff.storyEase ?? 0) + (this.diff.flowStoryEase ?? 0)) * Math.min(1, (this.s.segment + 0.5) / Math.max(0.5, CONFIG.flow.storyEaseRamp));
     else if (!this.isTower) power += this.diff.classicHarder ?? 0;
     // 新流程：商店每场换货、阵容更容易成型，敌人相应更强
     // 资源是一点点攒起来的：开头不加，越往后加得越多（经典第 5 段、故事第 8 段起加满）
@@ -2023,7 +2041,7 @@ export class Game {
       }
     }
     return spec;
-    }, node === 'arena', node === 'arena', node === 'arena' ? (rng, deck) => genEnemy(rng, power, 'arena', this.diff, this.pool, { deck, hpMul: flowHp }).loadout : undefined);
+    }, node === 'arena', node === 'arena', node === 'arena' ? (rng, deck) => genEnemy(rng, power, 'arena', this.diff, this.pool, { deck, hpMul: flowHp }).loadout : undefined, node === 'elite' ? CONFIG.calibrate.elitePick : undefined);
     this.s.phase = { kind: 'battle', node, enemy: spec.loadout, enemyLevel: spec.level, seed: this.rng.int(2 ** 31) };
   }
 
@@ -2132,10 +2150,10 @@ export class Game {
     return out;
   }
 
-  typical<T extends { loadout: Loadout }>(make: () => T, key = false, tpl = false, ref?: (rng: Rng, deck: EnemyDeck) => Loadout): T {
+  typical<T extends { loadout: Loadout }>(make: () => T, key = false, tpl = false, ref?: (rng: Rng, deck: EnemyDeck) => Loadout, pickAt?: number): T {
     const { k } = CONFIG.calibrate;
     // 首领模板已经对齐过强度：候选里取中间那个，不再偏向最强的模板
-    const pick = tpl ? CONFIG.calibrate.tplPick : CONFIG.calibrate.pick;
+    const pick = pickAt ?? (tpl ? CONFIG.calibrate.tplPick : CONFIG.calibrate.pick);
     const seeds = key ? CONFIG.calibrate.keySeeds : CONFIG.calibrate.seeds; // 首领 / 擂台 / 塔主这类关键战多打几场，排得更准
     if (k <= 1) return make();
     const cands = Array.from({ length: k }, make);
@@ -2339,7 +2357,12 @@ export class Game {
       else { confLost = true; this.s.confidence--; gold = R.arenaLoseGold + segBonus; exp = R.arenaLoseExp; }
     } else if (node === 'elite') {
       if (won) { gold = R.eliteGold + segBonus; exp = R.eliteExp; relics = this.relicChoices(this.diff.relicChoices ?? 3, 1); capture = captureOptions(this.rng, ph.enemy, 3, this.pool); }
-      else { confLost = true; this.s.confidence--; exp = 1; partial = this.partialGold(R.eliteGold + segBonus); gold = partial.gold; }
+      else {
+        // 新流程：同一支精英只扣一次信心（它会留在清单里等你再战）；再输只给野怪的金币，免得反复送输刷钱
+        const again = this.eliteRematch;
+        if (!again) { confLost = true; this.s.confidence--; }
+        exp = 1; partial = this.partialGold((again ? R.wildGold : R.eliteGold) + segBonus); gold = partial.gold;
+      }
     } else {
       if (won) { gold = R.wildGold + segBonus; exp = R.wildExp; capture = captureOptions(this.rng, ph.enemy, 3, this.pool); }
       else {
@@ -2348,7 +2371,7 @@ export class Game {
         exp = 1; partial = this.partialGold(R.wildGold + segBonus); gold = partial.gold;
       }
     }
-    if (this.newFlow) this.flowAfterBattle(node, won, ph.enemy, ph.enemyLevel);
+    if (this.newFlow) this.flowAfterBattle(node, won, ph.enemy, ph.enemyLevel, confLost);
     // 高塔：召唤候选每场换一批；精英 / 塔主输了给 1 盏引魂灯，赢精英有几率给；点亮的灯器涨经验
     let lampXp = 0;
     let lampUp = 0;
@@ -2432,8 +2455,15 @@ export class Game {
     this.s.phase = { kind: 'reward', node, won, gold, exp, capture, relics, trophy, confLost, levelUps, unitUps, unitXp, partialPct: partial?.pct, stones: stones || undefined, gear: gearFound, sand: sand || undefined, shard, lampXp: lampXp || undefined, lampUp: lampUp || undefined };
   }
 
+  /** 正在打的是不是之前输过的那支精英（再输不扣信心） */
+  get eliteRematch() {
+    const i = this.s.rosterIdx;
+    const f = this.newFlow && i !== undefined ? this.s.roster?.[i] : undefined;
+    return f?.node === 'elite' && (f.lost ?? 0) > 0;
+  }
+
   /** 新流程：清单记账、商店换货、特殊商人来去 */
-  private flowAfterBattle(node: NodeType, won: boolean, enemy: Loadout, level: number) {
+  private flowAfterBattle(node: NodeType, won: boolean, enemy: Loadout, level: number, confLost: boolean) {
     const r = this.s.roster ?? [];
     const i = this.s.rosterIdx;
     if ((node === 'wild' || node === 'elite') && i !== undefined && r[i]) {
@@ -2447,8 +2477,8 @@ export class Game {
     this.s.rosterIdx = undefined;
     this.s.store = undefined;
     this.s.summonOffers = undefined;
-    // 引魂灯：关键战输了给 1 盏（卡关时召唤缺的伙伴），打赢精英有几率给
-    if (this.newFlow && !won && node !== 'wild') this.gainLanterns(1);
+    // 引魂灯：关键战输了给 1 盏（卡关时召唤缺的伙伴；重打同一支精英再输不给），打赢精英有几率给
+    if (this.newFlow && !won && confLost) this.gainLanterns(1);
     else if (this.newFlow && won && node === 'elite' && this.rng.chance(CONFIG.workshop.eliteLantern)) this.gainLanterns(1);
     // 特殊商人：只在打赢精英 / 擂台 / 首领之后才有机会来（第 1 段旅程不来，那时还买不起）；
     // 停留几场战斗，够你攒钱；难度越高越常来

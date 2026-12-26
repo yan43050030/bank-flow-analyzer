@@ -30,7 +30,7 @@ const r1 = (x: number) => Math.round(x * 10) / 10;
 /** 数值公式（battle.ts 和说明文字共用） */
 export const SK = {
   keeperShieldPct: (lv: number) => r1(6 + 0.4 * lv),
-  tamerSpeed: (lv: number) => r(20 + 2 * lv),
+  tamerSpeed: (lv: number) => r(12 + 1.2 * lv),
   alchPoison: (lv: number) => r(4 + 0.8 * lv),
   dragonBurn: (lv: number) => r(6 + 1.5 * lv),
   chronoFreeze: (lv: number) => r1(0.8 + 0.05 * lv),

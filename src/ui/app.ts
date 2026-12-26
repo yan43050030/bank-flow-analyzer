@@ -1078,7 +1078,7 @@ export class App {
           if (t === 'wild' || t === 'elite') {
             const f = roster.find((x) => x.node === t);
             const n = roster.filter((x) => x.node === t).length;
-            return f?.lost ? `再战！上次输给了它${n > 1 ? ` · 还有 ${n} 场` : ''}` : t === 'wild' ? `必须打完${n > 1 ? ` · 还有 ${n} 场` : ''} · 输了不扣信心` : `必须打完 · 赢了选秘宝${n > 1 ? ` · 还有 ${n} 场` : ''}`;
+            return f?.lost ? `再战！上次输给了它${t === 'elite' ? ' · 再输不扣信心' : ''}${g.rematchEase(f) ? ` · 已变弱 ${g.rematchEase(f) * CONFIG.flow.rematchEase}%` : ''}${n > 1 ? ` · 还有 ${n} 场` : ''}` : t === 'wild' ? `必须打完${n > 1 ? ` · 还有 ${n} 场` : ''} · 输了不扣信心` : `必须打完 · 赢了选秘宝${n > 1 ? ` · 还有 ${n} 场` : ''}`;
           }
           if (t === 'training') return s.trainHeld ? '留着的训练场，随时可以来' : '免费升星一个伙伴；也可以稍后再来';
           return undefined;
