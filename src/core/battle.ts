@@ -707,8 +707,8 @@ export class Battle {
           if (foeFx.poisonPct) dmg = Math.round(dmg * (1 + foeFx.poisonPct / 100));
           const real = this.damageHero(side, dmg, 'poison', undefined, true);
           this.creditDot(side, 'poison', real);
-          // 剧毒超过 30 层时每秒衰减 4%（避免无限叠层）
-          if (h.poison > 30 + (foeFx.poisonCap ?? 0)) h.poison -= Math.max(1, Math.floor(h.poison * 0.04));
+          // 剧毒层数多时每次发作衰减一部分（避免无限叠层）
+          if (h.poison > CONFIG.poison.decayFrom + (foeFx.poisonCap ?? 0)) h.poison -= Math.max(1, Math.floor((h.poison * CONFIG.poison.decayPct) / 100));
         }
       }
       if (tm.burn >= 0.5 - 1e-9) {

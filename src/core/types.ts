@@ -215,7 +215,7 @@ export interface RelicEffect {
   resPoison?: number; // 抗毒 +N
   attackPct?: number; // 直接伤害 +N%
   ctrlDamage?: number; // 每冰冻 / 减速一个敌方伙伴，对敌方主角造成 N 点伤害
-  poisonCap?: number; // 剧毒开始衰减的层数 +N（默认 30）
+  poisonCap?: number; // 剧毒开始衰减的层数 +N（默认 CONFIG.poison.decayFrom）
   resBurn?: number; // 抗火 +N
   resCtrl?: number; // 抗控 +N
   grievous?: number; // 所有暴击附带 N% 重伤

@@ -35,7 +35,7 @@ export const RELICS: RelicDef[] = [
   { id: 'fate_dial', name: '命运刻盘', icon: '⏱️', art: 'stopwatch', tier: 3, desc: '每个伙伴每第 3 次激活必定暴击', effect: { critEvery: 3 } },
   { id: 'first_light', name: '黎明号角', icon: '🌅', art: 'lantern-flame', tier: 3, desc: '开战时所有伙伴的冷却进度提前 30%', effect: { startProg: 30 } },
   { id: 'kings_board', name: '万象棋盘', icon: '♟️', art: 'crown', tier: 3, desc: '所有伙伴数值 +15%', effect: { allPct: 15 } },
-  { id: 'plague_heart', name: '瘟疫之心', icon: '☣️', art: 'skull-crossed-bones', tier: 3, desc: '剧毒伤害 +15%；剧毒 60 层才开始衰减（原 30 层）；开战给敌方 5 层剧毒', effect: { poisonPct: 15, poisonCap: 30, startEnemyPoison: 5 } },
+  { id: 'plague_heart', name: '瘟疫之心', icon: '☣️', art: 'skull-crossed-bones', tier: 3, desc: '剧毒伤害 +15%；剧毒 42 层才开始衰减（原 12 层）；开战给敌方 5 层剧毒', effect: { poisonPct: 15, poisonCap: 30, startEnemyPoison: 5 } },
   { id: 'world_tree', name: '世界树之种', icon: '🌳', art: 'oak', tier: 3, desc: '最大生命 +25%，开战获得 12 层恢复', effect: { hpPct: 25, startRegen: 12 } },
   { id: 'mud_bell', name: '泥铃', icon: '🔔', art: 'ringing-bell', tier: 1, desc: '减速效果 +0.5 秒', effect: { slowPlus: 0.5 } },
   // 种族秘宝
