@@ -82,7 +82,7 @@ export const HEROES: HeroDef[] = [
   {
     id: 'machinist', race: 'mech', name: '机关师', icon: '🔧', art: 'gear-hammer', hp: 265,
     desc: '机械：机械数值 +8%，耐久 +1，自毁效果 +15%', lv5: 'Lv5：亡语生成的伙伴 +1 星',
-    effect: { mechPct: 8, mechDurability: 1, deathPct: 15, cdPct: 4 }, lv5Effect: { tokenStar: 1 },
+    effect: { mechPct: 8, mechDurability: 1, deathPct: 15 }, lv5Effect: { tokenStar: 1 },
     skill: { name: '拆解回收', cd: 5, where: 'shop', desc: '本次商店所有商品 8 折', lv5: 'Lv5：改为 75 折，出售伙伴全额返还', shopDiscount: 20, shopDiscountLv5: 25, sellFullLv5: true },
   },
 ];
