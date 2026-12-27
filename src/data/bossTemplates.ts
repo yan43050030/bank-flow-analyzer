@@ -59,7 +59,7 @@ export const BOSS_TEMPLATES: BossTemplate[] = [
   { id: 'titan_march', name: '巨像方阵', icon: '🗿', pw: 20, hpK: 1.2, adj: 0.95, deck: 'titans', races: ['beast', 'dragon', 'mech', 'spirit'],
     units: ['war_horn', 'frost_bear', 'elder_dragon', 'ancient_jaw', 'steam_tank', 'moss_turtle', 'chrono_dragon', 'volcano_turtle', 'pyre_drake', 'ancient_tree'],
     relics: ['titan_belt', 'heart', 'grit_stone', 'war_banner', 'whetstone', 'undying_wick'], traits: ['ironHide', 'lastStand', 'enrage'] },
-  { id: 'swarm', name: '小鬼成群', icon: '🐜', pw: -40, hpK: 0.72, adj: -1.3, deck: 'swarm', races: ['beast', 'neutral'],
+  { id: 'swarm', name: '小鬼成群', icon: '🐜', pw: -32, hpK: 0.84, adj: -1.3, deck: 'swarm', races: ['beast', 'neutral'],
     units: ['alpha_wolf', 'whetsmith', 'mantis', 'spark_beetle', 'gale_hare', 'smith_apprentice', 'wick_mouse', 'falconer', 'war_horn', 'red_whelp', 'rev_scale', 'moon_cat', 'gold_beetle', 'viper', 'tinker'],
     relics: ['whetstone', 'chain', 'war_banner', 'eye', 'harp', 'kings_board'], traits: ['warcry', 'enrage', 'thorns'] },
   { id: 'gale_combo', name: '疾风连击', icon: '🌪️', pw: 4, hpK: 1.09, adj: 0.75, deck: 'haste_combo', races: ['mech', 'beast', 'spirit'],
