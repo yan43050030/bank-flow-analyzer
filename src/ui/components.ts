@@ -237,6 +237,9 @@ export function relicSlotsHTML(relics: string[], slots: number, cls = '', lv: Re
   return out;
 }
 
+/** 状态小图标（public/art/em_*.webp），代替手机自带的彩色表情 */
+export const emIcon = (name: 'lamp' | 'shield' | 'fire' | 'skull' | 'antitox' | 'antifire' | 'antictrl') => `<img class="em" src="art/em_${name}.webp" alt="">`;
+
 /** 主角 / 敌人头像 */
 export function avatarHTML(art: string | undefined, fallback: string, cls = '', imageId = '') {
   return `<span class="avatar ${cls}">${artOrIcon(imageId, art, '', fallback)}</span>`;

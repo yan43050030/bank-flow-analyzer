@@ -59,7 +59,7 @@ function dailyInfo() {
 import { EVOS, evoChoices, type EvoId } from '../core/evolve';
 import { bindSwipe } from './swipe';
 import { makePuzzle, makeShopPuzzle, puzzleLoadout, type Puzzle } from '../core/puzzle';
-import { artHTML, shapeHTML, affixLinesHTML, avatarHTML, enchantLinesHTML, richText, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, setOwnedRelicLv, RELIC_TIER_NAME, RARITY_NAME, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
+import { artHTML, emIcon, shapeHTML, affixLinesHTML, avatarHTML, enchantLinesHTML, richText, bgStyle, detailHTML, miniCardHTML, miniItemHTML, miniRelicHTML, setOwnedRelicLv, RELIC_TIER_NAME, RARITY_NAME, esc, gridHTML, partnerCardHTML, relicArt, relicCardHTML, relicSlotsHTML, tileHTML } from './components';
 import { mountBattle } from './battleView';
 import { AFFIX_CFG, QUALITY_COLOR, QUALITY_NAME } from '../core/affix';
 import { TRAITS, isTrait } from '../data/bossTraits';
@@ -541,7 +541,7 @@ export class App {
             <div class="hud-bottom">
               <div class="hud-relics">${relicSlotsHTML(s.relics, g.relicSlots, '', s.relicLv ?? {})}</div>
               ${g.s.tower || (s.gearBag ?? []).length || g.allUnits().some((x) => x.gear?.length) ? `<button class="bench-btn icon gear-btn" data-act="gear-bag" aria-label="器物">${svgIcon('gem-pendant', 'ui-ic gold')}${(s.gearBag ?? []).length ? `<i>${(s.gearBag ?? []).length}</i>` : ''}</button>` : ''}
-              ${s.vs ? '' : `<button class="bench-btn icon lamp-btn" data-act="advisor" aria-label="灯灵" title="灯灵（DeepSeek）">🏮</button>`}
+              ${s.vs ? '' : `<button class="bench-btn icon lamp-btn" data-act="advisor" aria-label="灯灵" title="灯灵（DeepSeek）">${emIcon('lamp')}</button>`}
               <button class="bench-btn icon bag-btn" data-act="bag" aria-label="背包">${svgIcon(UI_ICON.bag, 'ui-ic gold')}${(s.items ?? []).length ? `<i>${(s.items ?? []).length}</i>` : ''}</button>
               <button class="bench-btn icon${this.ui.benchOpen ? ' on' : ''}" data-act="toggle-bench" aria-label="仓库">${svgIcon(UI_ICON.treasure, 'ui-ic gold')}<i>${g.benchUsed()}</i></button>
               <button class="hud-menu icon" data-act="menu" aria-label="菜单">${svgIcon(UI_ICON.tuner, 'ui-ic gold')}</button>

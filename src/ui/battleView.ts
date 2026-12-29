@@ -4,7 +4,7 @@ import type { BattleEvent, Loadout, Side } from '../core/types';
 import { unlockedSet } from '../core/grid';
 import { partnerDef } from '../data/partners';
 import { RELIC_MAP, relicDescAt } from '../data/relics';
-import { avatarHTML, bgStyle, detailHTML, esc, gridHTML, relicSlotsHTML, tileHTML, chipText } from './components';
+import { avatarHTML, bgStyle, emIcon, detailHTML, esc, gridHTML, relicSlotsHTML, tileHTML, chipText } from './components';
 import { ENCHANT_BASE, enchantDesc, enchantName } from '../core/enchant';
 import { KIND_NAME } from './describe';
 import { uiK } from './scale';
@@ -1208,12 +1208,12 @@ export function mountBattle(root: HTMLElement, o: BattleViewOpts) {
   function statusHTML(side: Side) {
     const h = b.heroes[side];
     const chips: string[] = [];
-    if (h.shield > 0) chips.push(`<span class="chip c-shield">🛡${h.shield}</span>`);
-    if (h.poison > 0) chips.push(`<span class="chip c-poison">☠${h.poison}</span>`);
-    if (h.burn > 0) chips.push(`<span class="chip c-burn">🔥${h.burn}</span>`);
+    if (h.shield > 0) chips.push(`<span class="chip c-shield">${emIcon('shield')}${h.shield}</span>`);
+    if (h.poison > 0) chips.push(`<span class="chip c-poison">${emIcon('skull')}${h.poison}</span>`);
+    if (h.burn > 0) chips.push(`<span class="chip c-burn">${emIcon('fire')}${h.burn}</span>`);
     if (h.regen > 0) chips.push(`<span class="chip c-heal">✚${h.regen}</span>`);
     if (h.grievousUntil > b.t && h.grievous > 0) chips.push(`<span class="chip c-grievous" title="重伤：受到的治疗 / 恢复 -${h.grievous}%">💔${h.grievous}%</span>`);
-    const rs = ([['poison', '抗毒', '🧪'], ['burn', '抗火', '🧯'], ['ctrl', '抗控', '🧊']] as const).map(([k, n, ic]) => [b.resistOf(side, k), n, ic] as const).filter(([v]) => v > 0);
+    const rs = ([['poison', '抗毒', emIcon('antitox')], ['burn', '抗火', emIcon('antifire')], ['ctrl', '抗控', emIcon('antictrl')]] as const).map(([k, n, ic]) => [b.resistOf(side, k), n, ic] as const).filter(([v]) => v > 0);
     for (const [v, n, ic] of rs) chips.push(`<span class="chip c-res" title="${n} ${v}%：受到的${n === '抗控' ? '冰冻 / 减速时间' : n === '抗毒' ? '剧毒伤害' : '燃烧伤害'} -${v}%">${ic}${v}</span>`);
     // 首领技能（已发动的一次性技能变暗）
     const lo = side === 0 ? o.player : b.phase2Used ? o.enemy.phase2 ?? o.enemy : o.enemy;
